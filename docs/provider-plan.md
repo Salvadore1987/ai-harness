@@ -276,12 +276,32 @@ native tool calling), перенос истории между провайде�
    месте. Живого API не было — `ANTHROPIC_API_KEY` не задан; проверка на живом API и на 400
    `bound to a different conversation` — шаг 10. Замечено для шага 10: в режиме chat история с
    `tool_use`/`tool_result` уходит без `tools` — это было и до шага 9, проверить на живом API.
-10. **Тесты и проверка.** WireMock IT в модуле `harness-adapter:anthropic`: SSE-стрим, tool_use, отмена, обрыв, `refusal`,
+10. ✅ **Тесты и проверка.** WireMock IT в модуле `harness-adapter:anthropic`: SSE-стрим, tool_use, отмена, обрыв, `refusal`,
     401/404/429/529 (по образцу `OllamaChatAdapterIT`); unit-тесты маршрутизаторов и мапперов;
     live IT с тегом `live`, только при заданном `ANTHROPIC_API_KEY`. Порог JaCoCo модуля
     Anthropic — 50 %, как у Ollama. `./gradlew clean check` (ArchUnit, JaCoCo-пороги), `-PincludeTags=native`. Ручной сценарий: `/provider anthropic`
     → новая сессия → `/list` показывает только Claude → агентный ход с инструментом →
     `/provider ollama` → `/resume` сессии Claude.
+    *Итог и отличия от плана:* WireMock IT из шагов 7–9 уже покрывали SSE, `tool_use`, отмену,
+    `refusal` и 401/404/429/500/529; добавлены обрыв соединения после первого чанка (сырой
+    `ServerSocket` обещает больше байт, чем отдаёт: `INTERRUPTED`, частичный ответ, без состояния
+    провайдера) и пустой стрим (`LlmResponseException`), unit-тесты `ToolSpecAnthropicMapper` и
+    `UsageAnthropicMapper`. Маршрутизаторы уже покрыты `ProviderRoutingTest` (шаг 3), новых тестов
+    там не понадобилось. Сборка адаптеров для тестов вынесена в `AnthropicTestSupport`
+    (`chatAdapter`, `catalogAdapter`). `AnthropicLiveIT` (тег `live`,
+    `@EnabledIfEnvironmentVariable(ANTHROPIC_API_KEY)`; модель — `HARNESS_ANTHROPIC_MODEL`):
+    стрим чанками с usage, цикл инструментов с возвратом подписанного thinking, история с
+    `tool_use`/`tool_result` без `tools` (вопрос из шага 9), каталог и `max_input_tokens`.
+    Порог JaCoCo модуля Anthropic — 50 % (покрытие инструкций 92 %). Тестов 389 (+6);
+    `clean check`, native smoke (8), live Ollama (8) зелёные; `AnthropicLiveIT` (4) пропущен —
+    `ANTHROPIC_API_KEY` не задан. Ручной сценарий на native-бинарнике против локального mock
+    Claude API и живой Ollama: `list --provider anthropic` — только модели Claude; агентный ход
+    `--provider anthropic --mode agent -p` с `read_file`; `--resume` в новом процессе
+    отправляет все подписи (`sig-1…sig-3`) по порядку; REPL: `/provider` (оба доступны),
+    `/list` — только Claude, `/provider ollama` → новая сессия, `/list` — только модели
+    Ollama, `/resume` — сессия Claude с `claude-opus-5-5`. Проверка на живом Claude API
+    (включая 400 `bound to a different conversation` и историю с инструментами без `tools`)
+    остаётся за запуском `./gradlew :harness-adapter:anthropic:test -PincludeTags=live` с ключом.
 11. **Документация.** ADR-006 (провайдеры в runtime, маршрутизация, SDK вместо Spring AI,
     новая сессия при смене); `docs/usage.md`, `docs/run.md`, справочник опций в README.
 

@@ -1,25 +1,26 @@
 package dev.localllm.harness.adapter.anthropic;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
-import dev.localllm.harness.adapter.anthropic.mapper.ChatMessageAnthropicMapper;
-import dev.localllm.harness.adapter.anthropic.mapper.ToolSpecAnthropicMapper;
-import dev.localllm.harness.adapter.anthropic.mapper.UsageAnthropicMapper;
-import dev.localllm.harness.adapter.anthropic.thinking.HistoryAssembler;
-import dev.localllm.harness.adapter.anthropic.thinking.StoredTurnCodec;
-import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
@@ -237,6 +238,44 @@ class AnthropicChatAdapterIT {
   }
 
   @Test
+  void stream_WhenConnectionBreaksAfterFirstChunk_EndsInterruptedWithThePartialAnswer()
+      throws Exception {
+    // Arrange
+    List<ChatChunk> chunks = new ArrayList<>();
+    try (ServerSocket server = new ServerSocket(0)) {
+      CompletableFuture<Void> serving = CompletableFuture.runAsync(
+          () -> answerThenDrop(server, MESSAGE_START + THINKING_BLOCK
+              + blockStart(1, "{\"type\":\"text\",\"text\":\"\"}")
+              + delta(1, "{\"type\":\"text_delta\",\"text\":\"Hel\"}")));
+      AnthropicChatAdapter adapter =
+          adapter(AnthropicTestSupport.properties("http://localhost:" + server.getLocalPort()));
+
+      // Act
+      ChatCompletion completion = adapter.stream(request(true), chunks::add);
+
+      // Assert
+      serving.get(2, TimeUnit.SECONDS);
+      assertThat(completion.status()).isEqualTo(TurnStatus.INTERRUPTED);
+      assertThat(completion.content()).isEqualTo("Hel");
+      assertThat(completion.providerState()).isNull();
+      assertThat(chunks).containsExactly(
+          new ChatChunk.Thinking("Hmm"), new ChatChunk.Content("Hel"));
+    }
+  }
+
+  @Test
+  void stream_WhenStreamIsEmpty_ThrowsLlmResponseException() {
+    // Arrange
+    stubMessages("");
+
+    // Act & Assert
+    assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
+        .isInstanceOfSatisfying(LlmResponseException.class,
+            error -> assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC))
+        .hasMessageContaining("ended without an answer");
+  }
+
+  @Test
   void stream_WithThinkingAndToolCall_SendsTheSignedThinkingBackInTheToolLoop() {
     // Arrange
     stubMessages(MESSAGE_START + THINKING_BLOCK + toolUse(1, "toolu_01", "{\\\"path\\\":",
@@ -389,17 +428,8 @@ class AnthropicChatAdapterIT {
   }
 
   private static AnthropicChatAdapter adapter(AnthropicProperties properties) {
-    return new AnthropicChatAdapter(
-        AnthropicTestSupport.client(properties.baseUrl()),
-        properties,
-        Mappers.getMapper(ChatMessageAnthropicMapper.class),
-        Mappers.getMapper(ToolSpecAnthropicMapper.class),
-        Mappers.getMapper(UsageAnthropicMapper.class),
-        new ToolInputValidator(),
-        new AnthropicErrorTranslator(properties),
-        new HistoryAssembler(Mappers.getMapper(ChatMessageAnthropicMapper.class),
-            new StoredTurnCodec()),
-        new StoredTurnCodec());
+    return AnthropicTestSupport.chatAdapter(
+        AnthropicTestSupport.client(properties.baseUrl()), properties);
   }
 
   private static ChatRequest request(boolean thinking) {
@@ -411,6 +441,44 @@ class AnthropicChatAdapterIT {
   private static ChatRequest toolRequest() {
     return new ChatRequest(LlmProvider.ANTHROPIC, MODEL,
         List.of(new ChatMessage(Role.USER, "what does Calc do?")), true, List.of(READ_FILE));
+  }
+
+  /**
+   * Answers one request with the start of an event stream that promises more bytes than it
+   * sends, then closes the connection.
+   */
+  private static void answerThenDrop(ServerSocket server, String partialSse) {
+    try (Socket socket = server.accept()) {
+      readRequest(socket.getInputStream());
+      byte[] body = partialSse.getBytes(StandardCharsets.UTF_8);
+      OutputStream out = socket.getOutputStream();
+      out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+          + "Content-Length: " + (body.length + 10_000) + "\r\n\r\n")
+          .getBytes(StandardCharsets.US_ASCII));
+      out.write(body);
+      out.flush();
+      TimeUnit.MILLISECONDS.sleep(200);
+    } catch (IOException e) {
+      throw new IllegalStateException(e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  /** Reads the request, so that closing the socket does not reset the connection early. */
+  private static void readRequest(InputStream in) throws IOException {
+    StringBuilder headers = new StringBuilder();
+    while (!headers.toString().endsWith("\r\n\r\n")) {
+      int next = in.read();
+      if (next < 0) {
+        return;
+      }
+      headers.append((char) next);
+    }
+    Matcher length = Pattern.compile("(?i)content-length: *(\\d+)").matcher(headers);
+    if (length.find()) {
+      in.readNBytes(Integer.parseInt(length.group(1)));
+    }
   }
 
   private static void stubError(int status, String type, String message) {

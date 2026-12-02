@@ -17,3 +17,13 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Amapstruct.defaultComponentModel=spring")
     options.compilerArgs.add("-Aproject=${project.group}/${project.name}")
 }
+
+tasks.jacocoTestCoverageVerification {
+    violationRules {
+        rule {
+            limit {
+                minimum = "0.50".toBigDecimal()
+            }
+        }
+    }
+}
