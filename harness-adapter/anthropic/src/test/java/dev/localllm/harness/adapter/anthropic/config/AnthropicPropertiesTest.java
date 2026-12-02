@@ -20,7 +20,8 @@ class AnthropicPropertiesTest {
         "harness.anthropic.base-url", "https://api.anthropic.com",
         "harness.anthropic.model", "claude-opus-5-5",
         "harness.anthropic.max-tokens", "64000",
-        "harness.anthropic.effort", "xhigh")));
+        "harness.anthropic.effort", "xhigh",
+        "harness.anthropic.fallback-context-length", "200000")));
 
     // Act
     AnthropicProperties properties =
@@ -28,14 +29,14 @@ class AnthropicPropertiesTest {
 
     // Assert
     assertThat(properties).isEqualTo(new AnthropicProperties(KEY, "https://api.anthropic.com",
-        "claude-opus-5-5", 64_000, AnthropicProperties.Effort.XHIGH));
+        "claude-opus-5-5", 64_000, AnthropicProperties.Effort.XHIGH, 200_000));
   }
 
   @Test
   void toString_WithApiKey_HidesTheKey() {
     // Arrange
     AnthropicProperties properties = new AnthropicProperties(KEY, "https://api.anthropic.com",
-        "claude-opus-5-5", 64_000, AnthropicProperties.Effort.HIGH);
+        "claude-opus-5-5", 64_000, AnthropicProperties.Effort.HIGH, 65_536);
 
     // Act
     String text = properties.toString();
@@ -48,7 +49,7 @@ class AnthropicPropertiesTest {
   void toString_WithoutApiKey_SaysItIsEmpty() {
     // Arrange
     AnthropicProperties properties = new AnthropicProperties("", "https://api.anthropic.com",
-        "claude-opus-5-5", 64_000, AnthropicProperties.Effort.HIGH);
+        "claude-opus-5-5", 64_000, AnthropicProperties.Effort.HIGH, 65_536);
 
     // Act & Assert
     assertThat(properties.toString()).contains("apiKey=<empty>");

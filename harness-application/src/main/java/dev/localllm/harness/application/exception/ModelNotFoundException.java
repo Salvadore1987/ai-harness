@@ -1,7 +1,10 @@
 package dev.localllm.harness.application.exception;
 
+import dev.localllm.harness.application.model.LlmProvider;
+
 /**
- * The requested model is not installed on the local model server.
+ * The requested model is not offered by the provider: not installed on Ollama, unknown to the
+ * Claude API.
  */
 public class ModelNotFoundException extends HarnessException {
 
@@ -10,16 +13,28 @@ public class ModelNotFoundException extends HarnessException {
   /** Error code of this failure. */
   public static final String CODE = "300001";
 
+  private final LlmProvider provider;
   private final String model;
 
   /**
    * Creates the exception.
    *
+   * @param provider provider that was asked for the model
    * @param model name of the missing model
    */
-  public ModelNotFoundException(String model) {
-    super(CODE, "Model " + model + " is not installed");
+  public ModelNotFoundException(LlmProvider provider, String model) {
+    super(CODE, "Model " + model + " is not offered by provider " + provider);
+    this.provider = provider;
     this.model = model;
+  }
+
+  /**
+   * Provider that was asked for the model.
+   *
+   * @return provider
+   */
+  public LlmProvider getProvider() {
+    return provider;
   }
 
   /**

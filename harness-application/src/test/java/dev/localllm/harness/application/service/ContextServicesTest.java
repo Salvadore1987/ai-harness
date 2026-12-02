@@ -112,7 +112,7 @@ class ContextServicesTest {
   void compact_WhenModelFails_DropsOlderMessagesWithoutSummary() {
     // Arrange
     seed("q1", "a1", "q2", "a2");
-    chatModel.failWith(new LlmUnavailableException("http://localhost:11434",
+    chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
         new IllegalStateException("down")));
 
     // Act

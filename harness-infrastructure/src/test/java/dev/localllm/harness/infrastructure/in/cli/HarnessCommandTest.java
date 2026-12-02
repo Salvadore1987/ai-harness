@@ -123,7 +123,7 @@ class HarnessCommandTest {
   @Test
   void execute_PrintModeWhenOllamaDown_ReportsAndExitsWithOne() {
     // Arrange
-    context.chatModel.failWith(new LlmUnavailableException("http://localhost:11434",
+    context.chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
         new IllegalStateException("refused")));
 
     // Act
@@ -274,7 +274,7 @@ class HarnessCommandTest {
   void execute_PsSubcommandWhenOllamaDown_ReportsAndExitsWithOne() {
     // Arrange
     context.runningModels.failWith(
-        new LlmUnavailableException("http://localhost:11434", new IllegalStateException()));
+        new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434", new IllegalStateException()));
 
     // Act
     int exitCode = context.commandLine().execute("ps");

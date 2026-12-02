@@ -30,6 +30,6 @@ public class SwitchModelService implements SwitchModelUseCase {
   public ModelSummaryResult execute(SwitchModelCommand command) {
     return modelCatalogPort.findModel(command.provider(), command.model())
         .map(mapper::toModelSummary)
-        .orElseThrow(() -> new ModelNotFoundException(command.model()));
+        .orElseThrow(() -> new ModelNotFoundException(command.provider(), command.model()));
   }
 }

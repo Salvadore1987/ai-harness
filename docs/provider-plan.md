@@ -205,12 +205,39 @@ native tool calling), перенос истории между провайде�
    до заголовков; unit-тесты маппера истории и валидатора); `clean check` и native smoke (8)
    зелёные. Живой проверки не было — `ANTHROPIC_API_KEY` не задан; асинхронный путь SDK в
    native-образе проверит шаг 10.
-8. **Каталог, бюджет контекста, ошибки Anthropic** (там же). `AnthropicModelCatalogAdapter` —
+8. ✅ **Каталог, бюджет контекста, ошибки Anthropic** (там же). `AnthropicModelCatalogAdapter` —
    `models.list()` / `retrieve()` (404 → пусто), capability `THINKING` и `TOOLS`;
    `AnthropicContextBudgetAdapter` — `max_input_tokens` с кэшем, fallback на `numCtx`;
    `AnthropicErrorTranslator` — цепочка типизированных исключений SDK: 401 → недоступен
    (неверный ключ), 404 → `ModelNotFoundException`, 429/5xx → `LlmResponseException`,
    соединение → `LlmUnavailableException`.
+   *Итог и отличия от плана:* фасад SPI `AnthropicProviderAdapters` (доступен при непустом
+   ключе, модель по умолчанию — `harness.anthropic.model`) подключает Claude к маршрутизаторам:
+   `/provider` показывает anthropic, `/list`, `/model`, `/context` и `list --provider anthropic`
+   работают. Каталог обходит все страницы `models.list()` (`autoPager`); маппер MapStruct
+   `ModelInfoAnthropicMapper`: имя — `id`, параметры и квантование — `-`, `TOOLS` всегда,
+   `THINKING` — по `capabilities.thinking.supported` (нет поля — нет `THINKING`). Бюджет кэширует
+   только полученный `max_input_tokens`; ошибка или отсутствие поля — fallback без кэша. Fallback —
+   новая настройка `harness.anthropic.fallback-context-length`
+   (`HARNESS_ANTHROPIC_FALLBACK_CONTEXT_LENGTH`, по умолчанию `harness.context.num-ctx`): модуль
+   Anthropic не видит `OllamaProperties`. Чтобы CLI не писал «Ошибка Ollama» про Claude,
+   `LlmUnavailableException`, `LlmResponseException` и `ModelNotFoundException` получили
+   обязательный `LlmProvider`, а `ProviderUnavailableException` — причину `Reason`
+   (`NOT_CONFIGURED`, `CREDENTIALS_REJECTED`). Транслятор: 401 → `ProviderUnavailableException`
+   с `CREDENTIALS_REJECTED`, 404 в стриме → `ModelNotFoundException`, 429 → «rate limit», прочие
+   статусы (5xx, 529) → `LlmResponseException` со статусом, `AnthropicIoException`/
+   `ConnectException`/`UnknownHostException` → `LlmUnavailableException` с `baseUrl`. Тексты CLI:
+   «Claude API недоступен на … Проверьте сеть и ANTHROPIC_BASE_URL», «Ошибка Claude API: …»,
+   «Модель … не найдена в Claude API. Доступные модели: /list», «Провайдер anthropic недоступен:
+   Claude API отклонил ключ, проверьте ANTHROPIC_API_KEY». После 401 провайдер не помечается
+   недоступным до конца запуска — каждый запрос получает ту же ошибку. Тестов 369 (+22: WireMock IT
+   каталога, бюджета и ошибок стрима 401/404/429/500/529/нет соединения, тест фасада, тесты
+   обработчиков CLI); `clean check` и native smoke (8) зелёные. На native-бинарнике против
+   локального mock Models API: `list --provider anthropic` (модели, отметка по умолчанию,
+   возможности), неверный ключ, недоступный адрес и пустой ключ — код 1 с понятным текстом; REPL:
+   `/provider` (anthropic доступен), `/provider anthropic`, `/model` с неизвестной моделью,
+   `/context` (1000000 из `max_input_tokens`), `/provider ollama`. Живого API не было —
+   `ANTHROPIC_API_KEY` не задан.
 9. **Thinking-блоки в агентном цикле (риск).** API требует вернуть thinking-блоки с подписью в
    ассистентском сообщении с `tool_use`, а `ChatMessage` и JSONL их не хранят; компакция
    переписывает историю, и для аккаунтов после 2026-08-31 это 400 (preserved thinking).

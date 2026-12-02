@@ -64,5 +64,7 @@ harness:
     max-tokens: ${HARNESS_ANTHROPIC_MAX_TOKENS:64000}
     # low | medium | high | xhigh | max; Claude Opus 5.5 defaults to medium without it.
     effort: ${HARNESS_ANTHROPIC_EFFORT:high}
+    # Used when the Models API does not report max_input_tokens of a model.
+    fallback-context-length: ${HARNESS_ANTHROPIC_FALLBACK_CONTEXT_LENGTH:${harness.context.num-ctx}}
   # Stdio MCP servers are read from <home>/mcp.json. Headers of a Streamable HTTP server,
   # usually set in config.yml: mcp.headers.<name>.Authorization: "Bearer ${GITHUB_TOKEN:}"

@@ -116,6 +116,7 @@ class HarnessApplicationIT {
     assertThat(anthropicProperties.model()).isEqualTo("claude-opus-5-5");
     assertThat(anthropicProperties.maxTokens()).isEqualTo(64_000);
     assertThat(anthropicProperties.effort()).isEqualTo(AnthropicProperties.Effort.HIGH);
+    assertThat(anthropicProperties.fallbackContextLength()).isEqualTo(65_536);
   }
 
   @Test

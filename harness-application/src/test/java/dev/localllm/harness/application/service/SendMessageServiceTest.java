@@ -138,7 +138,7 @@ class SendMessageServiceTest {
   @Test
   void execute_WhenModelFails_LeavesHistoryUnchanged() {
     // Arrange
-    chatModel.failWith(new LlmUnavailableException("http://localhost:11434",
+    chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
         new IllegalStateException("refused")));
 
     // Act & Assert

@@ -266,7 +266,7 @@ class AgentLoopServiceTest {
   @Test
   void execute_WhenModelFailsOnFirstStep_LeavesHistoryUnchanged() {
     // Arrange
-    chatModel.failWith(new LlmUnavailableException("http://localhost:11434",
+    chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
         new IllegalStateException("down")));
 
     // Act & Assert

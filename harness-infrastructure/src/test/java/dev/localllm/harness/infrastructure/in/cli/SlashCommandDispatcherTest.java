@@ -123,7 +123,7 @@ class SlashCommandDispatcherTest {
   void dispatch_PsWhenOllamaDown_ReportsAndContinues() {
     // Arrange
     context.runningModels.failWith(
-        new LlmUnavailableException("http://localhost:11434", new IllegalStateException()));
+        new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434", new IllegalStateException()));
 
     // Act
     SlashOutcome outcome = dispatcher.dispatch("/ps", session);

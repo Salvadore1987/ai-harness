@@ -23,11 +23,16 @@ public class ProviderErrorHandler implements CliExceptionHandler {
 
   @Override
   public String describe(Throwable error) {
-    LlmProvider provider = ((ProviderUnavailableException) error).getProvider();
-    String name = provider.name().toLowerCase(Locale.ROOT);
+    ProviderUnavailableException unavailable = (ProviderUnavailableException) error;
+    LlmProvider provider = unavailable.getProvider();
+    String prefix = "Провайдер " + provider.name().toLowerCase(Locale.ROOT) + " недоступен";
     return switch (provider) {
-      case ANTHROPIC -> "Провайдер " + name + " недоступен: задайте ANTHROPIC_API_KEY";
-      case OLLAMA -> "Провайдер " + name + " недоступен";
+      case ANTHROPIC -> switch (unavailable.getReason()) {
+        case NOT_CONFIGURED -> prefix + ": задайте ANTHROPIC_API_KEY";
+        case CREDENTIALS_REJECTED -> prefix + ": Claude API отклонил ключ, проверьте "
+            + "ANTHROPIC_API_KEY";
+      };
+      case OLLAMA -> prefix;
     };
   }
 }

@@ -18,6 +18,8 @@ import org.springframework.validation.annotation.Validated;
  * @param model model a new Anthropic session starts with
  * @param maxTokens upper limit of the output tokens of one answer
  * @param effort how thoroughly the model thinks and answers
+ * @param fallbackContextLength context window used when the API does not report
+ *     {@code max_input_tokens} of a model
  */
 @ConfigurationProperties("harness.anthropic")
 @Validated
@@ -26,13 +28,14 @@ public record AnthropicProperties(
     @NotBlank String baseUrl,
     @NotBlank String model,
     @Min(1) @Max(128_000) int maxTokens,
-    @NotNull Effort effort) {
+    @NotNull Effort effort,
+    @Min(1024) int fallbackContextLength) {
 
   @Override
   public String toString() {
     return "AnthropicProperties[apiKey=" + (apiKey.isBlank() ? "<empty>" : "<set>")
         + ", baseUrl=" + baseUrl + ", model=" + model + ", maxTokens=" + maxTokens
-        + ", effort=" + effort + "]";
+        + ", effort=" + effort + ", fallbackContextLength=" + fallbackContextLength + "]";
   }
 
   /**

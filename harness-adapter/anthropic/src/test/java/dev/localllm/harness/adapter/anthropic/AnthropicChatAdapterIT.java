@@ -6,10 +6,11 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
@@ -18,6 +19,10 @@ import dev.localllm.harness.adapter.anthropic.mapper.ToolSpecAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.UsageAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
 import dev.localllm.harness.application.exception.LlmResponseException;
+import dev.localllm.harness.application.exception.LlmUnavailableException;
+import dev.localllm.harness.application.exception.ModelNotFoundException;
+import dev.localllm.harness.application.exception.ProviderUnavailableException;
+import dev.localllm.harness.application.exception.ProviderUnavailableException.Reason;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
@@ -47,7 +52,7 @@ class AnthropicChatAdapterIT {
       .options(wireMockConfig().dynamicPort())
       .build();
 
-  private static final String MODEL = "claude-opus-5-5";
+  private static final String MODEL = AnthropicTestSupport.MODEL;
 
   private static final ToolSpec READ_FILE = new ToolSpec("read_file", "Reads a file",
       "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},"
@@ -229,19 +234,62 @@ class AnthropicChatAdapterIT {
   }
 
   @Test
-  void stream_WhenApiAnswersWithError_ThrowsLlmResponseExceptionWithoutTheKey() {
+  void stream_WhenKeyIsRejected_ThrowsProviderUnavailableWithoutTheKey() {
     // Arrange
-    claude.stubFor(post("/v1/messages").willReturn(aResponse()
-        .withStatus(401)
-        .withHeader("Content-Type", "application/json")
-        .withBody("{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\","
-            + "\"message\":\"invalid x-api-key\"}}")));
+    stubError(401, "authentication_error", "invalid x-api-key");
 
     // Act & Assert
     assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
-        .isInstanceOf(LlmResponseException.class)
-        .hasMessageContaining("invalid x-api-key")
-        .hasMessageNotContaining("test-key");
+        .isInstanceOfSatisfying(ProviderUnavailableException.class, error -> {
+          assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+          assertThat(error.getReason()).isEqualTo(Reason.CREDENTIALS_REJECTED);
+        })
+        .hasMessageNotContaining(AnthropicTestSupport.API_KEY);
+  }
+
+  @Test
+  void stream_WhenModelIsUnknown_ThrowsModelNotFound() {
+    // Arrange
+    stubError(404, "not_found_error", "model: claude-nope");
+
+    // Act & Assert
+    assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
+        .isInstanceOfSatisfying(ModelNotFoundException.class, error -> {
+          assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+          assertThat(error.getModel()).isEqualTo(MODEL);
+        });
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "429, rate_limit_error, rate limit",
+      "500, api_error, Claude API answered 500",
+      "529, overloaded_error, Claude API answered 529"})
+  void stream_WhenApiFails_ThrowsLlmResponseExceptionWithoutTheKey(
+      int status, String type, String expected) {
+    // Arrange
+    stubError(status, type, "boom");
+
+    // Act & Assert
+    assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
+        .isInstanceOfSatisfying(LlmResponseException.class,
+            error -> assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC))
+        .hasMessageContaining(expected)
+        .hasMessageNotContaining(AnthropicTestSupport.API_KEY);
+  }
+
+  @Test
+  void stream_WhenApiIsUnreachable_ThrowsLlmUnavailable() {
+    // Arrange
+    AnthropicProperties properties = AnthropicTestSupport.properties("http://localhost:1");
+    AnthropicChatAdapter adapter = adapter(properties);
+
+    // Act & Assert
+    assertThatThrownBy(() -> adapter.stream(request(true), chunk -> { }))
+        .isInstanceOfSatisfying(LlmUnavailableException.class, error -> {
+          assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+          assertThat(error.getBaseUrl()).isEqualTo("http://localhost:1");
+        });
   }
 
   @Test
@@ -266,19 +314,18 @@ class AnthropicChatAdapterIT {
   }
 
   private static AnthropicChatAdapter adapter() {
+    return adapter(AnthropicTestSupport.properties(claude.baseUrl()));
+  }
+
+  private static AnthropicChatAdapter adapter(AnthropicProperties properties) {
     return new AnthropicChatAdapter(
-        AnthropicOkHttpClient.builder()
-            .apiKey("test-key")
-            .baseUrl(claude.baseUrl())
-            .maxRetries(0)
-            .build(),
-        new AnthropicProperties("test-key", claude.baseUrl(), MODEL, 64_000,
-            AnthropicProperties.Effort.HIGH),
+        AnthropicTestSupport.client(properties.baseUrl()),
+        properties,
         Mappers.getMapper(ChatMessageAnthropicMapper.class),
         Mappers.getMapper(ToolSpecAnthropicMapper.class),
         Mappers.getMapper(UsageAnthropicMapper.class),
         new ToolInputValidator(),
-        new AnthropicErrorTranslator());
+        new AnthropicErrorTranslator(properties));
   }
 
   private static ChatRequest request(boolean thinking) {
@@ -290,6 +337,14 @@ class AnthropicChatAdapterIT {
   private static ChatRequest toolRequest() {
     return new ChatRequest(LlmProvider.ANTHROPIC, MODEL,
         List.of(new ChatMessage(Role.USER, "what does Calc do?")), true, List.of(READ_FILE));
+  }
+
+  private static void stubError(int status, String type, String message) {
+    claude.stubFor(post("/v1/messages").willReturn(aResponse()
+        .withStatus(status)
+        .withHeader("Content-Type", "application/json")
+        .withBody("{\"type\":\"error\",\"error\":{\"type\":\"" + type
+            + "\",\"message\":\"" + message + "\"}}")));
   }
 
   private static void stubMessages(String sse) {
