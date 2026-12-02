@@ -99,7 +99,7 @@ Ollama, MCP и описание инструментов (`ToolCallback`) бер
 
 ### High-Level Design
 
-Гексагональная архитектура, **вариант B** корпоративного стандарта (без DDD): Gradle-модули `harness-application` (ядро), `harness-infrastructure` (адаптеры CLI, памяти, MCP, инструментов, консоли), `harness-adapter:ollama` и `harness-adapter:anthropic` (LLM-провайдеры, зависят только от ядра), `harness-bootstrap` (сборка и wiring). Обоснование и отклонения — в [ADR-001](adr/ADR-001-architecture.md), вынос провайдеров — в [ADR-005](adr/ADR-005-llm-adapter-modules.md). Spring AI — инфраструктура и живёт только в адаптерах. Ядро не зависит от `org.springframework.ai`, JLine, Jackson и Reactor. Поэтому:
+Гексагональная архитектура, **вариант B** корпоративного стандарта (без DDD): Gradle-модули `harness-application` (ядро), `harness-infrastructure` (адаптеры CLI, памяти, MCP, инструментов, консоли), `harness-adapter:ollama` и `harness-adapter:anthropic` (LLM-провайдеры, зависят только от ядра), `harness-bootstrap` (сборка и wiring). Обоснование и отклонения — в [ADR-001](adr/ADR-001-architecture.md), вынос провайдеров — в [ADR-005](adr/ADR-005-llm-adapter-modules.md), выбор провайдера в runtime — в [ADR-006](adr/ADR-006-runtime-llm-providers.md). Spring AI — инфраструктура и живёт только в адаптерах. Ядро не зависит от `org.springframework.ai`, JLine, Jackson и Reactor. Поэтому:
 - агентный цикл тестируется без Spring;
 - стратегия вызова инструментов меняется без изменения ядра.
 

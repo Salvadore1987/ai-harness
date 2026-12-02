@@ -302,8 +302,18 @@ native tool calling), перенос истории между провайде�
     Ollama, `/resume` — сессия Claude с `claude-opus-5-5`. Проверка на живом Claude API
     (включая 400 `bound to a different conversation` и историю с инструментами без `tools`)
     остаётся за запуском `./gradlew :harness-adapter:anthropic:test -PincludeTags=live` с ключом.
-11. **Документация.** ADR-006 (провайдеры в runtime, маршрутизация, SDK вместо Spring AI,
+11. ✅ **Документация.** ADR-006 (провайдеры в runtime, маршрутизация, SDK вместо Spring AI,
     новая сессия при смене); `docs/usage.md`, `docs/run.md`, справочник опций в README.
+    *Итог и отличия от плана:* [ADR-006](adr/ADR-006-runtime-llm-providers.md) описывает
+    провайдера как состояние runtime, SPI `LlmProviderAdapters` и маршрутизаторы, новую сессию
+    при смене, SDK вместо Spring AI, недоступного провайдера без ключа и непрозрачное
+    `providerState` для подписанного thinking (проверка префикса вместо особой компакции).
+    README: раздел «Провайдеры», `--provider`, `/provider`, `list --provider`, переменные
+    `ANTHROPIC_*` и `HARNESS_ANTHROPIC_*`, настройки только для Ollama помечены, live-тест Claude.
+    `usage.md`: ключ в подготовке, раздел «Провайдер», `/think` у Claude, частые настройки и
+    ошибки Claude. `run.md`: требования, `--provider`, пример `config.yml`, ошибки Claude.
+    Сверх плана: `build.md` (модуль Anthropic больше не каркас, порог JaCoCo, live-тест с
+    ключом), ссылки на ADR-006 в ADR-005 и `java-ai-harness.md`. Код не менялся.
 
 ## Решённые вопросы
 
