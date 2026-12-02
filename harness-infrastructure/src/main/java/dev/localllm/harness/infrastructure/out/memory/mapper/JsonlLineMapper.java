@@ -3,6 +3,7 @@ package dev.localllm.harness.infrastructure.out.memory.mapper;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -15,9 +16,11 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
+import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlToolCall;
 
 /**
@@ -41,6 +44,7 @@ public interface JsonlLineMapper {
   @Mapping(target = "toolCalls", ignore = true)
   @Mapping(target = "callId", ignore = true)
   @Mapping(target = "toolName", ignore = true)
+  @Mapping(target = "providerState", ignore = true)
   JsonlLine toMetaLine(SessionInfo info);
 
   /**
@@ -70,12 +74,18 @@ public interface JsonlLineMapper {
       ToolResponseMessage.ToolResponse response = tool.getResponses().getFirst();
       return new JsonlLine(JsonlLine.MESSAGE, null, null, null, null, null,
           JsonlLine.TOOL_RESULT_ROLE, response.responseData(), null, response.id(),
-          response.name(), null, null, createdAt);
+          response.name(), null, null, null, createdAt);
     }
     List<JsonlToolCall> toolCalls = message instanceof AssistantMessage assistant
         && assistant.hasToolCalls() ? toJsonlToolCalls(assistant.getToolCalls()) : null;
+    JsonlProviderState providerState = null;
+    if (message.getMetadata().get(ChatMessageMemoryMapper.PROVIDER_STATE)
+        instanceof ProviderState state) {
+      providerState = toJsonlProviderState(state);
+    }
     return new JsonlLine(JsonlLine.MESSAGE, null, null, null, null, null,
-        message.getMessageType().name(), text, toolCalls, null, null, null, null, createdAt);
+        message.getMessageType().name(), text, toolCalls, null, null, null, null, providerState,
+        createdAt);
   }
 
   /**
@@ -100,6 +110,8 @@ public interface JsonlLineMapper {
       case ASSISTANT -> AssistantMessage.builder()
           .content(content)
           .toolCalls(toSpringAiToolCalls(Objects.requireNonNullElse(line.toolCalls(), List.of())))
+          .properties(line.providerState() == null ? Map.of() : Map.of(
+              ChatMessageMemoryMapper.PROVIDER_STATE, toProviderState(line.providerState())))
           .build();
       default -> new UserMessage(content);
     };
@@ -141,6 +153,22 @@ public interface JsonlLineMapper {
   AssistantMessage.ToolCall toSpringAiToolCall(JsonlToolCall call);
 
   /**
+   * Converts the provider data of an assistant message for storage.
+   *
+   * @param state provider data
+   * @return stored provider data
+   */
+  JsonlProviderState toJsonlProviderState(ProviderState state);
+
+  /**
+   * Restores the provider data of an assistant message.
+   *
+   * @param state stored provider data
+   * @return provider data
+   */
+  ProviderState toProviderState(JsonlProviderState state);
+
+  /**
    * Builds a compaction line.
    *
    * @param summary summary of the replaced messages, possibly empty
@@ -150,7 +178,7 @@ public interface JsonlLineMapper {
    */
   default JsonlLine toCompactionLine(String summary, int replacedCount, Instant createdAt) {
     return new JsonlLine(JsonlLine.COMPACTION, null, null, null, null, null, null, null, null,
-        null, null, summary, replacedCount, createdAt);
+        null, null, summary, replacedCount, null, createdAt);
   }
 
   /**
@@ -162,7 +190,7 @@ public interface JsonlLineMapper {
    */
   default JsonlLine toThinkingLine(String thinking, Instant createdAt) {
     return new JsonlLine(JsonlLine.THINKING, null, null, null, null, null, null, thinking, null,
-        null, null, null, null, createdAt);
+        null, null, null, null, null, createdAt);
   }
 
   /**

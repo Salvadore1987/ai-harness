@@ -238,13 +238,44 @@ native tool calling), перенос истории между провайде�
    `/provider` (anthropic доступен), `/provider anthropic`, `/model` с неизвестной моделью,
    `/context` (1000000 из `max_input_tokens`), `/provider ollama`. Живого API не было —
    `ANTHROPIC_API_KEY` не задан.
-9. **Thinking-блоки в агентном цикле (риск).** API требует вернуть thinking-блоки с подписью в
+9. ✅ **Thinking-блоки в агентном цикле (риск).** API требует вернуть thinking-блоки с подписью в
    ассистентском сообщении с `tool_use`, а `ChatMessage` и JSONL их не хранят; компакция
    переписывает историю, и для аккаунтов после 2026-08-31 это 400 (preserved thinking).
    Решение: непрозрачное поле состояния провайдера в `ChatMessage` и `JsonlLine` (thinking-блоки
    с подписью), которое передаётся обратно без изменений; старые сессии читаются без него.
    Компакция для Claude не редактирует сообщения с этим полем, а заменяет историю целиком
    новой сводкой. Поведение проверить на живом API.
+   *Итог и отличия от плана:* по документации preserved thinking блок привязан к своему
+   префиксу — `system`, `tools` и всем сообщениям до него; его меняет не только компакция, но и
+   сводка в `system`, смена `/mode` (другой набор инструментов) и подключение MCP-серверов.
+   Поэтому вместо особой компакции — общая проверка префикса в адаптере. Ядро: запись
+   `model/ProviderState(provider, data)`, поле `providerState` в `ChatMessage` и `ChatCompletion`
+   (старые конструкторы сохранены), `AgentLoopService` и `SendMessageService` кладут состояние
+   ответа в ассистентское сообщение. Хранение: `JsonlLine.providerState`
+   (`dto/JsonlProviderState`, нет поля — нет состояния), в памяти — метаданные Spring AI
+   `AssistantMessage` (`ChatMessageMemoryMapper.PROVIDER_STATE`); компакция дописывает строку и
+   оставленные сообщения сохраняют состояние. Адаптер Claude (`thinking/`):
+   `ContentBlockRecorder` пишет из стрима все блоки ответа по порядку (thinking с подписью, в том
+   числе пустой при `display: omitted`, `redacted_thinking`, text, `tool_use`);
+   `StoredTurnCodec` хранит их как `dto/StoredTurn(version, prefix, blocks)` (Jackson 3, native
+   hints) вместе с SHA-256 префикса запроса (`PrefixDigest`: `system`, `tools`, сообщения через
+   `toString()` типов SDK). Состояние есть только у завершённого ответа с thinking без ошибки
+   разбора вызовов. `HistoryAssembler` (сюда переехало слияние соседних сообщений из маппера)
+   отправляет сохранённый ответ блоками в исходном порядке, а thinking — только если ответ
+   начинает API-сообщение и дайджест всего до него совпадает с сохранённым; иначе thinking
+   опускается, текст и вызовы остаются. Дайджест учитывает и оставленный ранее thinking, поэтому
+   опускаются только старые недействительные блоки, без «дыр» между действительными, а thinking
+   ответов после изменения снова отправляется. `prefix_mismatch_behavior` не используется.
+   Тестов 383 (+14: assembler — цикл инструментов, смена `system` и `tools`, старый недействительный
+   и новый действительный thinking, чужой провайдер; кодек; WireMock IT — подпись уходит обратно в
+   цикле, пустой thinking при `omitted`, нет состояния без thinking и при `max_tokens`; агентный
+   цикл; JSONL и компакция); `clean check` и native smoke (8) зелёные. На native-бинарнике против
+   mock Messages API: агентный ход с `read_file` — второй запрос несёт
+   `thinking(sig-1) → text → tool_use`; `--resume` в новом процессе отправляет обе подписи;
+   `--mode chat` в той же сессии (без инструментов) — весь thinking опущен, текст и вызовы на
+   месте. Живого API не было — `ANTHROPIC_API_KEY` не задан; проверка на живом API и на 400
+   `bound to a different conversation` — шаг 10. Замечено для шага 10: в режиме chat история с
+   `tool_use`/`tool_result` уходит без `tools` — это было и до шага 9, проверить на живом API.
 10. **Тесты и проверка.** WireMock IT в модуле `harness-adapter:anthropic`: SSE-стрим, tool_use, отмена, обрыв, `refusal`,
     401/404/429/529 (по образцу `OllamaChatAdapterIT`); unit-тесты маршрутизаторов и мапперов;
     live IT с тегом `live`, только при заданном `ANTHROPIC_API_KEY`. Порог JaCoCo модуля

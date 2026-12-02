@@ -17,6 +17,8 @@ import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
 import dev.localllm.harness.adapter.anthropic.mapper.ChatMessageAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.ToolSpecAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.UsageAnthropicMapper;
+import dev.localllm.harness.adapter.anthropic.thinking.HistoryAssembler;
+import dev.localllm.harness.adapter.anthropic.thinking.StoredTurnCodec;
 import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
@@ -31,6 +33,7 @@ import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -234,6 +237,74 @@ class AnthropicChatAdapterIT {
   }
 
   @Test
+  void stream_WithThinkingAndToolCall_SendsTheSignedThinkingBackInTheToolLoop() {
+    // Arrange
+    stubMessages(MESSAGE_START + THINKING_BLOCK + toolUse(1, "toolu_01", "{\\\"path\\\":",
+        "\\\"Calc.java\\\"}") + messageDelta("{\"stop_reason\":\"tool_use\"}", 20)
+        + messageStop());
+    AnthropicChatAdapter adapter = adapter();
+    ChatCompletion first = adapter.stream(toolRequest(), chunk -> { });
+    List<ChatMessage> history = new ArrayList<>(toolRequest().messages());
+    history.add(ChatMessage.assistant(
+        first.historyContent(), first.toolCalls(), first.providerState()));
+    history.add(ChatMessage.toolResult(new ToolResult(
+        "toolu_01", "read_file", "class Calc", false, false, Duration.ZERO)));
+    claude.resetRequests();
+    stubMessages(ANSWER);
+
+    // Act
+    adapter.stream(new ChatRequest(LlmProvider.ANTHROPIC, MODEL, history, true,
+        List.of(READ_FILE)), chunk -> { });
+
+    // Assert
+    assertThat(first.providerState()).isNotNull();
+    claude.verify(postRequestedFor(urlEqualTo("/v1/messages"))
+        .withRequestBody(matchingJsonPath("$.messages[1].role", equalTo("assistant")))
+        .withRequestBody(matchingJsonPath("$.messages[1].content[0].type", equalTo("thinking")))
+        .withRequestBody(matchingJsonPath("$.messages[1].content[0].thinking", equalTo("Hmm")))
+        .withRequestBody(matchingJsonPath("$.messages[1].content[0].signature", equalTo("c2ln")))
+        .withRequestBody(matchingJsonPath("$.messages[1].content[1].id", equalTo("toolu_01")))
+        .withRequestBody(matchingJsonPath(
+            "$.messages[2].content[0].tool_use_id", equalTo("toolu_01"))));
+  }
+
+  @Test
+  void stream_WithThinkingDisplayOmitted_KeepsTheEmptyThinkingBlockWithItsSignature() {
+    // Arrange
+    stubMessages(MESSAGE_START + blockStart(0,
+        "{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}")
+        + delta(0, "{\"type\":\"signature_delta\",\"signature\":\"c2ln\"}")
+        + blockStop(0) + TEXT_BLOCK
+        + messageDelta("{\"stop_reason\":\"end_turn\"}", 7) + messageStop());
+
+    // Act
+    ChatCompletion completion = adapter().stream(request(false), chunk -> { });
+
+    // Assert
+    assertThat(completion.providerState()).isNotNull();
+    assertThat(completion.providerState().data())
+        .contains("\"signature\":\"c2ln\"", "\"text\":\"Hello\"");
+  }
+
+  @Test
+  void stream_WithoutThinkingOrCutShort_ReturnsNoProviderState() {
+    // Arrange
+    stubMessages(MESSAGE_START + TEXT_BLOCK
+        + messageDelta("{\"stop_reason\":\"end_turn\"}", 7) + messageStop());
+    ChatCompletion plain = adapter().stream(request(true), chunk -> { });
+    stubMessages(MESSAGE_START + THINKING_BLOCK + TEXT_BLOCK
+        + messageDelta("{\"stop_reason\":\"max_tokens\"}", 7) + messageStop());
+
+    // Act
+    ChatCompletion cut = adapter().stream(request(true), chunk -> { });
+
+    // Assert
+    assertThat(plain.providerState()).isNull();
+    assertThat(cut.status()).isEqualTo(TurnStatus.INTERRUPTED);
+    assertThat(cut.providerState()).isNull();
+  }
+
+  @Test
   void stream_WhenKeyIsRejected_ThrowsProviderUnavailableWithoutTheKey() {
     // Arrange
     stubError(401, "authentication_error", "invalid x-api-key");
@@ -325,7 +396,10 @@ class AnthropicChatAdapterIT {
         Mappers.getMapper(ToolSpecAnthropicMapper.class),
         Mappers.getMapper(UsageAnthropicMapper.class),
         new ToolInputValidator(),
-        new AnthropicErrorTranslator(properties));
+        new AnthropicErrorTranslator(properties),
+        new HistoryAssembler(Mappers.getMapper(ChatMessageAnthropicMapper.class),
+            new StoredTurnCodec()),
+        new StoredTurnCodec());
   }
 
   private static ChatRequest request(boolean thinking) {

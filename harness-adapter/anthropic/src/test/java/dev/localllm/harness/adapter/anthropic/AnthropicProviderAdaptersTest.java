@@ -9,6 +9,8 @@ import dev.localllm.harness.adapter.anthropic.mapper.ChatMessageAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.ModelInfoAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.ToolSpecAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.UsageAnthropicMapper;
+import dev.localllm.harness.adapter.anthropic.thinking.HistoryAssembler;
+import dev.localllm.harness.adapter.anthropic.thinking.StoredTurnCodec;
 import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
 import dev.localllm.harness.application.model.LlmProvider;
 
@@ -54,7 +56,10 @@ class AnthropicProviderAdaptersTest {
             Mappers.getMapper(ChatMessageAnthropicMapper.class),
             Mappers.getMapper(ToolSpecAnthropicMapper.class),
             Mappers.getMapper(UsageAnthropicMapper.class),
-            new ToolInputValidator(), errorTranslator),
+            new ToolInputValidator(), errorTranslator,
+            new HistoryAssembler(Mappers.getMapper(ChatMessageAnthropicMapper.class),
+                new StoredTurnCodec()),
+            new StoredTurnCodec()),
         new AnthropicModelCatalogAdapter(client,
             Mappers.getMapper(ModelInfoAnthropicMapper.class), errorTranslator),
         new AnthropicContextBudgetAdapter(client, properties),

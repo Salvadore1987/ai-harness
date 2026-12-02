@@ -10,22 +10,25 @@ import java.util.stream.Collectors;
 import com.anthropic.core.JsonValue;
 import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.MessageParam;
+import com.anthropic.models.messages.RedactedThinkingBlockParam;
+import com.anthropic.models.messages.ThinkingBlockParam;
 import com.anthropic.models.messages.ToolResultBlockParam;
 import com.anthropic.models.messages.ToolUseBlockParam;
 import org.mapstruct.Mapper;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.adapter.anthropic.dto.StoredBlock;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.ToolCall;
 
 /**
- * Converts the core conversation history into a Messages API request.
+ * Converts the core conversation history into the parts of a Messages API request.
  *
  * <p>System messages go to the top-level {@code system} field. A tool result becomes a
- * {@code tool_result} block of a user message; consecutive messages of one side are merged into
- * one message, so that the results of parallel calls travel together, as the API expects. A
+ * {@code tool_result} block of a user message; {@code HistoryAssembler} merges consecutive
+ * messages of one side, so that the results of parallel calls travel together. A
  * {@link ToolCall#PARSE_ERROR} call stands for a tool call the harness could not read: it has no
  * {@code tool_use} block, and its result is sent as plain text.
  */
@@ -47,38 +50,6 @@ public interface ChatMessageAnthropicMapper {
         .map(ChatMessage::content)
         .filter(content -> !content.isBlank())
         .collect(Collectors.joining(SYSTEM_SEPARATOR));
-  }
-
-  /**
-   * Converts the user, assistant and tool result messages, keeping the order.
-   *
-   * @param messages core messages, oldest first
-   * @return alternating user and assistant messages; empty messages are left out
-   */
-  default List<MessageParam> toMessageParams(List<ChatMessage> messages) {
-    List<MessageParam> params = new ArrayList<>();
-    List<ContentBlockParam> blocks = new ArrayList<>();
-    boolean assistant = false;
-    for (ChatMessage message : messages) {
-      if (message.role() == Role.SYSTEM) {
-        continue;
-      }
-      List<ContentBlockParam> messageBlocks = toContentBlocks(message);
-      if (messageBlocks.isEmpty()) {
-        continue;
-      }
-      boolean messageFromAssistant = message.role() == Role.ASSISTANT;
-      if (messageFromAssistant != assistant && !blocks.isEmpty()) {
-        params.add(toMessageParam(assistant, blocks));
-        blocks = new ArrayList<>();
-      }
-      assistant = messageFromAssistant;
-      blocks.addAll(messageBlocks);
-    }
-    if (!blocks.isEmpty()) {
-      params.add(toMessageParam(assistant, blocks));
-    }
-    return params;
   }
 
   /**
@@ -155,7 +126,55 @@ public interface ChatMessageAnthropicMapper {
     }
   }
 
-  private static MessageParam toMessageParam(boolean assistant, List<ContentBlockParam> blocks) {
+  /**
+   * Converts the blocks of a stored Claude answer, in their order.
+   *
+   * @param blocks blocks as the API returned them
+   * @param withThinking whether thinking and redacted thinking blocks are sent
+   * @return blocks to send; blank text blocks, which the API rejects, are left out
+   */
+  default List<ContentBlockParam> toContentBlocks(List<StoredBlock> blocks, boolean withThinking) {
+    List<ContentBlockParam> params = new ArrayList<>();
+    for (StoredBlock block : blocks) {
+      switch (block.type()) {
+        case StoredBlock.THINKING -> {
+          if (withThinking) {
+            params.add(ContentBlockParam.ofThinking(ThinkingBlockParam.builder()
+                .thinking(Objects.requireNonNullElse(block.text(), ""))
+                .signature(Objects.requireNonNullElse(block.signature(), ""))
+                .build()));
+          }
+        }
+        case StoredBlock.REDACTED_THINKING -> {
+          if (withThinking) {
+            params.add(ContentBlockParam.ofRedactedThinking(RedactedThinkingBlockParam.builder()
+                .data(Objects.requireNonNullElse(block.data(), ""))
+                .build()));
+          }
+        }
+        case StoredBlock.TOOL_USE -> params.add(ContentBlockParam.ofToolUse(
+            ToolUseBlockParam.builder()
+                .id(Objects.requireNonNullElse(block.id(), ""))
+                .name(Objects.requireNonNullElse(block.name(), ""))
+                .input(ToolUseBlockParam.Input.builder()
+                    .additionalProperties(toJsonObject(
+                        Objects.requireNonNullElse(block.input(), "{}")))
+                    .build())
+                .build()));
+        default -> addText(params, Objects.requireNonNullElse(block.text(), ""));
+      }
+    }
+    return params;
+  }
+
+  /**
+   * Builds one API message.
+   *
+   * @param assistant whether the message is from the assistant
+   * @param blocks its content blocks
+   * @return user or assistant message
+   */
+  default MessageParam toMessageParam(boolean assistant, List<ContentBlockParam> blocks) {
     return assistant
         ? MessageParam.ofAssistantOfContentBlockParams(List.copyOf(blocks))
         : MessageParam.ofUserOfContentBlockParams(List.copyOf(blocks));

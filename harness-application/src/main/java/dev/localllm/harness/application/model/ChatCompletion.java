@@ -15,6 +15,8 @@ import org.jspecify.annotations.Nullable;
  * @param toolCalls tool calls requested by the model, empty for a final answer
  * @param toolCallError why a tool call written as text could not be read, {@code null} if
  *     there was none or it was read
+ * @param providerState data the provider needs back with this answer in the history, such as
+ *     signed thinking blocks; {@code null} if it needs none
  */
 public record ChatCompletion(
     String content,
@@ -22,7 +24,8 @@ public record ChatCompletion(
     TokenUsage usage,
     Duration elapsed,
     List<ToolCall> toolCalls,
-    @Nullable String toolCallError) {
+    @Nullable String toolCallError,
+    @Nullable ProviderState providerState) {
 
   private static final String CANCELLED_MARKER = "\n[cancelled]";
   private static final String INTERRUPTED_MARKER = "\n[interrupted]";
@@ -36,9 +39,25 @@ public record ChatCompletion(
    * @param elapsed wall-clock duration
    * @param toolCalls requested tool calls
    * @param toolCallError why a tool call could not be read
+   * @param providerState data the provider needs back
    */
   public ChatCompletion {
     toolCalls = List.copyOf(toolCalls);
+  }
+
+  /**
+   * Creates the outcome of a turn without provider data.
+   *
+   * @param content answer text
+   * @param status how the turn ended
+   * @param usage token counters
+   * @param elapsed wall-clock duration
+   * @param toolCalls requested tool calls
+   * @param toolCallError why a tool call could not be read
+   */
+  public ChatCompletion(String content, TurnStatus status, TokenUsage usage, Duration elapsed,
+      List<ToolCall> toolCalls, @Nullable String toolCallError) {
+    this(content, status, usage, elapsed, toolCalls, toolCallError, null);
   }
 
   /**
@@ -52,7 +71,7 @@ public record ChatCompletion(
    */
   public ChatCompletion(String content, TurnStatus status, TokenUsage usage, Duration elapsed,
       List<ToolCall> toolCalls) {
-    this(content, status, usage, elapsed, toolCalls, null);
+    this(content, status, usage, elapsed, toolCalls, null, null);
   }
 
   /**
@@ -64,7 +83,7 @@ public record ChatCompletion(
    * @param elapsed wall-clock duration
    */
   public ChatCompletion(String content, TurnStatus status, TokenUsage usage, Duration elapsed) {
-    this(content, status, usage, elapsed, List.of(), null);
+    this(content, status, usage, elapsed, List.of(), null, null);
   }
 
   /**

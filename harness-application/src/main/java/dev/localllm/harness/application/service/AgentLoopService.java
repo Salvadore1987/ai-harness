@@ -153,7 +153,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
     List<ToolCall> calls = completion.status() == TurnStatus.COMPLETED
         ? requestedCalls(completion) : List.of();
     conversationPort.append(command.sessionId(),
-        ChatMessage.assistant(completion.historyContent(), calls));
+        ChatMessage.assistant(completion.historyContent(), calls, completion.providerState()));
     if (!thinking.isEmpty()) {
       conversationPort.recordThinking(command.sessionId(), thinking.toString());
     }

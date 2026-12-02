@@ -72,8 +72,8 @@ public class SendMessageService implements SendMessageUseCase {
     sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
         command.provider(), command.model(), command.text());
     conversationPort.append(command.sessionId(), userMessage);
-    conversationPort.append(
-        command.sessionId(), new ChatMessage(Role.ASSISTANT, completion.historyContent()));
+    conversationPort.append(command.sessionId(), ChatMessage.assistant(
+        completion.historyContent(), List.of(), completion.providerState()));
     if (!thinking.isEmpty()) {
       conversationPort.recordThinking(command.sessionId(), thinking.toString());
     }

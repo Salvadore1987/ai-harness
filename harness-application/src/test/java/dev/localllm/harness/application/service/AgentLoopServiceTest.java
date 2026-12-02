@@ -29,6 +29,7 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -86,6 +87,27 @@ class AgentLoopServiceTest {
     assertThat(request.messages().getFirst().content()).endsWith("Working directory: " + CWD);
     assertThat(tools.executed()).isEmpty();
     assertThat(catalog.find(sessionId)).isPresent();
+  }
+
+  @Test
+  void execute_WithProviderState_StoresItWithEachAnswerAndSendsItBack() {
+    // Arrange
+    ProviderState state = new ProviderState(LlmProvider.ANTHROPIC, "{\"blocks\":[]}");
+    ToolCall call = new ToolCall("c1", "glob", "{}");
+    chatModel.returnProviderState(state).thenCall(call).thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    service.execute(command("List files"));
+
+    // Assert
+    assertThat(conversation.history(sessionId))
+        .filteredOn(message -> message.role() == Role.ASSISTANT)
+        .extracting(ChatMessage::providerState)
+        .containsExactly(state, state);
+    assertThat(chatModel.requests().getLast().messages())
+        .filteredOn(message -> message.role() == Role.ASSISTANT)
+        .extracting(ChatMessage::providerState)
+        .containsExactly(state);
   }
 
   @Test

@@ -22,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -207,6 +208,29 @@ class JsonlSessionStorageTest {
             + "\"argsJson\":\"{\\\"path\\\":\\\"Calc.java\\\"}\"}]");
     assertThat(fileLines().get(2)).contains("\"role\":\"TOOL_RESULT\"",
         "\"callId\":\"call_1\"", "\"toolName\":\"read_file\"");
+  }
+
+  @Test
+  void conversationAdapter_WithProviderState_StoresItAndKeepsItAfterCompaction()
+      throws IOException {
+    // Arrange
+    ChatMemoryConversationAdapter adapter = adapter();
+    ProviderState state = new ProviderState(LlmProvider.ANTHROPIC, "{\"prefix\":\"abc\"}");
+    ChatMessage answer = ChatMessage.assistant("Done", List.of(), state);
+    adapter.append(sessionId, new ChatMessage(Role.USER, "first"));
+    adapter.append(sessionId, new ChatMessage(Role.ASSISTANT, "old"));
+    adapter.append(sessionId, new ChatMessage(Role.USER, "second"));
+    adapter.append(sessionId, answer);
+
+    // Act
+    adapter.compact(sessionId, "summary", 2);
+
+    // Assert
+    assertThat(adapter().history(sessionId)).containsExactly(
+        new ChatMessage(Role.SYSTEM, "summary"), new ChatMessage(Role.USER, "second"), answer);
+    assertThat(fileLines().get(3)).contains(
+        "\"providerState\":{\"provider\":\"ANTHROPIC\",\"data\":\"{\\\"prefix\\\":\\\"abc\\\"}\"}");
+    assertThat(fileLines().get(1)).doesNotContain("providerState");
   }
 
   @Test

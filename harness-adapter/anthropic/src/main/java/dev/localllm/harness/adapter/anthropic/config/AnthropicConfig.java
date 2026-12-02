@@ -3,6 +3,7 @@ package dev.localllm.harness.adapter.anthropic.config;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import org.jspecify.annotations.Nullable;
+import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
@@ -10,6 +11,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
+
+import dev.localllm.harness.adapter.anthropic.dto.StoredBlock;
+import dev.localllm.harness.adapter.anthropic.dto.StoredTurn;
 
 /**
  * Binds the Anthropic settings, creates the Claude API client and registers the reflection the
@@ -46,6 +50,9 @@ public class AnthropicConfig {
       hints.reflection().registerType(AnthropicProperties.class,
           MemberCategory.ACCESS_DECLARED_FIELDS, MemberCategory.INVOKE_DECLARED_METHODS,
           MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
+      // Jackson writes and reads the stored answers kept as provider state.
+      new BindingReflectionHintsRegistrar()
+          .registerReflectionHints(hints.reflection(), StoredTurn.class, StoredBlock.class);
     }
   }
 }

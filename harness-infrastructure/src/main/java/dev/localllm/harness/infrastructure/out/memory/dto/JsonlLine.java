@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code meta} — {@code sessionId}, {@code cwd}, {@code provider}, {@code model},
  *       {@code title}; files written before providers have no {@code provider}</li>
  *   <li>{@code message} — {@code role}, {@code content}; an assistant message may carry
- *       {@code toolCalls}, a {@code TOOL_RESULT} message carries {@code callId} and
- *       {@code toolName}</li>
+ *       {@code toolCalls} and {@code providerState}, a {@code TOOL_RESULT} message carries
+ *       {@code callId} and {@code toolName}</li>
  *   <li>{@code compaction} — {@code summary} and {@code replacedCount}, the number of leading
  *       messages it replaces</li>
  *   <li>{@code thinking} — {@code content} with the reasoning of a turn</li>
@@ -34,6 +34,7 @@ import org.jspecify.annotations.Nullable;
  * @param toolName tool of the answered call
  * @param summary compaction summary, empty if messages were dropped without one
  * @param replacedCount number of leading messages replaced by the compaction
+ * @param providerState provider data of an assistant message; files written before it have none
  * @param createdAt time the line was written
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -51,6 +52,7 @@ public record JsonlLine(
     @Nullable String toolName,
     @Nullable String summary,
     @Nullable Integer replacedCount,
+    @Nullable JsonlProviderState providerState,
     Instant createdAt) {
 
   /** Type of the session metadata line. */

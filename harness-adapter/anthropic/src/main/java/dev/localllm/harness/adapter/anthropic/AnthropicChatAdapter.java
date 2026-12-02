@@ -1,6 +1,7 @@
 package dev.localllm.harness.adapter.anthropic;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -12,6 +13,7 @@ import java.util.function.Consumer;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.http.AsyncStreamResponse;
 import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.MessageParam;
 import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.RawContentBlockDeltaEvent;
 import com.anthropic.models.messages.RawContentBlockStartEvent;
@@ -20,6 +22,7 @@ import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.anthropic.models.messages.RefusalStopDetails;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.ThinkingConfigAdaptive;
+import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.Usage;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -27,9 +30,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
+import dev.localllm.harness.adapter.anthropic.dto.StoredTurn;
 import dev.localllm.harness.adapter.anthropic.mapper.ChatMessageAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.ToolSpecAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.UsageAnthropicMapper;
+import dev.localllm.harness.adapter.anthropic.thinking.ContentBlockRecorder;
+import dev.localllm.harness.adapter.anthropic.thinking.HistoryAssembler;
+import dev.localllm.harness.adapter.anthropic.thinking.StoredTurnCodec;
 import dev.localllm.harness.adapter.anthropic.toolcall.CollectedToolCalls;
 import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
 import dev.localllm.harness.adapter.anthropic.toolcall.ToolUseCollector;
@@ -38,6 +45,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.TurnStatus;
 
@@ -58,6 +66,10 @@ import dev.localllm.harness.application.model.TurnStatus;
  * end, so a cancellation returns at once, even while the request still waits for the response
  * headers, and closes the HTTP stream. A stream that breaks after the first chunk ends as
  * {@code INTERRUPTED}, as with Ollama.
+ *
+ * <p>A complete answer with thinking is returned with its content blocks as provider state, so
+ * the signed thinking goes back to the API with the answer in later requests; the
+ * {@link HistoryAssembler} sends it only while the request before it is unchanged.
  */
 @Component
 public class AnthropicChatAdapter {
@@ -71,6 +83,8 @@ public class AnthropicChatAdapter {
   private final UsageAnthropicMapper usageMapper;
   private final ToolInputValidator toolInputValidator;
   private final AnthropicErrorTranslator errorTranslator;
+  private final HistoryAssembler historyAssembler;
+  private final StoredTurnCodec storedTurnCodec;
   private final AtomicReference<ActiveTurn> activeTurn = new AtomicReference<>();
 
   /**
@@ -83,6 +97,8 @@ public class AnthropicChatAdapter {
    * @param usageMapper converts the token counters
    * @param toolInputValidator checks tool inputs against their schema
    * @param errorTranslator translates SDK failures
+   * @param historyAssembler builds the request messages with the thinking still valid
+   * @param storedTurnCodec stores answers with thinking as provider state
    */
   public AnthropicChatAdapter(
       AnthropicClient client,
@@ -91,7 +107,9 @@ public class AnthropicChatAdapter {
       ToolSpecAnthropicMapper toolMapper,
       UsageAnthropicMapper usageMapper,
       ToolInputValidator toolInputValidator,
-      AnthropicErrorTranslator errorTranslator) {
+      AnthropicErrorTranslator errorTranslator,
+      HistoryAssembler historyAssembler,
+      StoredTurnCodec storedTurnCodec) {
     this.client = client;
     this.properties = properties;
     this.messageMapper = messageMapper;
@@ -99,6 +117,8 @@ public class AnthropicChatAdapter {
     this.usageMapper = usageMapper;
     this.toolInputValidator = toolInputValidator;
     this.errorTranslator = errorTranslator;
+    this.historyAssembler = historyAssembler;
+    this.storedTurnCodec = storedTurnCodec;
   }
 
   /**
@@ -113,12 +133,16 @@ public class AnthropicChatAdapter {
     long startedAt = System.nanoTime();
     ActiveTurn turn = new ActiveTurn();
     activeTurn.set(turn);
-    TurnAccumulator accumulator = new TurnAccumulator(
-        chunkConsumer, new ToolUseCollector(request.tools(), toolInputValidator));
+    String system = messageMapper.toSystemPrompt(request.messages());
+    List<Tool> tools = toolMapper.toTools(request.tools());
+    HistoryAssembler.AssembledHistory history =
+        historyAssembler.assemble(system, tools, request.messages());
+    TurnAccumulator accumulator = new TurnAccumulator(chunkConsumer,
+        new ToolUseCollector(request.tools(), toolInputValidator), history.prefix());
     Optional<Throwable> failure;
     try {
-      AsyncStreamResponse<RawMessageStreamEvent> response =
-          client.async().messages().createStreaming(params(request));
+      AsyncStreamResponse<RawMessageStreamEvent> response = client.async().messages()
+          .createStreaming(params(request, system, tools, history.messages()));
       turn.attach(response);
       response.subscribe(new AsyncStreamResponse.Handler<RawMessageStreamEvent>() {
         @Override
@@ -163,11 +187,12 @@ public class AnthropicChatAdapter {
     }
   }
 
-  private MessageCreateParams params(ChatRequest request) {
+  private MessageCreateParams params(ChatRequest request, String system, List<Tool> tools,
+      List<MessageParam> messages) {
     MessageCreateParams.Builder builder = MessageCreateParams.builder()
         .model(request.model())
         .maxTokens(properties.maxTokens())
-        .messages(messageMapper.toMessageParams(request.messages()))
+        .messages(messages)
         .thinking(ThinkingConfigAdaptive.builder()
             .display(request.thinkingEnabled()
                 ? ThinkingConfigAdaptive.Display.SUMMARIZED
@@ -176,11 +201,10 @@ public class AnthropicChatAdapter {
         .outputConfig(OutputConfig.builder()
             .effort(OutputConfig.Effort.of(properties.effort().name().toLowerCase(Locale.ROOT)))
             .build());
-    String system = messageMapper.toSystemPrompt(request.messages());
     if (!system.isEmpty()) {
       builder.system(system);
     }
-    toolMapper.toTools(request.tools()).forEach(builder::addTool);
+    tools.forEach(builder::addTool);
     return builder.build();
   }
 
@@ -265,6 +289,8 @@ public class AnthropicChatAdapter {
 
     private final Consumer<ChatChunk> chunkConsumer;
     private final ToolUseCollector toolCalls;
+    private final String prefix;
+    private final ContentBlockRecorder blocks = new ContentBlockRecorder();
     private final StringBuilder content = new StringBuilder();
     private @Nullable Usage startUsage;
     private long outputTokens;
@@ -273,9 +299,11 @@ public class AnthropicChatAdapter {
     private boolean receivedChunks;
     private boolean sealed;
 
-    private TurnAccumulator(Consumer<ChatChunk> chunkConsumer, ToolUseCollector toolCalls) {
+    private TurnAccumulator(
+        Consumer<ChatChunk> chunkConsumer, ToolUseCollector toolCalls, String prefix) {
       this.chunkConsumer = chunkConsumer;
       this.toolCalls = toolCalls;
+      this.prefix = prefix;
     }
 
     /** Called on a thread of the SDK; events after the turn has ended are dropped. */
@@ -290,6 +318,7 @@ public class AnthropicChatAdapter {
     }
 
     private void acceptBlockStart(RawContentBlockStartEvent start) {
+      blocks.start(start);
       start.contentBlock().toolUse().ifPresent(toolUse -> {
         receivedChunks = true;
         toolCalls.start(start.index(), toolUse.id(), toolUse.name());
@@ -297,6 +326,7 @@ public class AnthropicChatAdapter {
     }
 
     private void acceptDelta(RawContentBlockDeltaEvent event) {
+      blocks.delta(event);
       event.delta().text().ifPresent(delta -> {
         content.append(delta.text());
         emit(new ChatChunk.Content(delta.text()));
@@ -339,12 +369,25 @@ public class AnthropicChatAdapter {
       TokenUsage usage = startUsage == null
           ? TokenUsage.EMPTY : usageMapper.toTokenUsage(startUsage, outputTokens);
       Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
-      if (status != TurnStatus.COMPLETED || !toolCalls.hasCalls()) {
+      if (status != TurnStatus.COMPLETED) {
         return new ChatCompletion(content.toString(), status, usage, elapsed);
       }
-      CollectedToolCalls collected = toolCalls.finish();
+      CollectedToolCalls collected = toolCalls.hasCalls()
+          ? toolCalls.finish() : new CollectedToolCalls(List.of(), null);
       return new ChatCompletion(content.toString(), status, usage, elapsed, collected.calls(),
-          collected.error());
+          collected.error(), collected.error() == null ? providerState() : null);
+    }
+
+    /**
+     * The answer as it must be sent back: only a complete answer with thinking whose tool
+     * calls were all read is stored, because its blocks are replayed as they are.
+     */
+    private @Nullable ProviderState providerState() {
+      if (!blocks.hasThinkingToKeep()) {
+        return null;
+      }
+      return storedTurnCodec.encode(
+          new StoredTurn(StoredTurnCodec.VERSION, prefix, blocks.blocks()));
     }
   }
 }
