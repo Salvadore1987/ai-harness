@@ -106,7 +106,8 @@ class OllamaModelCatalogAdapterIT {
     OllamaModelCatalogAdapter adapter = OllamaTestSupport.catalogAdapter("http://localhost:1");
 
     // Act & Assert
-    assertThatThrownBy(adapter::listModels).isInstanceOf(LlmUnavailableException.class);
+    assertThatThrownBy(() -> adapter.listModels())
+        .isInstanceOf(LlmUnavailableException.class);
   }
 
   private static void stubShow(String model, String body) {

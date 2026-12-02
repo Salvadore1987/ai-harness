@@ -1,10 +1,12 @@
 # Harness
 
-Локальный AI-агент для терминала. Работает с моделями Ollama, написан на Java 25, Spring Boot 4.1
-и Spring AI 2.0. Собирается в GraalVM native image и стартует за 0.05–0.15 с.
+AI-агент для терминала. Работает с локальными моделями Ollama и с моделями Claude через Claude
+API; провайдер выбирается прямо в консоли. Написан на Java 25, Spring Boot 4.1 и Spring AI 2.0. Собирается в GraalVM native image и стартует за 0.05–0.15 с.
 
 ## Возможности
 
+- **Два провайдера** — Ollama (локально) и Claude API; `/provider` переключает их без
+  перезапуска.
 - **Чат в терминале** — потоковый вывод, режим размышлений модели, отмена генерации по Ctrl+C.
 - **Одиночный запрос** — `-p "вопрос"` печатает ответ в stdout и завершается.
 - **Сессии** — каждый диалог сохраняется, его можно продолжить позже.
@@ -18,7 +20,9 @@
 
 - **GraalVM 25** (Oracle GraalVM или CE) — для сборки бинарника. Для разработки и тестов
   достаточно любого JDK 25.
-- **Ollama** с моделью: `ollama pull qwen3.5:27b`.
+- **Ollama** с моделью: `ollama pull qwen3.5:27b` — для провайдера `ollama`.
+- **Ключ Claude API** в `ANTHROPIC_API_KEY` — для провайдера `anthropic`. Без ключа harness
+  работает, но провайдер `anthropic` недоступен.
 
 ## Сборка
 
@@ -46,7 +50,9 @@ harness -p "Объясни, что такое CAP"                  # один �
 harness -p "Объясни, что такое CAP" > cap.md         # ответ в файл, размышления — в консоль
 harness --mode agent -p "Что делает Calc.add?"       # агент сам читает файлы
 harness --mode agent -p "Исправь Calc.add и запусти тесты"
-harness list                                         # установленные модели
+harness --provider anthropic                         # REPL с Claude (нужен ANTHROPIC_API_KEY)
+harness list                                         # модели провайдера по умолчанию
+harness list --provider anthropic                    # модели Claude
 harness ps                                           # модели, загруженные в память Ollama
 ```
 
@@ -54,7 +60,8 @@ harness ps                                           # модели, загру�
 
 | Опция | Назначение |
 |---|---|
-| `--model <тег>` | Модель на старте |
+| `--provider ollama\|anthropic` | Провайдер новой сессии; по умолчанию `HARNESS_PROVIDER`, при `--resume` — провайдер сессии |
+| `--model <тег>` | Модель на старте; по умолчанию — модель по умолчанию провайдера |
 | `--cwd <каталог>` | Рабочая директория |
 | `--resume [ID]` | Продолжить последнюю сессию директории или указанную |
 | `--mode chat\|agent` | Режим работы |
@@ -63,8 +70,10 @@ harness ps                                           # модели, загру�
 | `-p`, `--print <запрос>` | Один запрос без REPL; код выхода 0 или 1 |
 | `--help`, `--version` | Справка и версия |
 
-Подкоманды `list [префикс]` и `ps [префикс]` печатают таблицу моделей и завершаются. `ps`
-дополнительно показывает размер, долю GPU, окно контекста и время до выгрузки.
+Подкоманды `list [--provider P] [префикс]` и `ps [префикс]` печатают таблицу моделей и
+завершаются. `list` отмечает `*` модель по умолчанию провайдера; для недоступного провайдера
+завершается с кодом 1. `ps` работает только с Ollama и дополнительно показывает размер, долю GPU,
+окно контекста и время до выгрузки.
 
 ### Команды REPL
 
@@ -79,9 +88,10 @@ harness ps                                           # модели, загру�
 | `/compact` | Сжать историю вручную |
 | `/context` | Сколько контекста занято |
 | `/save [файл]` | Сохранить последний ответ в файл |
-| `/model [имя]` | Сменить модель; без имени — список установленных |
-| `/list [префикс]` | Установленные модели |
-| `/ps [префикс]` | Модели, загруженные в память Ollama |
+| `/provider [имя]` | Сменить провайдера (`ollama`, `anthropic`) в новой сессии; без имени — список провайдеров |
+| `/model [имя]` | Сменить модель активного провайдера; без имени — список |
+| `/list [префикс]` | Модели активного провайдера |
+| `/ps [префикс]` | Модели, загруженные в память Ollama (только Ollama) |
 | `/think [on\|off]` | Режим размышлений |
 | `/mode [chat\|agent]` | Режим работы |
 | `/tools [префикс]` | Инструменты агента |
@@ -89,11 +99,32 @@ harness ps                                           # модели, загру�
 `@путь` прикладывает файл из рабочей директории, Tab дополняет путь. Многострочный ввод — `\` в
 конце строки или Alt+Enter.
 
+## Провайдеры
+
+| Провайдер | Модели | Модель по умолчанию | Что нужно |
+|---|---|---|---|
+| `ollama` | Установленные в Ollama | `qwen3.5:27b` (`HARNESS_MODEL`) | Запущенная Ollama |
+| `anthropic` | Claude из Models API | `claude-opus-5-5` (`HARNESS_ANTHROPIC_MODEL`) | `ANTHROPIC_API_KEY` |
+
+Стартовый провайдер — `--provider` или `HARNESS_PROVIDER` (по умолчанию `ollama`). В REPL
+`/provider` показывает провайдеров, их доступность и активного (`*`), а `/provider <имя>`
+переключает. Смена провайдера всегда начинает новую сессию с моделью по умолчанию нового
+провайдера; история не переносится, предыдущую сессию можно продолжить через `/resume` — она
+вернётся к своему провайдеру и модели. `/list`, `/model` и `/context` работают с моделями
+активного провайдера.
+
+У Claude размышления включены всегда (adaptive thinking): `/think off` и `--no-think` только
+скрывают их текст, глубину задаёт `HARNESS_ANTHROPIC_EFFORT`. Агент с Claude использует
+нативный вызов инструментов; режим `text-json` для Claude не поддерживается. Серверные
+инструменты Anthropic (web search, code execution) и prompt caching не используются. Почему так
+устроено — [ADR-006](docs/adr/ADR-006-runtime-llm-providers.md).
+
 ## Сессии
 
-Сессии хранятся в `~/.harness/sessions/<id>.jsonl`. Когда история занимает 80 % окна модели,
-старая часть заменяется сводкой. Фактическое окно читается из `ollama ps`. Последние сообщения,
-умещающиеся в четверть окна, остаются дословно.
+Сессии хранятся в `~/.harness/sessions/<id>.jsonl` вместе с провайдером и моделью. Когда
+история занимает 80 % окна модели, старая часть заменяется сводкой. Окно Ollama читается из
+`ollama ps`, окно Claude — из `max_input_tokens` Models API. Последние сообщения, умещающиеся в
+четверть окна, остаются дословно.
 
 Последний ответ сохраняется в файл командой `/save [файл]`. Без имени файл называется
 `answer-<время>.md`. В режиме `agent` можно попросить словами: «сохрани этот текст в notes.md».
@@ -185,14 +216,15 @@ harness:
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `HARNESS_MODEL` | `qwen3.5:27b` | Модель на старте |
+| `HARNESS_PROVIDER` | `ollama` | Провайдер на старте: `ollama` или `anthropic` |
+| `HARNESS_MODEL` | `qwen3.5:27b` | Модель Ollama по умолчанию |
 | `HARNESS_OLLAMA_BASE_URL` | `http://localhost:11434` | Адрес Ollama |
-| `HARNESS_NUM_CTX` | `65536` | Окно контекста; применяется при загрузке модели |
+| `HARNESS_NUM_CTX` | `65536` | Окно контекста Ollama; применяется при загрузке модели |
 | `HARNESS_COMPACT_THRESHOLD` | `0.8` | Доля окна, при которой история сжимается |
 | `HARNESS_KEEP_TAIL_SHARE` | `0.25` | Доля окна под сообщения, которые остаются дословно |
 | `HARNESS_CHARS_PER_TOKEN` | `3.5` | Символов на токен для оценки |
 | `HARNESS_KEEP_ALIVE` | `30m` | Сколько Ollama держит модель в памяти |
-| `HARNESS_TEMPERATURE` | `0.2` | Температура |
+| `HARNESS_TEMPERATURE` | `0.2` | Температура Ollama |
 | `HARNESS_THINKING_ENABLED` | `true` | Режим размышлений на старте |
 | `HARNESS_THINKING_DISPLAY` | `stream` | `stream` — текст рассуждений, `summary` — одна строка |
 | `HARNESS_THINKING_PERSIST` | `false` | Писать рассуждения в файл сессии |
@@ -202,17 +234,25 @@ harness:
 | `HARNESS_TOOLS_SHELL` | `/bin/zsh` | Оболочка для `run_command` |
 | `HARNESS_TOOLS_COMMAND_TIMEOUT` | `120s` | Таймаут `run_command` |
 | `HARNESS_TOOLS_HTTP_TIMEOUT` | `30s` | Таймаут `http_fetch` |
-| `HARNESS_DEFAULT_TOOL_CALL_MODE` | `native` | Режим вызова инструментов по умолчанию |
+| `HARNESS_DEFAULT_TOOL_CALL_MODE` | `native` | Режим вызова инструментов Ollama по умолчанию |
 | `HARNESS_MCP_REQUEST_TIMEOUT` | `30s` | Таймаут запроса к MCP-серверу |
+| `ANTHROPIC_API_KEY` | — | Ключ Claude API; без него провайдер `anthropic` недоступен |
+| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Адрес Claude API |
+| `HARNESS_ANTHROPIC_MODEL` | `claude-opus-5-5` | Модель Claude по умолчанию |
+| `HARNESS_ANTHROPIC_MAX_TOKENS` | `64000` | Предел токенов ответа Claude (1–128000) |
+| `HARNESS_ANTHROPIC_EFFORT` | `high` | Глубина размышлений Claude: `low`, `medium`, `high`, `xhigh`, `max` |
+| `HARNESS_ANTHROPIC_FALLBACK_CONTEXT_LENGTH` | `HARNESS_NUM_CTX` | Окно Claude, если Models API не сообщил `max_input_tokens` |
 | `HARNESS_HOME` | `~/.harness` | Сессии, история ввода, логи, `config.yml`, `mcp.json` |
 
-Логи пишутся только в `~/.harness/logs/harness.log`: консоль занята диалогом.
+Логи пишутся только в `~/.harness/logs/harness.log`: консоль занята диалогом. Ключ Claude API
+не попадает ни в логи, ни в сообщения об ошибках.
 
 ## Тесты
 
 ```bash
-./gradlew test                                         # unit, WireMock и ArchUnit, без Ollama
+./gradlew test                                         # unit, WireMock и ArchUnit, без Ollama и Claude API
 ./gradlew test -PincludeTags=live                      # против локальной Ollama с qwen3.5:27b
+./gradlew :harness-adapter:anthropic:test -PincludeTags=live  # против Claude API, нужен ANTHROPIC_API_KEY
 ./gradlew :harness-bootstrap:test -PincludeTags=native # собирает образ и проверяет бинарник
 ```
 
@@ -221,9 +261,9 @@ harness:
 | Модуль | Содержимое |
 |---|---|
 | `harness-application` | Ядро без фреймворков: модели, порты, use case'ы, мапперы |
-| `harness-infrastructure` | Адаптеры: CLI, консоль, хранение сессий, инструменты, MCP-клиент |
+| `harness-infrastructure` | Адаптеры: CLI, консоль, хранение сессий, инструменты, MCP-клиент, маршрутизация провайдеров |
 | `harness-adapter:ollama` | Провайдер Ollama (Spring AI) |
-| `harness-adapter:anthropic` | Провайдер Claude (Anthropic Java SDK), пока каркас |
+| `harness-adapter:anthropic` | Провайдер Claude (Anthropic Java SDK) |
 | `harness-bootstrap` | Точка входа, конфигурация Spring, сборка `bootJar` и native image |
 
 ## Документация

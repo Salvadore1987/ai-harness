@@ -6,9 +6,11 @@ import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
 import dev.localllm.harness.application.exception.LlmUnavailableException;
+import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -121,7 +123,7 @@ class HarnessCommandTest {
   @Test
   void execute_PrintModeWhenOllamaDown_ReportsAndExitsWithOne() {
     // Arrange
-    context.chatModel.failWith(new LlmUnavailableException("http://localhost:11434",
+    context.chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
         new IllegalStateException("refused")));
 
     // Act
@@ -146,10 +148,51 @@ class HarnessCommandTest {
   }
 
   @Test
+  void execute_PrintModeWithProviderAnthropic_SendsToItsDefaultModel() {
+    // Arrange
+    CliTestContext anthropicContext = new CliTestContext(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
+    anthropicContext.chatModel.respondWith(new ChatChunk.Content("hi"));
+
+    // Act
+    int exitCode = new CommandLine(anthropicContext.command())
+        .execute("--provider", "ANTHROPIC", "-p", "say hi");
+
+    // Assert
+    assertThat(exitCode).isZero();
+    ChatRequest request = anthropicContext.chatModel.requests().getFirst();
+    assertThat(request.provider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(request.model()).isEqualTo("claude-opus-5-5");
+  }
+
+  @Test
+  void execute_PrintModeWithUnavailableProvider_ReportsAndExitsWithOne() {
+    // Act
+    int exitCode = new CommandLine(context.command())
+        .execute("--provider", "anthropic", "-p", "hi");
+
+    // Assert
+    assertThat(exitCode).isOne();
+    assertThat(context.chatModel.requests()).isEmpty();
+    assertThat(context.terminal.plainText())
+        .contains("✗ Провайдер anthropic недоступен: задайте ANTHROPIC_API_KEY");
+  }
+
+  @Test
+  void execute_WithUnknownProvider_FailsWithUsageError() {
+    // Act
+    int exitCode = new CommandLine(context.command()).execute("--provider", "openai", "-p", "hi");
+
+    // Assert
+    assertThat(exitCode).isNotZero();
+    assertThat(context.chatModel.requests()).isEmpty();
+  }
+
+  @Test
   void execute_PrintModeWithResume_ContinuesLatestSessionAndItsModel() {
     // Arrange
     SessionId stored = SessionId.newId();
-    context.catalog.register(new SessionInfo(stored, CliTestContext.CWD,
+    context.catalog.register(new SessionInfo(stored, CliTestContext.CWD, LlmProvider.OLLAMA,
         "codellama:7b-instruct", "earlier", Instant.parse("2026-10-29T10:00:00Z"), 2));
     context.conversation.append(stored, new ChatMessage(Role.USER, "earlier question"));
     context.conversation.append(stored, new ChatMessage(Role.ASSISTANT, "earlier answer"));
@@ -191,6 +234,33 @@ class HarnessCommandTest {
   }
 
   @Test
+  void execute_ListSubcommandWithProviderAnthropic_PrintsClaudeModels() {
+    // Arrange
+    CliTestContext anthropicContext = new CliTestContext(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
+
+    // Act
+    int exitCode = anthropicContext.commandLine().execute("list", "--provider", "anthropic");
+
+    // Assert
+    assertThat(exitCode).isZero();
+    assertThat(anthropicContext.terminal.plainText())
+        .contains("* claude-opus-5-5")
+        .doesNotContain("qwen3.5:27b");
+  }
+
+  @Test
+  void execute_ListSubcommandWithUnavailableProvider_ReportsAndExitsWithOne() {
+    // Act
+    int exitCode = context.commandLine().execute("list", "--provider", "anthropic");
+
+    // Assert
+    assertThat(exitCode).isOne();
+    assertThat(context.terminal.plainText())
+        .contains("Провайдер anthropic недоступен: задайте ANTHROPIC_API_KEY");
+  }
+
+  @Test
   void execute_PsSubcommand_PrintsLoadedModelsAndExitsWithZero() {
     // Act
     int exitCode = context.commandLine().execute("ps");
@@ -204,7 +274,7 @@ class HarnessCommandTest {
   void execute_PsSubcommandWhenOllamaDown_ReportsAndExitsWithOne() {
     // Arrange
     context.runningModels.failWith(
-        new LlmUnavailableException("http://localhost:11434", new IllegalStateException()));
+        new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434", new IllegalStateException()));
 
     // Act
     int exitCode = context.commandLine().execute("ps");

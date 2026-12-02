@@ -1,6 +1,7 @@
 package dev.localllm.harness.infrastructure.out.memory.mapper;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.mapstruct.Mapper;
@@ -12,6 +13,7 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.ToolCall;
 
@@ -20,6 +22,9 @@ import dev.localllm.harness.application.model.ToolCall;
  */
 @Mapper
 public interface ChatMessageMemoryMapper {
+
+  /** Metadata key of the {@link ProviderState} of an assistant message. */
+  String PROVIDER_STATE = "harnessProviderState";
 
   /**
    * Converts a Spring AI history into core messages, keeping the order.
@@ -42,6 +47,8 @@ public interface ChatMessageMemoryMapper {
       case ASSISTANT -> AssistantMessage.builder()
           .content(message.content())
           .toolCalls(toSpringAiToolCalls(message.toolCalls()))
+          .properties(message.providerState() == null
+              ? Map.of() : Map.of(PROVIDER_STATE, message.providerState()))
           .build();
       case TOOL_RESULT -> ToolResponseMessage.builder()
           .responses(List.of(new ToolResponseMessage.ToolResponse(
@@ -66,8 +73,10 @@ public interface ChatMessageMemoryMapper {
         yield new ChatMessage(Role.TOOL_RESULT, response.responseData(), List.of(),
             response.id(), response.name());
       }
-      case AssistantMessage assistant ->
-          ChatMessage.assistant(text, toToolCalls(assistant.getToolCalls()));
+      case AssistantMessage assistant -> ChatMessage.assistant(text,
+          toToolCalls(assistant.getToolCalls()),
+          assistant.getMetadata().get(PROVIDER_STATE) instanceof ProviderState state
+              ? state : null);
       case SystemMessage ignored -> new ChatMessage(Role.SYSTEM, text);
       default -> new ChatMessage(Role.USER, text);
     };

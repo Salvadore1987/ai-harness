@@ -23,8 +23,12 @@ public class ModelErrorHandler implements CliExceptionHandler {
   @Override
   public String describe(Throwable error) {
     if (error instanceof ModelNotFoundException notFound) {
-      return "Модель " + notFound.getModel() + " не найдена. Выполните: ollama pull "
-          + notFound.getModel();
+      String model = notFound.getModel();
+      return switch (notFound.getProvider()) {
+        case OLLAMA -> "Модель " + model + " не найдена. Выполните: ollama pull " + model;
+        case ANTHROPIC ->
+            "Модель " + model + " не найдена в Claude API. Доступные модели: /list";
+      };
     }
     return "Режим размышлений недоступен: " + error.getMessage();
   }

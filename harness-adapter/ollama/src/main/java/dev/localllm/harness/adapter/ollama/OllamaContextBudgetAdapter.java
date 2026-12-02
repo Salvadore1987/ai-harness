@@ -9,7 +9,6 @@ import org.springframework.web.client.RestClientException;
 
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.adapter.ollama.dto.OllamaRunningModels;
-import dev.localllm.harness.application.port.out.ContextBudgetPort;
 
 /**
  * Reads the context window of a loaded model from {@code GET /api/ps}.
@@ -19,7 +18,7 @@ import dev.localllm.harness.application.port.out.ContextBudgetPort;
  * is therefore only a fallback for a model that is not loaded or a server that cannot be asked.
  */
 @Component
-public class OllamaContextBudgetAdapter implements ContextBudgetPort {
+public class OllamaContextBudgetAdapter {
 
   private static final Logger log = LoggerFactory.getLogger(OllamaContextBudgetAdapter.class);
 
@@ -37,7 +36,13 @@ public class OllamaContextBudgetAdapter implements ContextBudgetPort {
     this.configuredContextLength = properties.context().numCtx();
   }
 
-  @Override
+  /**
+   * Returns the context window the model is loaded with, or the configured one if it is not
+   * loaded.
+   *
+   * @param model model tag
+   * @return context window in tokens
+   */
   public int contextLength(String model) {
     try {
       return psClient.runningModels().stream()

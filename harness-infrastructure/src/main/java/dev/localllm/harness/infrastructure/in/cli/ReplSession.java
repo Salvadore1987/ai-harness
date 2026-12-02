@@ -5,11 +5,13 @@ import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
+import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
- * Mutable state of one CLI run: current session, model and display flags.
+ * Mutable state of one CLI run: current session, provider, model and display flags.
  */
 public final class ReplSession {
 
@@ -17,6 +19,7 @@ public final class ReplSession {
   private final boolean verbose;
   private @Nullable SessionId sessionId;
   private @Nullable String title;
+  private LlmProvider provider = LlmProvider.OLLAMA;
   private String model;
   private boolean thinkingEnabled;
   private boolean thinkingSupported = true;
@@ -58,13 +61,14 @@ public final class ReplSession {
   }
 
   /**
-   * Switches to a stored session.
+   * Switches to a stored session and its provider; the model is applied by the caller.
    *
    * @param resumed the session to continue
    */
   public void resume(SessionSummaryResult resumed) {
     this.sessionId = resumed.sessionId();
     this.title = resumed.title();
+    this.provider = resumed.provider();
   }
 
   /**
@@ -75,6 +79,26 @@ public final class ReplSession {
   public void startNew(SessionId newSessionId) {
     this.sessionId = newSessionId;
     this.title = null;
+  }
+
+  /**
+   * Switches to a validated provider and its default model; the model is validated by the
+   * caller, the session is started by the caller.
+   *
+   * @param selected the provider and its default model
+   */
+  public void applyProvider(ProviderResult selected) {
+    this.provider = selected.provider();
+    this.model = selected.defaultModel();
+  }
+
+  /**
+   * Provider of the current session.
+   *
+   * @return provider
+   */
+  public LlmProvider getProvider() {
+    return provider;
   }
 
   /**

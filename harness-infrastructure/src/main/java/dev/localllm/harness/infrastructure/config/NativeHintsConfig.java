@@ -10,6 +10,7 @@ import org.springframework.context.annotation.ImportRuntimeHints;
 
 import dev.localllm.harness.infrastructure.out.mcp.dto.McpServersFile;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
+import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlToolCall;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
@@ -47,7 +48,7 @@ public class NativeHintsConfig {
 
     /** Read and written by Jackson. */
     private static final Class<?>[] JSON_TYPES = {
-        JsonlLine.class, JsonlToolCall.class, McpServersFile.class,
+        JsonlLine.class, JsonlToolCall.class, JsonlProviderState.class, McpServersFile.class,
     };
 
     @Override

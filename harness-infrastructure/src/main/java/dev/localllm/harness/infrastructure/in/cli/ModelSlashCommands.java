@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
+import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
@@ -53,10 +54,20 @@ public class ModelSlashCommands {
    */
   public void model(ReplSession session, String argument) {
     if (argument.isEmpty()) {
-      modelListPrinter.printInstalled("", session.getModel());
+      modelListPrinter.printInstalled(session.getProvider(), "", session.getModel());
     } else {
       switchModel(session, argument);
     }
+  }
+
+  /**
+   * Validates the model the session has just switched to, for example after {@code /resume},
+   * and applies its capabilities.
+   *
+   * @param session CLI state with the provider and model to validate
+   */
+  public void applySessionModel(ReplSession session) {
+    switchModel(session, session.getModel());
   }
 
   /**
@@ -66,15 +77,23 @@ public class ModelSlashCommands {
    * @param argument name prefix, empty for all models
    */
   public void list(ReplSession session, String argument) {
-    modelListPrinter.printInstalled(argument, session.getModel());
+    modelListPrinter.printInstalled(session.getProvider(), argument, session.getModel());
   }
 
   /**
-   * {@code /ps [prefix]}: lists the models loaded into memory by Ollama.
+   * {@code /ps [prefix]}: lists the models loaded into memory by Ollama; other providers run
+   * their models remotely.
    *
+   * @param session CLI state with the current provider
    * @param argument name prefix, empty for all loaded models
    */
-  public void ps(String argument) {
+  public void ps(ReplSession session, String argument) {
+    if (session.getProvider() != LlmProvider.OLLAMA) {
+      println("/ps не поддерживается провайдером "
+          + LlmProviderConverter.displayName(session.getProvider())
+          + ": модели работают на стороне API");
+      return;
+    }
     modelListPrinter.printRunning(argument);
   }
 
@@ -101,7 +120,8 @@ public class ModelSlashCommands {
   }
 
   private void switchModel(ReplSession session, String model) {
-    ModelSummaryResult selected = switchModelUseCase.execute(mapper.toSwitchModelCommand(model));
+    ModelSummaryResult selected =
+        switchModelUseCase.execute(mapper.toSwitchModelCommand(session, model));
     boolean thinkingDisabled = session.applyModel(selected);
     StringBuilder notice = new StringBuilder();
     if (thinkingDisabled) {

@@ -7,11 +7,14 @@
 
 - Бинарник `harness` — macOS на Apple Silicon (arm64). Это самостоятельный исполняемый файл:
   **JDK и GraalVM для запуска не нужны.**
-- Запущенная [Ollama](https://ollama.com) с моделью:
+- Хотя бы один провайдер:
+  - запущенная [Ollama](https://ollama.com) с моделью:
 
-  ```bash
-  ollama pull qwen3.5:27b
-  ```
+    ```bash
+    ollama pull qwen3.5:27b
+    ```
+
+  - ключ Claude API в `ANTHROPIC_API_KEY` — для провайдера `anthropic`.
 
 ## Где лежит бинарник
 
@@ -70,12 +73,15 @@ harness                                   # интерактивный REPL
 harness -p "Объясни, что такое CAP"       # один запрос: ответ в stdout, код выхода 0/1
 harness --mode agent                      # REPL в агентном режиме: модель читает и правит файлы
 harness --resume                          # продолжить последнюю сессию этого каталога
-harness list                              # установленные модели и их возможности
+harness --provider anthropic              # REPL с Claude (нужен ANTHROPIC_API_KEY)
+harness list                              # модели провайдера по умолчанию и их возможности
+harness list --provider anthropic         # модели Claude
 harness ps                                # модели в памяти Ollama: размер, GPU, контекст, выгрузка
 ```
 
 Подкоманды `list` и `ps` печатают таблицу и сразу выходят (код 0, при ошибке 1), сессию не
-открывают. Обе принимают префикс имени: `harness list qwen`.
+открывают. Обе принимают префикс имени: `harness list qwen`. `list --provider P` показывает
+модели указанного провайдера, для недоступного — код 1; `ps` работает только с Ollama.
 
 ```text
 $ harness ps
@@ -85,7 +91,8 @@ qwen3.5:27b                         20 GB 100% GPU          32768  через 9 
 
 | Опция | Назначение |
 |---|---|
-| `--model <тег>` | Модель Ollama вместо `qwen3.5:27b` |
+| `--provider ollama\|anthropic` | Провайдер новой сессии, по умолчанию `HARNESS_PROVIDER` (`ollama`); `--resume` продолжает провайдера сессии |
+| `--model <тег>` | Модель вместо модели по умолчанию провайдера (`qwen3.5:27b` у Ollama, `claude-opus-5-5` у Claude) |
 | `--cwd <каталог>` | Рабочая директория вместо текущей |
 | `--mode chat\|agent` | Режим на старте, по умолчанию `chat` |
 | `--resume [ID]` | Продолжить последнюю сессию каталога или указанную |
@@ -108,20 +115,29 @@ qwen3.5:27b                         20 GB 100% GPU          32768  через 9 
 ```bash
 HARNESS_OLLAMA_BASE_URL=http://gpu-box:11434 harness   # Ollama на другой машине
 HARNESS_MODEL=qwen3.5:27b HARNESS_NUM_CTX=32768 harness
+ANTHROPIC_API_KEY=sk-ant-... HARNESS_PROVIDER=anthropic harness
 ```
 
 ```yaml
 # ~/.harness/config.yml
 harness:
+  provider: ollama          # или anthropic — нужен ANTHROPIC_API_KEY
   model: qwen3.5:27b
   thinking:
     display: summary
+  anthropic:
+    model: claude-opus-5-5
+    effort: high
 ```
+
+Ключ Claude API лучше держать в переменной окружения `ANTHROPIC_API_KEY`, а не в
+`config.yml`.
 
 Ограничение native image: включение и выключение компонентов (`@ConditionalOnProperty`,
 например `harness.cli.enabled` или `spring.ai.mcp.client.enabled`) зафиксировано при сборке
 и из `config.yml` не меняется. Адреса, таймауты, модели, MCP-подключения и заголовки
-меняются как обычно.
+меняются как обычно. Оба провайдера всегда собраны в бинарник, активный выбирается при
+запуске и командой `/provider` — пересборка для этого не нужна.
 
 ## Файлы на диске
 
@@ -143,7 +159,9 @@ harness:
 | `cannot execute binary file` / `Bad CPU type` | Бинарник собран под другую платформу; соберите на этой машине |
 | macOS: «невозможно проверить разработчика» | `xattr -d com.apple.quarantine <путь>` |
 | Ошибка соединения с Ollama | Ollama запущена, адрес совпадает с `HARNESS_OLLAMA_BASE_URL` |
-| Модель не найдена | `ollama pull <тег>`, тег совпадает с `--model` / `HARNESS_MODEL` |
+| Модель не найдена | `ollama pull <тег>`, тег совпадает с `--model` / `HARNESS_MODEL`; для Claude — `harness list --provider anthropic` |
+| «Провайдер anthropic недоступен» | Задайте `ANTHROPIC_API_KEY`; если ключ задан — Claude API его отклонил, проверьте ключ |
+| «Claude API недоступен на …» | Сеть и `ANTHROPIC_BASE_URL` |
 | Настройка из `config.yml` не действует | Проверьте отступы YAML; условные компоненты не переключаются (см. выше) |
 
 Подробности ошибок — в `~/.harness/logs/harness.log`.

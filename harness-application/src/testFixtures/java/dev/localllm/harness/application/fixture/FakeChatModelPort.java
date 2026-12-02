@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -31,6 +32,7 @@ public final class FakeChatModelPort implements ChatModelPort {
   private TurnStatus status = TurnStatus.COMPLETED;
   private TokenUsage usage = new TokenUsage(12, 34);
   private @Nullable RuntimeException failure;
+  private @Nullable ProviderState providerState;
   private int cancelCount;
 
   /**
@@ -102,6 +104,17 @@ public final class FakeChatModelPort implements ChatModelPort {
   }
 
   /**
+   * Returns the given provider data with every answer, as a provider with signed thinking does.
+   *
+   * @param state provider data to return
+   * @return this fake
+   */
+  public FakeChatModelPort returnProviderState(ProviderState state) {
+    this.providerState = state;
+    return this;
+  }
+
+  /**
    * Throws the given exception instead of streaming.
    *
    * @param exception exception to throw
@@ -128,7 +141,7 @@ public final class FakeChatModelPort implements ChatModelPort {
       }
     }
     return new ChatCompletion(content.toString(), status, usage, Duration.ofMillis(250),
-        step.calls(), step.toolCallError());
+        step.calls(), step.toolCallError(), providerState);
   }
 
   @Override

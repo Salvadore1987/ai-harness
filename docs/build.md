@@ -11,6 +11,7 @@
 | GraalVM 25 с `native-image` (Oracle GraalVM или CE) | Только для `nativeCompile` |
 | ~7 ГБ свободной памяти | Сборка native image |
 | Ollama с моделью | Только для тестов с тегом `live` |
+| `ANTHROPIC_API_KEY` | Только для `AnthropicLiveIT` (тег `live`); без ключа тест пропускается |
 
 Gradle ставить не нужно — используется wrapper (`./gradlew`, Gradle 9.2.1). JDK и GraalVM Gradle
 находит сам как toolchain по версии из `gradle/libs.versions.toml` (`jdk = "25"`); для
@@ -28,8 +29,8 @@ Gradle ставить не нужно — используется wrapper (`./g
 |---|---|
 | `./gradlew build` | Компиляция, тесты, все проверки качества, покрытие, jar-файлы |
 | `./gradlew check` | То же без сборки jar |
-| `./gradlew test` | Unit-, WireMock- и ArchUnit-тесты, без Ollama |
-| `./gradlew test -PincludeTags=live` | Тесты против локальной Ollama с `qwen3.5:27b` |
+| `./gradlew test` | Unit-, WireMock- и ArchUnit-тесты, без Ollama и Claude API |
+| `./gradlew test -PincludeTags=live` | Тесты против локальной Ollama с `qwen3.5:27b` и, при заданном ключе, Claude API |
 | `./gradlew :harness-bootstrap:test -PincludeTags=native` | Собирает образ и прогоняет смоук-тест бинарника |
 | `./gradlew :harness-bootstrap:bootJar` | `harness-bootstrap/build/libs/harness.jar` для запуска на JVM |
 | `./gradlew :harness-bootstrap:nativeCompile` | Бинарник `harness-bootstrap/build/native/nativeCompile/harness` |
@@ -52,7 +53,7 @@ harness-bootstrap ──► harness-infrastructure ─────────�
 | `harness-infrastructure` | `java-library`, `java-test-fixtures` | Адаптеры: CLI (Picocli + JLine), MCP (Spring AI), консоль, память, инструменты, файлы |
 | `harness-adapter` | — | Родитель модулей LLM-провайдеров, без кода |
 | `harness-adapter:ollama` | `java-library`, `java-test-fixtures` | Провайдер Ollama (Spring AI): чат, каталог моделей, `/ps`, бюджет контекста, режимы вызова инструментов, `OllamaProperties` |
-| `harness-adapter:anthropic` | `java-library` | Провайдер Claude (Anthropic Java SDK); пока каркас |
+| `harness-adapter:anthropic` | `java-library` | Провайдер Claude (Anthropic Java SDK): чат, каталог моделей, бюджет контекста, перевод ошибок, состояние thinking, `AnthropicProperties` |
 | `harness-bootstrap` | Spring Boot, GraalVM Native Build Tools, Spring AOT | Точка входа, `BeanConfig`, `application.yml`, Log4j2, `bootJar`, `nativeCompile` |
 
 Зависимость направлена только внутрь. Модуль провайдера зависит только от ядра — не от
@@ -95,7 +96,7 @@ Spring Boot 4.1 и Spring AI 2.0, которые подключаются кор
 | Checkstyle | `config/checkstyle/checkstyle.xml` | Строка до 100 символов, отступ 2 пробела, без `*`-импортов, обязательные фигурные скобки, Javadoc публичных типов и методов, именование; ноль предупреждений |
 | PMD | `config/pmd/ruleset.xml` | Сложность метода: цикломатическая 10, когнитивная 15, NPath 200, вложенность `if` 3; пустые `catch`, неиспользуемые поля, методы и переменные |
 | SpotBugs | `config/spotbugs/exclude.xml` | Ошибки уровня HIGH; HTML-отчёт в `build/reports/spotbugs` |
-| JaCoCo | `build.gradle.kts` модулей | Покрытие строк: application ≥ 80 %, infrastructure и adapter:ollama ≥ 50 %, весь проект ≥ 60 % |
+| JaCoCo | `build.gradle.kts` модулей | Покрытие строк: application ≥ 80 %, infrastructure, adapter:ollama и adapter:anthropic ≥ 50 %, весь проект ≥ 60 % |
 
 Сгенерированный код в проверки не попадает: `*MapperImpl` (MapStruct) исключены из PMD,
 SpotBugs и покрытия, код Spring AOT — из Checkstyle, PMD и SpotBugs.

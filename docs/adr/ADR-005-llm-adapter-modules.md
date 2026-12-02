@@ -98,4 +98,4 @@ Ollama — 50 %, оба модуля входят в общий порог 60 % 
 - Live-тесты запускаются через `./gradlew test -PincludeTags=live`: в `check` с этим фильтром
   обычные тесты исключены, и пороги JaCoCo модулей не выполняются.
 - Код Claude-адаптера пишется в `harness-adapter:anthropic` (provider-plan, шаги 7–8); ADR о
-  провайдерах в runtime — ADR-006.
+  провайдерах в runtime — [ADR-006](ADR-006-runtime-llm-providers.md).

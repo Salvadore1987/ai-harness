@@ -21,6 +21,8 @@ import org.springframework.ai.chat.messages.UserMessage;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -103,7 +105,33 @@ class JsonlSessionStorageTest {
 
     // Act & Assert
     assertThat(repository.readSession(id())).contains(
-        new SessionInfo(sessionId, Path.of("/work/project"), "qwen3.5:27b", "Explain", NOW, 2));
+        new SessionInfo(sessionId, Path.of("/work/project"), LlmProvider.OLLAMA, "qwen3.5:27b",
+            "Explain", NOW, 2));
+  }
+
+  @Test
+  void readSession_OfAnthropicSession_RestoresItsProvider() throws IOException {
+    // Arrange
+    repository.writeMeta(new SessionInfo(sessionId, Path.of("/work/project"),
+        LlmProvider.ANTHROPIC, "claude-opus-5-5", "Explain", NOW, 0));
+
+    // Act & Assert
+    assertThat(Files.readString(file())).contains("\"provider\":\"ANTHROPIC\"");
+    assertThat(repository.readSession(id())).map(SessionInfo::provider)
+        .contains(LlmProvider.ANTHROPIC);
+  }
+
+  @Test
+  void readSession_OfFileWithoutProvider_TreatsItAsOllama() throws IOException {
+    // Arrange
+    Files.createDirectories(file().getParent());
+    Files.writeString(file(), "{\"type\":\"meta\",\"sessionId\":\"" + id()
+        + "\",\"cwd\":\"/work/project\",\"model\":\"qwen3.5:27b\",\"title\":\"Old\","
+        + "\"createdAt\":\"2026-10-29T10:00:00Z\"}\n", StandardCharsets.UTF_8);
+
+    // Act & Assert
+    assertThat(repository.readSession(id())).map(SessionInfo::provider)
+        .contains(LlmProvider.OLLAMA);
   }
 
   @Test
@@ -183,6 +211,29 @@ class JsonlSessionStorageTest {
   }
 
   @Test
+  void conversationAdapter_WithProviderState_StoresItAndKeepsItAfterCompaction()
+      throws IOException {
+    // Arrange
+    ChatMemoryConversationAdapter adapter = adapter();
+    ProviderState state = new ProviderState(LlmProvider.ANTHROPIC, "{\"prefix\":\"abc\"}");
+    ChatMessage answer = ChatMessage.assistant("Done", List.of(), state);
+    adapter.append(sessionId, new ChatMessage(Role.USER, "first"));
+    adapter.append(sessionId, new ChatMessage(Role.ASSISTANT, "old"));
+    adapter.append(sessionId, new ChatMessage(Role.USER, "second"));
+    adapter.append(sessionId, answer);
+
+    // Act
+    adapter.compact(sessionId, "summary", 2);
+
+    // Assert
+    assertThat(adapter().history(sessionId)).containsExactly(
+        new ChatMessage(Role.SYSTEM, "summary"), new ChatMessage(Role.USER, "second"), answer);
+    assertThat(fileLines().get(3)).contains(
+        "\"providerState\":{\"provider\":\"ANTHROPIC\",\"data\":\"{\\\"prefix\\\":\\\"abc\\\"}\"}");
+    assertThat(fileLines().get(1)).doesNotContain("providerState");
+  }
+
+  @Test
   void saveAll_WithDifferentToolResults_DetectsChangedPrefix() throws IOException {
     // Arrange
     ChatMemoryConversationAdapter adapter = adapter();
@@ -206,10 +257,10 @@ class JsonlSessionStorageTest {
     JsonlSessionCatalogAdapter catalog = new JsonlSessionCatalogAdapter(repository);
     SessionId newer = SessionId.newId();
     catalog.register(info());
-    catalog.register(new SessionInfo(newer, Path.of("/work/project"), "qwen3.5:27b", "Newer",
-        NOW.plusSeconds(60), 0));
-    catalog.register(new SessionInfo(SessionId.newId(), Path.of("/work/other"), "qwen3.5:27b",
-        "Elsewhere", NOW, 0));
+    catalog.register(new SessionInfo(newer, Path.of("/work/project"), LlmProvider.OLLAMA,
+        "qwen3.5:27b", "Newer", NOW.plusSeconds(60), 0));
+    catalog.register(new SessionInfo(SessionId.newId(), Path.of("/work/other"), LlmProvider.OLLAMA,
+        "qwen3.5:27b", "Elsewhere", NOW, 0));
 
     // Act
     List<SessionInfo> sessions = catalog.list(Path.of("/work/project"));
@@ -248,7 +299,8 @@ class JsonlSessionStorageTest {
   }
 
   private SessionInfo info() {
-    return new SessionInfo(sessionId, Path.of("/work/project"), "qwen3.5:27b", "Explain", NOW, 0);
+    return new SessionInfo(
+        sessionId, Path.of("/work/project"), LlmProvider.OLLAMA, "qwen3.5:27b", "Explain", NOW, 0);
   }
 
   private String id() {

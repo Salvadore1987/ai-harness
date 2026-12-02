@@ -14,7 +14,6 @@ import dev.localllm.harness.adapter.ollama.mapper.ModelInfoOllamaMapper;
 import dev.localllm.harness.adapter.ollama.toolcall.ToolCallModeResolver;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
-import dev.localllm.harness.application.port.out.ModelCatalogPort;
 
 /**
  * Reads installed models and their capabilities from {@code /api/tags} and {@code /api/show}.
@@ -24,7 +23,7 @@ import dev.localllm.harness.application.port.out.ModelCatalogPort;
  * describes the tools in the prompt.
  */
 @Component
-public class OllamaModelCatalogAdapter implements ModelCatalogPort {
+public class OllamaModelCatalogAdapter {
 
   private final OllamaApi ollamaApi;
   private final ModelInfoOllamaMapper mapper;
@@ -50,7 +49,11 @@ public class OllamaModelCatalogAdapter implements ModelCatalogPort {
     this.toolCallModes = toolCallModes;
   }
 
-  @Override
+  /**
+   * Returns all installed models.
+   *
+   * @return installed models with their capabilities
+   */
   public List<ModelInfo> listModels() {
     List<OllamaApi.Model> models;
     try {
@@ -65,7 +68,12 @@ public class OllamaModelCatalogAdapter implements ModelCatalogPort {
         .toList();
   }
 
-  @Override
+  /**
+   * Looks up one installed model.
+   *
+   * @param name model tag
+   * @return the model, or empty if it is not installed
+   */
   public Optional<ModelInfo> findModel(String name) {
     try {
       OllamaApi.ShowModelResponse response =
