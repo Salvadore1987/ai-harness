@@ -105,14 +105,37 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
    пайпах: в stdout три валидные строки JSON-RPC, код выхода 0. Тестов 453 (+25),
    `./gradlew build` зелёный.
 
-4. **Java: запросы без стриминга.**
-   - [ ] `session.start`, `session.resume`, `session.list`, `session.purge`,
+4. ✅ **Java: запросы без стриминга.**
+   - ✅ `session.start`, `session.resume`, `session.list`, `session.purge`,
      `session.compact`.
-   - [ ] `session.history`: новый query в `harness-application`, если подходящего порта нет
+   - ✅ `session.history`: новый query в `harness-application`, если подходящего порта нет
      (роли, текст, вызовы инструментов), с unit-тестами на фейках.
-   - [ ] `provider.list` / `provider.switch`, `model.list` / `model.switch`, `model.running`, `model.stop`.
-   - [ ] `thinking.toggle`, `mode.set`, `tools.list`, `context.usage`, `answer.save`.
-   - [ ] MapStruct-мапперы протокол ↔ Command/Query/Result; unit-тесты мапперов и диспетчера.
+   - ✅ `provider.list` / `provider.switch`, `model.list` / `model.switch`, `model.running`, `model.stop`.
+   - ✅ `thinking.toggle`, `mode.set`, `tools.list`, `context.usage`, `answer.save`.
+   - ✅ MapStruct-мапперы протокол ↔ Command/Query/Result; unit-тесты мапперов и диспетчера.
+
+   *Итог и отличия от плана:* 17 методов в `in/rpc/method`, по классу на метод; params и
+   results — records в `dto/`, преобразования — `RpcMapper` (обёртки списков вида
+   `{sessions: [...]}` и `ListSessionsCriteria` написаны default-методами: MapStruct не строит
+   bean из единственного параметра-`Iterable`, а `Path` им является). В application — новый
+   `GetSessionHistoryQuery` (`SessionHistoryCriteria` → `HistoryMessageResult` с
+   `ToolCallResult`): сообщения без `system` (сводка сжатия тоже скрыта), неизвестная сессия —
+   `SessionNotFoundException`. `RpcConnection` теперь хранит состояние под `ReentrantLock`
+   (`withState`, `withSession`, `replaceState`); меняющие методы работают с копией
+   (`SessionState.copyIn` / `copy`) и подменяют состояние только после успеха (ADR-007
+   дополнен). Выбор модели и режима как в REPL — `RpcSessionSettings`: модель без thinking
+   выключает его, без инструментов возвращает режим chat. Уточнения протокола (раздел ниже
+   обновлён): методы списков (`provider.list`, `model.list`, `model.running`, `model.stop`,
+   `tools.list`) работают и без сессии; 300003 до `session.start` получают только методы,
+   которым нужна текущая сессия, — новое `NoActiveSessionException` с кодом
+   `SessionNotFoundException`, текст «Сессия не начата…»; `cwd` — абсолютный путь к
+   существующей директории, иначе `-32602`; `provider.switch` на активного провайдера ничего не
+   меняет; `mode.set agent` и `session.start` с `mode: agent` на модели без инструментов —
+   `-32602`; `model.running` у Anthropic — пустой список, `model.stop` — `300005`. DTO
+   протокола добавлены в `NativeHintsConfig`. Тесты: `GetSessionHistoryQueryServiceTest` (3),
+   `RpcSessionMethodsTest` (15) и `RpcModelMethodsTest` (18) — диспетчер с реальными
+   сервисами на фейках портов, `RpcMapperTest` (+8), `SessionStateTest` (+2). Тестов 499 (+46),
+   `./gradlew build` зелёный.
 
 5. **Java: ход и стриминг.**
    - [ ] `turn.send` (chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`) сразу
@@ -244,7 +267,7 @@ interface SessionSummary {        // SessionSummaryResult
 | `session.start` | `{cwd, provider?, model?, mode?}` | `SessionState` | `StartSessionUseCase` |
 | `session.resume` | `{cwd, reference}` (id или префикс) | `SessionState` | `ResumeSessionUseCase` |
 | `session.list` | `{cwd}` | `{sessions: SessionSummary[]}`, свежие сверху | `ListSessionsQuery` |
-| `session.history` | `{sessionId}` | `{messages: HistoryMessage[]}` | новый query (шаг 4) |
+| `session.history` | `{sessionId}` | `{messages: HistoryMessage[]}` | `GetSessionHistoryQuery` |
 | `session.purge` | `{cwd}` | `{deletedCount}` | `PurgeSessionsUseCase` (текущая сессия сохраняется) |
 | `session.compact` | — | `Compaction` | `CompactSessionUseCase` |
 | `turn.send` | `{text}` | `{turnId}` | chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`; `@путь` разворачивает `FileMentionExpander` |
@@ -261,8 +284,26 @@ interface SessionSummary {        // SessionSummaryResult
 | `context.usage` | — | `{usedTokens, budgetTokens, percent}` | `GetContextUsageQuery` |
 | `answer.save` | `{path, skipCurrentTurn?}` | `{file, characters}` | `SaveAnswerUseCase` |
 
-Методы без `cwd` работают с текущей сессией. Пока её нет (до `session.start` или
-`session.resume`), они получают ошибку `300003`: GUI начинает сессию при выборе проекта.
+Методы, которым нужна текущая сессия (`session.compact`, `provider.switch`, `model.switch`,
+`thinking.toggle`, `mode.set`, `context.usage`, `answer.save`), до `session.start` или
+`session.resume` получают ошибку `300003`: GUI начинает сессию при выборе проекта. Методы
+списков (`provider.list`, `model.list`, `model.running`, `model.stop`, `tools.list`) работают и
+без сессии — с провайдером, выбранным при `initialize`.
+
+Уточнения к таблице:
+
+- `cwd` — абсолютный путь к существующей директории, иначе `-32602`. В `session.list` его можно
+  опустить: тогда берётся директория текущего состояния.
+- `session.start`: `provider`, `model`, `mode` по умолчанию — как у текущего состояния; новый
+  провайдер приносит свою модель по умолчанию, если `model` не указан. Модель проверяется; если
+  она не умеет thinking, он выключается. При ошибке любого шага состояние не меняется.
+- `session.resume`: провайдер и модель — из сохранённой сессии, режим и thinking сохраняются;
+  без `reference` — последняя сессия директории.
+- `provider.switch` на уже активного провайдера ничего не меняет и сессию не начинает.
+- `model.switch` на модель без инструментов возвращает режим `chat`; `mode.set` и
+  `session.start` с `agent` на такой модели — ошибка `-32602`.
+- `model.running` у Anthropic возвращает пустой список, `model.stop` — ошибку `300005`.
+- `session.history` неизвестной сессии — `300003`; `sessionId` не UUID — `-32602`.
 
 ```ts
 interface ProviderSummary { provider: Provider; available: boolean; active: boolean; defaultModel: string }

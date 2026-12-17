@@ -4,18 +4,51 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.factory.Mappers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
+import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
+import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
+import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
+import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderInfo;
+import dev.localllm.harness.application.service.CompactSessionService;
+import dev.localllm.harness.application.service.ContextMeter;
+import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
+import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
+import dev.localllm.harness.application.service.ListRunningModelsQueryService;
+import dev.localllm.harness.application.service.ListSessionsQueryService;
+import dev.localllm.harness.application.service.ListToolsQueryService;
+import dev.localllm.harness.application.service.PurgeSessionsService;
+import dev.localllm.harness.application.service.ResumeSessionService;
+import dev.localllm.harness.application.service.SaveAnswerService;
+import dev.localllm.harness.application.service.StartSessionService;
+import dev.localllm.harness.application.service.StopModelService;
+import dev.localllm.harness.application.service.SwitchModelService;
+import dev.localllm.harness.application.service.SwitchProviderService;
+import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.config.RpcConfig;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcAgentErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcErrorReporter;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcFallbackErrorHandler;
@@ -26,8 +59,25 @@ import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProviderErrorHandl
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcSessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcEnvelopeMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
+import dev.localllm.harness.infrastructure.in.rpc.method.AnswerSaveMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ContextUsageMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.InitializeMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ModeSetMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ModelListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ModelRunningMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ModelStopMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ModelSwitchMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ProviderListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ProviderSwitchMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionCompactMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionHistoryMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionPurgeMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionResumeMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionStartMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ShutdownMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ThinkingToggleMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ToolsListMethod;
 
 /**
  * RPC adapter wired to the real application services over in-memory port fakes.
@@ -38,6 +88,8 @@ final class RpcTestContext {
       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
           + "\"params\":{\"protocolVersion\":\"1\",\"client\":\"test\"}}";
   static final String SHUTDOWN = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"shutdown\"}";
+  static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.25, 4.0);
+  static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-29T16:30:51Z"), ZoneOffset.UTC);
 
   final JsonMapper jsonMapper = new RpcConfig().rpcJsonMapper();
   final HarnessProperties properties = TestProperties.create(Path.of("build/harness-home"), false);
@@ -49,19 +101,149 @@ final class RpcTestContext {
           new RpcSessionErrorHandler(), new RpcAgentErrorHandler(), new RpcProviderErrorHandler(),
           new RpcFallbackErrorHandler()),
       envelopes);
-  final FakeProviderCatalogPort providers = new FakeProviderCatalogPort(
-      FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC_UNAVAILABLE);
+  final FakeProviderCatalogPort providers;
+  final FakeModelCatalogPort models =
+      new FakeModelCatalogPort(FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA)
+          .withModels(LlmProvider.ANTHROPIC, FakeModelCatalogPort.CLAUDE);
+  final FakeRunningModelsPort runningModels =
+      new FakeRunningModelsPort(FakeRunningModelsPort.QWEN);
+  final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
+  final InMemoryConversationPort conversation = new InMemoryConversationPort();
+  final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
+  final FakeChatModelPort chatModel = new FakeChatModelPort();
+  final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
+      .withMcpTool("mcp__fs__list_directory", "fs");
+
+  private final TurnApplicationMapper applicationMapper =
+      Mappers.getMapper(TurnApplicationMapper.class);
+  private final ContextMeter meter = new ContextMeter(new FixedContextBudgetPort(65536), POLICY);
+  private @Nullable RpcDispatcher dispatcher;
+  private int nextId = 100;
+
+  /** Ollama is available, Anthropic has no API key. */
+  RpcTestContext() {
+    this(FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC_UNAVAILABLE);
+  }
+
+  /**
+   * Context with the given providers.
+   *
+   * @param providers providers of this run
+   */
+  RpcTestContext(ProviderInfo... providers) {
+    this.providers = new FakeProviderCatalogPort(providers);
+  }
 
   RpcDispatcher dispatcher() {
-    InitializeMethod initialize = new InitializeMethod(
-        new ListProvidersQueryService(providers, Mappers.getMapper(TurnApplicationMapper.class)),
-        connection, mapper, properties);
-    return new RpcDispatcher(List.of(initialize, new ShutdownMethod()), connection,
-        errorReporter, envelopes, jsonMapper);
+    RpcDispatcher current = dispatcher;
+    if (current == null) {
+      current = new RpcDispatcher(methods(), connection, errorReporter, envelopes, jsonMapper);
+      dispatcher = current;
+    }
+    return current;
+  }
+
+  private List<RpcMethod> methods() {
+    RpcSessionSettings settings =
+        new RpcSessionSettings(new SwitchModelService(models, applicationMapper), mapper);
+    StartSessionService start = new StartSessionService(applicationMapper);
+    SwitchProviderService switchProvider = new SwitchProviderService(providers, applicationMapper);
+    ListProvidersQueryService listProviders =
+        new ListProvidersQueryService(providers, applicationMapper);
+    return List.of(
+        new InitializeMethod(listProviders, connection, mapper, properties),
+        new ShutdownMethod(),
+        new SessionStartMethod(start, switchProvider, settings, connection, mapper),
+        new SessionResumeMethod(new ResumeSessionService(catalog, providers, applicationMapper),
+            settings, connection, mapper),
+        new SessionListMethod(
+            new ListSessionsQueryService(catalog, applicationMapper), connection, mapper),
+        new SessionHistoryMethod(
+            new GetSessionHistoryQueryService(catalog, conversation, applicationMapper), mapper),
+        new SessionPurgeMethod(
+            new PurgeSessionsService(catalog, applicationMapper), connection, mapper),
+        new SessionCompactMethod(new CompactSessionService(
+            new ConversationCompactor(conversation, chatModel, meter), applicationMapper),
+            connection, mapper),
+        new ProviderListMethod(listProviders, connection, mapper),
+        new ProviderSwitchMethod(switchProvider, start, settings, connection, mapper),
+        new ModelListMethod(
+            new ListModelsQueryService(models, runningModels, applicationMapper),
+            connection, mapper),
+        new ModelSwitchMethod(settings, connection, mapper),
+        new ModelRunningMethod(
+            new ListRunningModelsQueryService(runningModels, applicationMapper),
+            connection, mapper),
+        new ModelStopMethod(
+            new StopModelService(runningModels, applicationMapper), connection, mapper),
+        new ThinkingToggleMethod(
+            new ToggleThinkingService(models, applicationMapper), connection, mapper),
+        new ModeSetMethod(settings, connection, mapper),
+        new ToolsListMethod(new ListToolsQueryService(tools, applicationMapper), mapper),
+        new ContextUsageMethod(
+            new GetContextUsageQueryService(conversation, meter, applicationMapper),
+            connection, mapper),
+        new AnswerSaveMethod(
+            new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
+            connection, mapper));
   }
 
   RpcServer server() {
     return new RpcServer(dispatcher(), new NdjsonWriter(jsonMapper));
+  }
+
+  /**
+   * Initializes the client, as the reading thread would.
+   *
+   * @return this context
+   */
+  RpcTestContext initialized() {
+    dispatcher().execute(dispatcher().parse(INITIALIZE));
+    return this;
+  }
+
+  /**
+   * Runs one request through the dispatcher on the calling thread, so calls run in order.
+   *
+   * @param method method name
+   * @param params params object as JSON, {@code null} for none
+   * @return the response as JSON
+   */
+  JsonNode call(String method, @Nullable String params) {
+    String line = "{\"jsonrpc\":\"2.0\",\"id\":" + nextId++ + ",\"method\":\"" + method + "\""
+        + (params == null ? "" : ",\"params\":" + params) + "}";
+    RpcRequest request = dispatcher().parse(line);
+    return jsonMapper.valueToTree(dispatcher().execute(request));
+  }
+
+  /**
+   * Runs one request and returns its result, failing on an error response.
+   *
+   * @param method method name
+   * @param params params object as JSON, {@code null} for none
+   * @return the {@code result} member
+   */
+  JsonNode result(String method, @Nullable String params) {
+    JsonNode response = call(method, params);
+    if (!response.has("result")) {
+      throw new AssertionError(method + " failed: " + response);
+    }
+    return response.path("result");
+  }
+
+  /**
+   * Runs one request that must fail and returns its error.
+   *
+   * @param method method name
+   * @param params params object as JSON, {@code null} for none
+   * @return the {@code error} member
+   */
+  JsonNode error(String method, @Nullable String params) {
+    JsonNode response = call(method, params);
+    if (!response.has("error")) {
+      throw new AssertionError(method + " did not fail: " + response);
+    }
+    return response.path("error");
   }
 
   /**
@@ -79,6 +261,16 @@ final class RpcTestContext {
         .map(jsonMapper::readTree)
         .toList();
     return new Session(exitCode, messages);
+  }
+
+  /**
+   * JSON text of a path, for params.
+   *
+   * @param path path
+   * @return quoted, escaped path
+   */
+  String json(Path path) {
+    return jsonMapper.writeValueAsString(path.toString());
   }
 
   /**

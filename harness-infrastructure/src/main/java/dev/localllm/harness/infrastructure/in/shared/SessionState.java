@@ -42,6 +42,34 @@ public final class SessionState {
   }
 
   /**
+   * A state in another directory with the same provider, model, mode, thinking and model
+   * capabilities, and no session yet. Changes to the copy do not touch this state.
+   *
+   * @param directory directory the copy works in
+   * @return the copy
+   */
+  public SessionState copyIn(Path directory) {
+    SessionState copy = new SessionState(model, thinkingEnabled, directory);
+    copy.provider = provider;
+    copy.thinkingSupported = thinkingSupported;
+    copy.toolsSupported = toolsSupported;
+    copy.mode = mode;
+    return copy;
+  }
+
+  /**
+   * A copy of this state in the same directory, with the same session.
+   *
+   * @return the copy
+   */
+  public SessionState copy() {
+    SessionState copy = copyIn(workingDirectory);
+    copy.sessionId = sessionId;
+    copy.title = title;
+    return copy;
+  }
+
+  /**
    * Current session, {@code null} until the first session is started.
    *
    * @return session identifier

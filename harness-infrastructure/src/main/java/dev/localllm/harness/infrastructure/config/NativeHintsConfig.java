@@ -8,16 +8,45 @@ import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
+import dev.localllm.harness.infrastructure.in.rpc.dto.AnswerSaveParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModeSetParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelStopParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSwitchParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.PrefixParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSwitchParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.PurgeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcErrorData;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcFailure;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SavedAnswerDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDirectoryParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionResumeParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStartParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ShutdownResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.StoppedModelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingToggleParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ToolCallDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ToolListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ToolSummaryDto;
 import dev.localllm.harness.infrastructure.out.mcp.dto.McpServersFile;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
@@ -62,6 +91,15 @@ public class NativeHintsConfig {
         RpcRequest.class, RpcSuccess.class, RpcFailure.class, RpcError.class, RpcErrorData.class,
         InitializeParams.class, InitializeResult.class, ProviderSummaryDto.class,
         SessionStateDto.class, ShutdownResult.class,
+        AnswerSaveParams.class, CompactionDto.class, ContextUsageDto.class, HistoryMessageDto.class,
+        ModeSetParams.class, ModelListResult.class, ModelStopParams.class, ModelSummaryDto.class,
+        ModelSwitchParams.class, PrefixParams.class, ProviderListResult.class,
+        ProviderSwitchParams.class, PurgeResult.class, RunningModelDto.class,
+        RunningModelListResult.class, SavedAnswerDto.class, SessionDirectoryParams.class,
+        SessionHistoryParams.class, SessionHistoryResult.class, SessionListResult.class,
+        SessionResumeParams.class, SessionStartParams.class, SessionSummaryDto.class,
+        StoppedModelDto.class, ThinkingResult.class, ThinkingToggleParams.class, ToolCallDto.class,
+        ToolListResult.class, ToolSummaryDto.class,
     };
 
     @Override

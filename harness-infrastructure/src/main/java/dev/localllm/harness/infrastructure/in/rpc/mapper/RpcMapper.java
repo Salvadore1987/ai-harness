@@ -1,31 +1,87 @@
 package dev.localllm.harness.infrastructure.in.rpc.mapper;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.NullValueCheckStrategy;
 
+import dev.localllm.harness.application.dto.command.CompactSessionCommand;
+import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
+import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
+import dev.localllm.harness.application.dto.command.SaveAnswerCommand;
+import dev.localllm.harness.application.dto.command.StartSessionCommand;
+import dev.localllm.harness.application.dto.command.StopModelCommand;
+import dev.localllm.harness.application.dto.command.SwitchModelCommand;
+import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
+import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
+import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
+import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
+import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
+import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
+import dev.localllm.harness.application.dto.query.ListToolsCriteria;
+import dev.localllm.harness.application.dto.query.SessionHistoryCriteria;
+import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.HistoryMessageResult;
+import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
+import dev.localllm.harness.application.dto.result.PurgedSessionsResult;
+import dev.localllm.harness.application.dto.result.RunningModelResult;
+import dev.localllm.harness.application.dto.result.SavedAnswerResult;
+import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.dto.result.StoppedModelResult;
+import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
+import dev.localllm.harness.application.dto.result.ToolCallResult;
+import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.ToolSource;
+import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
+import dev.localllm.harness.infrastructure.in.rpc.RpcProtocolException;
+import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.PurgeResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SavedAnswerDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.StoppedModelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ToolCallDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ToolListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ToolSummaryDto;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Converts between the protocol records and the application commands, queries and results.
  *
- * <p>Enumerations go over the wire in lower case: {@code ollama}, {@code agent}.
+ * <p>Enumerations go over the wire in lower case: {@code ollama}, {@code agent},
+ * {@code tool_result}; time as ISO-8601 in UTC. A wire value that names no constant is an
+ * {@link RpcProtocol#INVALID_PARAMS} error.
  */
 @Mapper(nullValueCheckStrategy = NullValueCheckStrategy.ALWAYS)
 public interface RpcMapper {
+
+  // ---- commands and queries ----
 
   /**
    * Builds the query for the provider list.
@@ -35,6 +91,159 @@ public interface RpcMapper {
    */
   @Mapping(target = "activeProvider", source = "activeProvider")
   ListProvidersCriteria toListProvidersCriteria(LlmProvider activeProvider);
+
+  /**
+   * Builds the command that starts a session.
+   *
+   * @param state conversation that gets the session
+   * @return command
+   */
+  StartSessionCommand toStartSessionCommand(SessionState state);
+
+  /**
+   * Builds the command that finds a stored session.
+   *
+   * @param workingDirectory project directory
+   * @param reference session id, its prefix, or empty for the latest session
+   * @return command
+   */
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "reference", source = "reference")
+  ResumeSessionCommand toResumeSessionCommand(Path workingDirectory, String reference);
+
+  /**
+   * Builds the query for the stored sessions of a directory. Written by hand: MapStruct takes a
+   * single {@link Path} parameter for an iterable source.
+   *
+   * @param workingDirectory project directory
+   * @return criteria
+   */
+  default ListSessionsCriteria toListSessionsCriteria(Path workingDirectory) {
+    return new ListSessionsCriteria(workingDirectory);
+  }
+
+  /**
+   * Builds the query for the history of a session.
+   *
+   * @param sessionId stored session
+   * @return criteria
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  SessionHistoryCriteria toSessionHistoryCriteria(SessionId sessionId);
+
+  /**
+   * Builds the command that deletes the sessions of a directory.
+   *
+   * @param workingDirectory project directory
+   * @param currentSessionId session to keep, {@code null} when there is none
+   * @return command
+   */
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "currentSessionId", source = "currentSessionId")
+  PurgeSessionsCommand toPurgeSessionsCommand(
+      Path workingDirectory, @Nullable SessionId currentSessionId);
+
+  /**
+   * Builds the command that compacts the current session.
+   *
+   * @param state conversation with a session
+   * @return command
+   */
+  CompactSessionCommand toCompactSessionCommand(SessionState state);
+
+  /**
+   * Builds the command that selects a provider.
+   *
+   * @param provider requested provider
+   * @return command
+   */
+  @Mapping(target = "provider", source = "provider")
+  SwitchProviderCommand toSwitchProviderCommand(LlmProvider provider);
+
+  /**
+   * Builds the command that validates a model of the provider of the conversation.
+   *
+   * @param state conversation
+   * @param model requested model tag
+   * @return command
+   */
+  @Mapping(target = "provider", source = "state.provider")
+  @Mapping(target = "model", source = "model")
+  SwitchModelCommand toSwitchModelCommand(SessionState state, String model);
+
+  /**
+   * Builds the query for the models of a provider.
+   *
+   * @param provider provider of the conversation
+   * @param namePrefix name filter, empty for every model
+   * @return criteria
+   */
+  @Mapping(target = "provider", source = "provider")
+  @Mapping(target = "namePrefix", source = "namePrefix")
+  ListModelsCriteria toListModelsCriteria(LlmProvider provider, String namePrefix);
+
+  /**
+   * Builds the query for the loaded models.
+   *
+   * @param namePrefix name filter, empty for every model
+   * @return criteria
+   */
+  @Mapping(target = "namePrefix", source = "namePrefix")
+  ListRunningModelsCriteria toListRunningModelsCriteria(String namePrefix);
+
+  /**
+   * Builds the command that unloads a model.
+   *
+   * @param target model name or process id
+   * @return command
+   */
+  @Mapping(target = "target", source = "target")
+  StopModelCommand toStopModelCommand(String target);
+
+  /**
+   * Builds the command that turns thinking on or off for the model of the conversation.
+   *
+   * @param state conversation
+   * @param enabled requested flag
+   * @return command
+   */
+  @Mapping(target = "provider", source = "state.provider")
+  @Mapping(target = "model", source = "state.model")
+  @Mapping(target = "enabled", source = "enabled")
+  ToggleThinkingCommand toToggleThinkingCommand(SessionState state, boolean enabled);
+
+  /**
+   * Builds the query for the available tools.
+   *
+   * @param namePrefix name filter, empty for every tool
+   * @return criteria
+   */
+  @Mapping(target = "namePrefix", source = "namePrefix")
+  ListToolsCriteria toListToolsCriteria(String namePrefix);
+
+  /**
+   * Builds the query for the context usage of the current session.
+   *
+   * @param state conversation with a session
+   * @return criteria
+   */
+  ContextUsageCriteria toContextUsageCriteria(SessionState state);
+
+  /**
+   * Builds the command that saves the last answer of the current session.
+   *
+   * @param state conversation with a session
+   * @param path file to write
+   * @param skipCurrentTurn whether to skip the answer of the running turn
+   * @return command
+   */
+  @Mapping(target = "sessionId", source = "state.sessionId")
+  @Mapping(target = "workingDirectory", source = "state.workingDirectory")
+  @Mapping(target = "path", source = "path")
+  @Mapping(target = "skipCurrentTurn", source = "skipCurrentTurn")
+  SaveAnswerCommand toSaveAnswerCommand(SessionState state, String path, boolean skipCurrentTurn);
+
+  // ---- results ----
 
   /**
    * Takes the provider and its default model from a summary.
@@ -51,6 +260,24 @@ public interface RpcMapper {
    * @return protocol record
    */
   ProviderSummaryDto toProviderSummaryDto(ProviderSummaryResult summary);
+
+  /**
+   * Converts the provider summaries.
+   *
+   * @param providers provider summaries
+   * @return protocol records
+   */
+  List<ProviderSummaryDto> toProviderSummaryDtos(List<ProviderSummaryResult> providers);
+
+  /**
+   * Builds the result of {@code provider.list}.
+   *
+   * @param providers provider summaries
+   * @return protocol record
+   */
+  default ProviderListResult toProviderListResult(List<ProviderSummaryResult> providers) {
+    return new ProviderListResult(toProviderSummaryDtos(providers));
+  }
 
   /**
    * Converts the conversation state.
@@ -78,6 +305,194 @@ public interface RpcMapper {
       List<ProviderSummaryResult> providers, SessionState state);
 
   /**
+   * Converts a stored session summary.
+   *
+   * @param summary session summary
+   * @return protocol record
+   */
+  SessionSummaryDto toSessionSummaryDto(SessionSummaryResult summary);
+
+  /**
+   * Converts the stored session summaries.
+   *
+   * @param sessions session summaries
+   * @return protocol records
+   */
+  List<SessionSummaryDto> toSessionSummaryDtos(List<SessionSummaryResult> sessions);
+
+  /**
+   * Builds the result of {@code session.list}.
+   *
+   * @param sessions session summaries, newest first
+   * @return protocol record
+   */
+  default SessionListResult toSessionListResult(List<SessionSummaryResult> sessions) {
+    return new SessionListResult(toSessionSummaryDtos(sessions));
+  }
+
+  /**
+   * Converts a tool call of the history.
+   *
+   * @param call tool call
+   * @return protocol record
+   */
+  ToolCallDto toToolCallDto(ToolCallResult call);
+
+  /**
+   * Converts a message of the history.
+   *
+   * @param message history message
+   * @return protocol record
+   */
+  HistoryMessageDto toHistoryMessageDto(HistoryMessageResult message);
+
+  /**
+   * Converts the messages of the history.
+   *
+   * @param messages history messages
+   * @return protocol records
+   */
+  List<HistoryMessageDto> toHistoryMessageDtos(List<HistoryMessageResult> messages);
+
+  /**
+   * Builds the result of {@code session.history}.
+   *
+   * @param messages history messages, oldest first
+   * @return protocol record
+   */
+  default SessionHistoryResult toSessionHistoryResult(List<HistoryMessageResult> messages) {
+    return new SessionHistoryResult(toHistoryMessageDtos(messages));
+  }
+
+  /**
+   * Converts the outcome of a purge.
+   *
+   * @param result purge outcome
+   * @return protocol record
+   */
+  PurgeResult toPurgeResult(PurgedSessionsResult result);
+
+  /**
+   * Converts the outcome of a compaction.
+   *
+   * @param result compaction outcome
+   * @return protocol record
+   */
+  CompactionDto toCompactionDto(CompactionResult result);
+
+  /**
+   * Converts a model summary.
+   *
+   * @param model model summary
+   * @return protocol record
+   */
+  ModelSummaryDto toModelSummaryDto(ModelSummaryResult model);
+
+  /**
+   * Converts the model summaries.
+   *
+   * @param models model summaries
+   * @return protocol records
+   */
+  List<ModelSummaryDto> toModelSummaryDtos(List<ModelSummaryResult> models);
+
+  /**
+   * Builds the result of {@code model.list}.
+   *
+   * @param models model summaries
+   * @return protocol record
+   */
+  default ModelListResult toModelListResult(List<ModelSummaryResult> models) {
+    return new ModelListResult(toModelSummaryDtos(models));
+  }
+
+  /**
+   * Converts a loaded model.
+   *
+   * @param model loaded model
+   * @return protocol record
+   */
+  RunningModelDto toRunningModelDto(RunningModelResult model);
+
+  /**
+   * Converts the loaded models.
+   *
+   * @param models loaded models
+   * @return protocol records
+   */
+  List<RunningModelDto> toRunningModelDtos(List<RunningModelResult> models);
+
+  /**
+   * Builds the result of {@code model.running}.
+   *
+   * @param models loaded models
+   * @return protocol record
+   */
+  default RunningModelListResult toRunningModelListResult(List<RunningModelResult> models) {
+    return new RunningModelListResult(toRunningModelDtos(models));
+  }
+
+  /**
+   * Converts an unloaded model.
+   *
+   * @param model unloaded model
+   * @return protocol record
+   */
+  StoppedModelDto toStoppedModelDto(StoppedModelResult model);
+
+  /**
+   * Converts the thinking flag.
+   *
+   * @param result applied flag
+   * @return protocol record
+   */
+  ThinkingResult toThinkingResult(ThinkingToggleResult result);
+
+  /**
+   * Converts a tool summary.
+   *
+   * @param tool tool summary
+   * @return protocol record
+   */
+  ToolSummaryDto toToolSummaryDto(ToolSummaryResult tool);
+
+  /**
+   * Converts the tool summaries.
+   *
+   * @param tools tool summaries
+   * @return protocol records
+   */
+  List<ToolSummaryDto> toToolSummaryDtos(List<ToolSummaryResult> tools);
+
+  /**
+   * Builds the result of {@code tools.list}.
+   *
+   * @param tools tool summaries
+   * @return protocol record
+   */
+  default ToolListResult toToolListResult(List<ToolSummaryResult> tools) {
+    return new ToolListResult(toToolSummaryDtos(tools));
+  }
+
+  /**
+   * Converts the context usage.
+   *
+   * @param usage context usage
+   * @return protocol record
+   */
+  ContextUsageDto toContextUsageDto(ContextUsageResult usage);
+
+  /**
+   * Converts a saved answer.
+   *
+   * @param saved saved answer
+   * @return protocol record
+   */
+  SavedAnswerDto toSavedAnswerDto(SavedAnswerResult saved);
+
+  // ---- wire values ----
+
+  /**
    * Wire name of a provider.
    *
    * @param provider provider
@@ -98,6 +513,26 @@ public interface RpcMapper {
   }
 
   /**
+   * Wire name of a message role.
+   *
+   * @param role role
+   * @return lower-case name, such as {@code tool_result}
+   */
+  default String toWireName(Role role) {
+    return role.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Wire name of a tool source.
+   *
+   * @param source tool source
+   * @return {@code builtin} or {@code mcp}
+   */
+  default String toWireName(ToolSource source) {
+    return source.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
    * Session id as text.
    *
    * @param sessionId session id
@@ -115,5 +550,65 @@ public interface RpcMapper {
    */
   default String toText(Path path) {
     return path.toString();
+  }
+
+  /**
+   * Time as ISO-8601 text in UTC.
+   *
+   * @param instant time
+   * @return text such as {@code 2026-10-29T10:00:00Z}
+   */
+  default String toText(Instant instant) {
+    return instant.toString();
+  }
+
+  /**
+   * Reads a provider from its wire name, case ignored.
+   *
+   * @param name {@code ollama} or {@code anthropic}
+   * @return provider
+   * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} for another name
+   */
+  default LlmProvider toProvider(String name) {
+    for (LlmProvider provider : LlmProvider.values()) {
+      if (toWireName(provider).equalsIgnoreCase(name.strip())) {
+        return provider;
+      }
+    }
+    throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
+        "Неизвестный провайдер " + name + ". Доступны: ollama, anthropic", null);
+  }
+
+  /**
+   * Reads a mode from its wire name, case ignored.
+   *
+   * @param name {@code chat} or {@code agent}
+   * @return mode
+   * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} for another name
+   */
+  default SessionMode toMode(String name) {
+    for (SessionMode mode : SessionMode.values()) {
+      if (toWireName(mode).equalsIgnoreCase(name.strip())) {
+        return mode;
+      }
+    }
+    throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
+        "Неизвестный режим " + name + ". Доступны: chat, agent", null);
+  }
+
+  /**
+   * Reads a full session id.
+   *
+   * @param text UUID text
+   * @return session id
+   * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} if it is not a UUID
+   */
+  default SessionId toSessionId(String text) {
+    try {
+      return new SessionId(UUID.fromString(text.strip()));
+    } catch (IllegalArgumentException e) {
+      throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
+          "sessionId должен быть полным идентификатором сессии: " + text, null);
+    }
   }
 }

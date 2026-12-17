@@ -18,7 +18,6 @@ import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocolException;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeParams;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
-import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * {@code initialize}: agrees on the protocol version and reports the providers and the
@@ -85,20 +84,22 @@ public class InitializeMethod implements RpcMethod {
               + RpcProtocol.VERSION + ". Обновите приложение",
           null);
     }
-    SessionState state = connection.state();
-    boolean first = !connection.isInitialized();
-    LlmProvider active = first ? properties.provider() : state.getProvider();
-    List<ProviderSummaryResult> providers =
-        listProvidersQuery.execute(mapper.toListProvidersCriteria(active));
-    if (first) {
-      providers.stream()
-          .filter(ProviderSummaryResult::active)
-          .findFirst()
-          .map(mapper::toProviderResult)
-          .ifPresent(state::applyProvider);
-    }
-    connection.markInitialized();
-    log.info("RPC client {} initialized with protocol {}", request.client(), clientVersion);
-    return mapper.toInitializeResult(RpcProtocol.VERSION, HarnessVersion.VALUE, providers, state);
+    return connection.withState(state -> {
+      boolean first = !connection.isInitialized();
+      LlmProvider active = first ? properties.provider() : state.getProvider();
+      List<ProviderSummaryResult> providers =
+          listProvidersQuery.execute(mapper.toListProvidersCriteria(active));
+      if (first) {
+        providers.stream()
+            .filter(ProviderSummaryResult::active)
+            .findFirst()
+            .map(mapper::toProviderResult)
+            .ifPresent(state::applyProvider);
+      }
+      connection.markInitialized();
+      log.info("RPC client {} initialized with protocol {}", request.client(), clientVersion);
+      return mapper.toInitializeResult(
+          RpcProtocol.VERSION, HarnessVersion.VALUE, providers, state);
+    });
   }
 }
