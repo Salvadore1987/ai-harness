@@ -20,6 +20,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Interactive read-eval-print loop on JLine.
@@ -64,7 +66,7 @@ public class ReplRunner {
    *
    * @param session CLI state
    */
-  public void run(ReplSession session) {
+  public void run(SessionState session) {
     LineReader reader = createReader(session);
     printBanner(session);
     for (String input = readInput(reader, session); input != null;
@@ -75,12 +77,12 @@ public class ReplRunner {
     }
   }
 
-  private @Nullable String readInput(LineReader reader, ReplSession session) {
+  private @Nullable String readInput(LineReader reader, SessionState session) {
     boolean exitArmed = false;
     while (true) {
       try {
         return normalize(
-            reader.readLine(session.getMode() == ReplMode.AGENT ? AGENT_PROMPT : PROMPT));
+            reader.readLine(session.getMode() == SessionMode.AGENT ? AGENT_PROMPT : PROMPT));
       } catch (UserInterruptException e) {
         boolean emptyPrompt = e.getPartialLine().isEmpty();
         if (emptyPrompt && exitArmed) {
@@ -100,7 +102,7 @@ public class ReplRunner {
     return line.replace("\\\n", "\n").strip();
   }
 
-  private SlashOutcome handle(String input, ReplSession session) {
+  private SlashOutcome handle(String input, SessionState session) {
     if (input.startsWith("/")) {
       return dispatcher.dispatch(input, session);
     }
@@ -110,7 +112,7 @@ public class ReplRunner {
     return SlashOutcome.CONTINUE;
   }
 
-  private LineReader createReader(ReplSession session) {
+  private LineReader createReader(SessionState session) {
     DefaultParser parser = new DefaultParser();
     parser.setEofOnEscapedNewLine(true);
     parser.setEofOnUnclosedQuote(false);
@@ -135,12 +137,12 @@ public class ReplRunner {
     return reader;
   }
 
-  private static Completer completer(ReplSession session) {
+  private static Completer completer(SessionState session) {
     return new AggregateCompleter(
         new SlashCommandCompleter(), new FileMentionCompleter(session.getWorkingDirectory()));
   }
 
-  private void printBanner(ReplSession session) {
+  private void printBanner(SessionState session) {
     String title = session.getTitle();
     hint("harness · " + LlmProviderConverter.displayName(session.getProvider())
         + " · модель " + session.getModel()

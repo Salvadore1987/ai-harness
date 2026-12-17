@@ -24,6 +24,8 @@ import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Entry command: {@code harness [--provider P] [--model M] [--cwd DIR] [--resume [ID]]
@@ -63,9 +65,9 @@ public class HarnessCommand implements Callable<Integer> {
   @Option(names = "--no-think", description = "Start with the thinking mode turned off.")
   private boolean noThink;
 
-  @Option(names = "--mode", paramLabel = "MODE", converter = ReplModeConverter.class,
+  @Option(names = "--mode", paramLabel = "MODE", converter = SessionModeConverter.class,
       description = "chat (default) or agent: the model may read files with tools.")
-  private ReplMode mode = ReplMode.CHAT;
+  private SessionMode mode = SessionMode.CHAT;
 
   @Option(names = "--verbose",
       description = "Print token statistics and the full output of tool calls.")
@@ -124,10 +126,9 @@ public class HarnessCommand implements Callable<Integer> {
 
   @Override
   public Integer call() {
-    ReplSession session = new ReplSession(
+    SessionState session = new SessionState(
         properties.model(),
         properties.thinking().enabled() && !noThink,
-        verbose,
         workingDirectory == null ? Path.of("") : workingDirectory);
     session.setMode(mode);
     displayOptions.setVerbose(verbose);
@@ -149,7 +150,7 @@ public class HarnessCommand implements Callable<Integer> {
     return SUCCESS;
   }
 
-  private boolean openSession(ReplSession session) {
+  private boolean openSession(SessionState session) {
     String reference = resume;
     try {
       if (reference == null) {
@@ -175,7 +176,7 @@ public class HarnessCommand implements Callable<Integer> {
     }
   }
 
-  private boolean prepareModel(ReplSession session) {
+  private boolean prepareModel(SessionState session) {
     try {
       ModelSummaryResult selected =
           switchModelUseCase.execute(mapper.toSwitchModelCommand(session, session.getModel()));

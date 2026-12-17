@@ -42,21 +42,33 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
    инструментов и diff, композер с селекторами, правая панель; отдельно — палитра ⌘K, меню
    `/` и `@`, пустая сессия, настройки, подтверждение смены провайдера, экран ошибки.
 
-1. **План и ADR-007.**
+1. ✅ **План и ADR-007.**
    - ✅ `docs/desktop-plan.md` — этот план.
-   - [ ] `docs/adr/ADR-007-desktop-stdio-json-rpc.md`: контекст, варианты (stdio JSON-RPC,
+   - ✅ `docs/adr/ADR-007-desktop-stdio-json-rpc.md`: контекст, варианты (stdio JSON-RPC,
      HTTP+SSE, WebSocket, pty + ANSI), решение, последствия для native image (AOT,
      reflection-конфиг Jackson для DTO протокола).
-   - [ ] Схема протокола в этом файле (раздел «Протокол» ниже): методы, параметры, ответы,
+   - ✅ Схема протокола в этом файле (раздел «Протокол» ниже): методы, параметры, ответы,
      уведомления, коды ошибок.
 
-2. **Java: нейтральное состояние сессии.**
-   - [ ] Вынести состояние сессии из `ReplSession` (провайдер, модель, режим, thinking,
+2. ✅ **Java: нейтральное состояние сессии.**
+   - ✅ Вынести состояние сессии из `ReplSession` (провайдер, модель, режим, thinking,
      текущая сессия, `cwd`) в пакет, общий для `in/cli` и будущего `in/rpc`.
-   - [ ] Вынести `FileMentionExpander` из `in/cli`; `FileMentionCompleter` (JLine) остаётся
-     в CLI.
-   - [ ] ArchUnit: `in.rpc` ↛ `in.cli`, `in.cli` ↛ `in.rpc`.
-   - [ ] Поведение CLI не меняется: существующие тесты зелёные без правок ожиданий.
+   - ✅ Вынести `FileMentionExpander` и распознавание diff из `ToolCallFormatter` из
+     `in/cli` / `out/console`; `FileMentionCompleter` и `SlashCommandCompleter` (JLine)
+     остаются в CLI.
+   - ✅ ArchUnit: `in.rpc` ↛ `in.cli`, `in.cli` ↛ `in.rpc`.
+   - ✅ Поведение CLI не меняется: существующие тесты зелёные без правок ожиданий.
+
+   *Итог:* новый пакет `infrastructure/in/shared`: `SessionState` (бывший `ReplSession`),
+   `SessionMode` (бывший `ReplMode`) и `FileMentionExpander`. Флаг `--verbose` ушёл из
+   состояния сессии: `TurnExecutor` берёт его из `DisplayOptions`, где он уже был для
+   `ConsoleTurnOutputAdapter`. Конвертер `--mode` переименован в `SessionModeConverter` и
+   остался в CLI. Распознавание diff `edit_file` — `out/tools/EditDiff`, им пользуются
+   `ToolCallFormatter` и `ConsoleTurnOutputAdapter`. ArchUnit: `in.cli` ↛ `in.rpc`,
+   `in.rpc` ↛ `in.cli` (пока пакета нет, правило допускает пустой набор), `in.shared` ↛
+   `in.cli`, `in.rpc`, JLine и Picocli. Новые тесты: `SessionStateTest` (4), `EditDiffTest`
+   (3); в существующих тестах поменялись только конструкторы. Тестов 428 (+7),
+   `./gradlew build` зелёный.
 
 3. **Java: каркас `in/rpc`.**
    - [ ] `ServeCommand` (`serve --stdio`), подключён к `HarnessCommand` через
@@ -67,7 +79,9 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
      провайдер / модель / режим / thinking, `cwd`) и `shutdown`.
    - [ ] `handlers/`: `HarnessException` → JSON-RPC `error` с кодом и текстом на русском,
      по классу на тему; ключ API в ошибки и логи не попадает.
-   - [ ] Чистый stdout: без баннера, JLine и ANSI; тест, что в stdout только валидный NDJSON.
+   - [ ] Чистый stdout: транспорт пишет в `FileDescriptor.out`, `System.out` → stderr, без
+     баннера, JLine и ANSI; тест, что в stdout только валидный NDJSON.
+   - [ ] `-32002` до `initialize`, `-32003` при несовместимой версии протокола.
    - [ ] Закрытие stdin завершает процесс.
 
 4. **Java: запросы без стриминга.**
@@ -75,18 +89,22 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
      `session.compact`.
    - [ ] `session.history`: новый query в `harness-application`, если подходящего порта нет
      (роли, текст, вызовы инструментов), с unit-тестами на фейках.
-   - [ ] `provider.list` / `provider.switch`, `model.list` / `model.switch`, `model.running`.
+   - [ ] `provider.list` / `provider.switch`, `model.list` / `model.switch`, `model.running`, `model.stop`.
    - [ ] `thinking.toggle`, `mode.set`, `tools.list`, `context.usage`, `answer.save`.
    - [ ] MapStruct-мапперы протокол ↔ Command/Query/Result; unit-тесты мапперов и диспетчера.
 
 5. **Java: ход и стриминг.**
    - [ ] `turn.send` (chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`) сразу
      возвращает `turnId`; `@путь` разворачивается `FileMentionExpander`.
-   - [ ] `turn.cancel`; второй `turn.send` во время хода — ошибка «ход уже выполняется».
+   - [ ] `turn.cancel`; `TurnInProgressException` (`200002`) для второго `turn.send` и
+     методов, меняющих сессию, во время хода.
+   - [ ] `TurnOutputPort` — переключаемый маршрутизатор: `ConsoleTurnOutputAdapter` по
+     умолчанию, `RpcTurnOutputAdapter` в `serve`; REPL не меняется.
    - [ ] `RpcTurnOutputAdapter`: `turn.thinking`, `turn.content`, `turn.toolCall`,
      `turn.toolResult` (unified diff для `edit_file`), `turn.complete`, `turn.error`,
      `session.compacted`.
-   - [ ] Уведомления `mcp.status` и `log`.
+   - [ ] `McpStartupReporter` пишет в переключаемый приёмник: терминал в REPL, уведомления
+     `mcp.status` и `log` в `serve`.
    - [ ] Закрытие stdin отменяет ход и завершает MCP-клиенты.
    - [ ] Интеграционный тест: `serve` на пайпах, NDJSON-скрипт, сверка потока уведомлений,
      LLM через WireMock.
@@ -150,7 +168,141 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
 
 ## Протокол
 
-Заполняется на шаге 1 вместе с ADR-007.
+Решения и их причины — [ADR-007](adr/ADR-007-desktop-stdio-json-rpc.md). Версия протокола —
+`1`. Типы ниже — в нотации TypeScript, как в `src/shared/protocol.ts`; на Java им
+соответствуют records в `in/rpc/dto`.
+
+### Транспорт
+
+- `harness serve --stdio`; stdin — запросы GUI, stdout — ответы и уведомления harness, stderr —
+  диагностика (показывается на экране ошибки).
+- Одно сообщение JSON-RPC 2.0 на строку, UTF-8, `\n`. Batch-запросы не поддерживаются.
+- `id` — число, которое выбирает клиент. Уведомления harness — без `id`.
+- Время — ISO-8601 в UTC, длительность — миллисекунды, идентификаторы сессий и ходов — UUIDv7
+  строкой.
+
+```text
+→ {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1","client":"harness-desktop 0.1.0"}}
+← {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"1","harnessVersion":"…",...}}
+→ {"jsonrpc":"2.0","id":2,"method":"turn.send","params":{"text":"Объясни @README.md"}}
+← {"jsonrpc":"2.0","id":2,"result":{"turnId":"0193..."}}
+← {"jsonrpc":"2.0","method":"turn.content","params":{"turnId":"0193...","text":"Этот проект"}}
+← {"jsonrpc":"2.0","method":"turn.complete","params":{"turnId":"0193...","status":"completed",...}}
+```
+
+### Общие типы
+
+```ts
+type Provider = 'ollama' | 'anthropic';
+type Mode = 'chat' | 'agent';
+
+interface SessionState {          // текущее состояние, как у ReplSession
+  sessionId: string | null;
+  title: string | null;
+  cwd: string;
+  provider: Provider;
+  model: string;
+  mode: Mode;
+  thinkingEnabled: boolean;
+  thinkingSupported: boolean;
+  toolsSupported: boolean;
+}
+
+interface SessionSummary {        // SessionSummaryResult
+  sessionId: string; title: string; provider: Provider; model: string;
+  createdAt: string; messageCount: number;
+}
+```
+
+### Запросы GUI → harness
+
+| Метод | `params` | `result` | Use case |
+|---|---|---|---|
+| `initialize` | `{protocolVersion, client}` | `{protocolVersion, harnessVersion, providers: ProviderSummary[], state: SessionState}` | `ListProvidersQuery`, состояние |
+| `shutdown` | — | `{}`, затем выход с кодом 0 | `CancelTurnUseCase`, закрытие MCP |
+| `session.start` | `{cwd, provider?, model?, mode?}` | `SessionState` | `StartSessionUseCase` |
+| `session.resume` | `{cwd, reference}` (id или префикс) | `SessionState` | `ResumeSessionUseCase` |
+| `session.list` | `{cwd}` | `{sessions: SessionSummary[]}`, свежие сверху | `ListSessionsQuery` |
+| `session.history` | `{sessionId}` | `{messages: HistoryMessage[]}` | новый query (шаг 4) |
+| `session.purge` | `{cwd}` | `{deletedCount}` | `PurgeSessionsUseCase` (текущая сессия сохраняется) |
+| `session.compact` | — | `Compaction` | `CompactSessionUseCase` |
+| `turn.send` | `{text}` | `{turnId}` | chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`; `@путь` разворачивает `FileMentionExpander` |
+| `turn.cancel` | `{turnId}` | `{cancelled: boolean}` | `CancelTurnUseCase` |
+| `provider.list` | — | `{providers: ProviderSummary[]}` | `ListProvidersQuery` |
+| `provider.switch` | `{provider}` | `SessionState` (новая сессия) | `SwitchProviderUseCase` + `StartSessionUseCase` |
+| `model.list` | `{prefix?}` | `{models: ModelSummary[]}` | `ListModelsQuery` |
+| `model.switch` | `{model}` | `SessionState` | `SwitchModelUseCase` |
+| `model.running` | `{prefix?}` | `{models: RunningModel[]}` | `ListRunningModelsQuery` (только ollama) |
+| `model.stop` | `{target}` (имя или pid) | `{name, pid}` | `StopModelUseCase` (только ollama) |
+| `thinking.toggle` | `{enabled}` | `{enabled}` | `ToggleThinkingUseCase` |
+| `mode.set` | `{mode}` | `SessionState` | состояние сессии |
+| `tools.list` | `{prefix?}` | `{tools: ToolSummary[]}` | `ListToolsQuery`, включая `mcp__*` |
+| `context.usage` | — | `{usedTokens, budgetTokens, percent}` | `GetContextUsageQuery` |
+| `answer.save` | `{path, skipCurrentTurn?}` | `{file, characters}` | `SaveAnswerUseCase` |
+
+Методы без `cwd` работают с текущей сессией. Пока её нет (до `session.start` или
+`session.resume`), они получают ошибку `300003`: GUI начинает сессию при выборе проекта.
+
+```ts
+interface ProviderSummary { provider: Provider; available: boolean; active: boolean; defaultModel: string }
+interface ModelSummary {
+  name: string; parameterSize: string; quantization: string;
+  thinkingSupported: boolean; toolsSupported: boolean; pid: number | null;
+}
+interface RunningModel {
+  name: string; sizeBytes: number; vramBytes: number;
+  contextLength: number | null; expiresAt: string | null; pid: number | null;
+}
+interface ToolSummary { name: string; description: string; source: 'builtin' | 'mcp'; server: string | null }
+interface Compaction { compacted: boolean; summarized: boolean; tokensBefore: number; tokensAfter: number }
+interface HistoryMessage {
+  role: 'user' | 'assistant' | 'tool_result';   // system не отдаётся
+  content: string;
+  toolCalls: { callId: string; name: string; arguments: string }[];
+  toolCallId: string | null;
+  toolName: string | null;
+}
+```
+
+### Уведомления harness → GUI
+
+| Метод | `params` | Источник |
+|---|---|---|
+| `turn.thinking` | `{turnId, text}` | `TurnOutputPort.onThinking`, фрагмент |
+| `turn.content` | `{turnId, text}` | `onContent`, фрагмент |
+| `turn.toolCall` | `{turnId, callId, name, arguments}` (`arguments` — JSON-строка) | `onToolCall` |
+| `turn.toolResult` | `{turnId, callId, name, ok, output, truncated, durationMs, diff?}` | `onToolResult`; `diff` — unified diff для `edit_file`, тогда `output` — строка `Edited <path>` |
+| `turn.complete` | `{turnId, status, promptTokens, completionTokens, durationMs}` | `onComplete`; `status`: `completed`, `cancelled`, `interrupted` |
+| `turn.error` | `{turnId, code, message}` | исключение во время хода; после него `turn.complete` не приходит |
+| `session.compacted` | `Compaction` | `onCompaction` после хода |
+| `mcp.status` | `{server, state, tools?, error?}`; `state`: `connecting`, `connected`, `failed` | подключение MCP-серверов в фоне |
+| `log` | `{level, message}`; `level`: `info`, `warn` | предупреждения для пользователя, не файловый лог |
+
+### Ошибки
+
+`error.code` — число, `error.message` — текст на русском для пользователя,
+`error.data.harnessCode` — шестизначный код строкой (для ошибок harness).
+
+| `code` | Когда |
+|---|---|
+| `-32700` | Строка не разбирается как JSON |
+| `-32600` | Сообщение не по JSON-RPC 2.0 |
+| `-32601` | Неизвестный метод |
+| `-32602` | Неверные `params` |
+| `-32603` | Внутренняя ошибка протокола |
+| `-32002` | Запрос до `initialize` |
+| `-32003` | Несовместимая мажорная версия протокола |
+| `200001` | Превышен лимит агентного цикла (`AgentLimitExceededException`) |
+| `200002` | Ход уже выполняется (новое `TurnInProgressException`) |
+| `300001` | Модель не найдена у провайдера |
+| `300002` | Модель не поддерживает thinking |
+| `300003` | Сессия не найдена |
+| `300004` | Нет ответа для сохранения |
+| `300005` | Модель не загружена (`model.stop`) |
+| `500001` | Провайдер недоступен по сети |
+| `500002` | Ошибка ответа LLM |
+| `500003` | Провайдер недоступен (нет ключа, нет модуля) |
+| `999999` | Непредвиденная ошибка |
 
 ## Критерии готовности
 

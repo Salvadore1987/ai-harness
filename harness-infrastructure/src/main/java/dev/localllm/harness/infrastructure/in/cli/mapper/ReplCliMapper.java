@@ -22,7 +22,7 @@ import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
 import dev.localllm.harness.application.model.LlmProvider;
-import dev.localllm.harness.infrastructure.in.cli.ReplSession;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Builds use case commands and queries from REPL input and the CLI state.
@@ -43,7 +43,7 @@ public interface ReplCliMapper {
   @Mapping(target = "model", source = "session.model")
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
-  SendMessageCommand toSendMessageCommand(ReplSession session, String text);
+  SendMessageCommand toSendMessageCommand(SessionState session, String text);
 
   /**
    * Builds the command for an agent turn.
@@ -58,7 +58,7 @@ public interface ReplCliMapper {
   @Mapping(target = "model", source = "session.model")
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
-  RunAgentTurnCommand toRunAgentTurnCommand(ReplSession session, String text);
+  RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text);
 
   /**
    * Builds the command that cancels the running turn.
@@ -66,7 +66,7 @@ public interface ReplCliMapper {
    * @param session CLI state
    * @return cancel command
    */
-  CancelTurnCommand toCancelTurnCommand(ReplSession session);
+  CancelTurnCommand toCancelTurnCommand(SessionState session);
 
   /**
    * Builds the command that starts a new session.
@@ -74,7 +74,7 @@ public interface ReplCliMapper {
    * @param session CLI state
    * @return start command
    */
-  StartSessionCommand toStartSessionCommand(ReplSession session);
+  StartSessionCommand toStartSessionCommand(SessionState session);
 
   /**
    * Builds the command that continues a stored session.
@@ -85,7 +85,7 @@ public interface ReplCliMapper {
    */
   @Mapping(target = "workingDirectory", source = "session.workingDirectory")
   @Mapping(target = "reference", source = "reference")
-  ResumeSessionCommand toResumeSessionCommand(ReplSession session, String reference);
+  ResumeSessionCommand toResumeSessionCommand(SessionState session, String reference);
 
   /**
    * Builds the command that compacts the current session.
@@ -93,7 +93,7 @@ public interface ReplCliMapper {
    * @param session CLI state with session, provider and model
    * @return compact command
    */
-  CompactSessionCommand toCompactSessionCommand(ReplSession session);
+  CompactSessionCommand toCompactSessionCommand(SessionState session);
 
   /**
    * Builds the command that saves the latest answer; no turn is running, so none is skipped.
@@ -106,7 +106,7 @@ public interface ReplCliMapper {
   @Mapping(target = "workingDirectory", source = "session.workingDirectory")
   @Mapping(target = "path", source = "path")
   @Mapping(target = "skipCurrentTurn", constant = "false")
-  SaveAnswerCommand toSaveAnswerCommand(ReplSession session, String path);
+  SaveAnswerCommand toSaveAnswerCommand(SessionState session, String path);
 
   /**
    * Builds the command that switches the model within the provider of the session.
@@ -117,7 +117,7 @@ public interface ReplCliMapper {
    */
   @Mapping(target = "provider", source = "session.provider")
   @Mapping(target = "model", source = "model")
-  SwitchModelCommand toSwitchModelCommand(ReplSession session, String model);
+  SwitchModelCommand toSwitchModelCommand(SessionState session, String model);
 
   /**
    * Builds the command that unloads a model.
@@ -144,7 +144,7 @@ public interface ReplCliMapper {
    * @return list criteria
    */
   @Mapping(target = "activeProvider", source = "provider")
-  ListProvidersCriteria toListProvidersCriteria(ReplSession session);
+  ListProvidersCriteria toListProvidersCriteria(SessionState session);
 
   /**
    * Builds the command that toggles thinking for the current model.
@@ -156,7 +156,7 @@ public interface ReplCliMapper {
   @Mapping(target = "provider", source = "session.provider")
   @Mapping(target = "model", source = "session.model")
   @Mapping(target = "enabled", source = "enabled")
-  ToggleThinkingCommand toToggleThinkingCommand(ReplSession session, boolean enabled);
+  ToggleThinkingCommand toToggleThinkingCommand(SessionState session, boolean enabled);
 
   /**
    * Builds the model list criteria.
@@ -184,7 +184,7 @@ public interface ReplCliMapper {
    * @param session CLI state with the working directory
    * @return list criteria
    */
-  ListSessionsCriteria toListSessionsCriteria(ReplSession session);
+  ListSessionsCriteria toListSessionsCriteria(SessionState session);
 
   /**
    * Builds the command that deletes the stored sessions of the working directory.
@@ -193,7 +193,7 @@ public interface ReplCliMapper {
    * @return purge command
    */
   @Mapping(target = "currentSessionId", source = "sessionId")
-  PurgeSessionsCommand toPurgeSessionsCommand(ReplSession session);
+  PurgeSessionsCommand toPurgeSessionsCommand(SessionState session);
 
   /**
    * Builds the context usage criteria for the current session and model.
@@ -201,7 +201,7 @@ public interface ReplCliMapper {
    * @param session CLI state
    * @return usage criteria
    */
-  ContextUsageCriteria toContextUsageCriteria(ReplSession session);
+  ContextUsageCriteria toContextUsageCriteria(SessionState session);
 
   /**
    * Builds the tool list criteria.

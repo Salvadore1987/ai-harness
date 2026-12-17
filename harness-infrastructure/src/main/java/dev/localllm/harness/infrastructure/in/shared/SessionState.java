@@ -1,4 +1,4 @@
-package dev.localllm.harness.infrastructure.in.cli;
+package dev.localllm.harness.infrastructure.in.shared;
 
 import java.nio.file.Path;
 
@@ -11,12 +11,14 @@ import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
- * Mutable state of one CLI run: current session, provider, model and display flags.
+ * Mutable state of the conversation an input adapter drives: current session, provider, model,
+ * mode and thinking.
+ *
+ * <p>Shared by the CLI and the desktop RPC adapter; display options stay with each adapter.
  */
-public final class ReplSession {
+public final class SessionState {
 
   private final Path workingDirectory;
-  private final boolean verbose;
   private @Nullable SessionId sessionId;
   private @Nullable String title;
   private LlmProvider provider = LlmProvider.OLLAMA;
@@ -24,21 +26,18 @@ public final class ReplSession {
   private boolean thinkingEnabled;
   private boolean thinkingSupported = true;
   private boolean toolsSupported = true;
-  private ReplMode mode = ReplMode.CHAT;
+  private SessionMode mode = SessionMode.CHAT;
 
   /**
-   * Creates the state for a CLI run.
+   * Creates the state before the first session is opened.
    *
    * @param model initial model tag
    * @param thinkingEnabled whether thinking is requested initially
-   * @param verbose whether turn statistics are printed
    * @param workingDirectory directory the harness works in
    */
-  public ReplSession(
-      String model, boolean thinkingEnabled, boolean verbose, Path workingDirectory) {
+  public SessionState(String model, boolean thinkingEnabled, Path workingDirectory) {
     this.model = model;
     this.thinkingEnabled = thinkingEnabled;
-    this.verbose = verbose;
     this.workingDirectory = workingDirectory.toAbsolutePath().normalize();
   }
 
@@ -151,7 +150,7 @@ public final class ReplSession {
    *
    * @return current mode
    */
-  public ReplMode getMode() {
+  public SessionMode getMode() {
     return mode;
   }
 
@@ -160,17 +159,8 @@ public final class ReplSession {
    *
    * @param mode new mode
    */
-  public void setMode(ReplMode mode) {
+  public void setMode(SessionMode mode) {
     this.mode = mode;
-  }
-
-  /**
-   * Whether turn statistics are printed.
-   *
-   * @return verbose flag
-   */
-  public boolean isVerbose() {
-    return verbose;
   }
 
   /**

@@ -1,4 +1,4 @@
-package dev.localllm.harness.infrastructure.in.cli;
+package dev.localllm.harness.infrastructure.in.shared;
 
 import java.io.IOException;
 import java.nio.charset.MalformedInputException;

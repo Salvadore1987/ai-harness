@@ -13,6 +13,8 @@ import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Slash commands about the model: {@code /model}, {@code /list}, {@code /ps}, {@code /stop} and
@@ -59,7 +61,7 @@ public class ModelSlashCommands {
    * @param session CLI state
    * @param argument model tag, empty to list
    */
-  public void model(ReplSession session, String argument) {
+  public void model(SessionState session, String argument) {
     if (argument.isEmpty()) {
       modelListPrinter.printInstalled(session.getProvider(), "", session.getModel());
     } else {
@@ -73,7 +75,7 @@ public class ModelSlashCommands {
    *
    * @param session CLI state with the provider and model to validate
    */
-  public void applySessionModel(ReplSession session) {
+  public void applySessionModel(SessionState session) {
     switchModel(session, session.getModel());
   }
 
@@ -83,7 +85,7 @@ public class ModelSlashCommands {
    * @param session CLI state with the current model
    * @param argument name prefix, empty for all models
    */
-  public void list(ReplSession session, String argument) {
+  public void list(SessionState session, String argument) {
     modelListPrinter.printInstalled(session.getProvider(), argument, session.getModel());
   }
 
@@ -94,7 +96,7 @@ public class ModelSlashCommands {
    * @param session CLI state with the current provider
    * @param argument name prefix, empty for all loaded models
    */
-  public void ps(ReplSession session, String argument) {
+  public void ps(SessionState session, String argument) {
     if (runsModelsLocally(session, "/ps")) {
       modelListPrinter.printRunning(argument);
     }
@@ -107,7 +109,7 @@ public class ModelSlashCommands {
    * @param session CLI state with the current provider and model
    * @param argument model tag or process identifier
    */
-  public void stop(ReplSession session, String argument) {
+  public void stop(SessionState session, String argument) {
     if (!runsModelsLocally(session, "/stop")) {
       return;
     }
@@ -128,7 +130,7 @@ public class ModelSlashCommands {
    * @param session CLI state
    * @param argument {@code on}, {@code off} or empty to show the state
    */
-  public void think(ReplSession session, String argument) {
+  public void think(SessionState session, String argument) {
     if (argument.isEmpty()) {
       println("Режим размышлений: " + (session.isThinkingEnabled() ? "on" : "off"));
       return;
@@ -144,7 +146,7 @@ public class ModelSlashCommands {
     println("Режим размышлений: " + (result.enabled() ? "on" : "off"));
   }
 
-  private boolean runsModelsLocally(ReplSession session, String command) {
+  private boolean runsModelsLocally(SessionState session, String command) {
     if (session.getProvider() == LlmProvider.OLLAMA) {
       return true;
     }
@@ -154,7 +156,7 @@ public class ModelSlashCommands {
     return false;
   }
 
-  private void switchModel(ReplSession session, String model) {
+  private void switchModel(SessionState session, String model) {
     ModelSummaryResult selected =
         switchModelUseCase.execute(mapper.toSwitchModelCommand(session, model));
     boolean thinkingDisabled = session.applyModel(selected);
@@ -162,8 +164,8 @@ public class ModelSlashCommands {
     if (thinkingDisabled) {
       notice.append(" (модель не поддерживает размышления — режим выключен)");
     }
-    if (session.getMode() == ReplMode.AGENT && !session.isToolsSupported()) {
-      session.setMode(ReplMode.CHAT);
+    if (session.getMode() == SessionMode.AGENT && !session.isToolsSupported()) {
+      session.setMode(SessionMode.CHAT);
       notice.append(" (модель не поддерживает инструменты — режим chat)");
     }
     println("Модель: " + selected.name() + notice);

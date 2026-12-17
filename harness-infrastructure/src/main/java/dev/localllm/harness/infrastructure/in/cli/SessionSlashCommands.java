@@ -22,6 +22,7 @@ import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Slash commands about the session: {@code /clear /sessions /purge /resume /compact
@@ -85,7 +86,7 @@ public class SessionSlashCommands {
    *
    * @param session CLI state
    */
-  public void clear(ReplSession session) {
+  public void clear(SessionState session) {
     session.startNew(
         startSessionUseCase.execute(mapper.toStartSessionCommand(session)).sessionId());
     println("Новая сессия. Предыдущую можно продолжить через /resume");
@@ -96,7 +97,7 @@ public class SessionSlashCommands {
    *
    * @param session CLI state
    */
-  public void sessions(ReplSession session) {
+  public void sessions(SessionState session) {
     List<SessionSummaryResult> sessions =
         listSessionsQuery.execute(mapper.toListSessionsCriteria(session));
     if (sessions.isEmpty()) {
@@ -119,7 +120,7 @@ public class SessionSlashCommands {
    *
    * @param session CLI state
    */
-  public void purge(ReplSession session) {
+  public void purge(SessionState session) {
     PurgedSessionsResult result =
         purgeSessionsUseCase.execute(mapper.toPurgeSessionsCommand(session));
     println(result.deletedCount() == 0
@@ -135,7 +136,7 @@ public class SessionSlashCommands {
    * @param session CLI state
    * @param reference identifier or prefix, empty for the latest session
    */
-  public void resume(ReplSession session, String reference) {
+  public void resume(SessionState session, String reference) {
     SessionSummaryResult resumed =
         resumeSessionUseCase.execute(mapper.toResumeSessionCommand(session, reference));
     session.resume(resumed);
@@ -148,7 +149,7 @@ public class SessionSlashCommands {
    *
    * @param session CLI state
    */
-  public void compact(ReplSession session) {
+  public void compact(SessionState session) {
     CompactionResult result =
         compactSessionUseCase.execute(mapper.toCompactSessionCommand(session));
     if (!result.compacted()) {
@@ -165,7 +166,7 @@ public class SessionSlashCommands {
    *
    * @param session CLI state
    */
-  public void context(ReplSession session) {
+  public void context(SessionState session) {
     ContextUsageResult usage =
         getContextUsageQuery.execute(mapper.toContextUsageCriteria(session));
     println(String.format(Locale.ROOT, "Контекст: ~%d из %d токенов (%d %%)",
@@ -179,7 +180,7 @@ public class SessionSlashCommands {
    * @param session CLI state
    * @param path target file, empty for {@code answer-<date>-<time>.md}
    */
-  public void save(ReplSession session, String path) {
+  public void save(SessionState session, String path) {
     SavedAnswerResult result =
         saveAnswerUseCase.execute(mapper.toSaveAnswerCommand(session, path));
     println(String.format(Locale.ROOT, "Ответ сохранён в %s (%d симв.)",

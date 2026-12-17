@@ -15,6 +15,7 @@ import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Slash command {@code /provider}: lists the LLM providers or switches to one.
@@ -63,7 +64,7 @@ public class ProviderSlashCommands {
    * @param session CLI state
    * @param argument provider name, empty to list
    */
-  public void provider(ReplSession session, String argument) {
+  public void provider(SessionState session, String argument) {
     if (argument.isEmpty()) {
       list(session);
       return;
@@ -88,7 +89,7 @@ public class ProviderSlashCommands {
     modelCommands.applySessionModel(session);
   }
 
-  private void list(ReplSession session) {
+  private void list(SessionState session) {
     List<ProviderSummaryResult> providers =
         listProvidersQuery.execute(mapper.toListProvidersCriteria(session));
     PrintWriter writer = terminal.writer();

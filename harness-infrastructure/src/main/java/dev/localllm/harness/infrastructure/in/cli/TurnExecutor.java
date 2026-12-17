@@ -12,8 +12,12 @@ import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
+import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Runs one turn from the CLI as a chat or an agent turn, depending on the mode: Ctrl+C cancels
@@ -32,6 +36,7 @@ public class TurnExecutor {
   private final ReplCliMapper mapper;
   private final FileMentionExpander fileMentionExpander;
   private final CliErrorReporter errorReporter;
+  private final DisplayOptions displayOptions;
   private final Terminal terminal;
 
   /**
@@ -43,6 +48,7 @@ public class TurnExecutor {
    * @param mapper builds commands from the CLI state
    * @param fileMentionExpander attaches files mentioned as {@code @path}
    * @param errorReporter prints failures
+   * @param displayOptions tells whether turn statistics are printed
    * @param terminal terminal receiving the interrupt signal
    */
   public TurnExecutor(
@@ -52,6 +58,7 @@ public class TurnExecutor {
       ReplCliMapper mapper,
       FileMentionExpander fileMentionExpander,
       CliErrorReporter errorReporter,
+      DisplayOptions displayOptions,
       Terminal terminal) {
     this.sendMessageUseCase = sendMessageUseCase;
     this.runAgentTurnUseCase = runAgentTurnUseCase;
@@ -59,6 +66,7 @@ public class TurnExecutor {
     this.mapper = mapper;
     this.fileMentionExpander = fileMentionExpander;
     this.errorReporter = errorReporter;
+    this.displayOptions = displayOptions;
     this.terminal = terminal;
   }
 
@@ -69,17 +77,17 @@ public class TurnExecutor {
    * @param text user message
    * @return the finished turn, or empty if it failed (the failure is already reported)
    */
-  public Optional<TurnResult> execute(ReplSession session, String text) {
+  public Optional<TurnResult> execute(SessionState session, String text) {
     Terminal.SignalHandler previous = terminal.handle(Terminal.Signal.INT,
         signal -> cancelTurnUseCase.execute(mapper.toCancelTurnCommand(session)));
     try {
       FileMentionExpander.Expansion expansion =
           fileMentionExpander.expand(text, session.getWorkingDirectory());
       expansion.problems().forEach(problem -> printStyled("⚠ " + problem, WARNING_STYLE));
-      TurnResult result = session.getMode() == ReplMode.AGENT
+      TurnResult result = session.getMode() == SessionMode.AGENT
           ? runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, expansion.text()))
           : sendMessageUseCase.execute(mapper.toSendMessageCommand(session, expansion.text()));
-      if (session.isVerbose()) {
+      if (displayOptions.isVerbose()) {
         printStats(result);
       }
       return Optional.of(result);

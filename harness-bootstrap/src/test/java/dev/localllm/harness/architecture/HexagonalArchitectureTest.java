@@ -72,6 +72,23 @@ class HexagonalArchitectureTest {
       .should().notDependOnEachOther();
 
   @ArchTest
+  static final ArchRule cliDoesNotDependOnRpc = noClasses()
+      .that().resideInAPackage("..infrastructure.in.cli..")
+      .should().dependOnClassesThat().resideInAPackage("..infrastructure.in.rpc..");
+
+  @ArchTest
+  static final ArchRule rpcDoesNotDependOnCli = noClasses()
+      .that().resideInAPackage("..infrastructure.in.rpc..")
+      .should().dependOnClassesThat().resideInAPackage("..infrastructure.in.cli..")
+      .allowEmptyShould(true);
+
+  @ArchTest
+  static final ArchRule sharedInputCodeDoesNotDependOnAdapters = noClasses()
+      .that().resideInAPackage("..infrastructure.in.shared..")
+      .should().dependOnClassesThat().resideInAnyPackage(
+          "..infrastructure.in.cli..", "..infrastructure.in.rpc..", "org.jline..", "picocli..");
+
+  @ArchTest
   static final ArchRule mappersLiveInMapperPackages = classes()
       .that().areAnnotatedWith(Mapper.class)
       .should().resideInAPackage("..mapper..");

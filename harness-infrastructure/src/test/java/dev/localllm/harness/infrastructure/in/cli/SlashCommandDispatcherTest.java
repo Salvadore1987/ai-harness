@@ -16,6 +16,8 @@ import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,7 +25,7 @@ class SlashCommandDispatcherTest {
 
   private final CliTestContext context = new CliTestContext();
   private final SlashCommandDispatcher dispatcher = context.dispatcher();
-  private final ReplSession session = context.session();
+  private final SessionState session = context.session();
 
   @Test
   void dispatch_Exit_ReturnsExit() {
@@ -151,7 +153,7 @@ class SlashCommandDispatcherTest {
     // Arrange
     CliTestContext anthropicContext = new CliTestContext(
         FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
-    ReplSession current = anthropicContext.session();
+    SessionState current = anthropicContext.session();
     SlashCommandDispatcher anthropicDispatcher = anthropicContext.dispatcher();
     anthropicDispatcher.dispatch("/provider anthropic", current);
 
@@ -395,7 +397,7 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/mode agent", session);
 
     // Assert
-    assertThat(session.getMode()).isEqualTo(ReplMode.AGENT);
+    assertThat(session.getMode()).isEqualTo(SessionMode.AGENT);
     assertThat(context.terminal.plainText()).contains("Режим: agent");
   }
 
@@ -414,7 +416,7 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/mode turbo", session);
 
     // Assert
-    assertThat(session.getMode()).isEqualTo(ReplMode.CHAT);
+    assertThat(session.getMode()).isEqualTo(SessionMode.CHAT);
     assertThat(context.terminal.plainText()).contains("Использование: /mode chat|agent");
   }
 
@@ -427,7 +429,7 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/mode agent", session);
 
     // Assert
-    assertThat(session.getMode()).isEqualTo(ReplMode.CHAT);
+    assertThat(session.getMode()).isEqualTo(SessionMode.CHAT);
     assertThat(context.terminal.plainText()).contains("не поддерживает инструменты");
   }
 
@@ -440,7 +442,7 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/model codellama:7b-instruct", session);
 
     // Assert
-    assertThat(session.getMode()).isEqualTo(ReplMode.CHAT);
+    assertThat(session.getMode()).isEqualTo(SessionMode.CHAT);
     assertThat(context.terminal.plainText()).contains("режим chat");
   }
 
@@ -490,7 +492,7 @@ class SlashCommandDispatcherTest {
     // Arrange
     CliTestContext anthropicContext = new CliTestContext(
         FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
-    ReplSession current = anthropicContext.session();
+    SessionState current = anthropicContext.session();
     SessionId previous = current.getSessionId();
 
     // Act
@@ -549,7 +551,7 @@ class SlashCommandDispatcherTest {
     // Arrange
     CliTestContext anthropicContext = new CliTestContext(
         FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
-    ReplSession current = anthropicContext.session();
+    SessionState current = anthropicContext.session();
     SlashCommandDispatcher anthropicDispatcher = anthropicContext.dispatcher();
     anthropicDispatcher.dispatch("/provider anthropic", current);
 
@@ -567,7 +569,7 @@ class SlashCommandDispatcherTest {
     // Arrange
     CliTestContext anthropicContext = new CliTestContext(
         FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
-    ReplSession current = anthropicContext.session();
+    SessionState current = anthropicContext.session();
     SlashCommandDispatcher anthropicDispatcher = anthropicContext.dispatcher();
     anthropicDispatcher.dispatch("/provider anthropic", current);
 
