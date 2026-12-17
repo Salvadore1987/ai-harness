@@ -91,6 +91,20 @@ export interface HarnessApi {
     pickDirectory(): Promise<string | null>;
     /** Asks where to save a file; `null` when the user cancels. */
     saveFile(options: SaveFileOptions): Promise<string | null>;
+    /**
+     * Asks for files inside a project folder (the `+` of the composer); `null` when the user
+     * cancels. `root` must be one of the projects in the settings.
+     */
+    pickFiles(root: string): Promise<PickedFiles | null>;
+  };
+
+  /** Files of a project, for `@` completion. */
+  files: {
+    /**
+     * Children of a folder inside a project, folders first; `[]` when the folder is missing,
+     * outside the project or `root` is not a project in the settings.
+     */
+    list(request: ListFilesRequest): Promise<FileEntry[]>;
   };
 
   /** System clipboard: the renderer has no clipboard permission of its own. */
@@ -105,6 +119,25 @@ export interface SaveFileOptions {
   defaultPath: string;
 }
 
+export interface ListFilesRequest {
+  /** Absolute path of the project. */
+  root: string;
+  /** Folder relative to the project, `''` or ending with `/`. */
+  path: string;
+}
+
+export interface FileEntry {
+  name: string;
+  directory: boolean;
+}
+
+export interface PickedFiles {
+  /** Paths relative to the project, `/`-separated. */
+  files: string[];
+  /** Absolute paths that cannot be mentioned: outside the project or with spaces in the name. */
+  skipped: string[];
+}
+
 /** IPC channel names between preload and main. */
 export const IpcChannel = {
   REQUEST: 'harness:request',
@@ -116,6 +149,8 @@ export const IpcChannel = {
   PREFS_SAVE: 'prefs:save',
   PICK_DIRECTORY: 'dialog:pick-directory',
   SAVE_FILE: 'dialog:save-file',
+  PICK_FILES: 'dialog:pick-files',
+  LIST_FILES: 'files:list',
   CLIPBOARD_WRITE: 'clipboard:write-text',
 } as const;
 

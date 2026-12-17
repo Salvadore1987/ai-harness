@@ -1,69 +1,397 @@
-import { ArrowUp, Square } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
-import { chat, useChat, useWorkspace } from '../../store';
+import { ArrowUp, Brain, Plus, ShieldExclamationPoint, Square } from 'lucide-react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from 'react';
+import type { Mode, Provider } from '@shared/protocol';
+import { useFolderEntries } from '../../hooks/useFolderEntries';
+import { completeMention, insertMentions, matchEntries, mentionAt } from '../../lib/mention';
+import { matchCommands, parseSlash, slashPrefix, type SlashCommand } from '../../lib/slash';
+import { chat, commands, useChat, useWorkspace, workspace } from '../../store';
+import { ContextRing } from './ContextRing';
+import { Selector, type SelectorOption } from './Selector';
+import { SuggestionMenu, type Suggestion } from './SuggestionMenu';
+
+const MAX_FILE_SUGGESTIONS = 60;
 
 /**
- * Message field: Enter sends, Shift+Enter breaks the line; while a turn runs the button stops
- * it. Mentions, the `/` menu and the selectors come with the full composer.
+ * Message field with the toolbar. Enter sends, Shift+Enter breaks the line, Esc stops a running
+ * turn; `/` opens the commands, `@` completes project files, `+` attaches files. Below the field:
+ * mode, thinking, provider, model and the context ring.
  */
 export function Composer() {
   const [text, setText] = useState('');
-  const running = useChat((state) => state.activeKey !== null);
-  const ready = useWorkspace((state) => state.connected && state.session !== null);
-  const busy = useWorkspace((state) => state.busy);
-  const canSend = ready && !busy && !running && text.trim() !== '';
+  const [caret, setCaret] = useState(0);
+  const [highlight, setHighlight] = useState({ key: '', index: 0 });
+  // Text at which Esc closed the menu: it stays closed until the text changes.
+  const [dismissedAt, setDismissedAt] = useState<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const pendingCaret = useRef<number | null>(null);
+  const menuId = useId();
 
-  const send = () => {
-    if (!canSend) {
+  const running = useChat((state) => state.activeKey !== null);
+  const session = useWorkspace((state) => state.session);
+  const connected = useWorkspace((state) => state.connected);
+  const busy = useWorkspace((state) => state.busy);
+  const ready = connected && session !== null;
+  const idle = ready && !busy && !running;
+  const command = parseSlash(text);
+  const canSubmit = idle && text.trim() !== '';
+
+  // Suggestions: `/name` at the start of the message, otherwise the `@path` at the caret.
+  const slash = slashPrefix(text);
+  const mention = slash === null && session !== null ? mentionAt(text, caret) : null;
+  const listingKey =
+    mention === null ? null : `${session?.cwd ?? ''}|${String(mention.start)}|${mention.parent}`;
+  const folderEntries = useFolderEntries(session?.cwd ?? null, mention?.parent ?? null, listingKey);
+
+  const commandItems = slash === null ? [] : matchCommands(slash);
+  const fileItems =
+    mention === null || folderEntries === null
+      ? []
+      : matchEntries(folderEntries, mention.prefix).slice(0, MAX_FILE_SUGGESTIONS);
+  const suggestions: Suggestion[] =
+    slash !== null
+      ? commandItems.map((item) => ({
+          id: item.name,
+          icon: 'command',
+          label: item.name,
+          detail: item.args,
+          hint: item.description,
+        }))
+      : fileItems.map((entry) => ({
+          id: entry.name,
+          icon: entry.directory ? 'folder' : 'file',
+          label: `${entry.name}${entry.directory ? '/' : ''}`,
+        }));
+  const menuKey = slash ?? (mention === null ? '' : `@${mention.parent}${mention.prefix}`);
+  const menuOpen = suggestions.length > 0 && dismissedAt !== text;
+  const active = highlight.key === menuKey ? Math.min(highlight.index, suggestions.length - 1) : 0;
+
+  useLayoutEffect(() => {
+    if (pendingCaret.current !== null && field.current !== null) {
+      field.current.setSelectionRange(pendingCaret.current, pendingCaret.current);
+      pendingCaret.current = null;
+    }
+  });
+
+  const edit = (next: string, nextCaret: number) => {
+    setText(next);
+    setCaret(nextCaret);
+    pendingCaret.current = nextCaret;
+    field.current?.focus();
+  };
+
+  const submit = () => {
+    if (!canSubmit) {
       return;
     }
-    void chat.getState().send(text);
     setText('');
+    setCaret(0);
+    if (command !== null) {
+      void commands.run(command);
+    } else {
+      void chat.getState().send(text);
+    }
+  };
+
+  const pickCommand = (item: SlashCommand) => {
+    if (item.args === '') {
+      // Nothing to add: run it at once, as Enter would.
+      if (idle) {
+        setText('');
+        setCaret(0);
+        void commands.run({ name: item.name, argument: '' });
+      }
+      return;
+    }
+    const next = `${item.name} `;
+    edit(next, next.length);
+  };
+
+  const pick = (index: number) => {
+    if (slash !== null) {
+      const item = commandItems[index];
+      if (item !== undefined) {
+        pickCommand(item);
+      }
+      return;
+    }
+    const entry = fileItems[index];
+    if (mention !== null && entry !== undefined) {
+      const result = completeMention(text, mention, entry);
+      edit(result.text, result.caret);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing) {
+      return;
+    }
+    if (menuOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setHighlight({
+          key: menuKey,
+          index: (active + step + suggestions.length) % suggestions.length,
+        });
+        return;
+      }
+      // A command typed in full runs on Enter, like in the REPL; Tab still completes it.
+      const typedInFull =
+        event.key === 'Enter' &&
+        slash !== null &&
+        commandItems.some((item) => item.name === slash && !item.argumentRequired);
+      if (!typedInFull && (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey))) {
+        event.preventDefault();
+        pick(active);
+        return;
+      }
+      if (event.key === 'Escape') {
+        // Closes the menu only; the next Esc stops the turn.
+        event.preventDefault();
+        event.stopPropagation();
+        setDismissedAt(text);
+        return;
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      send();
+      submit();
     }
   };
 
+  const onChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    setText(event.target.value);
+    setCaret(event.target.selectionStart);
+  };
+
+  const attach = async () => {
+    if (session === null) {
+      return;
+    }
+    const picked = await window.harness.dialog.pickFiles(session.cwd);
+    if (picked === null) {
+      field.current?.focus();
+      return;
+    }
+    const position = field.current?.selectionStart ?? text.length;
+    const result = insertMentions(text, position, picked.files);
+    edit(result.text, result.caret);
+    if (picked.skipped.length > 0) {
+      chat.getState().notify({
+        tone: 'error',
+        text: `Не приложено файлов: ${String(picked.skipped.length)} — вне проекта или с пробелом либо @ в пути`,
+      });
+    }
+  };
+
+  const placeholder = !ready
+    ? 'Нет активной сессии'
+    : session.mode === 'agent'
+      ? 'Задача для агента… / — команды, @ — файлы'
+      : 'Сообщение… / — команды, @ — файлы';
+
   return (
     <div className="mx-auto w-full max-w-3xl flex-none px-6 pb-5">
-      <div className="flex items-end gap-2 rounded-2xl border border-border-strong bg-raised py-2 pr-2 pl-3.5 focus-within:border-[#4a4a4a]">
+      {session?.mode === 'agent' && (
+        <div
+          role="note"
+          className="mb-2 flex items-center gap-2 rounded-[10px] border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs text-[#f0c995]"
+        >
+          <ShieldExclamationPoint size={14} aria-hidden="true" className="flex-none" />
+          <span className="min-w-0">
+            Режим agent: модель читает и меняет файлы в{' '}
+            <span className="font-mono break-all">{session.cwd}</span>
+          </span>
+        </div>
+      )}
+
+      <div className="relative rounded-2xl border border-border-strong bg-raised px-2 pt-2 pb-1.5 focus-within:border-[#4a4a4a]">
+        {menuOpen && (
+          <SuggestionMenu
+            id={menuId}
+            label={slash !== null ? 'Команды' : 'Файлы проекта'}
+            items={suggestions}
+            active={active}
+            onHover={(index) => setHighlight({ key: menuKey, index })}
+            onPick={pick}
+          />
+        )}
         <textarea
+          ref={field}
           aria-label="Сообщение"
-          placeholder={ready ? 'Ответить…' : 'Нет активной сессии'}
+          role="combobox"
+          aria-expanded={menuOpen}
+          aria-controls={menuOpen ? menuId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={menuOpen ? `${menuId}-${String(active)}` : undefined}
+          placeholder={placeholder}
           disabled={!ready}
           value={text}
           rows={1}
-          onChange={(event) => setText(event.target.value)}
+          onChange={onChange}
+          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
-          className="thin-scroll field-sizing-content max-h-60 min-h-8 flex-1 resize-none bg-transparent py-1.5 leading-relaxed text-fg outline-none placeholder:text-muted"
+          className="thin-scroll field-sizing-content block max-h-60 min-h-8 w-full resize-none bg-transparent px-1.5 py-1.5 leading-relaxed text-fg outline-none placeholder:text-muted"
         />
-        {running ? (
-          <button
-            type="button"
-            aria-label="Остановить ход"
-            title="Остановить"
-            onClick={() => void chat.getState().cancel()}
-            className="grid size-8 flex-none place-items-center rounded-[9px] bg-fg text-surface hover:bg-white"
-          >
-            <Square size={12} aria-hidden="true" fill="currentColor" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label="Отправить"
-            title="Отправить"
-            disabled={!canSend}
-            onClick={send}
-            className="grid size-8 flex-none place-items-center rounded-[9px] bg-accent text-surface hover:bg-[#ebb574] disabled:bg-[#3a3a3a] disabled:text-muted"
-          >
-            <ArrowUp size={16} aria-hidden="true" />
-          </button>
-        )}
+        <Toolbar
+          ready={ready}
+          locked={!idle}
+          running={running}
+          canSubmit={canSubmit}
+          onAttach={() => void attach()}
+          onSubmit={submit}
+        />
       </div>
+    </div>
+  );
+}
+
+interface ToolbarProps {
+  ready: boolean;
+  /** A turn or a session change is in flight: settings cannot change now. */
+  locked: boolean;
+  running: boolean;
+  canSubmit: boolean;
+  onAttach: () => void;
+  onSubmit: () => void;
+}
+
+const MODE_OPTIONS = (toolsSupported: boolean): SelectorOption<Mode>[] => [
+  { value: 'chat', label: 'chat', detail: 'ответ без инструментов' },
+  {
+    value: 'agent',
+    label: 'agent',
+    detail: toolsSupported ? 'читает и меняет файлы проекта' : 'модель без инструментов',
+    disabled: !toolsSupported,
+  },
+];
+
+function Toolbar({ ready, locked, running, canSubmit, onAttach, onSubmit }: ToolbarProps) {
+  const session = useWorkspace((state) => state.session);
+  const providers = useWorkspace((state) => state.providers);
+  const models = useWorkspace((state) => state.models);
+  const contextUsage = useWorkspace((state) => state.contextUsage);
+  const actions = workspace.getState();
+
+  const providerOptions: SelectorOption<Provider>[] = providers.map((item) => ({
+    value: item.provider,
+    label: item.provider,
+    detail: item.available ? `по умолчанию ${item.defaultModel}` : 'недоступен',
+    disabled: !item.available,
+  }));
+  const modelOptions: SelectorOption<string>[] = models.map((model) => ({
+    value: model.name,
+    label: model.name,
+    detail: [
+      model.parameterSize,
+      model.quantization,
+      model.toolsSupported ? 'tools' : '',
+      model.thinkingSupported ? 'thinking' : '',
+    ]
+      .filter((trait) => trait !== '')
+      .join(' · '),
+  }));
+  const thinkingOn = session?.thinkingEnabled === true;
+  const thinkingTitle =
+    session?.thinkingSupported === true
+      ? `Размышления: ${thinkingOn ? 'вкл' : 'выкл'}`
+      : 'Модель не поддерживает размышления';
+
+  return (
+    <div className="mt-1 flex items-center gap-0.5">
+      <button
+        type="button"
+        aria-label="Приложить файлы проекта"
+        title="Приложить файлы (@)"
+        disabled={!ready}
+        onClick={onAttach}
+        className="grid size-7 place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg disabled:opacity-50"
+      >
+        <Plus size={16} aria-hidden="true" />
+      </button>
+      {session !== null && (
+        <>
+          <Selector
+            label="Режим"
+            display={session.mode}
+            value={session.mode}
+            options={MODE_OPTIONS(session.toolsSupported)}
+            disabled={locked}
+            onSelect={(mode) => void actions.setMode(mode)}
+          />
+          <button
+            type="button"
+            aria-label="Размышления"
+            aria-pressed={thinkingOn}
+            title={thinkingTitle}
+            disabled={locked || !session.thinkingSupported}
+            onClick={() => void actions.setThinking(!thinkingOn)}
+            className={`flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs hover:bg-hover disabled:opacity-50 disabled:hover:bg-transparent ${
+              thinkingOn ? 'text-accent' : 'text-subtle hover:text-fg'
+            }`}
+          >
+            <Brain size={14} aria-hidden="true" />
+            thinking
+          </button>
+        </>
+      )}
+
+      <span className="flex-1" />
+
+      {session !== null && (
+        <>
+          <Selector
+            label="Провайдер"
+            display={session.provider}
+            value={session.provider}
+            options={providerOptions}
+            disabled={locked}
+            onOpen={() => void actions.refreshProviders()}
+            onSelect={(provider) => actions.requestProviderSwitch(provider)}
+          />
+          <Selector
+            label="Модель"
+            display={<span className="font-mono">{session.model}</span>}
+            value={session.model}
+            options={modelOptions}
+            emptyText="Загрузка моделей…"
+            disabled={locked}
+            onOpen={() => void actions.refreshModels()}
+            onSelect={(model) => void actions.switchModel(model)}
+          />
+          <ContextRing usage={contextUsage} />
+        </>
+      )}
+
+      {running ? (
+        <button
+          type="button"
+          aria-label="Остановить ход"
+          title="Остановить (Esc)"
+          onClick={() => void chat.getState().cancel()}
+          className="ml-1 grid size-8 flex-none place-items-center rounded-[9px] bg-fg text-surface hover:bg-white"
+        >
+          <Square size={12} aria-hidden="true" fill="currentColor" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label="Отправить"
+          title="Отправить (Enter)"
+          disabled={!canSubmit}
+          onClick={onSubmit}
+          className="ml-1 grid size-8 flex-none place-items-center rounded-[9px] bg-accent text-surface hover:bg-[#ebb574] disabled:bg-[#3a3a3a] disabled:text-muted"
+        >
+          <ArrowUp size={16} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

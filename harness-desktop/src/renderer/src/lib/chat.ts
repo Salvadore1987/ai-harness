@@ -56,7 +56,16 @@ export interface CompactionEntry {
   compaction: Compaction;
 }
 
-export type ChatEntry = UserEntry | AssistantEntry | CompactionEntry;
+/** Output of a slash command: shown in the feed like the REPL prints it, never stored. */
+export interface InfoEntry {
+  kind: 'info';
+  key: string;
+  tone: 'info' | 'error';
+  title: string;
+  lines: string[];
+}
+
+export type ChatEntry = UserEntry | AssistantEntry | CompactionEntry | InfoEntry;
 
 /** Appends a streamed fragment, merging it into the last block of the same type. */
 export function appendText(

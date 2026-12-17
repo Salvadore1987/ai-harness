@@ -1,0 +1,283 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createStore } from 'zustand/vanilla';
+import type { HarnessApi, HarnessFailure } from '@shared/api';
+import type { Compaction, ContextUsage, SessionState, SessionSummary } from '@shared/protocol';
+import type { InfoEntry } from '../lib/chat';
+import type { ChatStore } from './chat';
+import { createCommandRunner, type CommandRunner } from './commands';
+import type { WorkspaceStore } from './workspace';
+
+const SESSION: SessionState = {
+  sessionId: '0193aaaa-0001',
+  title: null,
+  cwd: '/work/app',
+  provider: 'ollama',
+  model: 'qwen3.5:27b',
+  mode: 'chat',
+  thinkingEnabled: false,
+  thinkingSupported: true,
+  toolsSupported: true,
+};
+
+function summary(sessionId: string, title: string): SessionSummary {
+  return {
+    sessionId,
+    title,
+    provider: 'ollama',
+    model: 'qwen3.5:27b',
+    createdAt: '2026-12-17T10:00:00Z',
+    messageCount: 2,
+  };
+}
+
+function failure(code: number, message: string): HarnessFailure {
+  return { code, message, harnessCode: String(code) };
+}
+
+/** Records what the commands ask of the workspace, the chat and the harness. */
+class Fixture {
+  readonly actions: string[] = [];
+  readonly infos: Omit<InfoEntry, 'kind' | 'key'>[] = [];
+  readonly compactions: Compaction[] = [];
+  compaction: Compaction = { compacted: false, summarized: false, tokensBefore: 0, tokensAfter: 0 };
+  usage: ContextUsage = { usedTokens: 8000, budgetTokens: 32000, percent: 25 };
+
+  readonly workspace = createStore(() => ({
+    session: SESSION,
+    sessions: [
+      summary('0193aaaa-0001', 'Текущая'),
+      summary('0193bbbb-0002', 'Вчерашняя'),
+      summary('0193bbbc-0003', 'Позавчерашняя'),
+    ],
+    providers: [],
+    contextUsage: null as ContextUsage | null,
+    refreshSessions: () => Promise.resolve(),
+    refreshProviders: () => Promise.resolve(),
+    refreshContext: () => {
+      this.actions.push('refreshContext');
+      return Promise.resolve();
+    },
+    resumeSession: (sessionId: string) => {
+      this.actions.push(`resume ${sessionId}`);
+      return Promise.resolve();
+    },
+    setThinking: (enabled: boolean) => {
+      this.actions.push(`thinking ${String(enabled)}`);
+      return Promise.resolve();
+    },
+    setMode: (mode: string) => {
+      this.actions.push(`mode ${mode}`);
+      return Promise.resolve();
+    },
+    switchModel: (model: string) => {
+      this.actions.push(`model ${model}`);
+      return Promise.resolve();
+    },
+    requestProviderSwitch: (provider: string) => {
+      this.actions.push(`provider ${provider}`);
+    },
+    newSession: () => {
+      this.actions.push('new');
+      return Promise.resolve();
+    },
+  }));
+
+  readonly chat = createStore(() => ({
+    addInfo: (title: string, lines: readonly string[] = [], tone: InfoEntry['tone'] = 'info') => {
+      this.infos.push({ title, lines: [...lines], tone });
+    },
+    addCompaction: (compaction: Compaction) => {
+      this.compactions.push(compaction);
+    },
+    saveAnswer: (path?: string) => {
+      this.actions.push(`save ${path ?? ''}`);
+      return Promise.resolve();
+    },
+  }));
+
+  readonly api = {
+    session: { compact: () => Promise.resolve(this.compaction) },
+    context: { usage: () => Promise.resolve(this.usage) },
+    tools: {
+      list: () =>
+        Promise.resolve({
+          tools: [
+            {
+              name: 'read_file',
+              description: 'Read a UTF-8 text file. Every line is prefixed with its number.',
+              source: 'builtin',
+              server: null,
+            },
+          ],
+        }),
+    },
+    model: {
+      stop: ({ target }: { target: string }) =>
+        target === 'nope'
+          ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+            Promise.reject(failure(300005, 'Модель nope не загружена'))
+          : Promise.resolve({ name: target, pid: 42 }),
+    },
+  };
+
+  runner(): CommandRunner {
+    return createCommandRunner(
+      this.api as unknown as HarnessApi,
+      this.workspace as unknown as WorkspaceStore,
+      this.chat as unknown as ChatStore,
+    );
+  }
+}
+
+describe('slash command runner', () => {
+  let fixture: Fixture;
+  let runner: CommandRunner;
+
+  beforeEach(() => {
+    fixture = new Fixture();
+    runner = fixture.runner();
+  });
+
+  it('reports an unknown command', async () => {
+    // Arrange
+    const input = { name: '/frobnicate', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.infos).toEqual([
+      { title: 'Неизвестная команда /frobnicate', lines: ['Список команд — /help'], tone: 'error' },
+    ]);
+  });
+
+  it('/resume without id continues the latest other session', async () => {
+    // Arrange
+    const input = { name: '/resume', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.actions).toEqual(['resume 0193bbbb-0002']);
+  });
+
+  it('/resume resolves a unique id prefix and refuses an ambiguous one', async () => {
+    // Arrange
+    const unique = { name: '/resume', argument: '0193bbbc' };
+    const ambiguous = { name: '/resume', argument: '0193bb' };
+
+    // Act
+    await runner.run(unique);
+    await runner.run(ambiguous);
+
+    // Assert
+    expect(fixture.actions).toEqual(['resume 0193bbbc-0003']);
+    expect(fixture.infos[0]?.tone).toBe('error');
+    expect(fixture.infos[0]?.lines).toHaveLength(2);
+  });
+
+  it('/think and /mode change the session, bad arguments are reported', async () => {
+    // Arrange
+    const inputs = [
+      { name: '/think', argument: 'on' },
+      { name: '/mode', argument: 'Agent' },
+      { name: '/think', argument: 'maybe' },
+    ];
+
+    // Act
+    for (const input of inputs) {
+      await runner.run(input);
+    }
+
+    // Assert
+    expect(fixture.actions).toEqual(['thinking true', 'mode agent']);
+    expect(fixture.infos).toEqual([
+      { title: 'Ожидается /think on или /think off', lines: [], tone: 'error' },
+    ]);
+  });
+
+  it('/provider asks to switch to a known provider only', async () => {
+    // Arrange
+    const known = { name: '/provider', argument: 'anthropic' };
+    const unknown = { name: '/provider', argument: 'openai' };
+
+    // Act
+    await runner.run(known);
+    await runner.run(unknown);
+
+    // Assert
+    expect(fixture.actions).toEqual(['provider anthropic']);
+    expect(fixture.infos[0]?.title).toBe('Неизвестный провайдер «openai»');
+  });
+
+  it('/context prints the usage and updates the ring', async () => {
+    // Arrange
+    const input = { name: '/context', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.workspace.getState().contextUsage).toEqual(fixture.usage);
+    expect(fixture.infos[0]?.title).toMatch(/^Контекст: 8\s000 из 32\s000 токенов \(25%\)$/u);
+  });
+
+  it('/compact adds the compaction note or says there is nothing to compact', async () => {
+    // Arrange
+    const done = { compacted: true, summarized: true, tokensBefore: 9000, tokensAfter: 2000 };
+
+    // Act
+    await runner.run({ name: '/compact', argument: '' });
+    fixture.compaction = done;
+    await runner.run({ name: '/compact', argument: '' });
+
+    // Assert
+    expect(fixture.infos.map((info) => info.title)).toEqual([
+      'Сжимать нечего: история уже короткая',
+    ]);
+    expect(fixture.compactions).toEqual([done]);
+    expect(fixture.actions).toEqual(['refreshContext', 'refreshContext']);
+  });
+
+  it('/save passes the path to the chat', async () => {
+    // Arrange
+    const input = { name: '/save', argument: 'notes/answer.md' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.actions).toEqual(['save notes/answer.md']);
+  });
+
+  it('shows a harness error as the command output', async () => {
+    // Arrange
+    const input = { name: '/stop', argument: 'nope' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.infos).toEqual([
+      { title: '/stop: Модель nope не загружена', lines: [], tone: 'error' },
+    ]);
+  });
+
+  it('/tools prints one line per tool with the first sentence of its description', async () => {
+    // Arrange
+    const input = { name: '/tools', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.infos).toEqual([
+      {
+        title: 'Инструменты (1)',
+        lines: [`${'read_file'.padEnd(28)} Read a UTF-8 text file.`],
+        tone: 'info',
+      },
+    ]);
+  });
+});

@@ -1,0 +1,240 @@
+import { isHarnessFailure, type HarnessApi } from '@shared/api';
+import type { Mode, Provider } from '@shared/protocol';
+import { SLASH_COMMANDS, type SlashInput } from '../lib/slash';
+import type { ChatStore } from './chat';
+import type { WorkspaceStore } from './workspace';
+
+const PROVIDERS: readonly Provider[] = ['ollama', 'anthropic'];
+const MODES: readonly Mode[] = ['chat', 'agent'];
+const numbers = new Intl.NumberFormat('ru-RU');
+
+export interface CommandRunner {
+  /** Runs a slash command; its output and errors go to the chat feed. */
+  run(input: SlashInput): Promise<void>;
+}
+
+/**
+ * Slash commands of the composer over the harness API, the GUI counterparts of the REPL ones:
+ * state changes go through the workspace, listings are printed into the feed.
+ */
+export function createCommandRunner(
+  api: HarnessApi,
+  workspace: WorkspaceStore,
+  chat: ChatStore,
+): CommandRunner {
+  const ws = () => workspace.getState();
+  const info = (title: string, lines: readonly string[] = []) =>
+    chat.getState().addInfo(title, lines);
+  const fail = (title: string, lines: readonly string[] = []) =>
+    chat.getState().addInfo(title, lines, 'error');
+
+  const handlers: Record<string, (argument: string) => Promise<void> | void> = {
+    '/help': () => {
+      info(
+        'Команды',
+        SLASH_COMMANDS.map(
+          (item) => `${item.name} ${item.args}`.trim().padEnd(22) + item.description,
+        ).concat('@путь'.padEnd(22) + 'приложить файл проекта'),
+      );
+    },
+    '/clear': () => ws().newSession(),
+    '/sessions': () => ws().setPaletteOpen(true),
+    '/purge': () => ws().requestPurge(),
+    '/resume': (argument) => resume(argument),
+    '/compact': async () => {
+      const compaction = await api.session.compact();
+      if (compaction.compacted) {
+        chat.getState().addCompaction(compaction);
+      } else {
+        info('Сжимать нечего: история уже короткая');
+      }
+      await ws().refreshContext();
+    },
+    '/context': async () => {
+      const usage = await api.context.usage();
+      workspace.setState({ contextUsage: usage });
+      info(
+        `Контекст: ${numbers.format(usage.usedTokens)} из ${numbers.format(usage.budgetTokens)} токенов (${String(Math.round(usage.percent))}%)`,
+      );
+    },
+    '/save': (argument) => chat.getState().saveAnswer(argument),
+    '/provider': async (argument) => {
+      if (argument === '') {
+        await ws().refreshProviders();
+        info(
+          'Провайдеры',
+          ws().providers.map(
+            (item) =>
+              `${item.active ? '●' : '○'} ${item.provider.padEnd(10)} ${item.available ? 'доступен' : 'недоступен'}, модель по умолчанию ${item.defaultModel}`,
+          ),
+        );
+        return;
+      }
+      const provider = PROVIDERS.find((item) => item === argument.toLowerCase());
+      if (provider === undefined) {
+        fail(`Неизвестный провайдер «${argument}»`, [`Доступны: ${PROVIDERS.join(', ')}`]);
+        return;
+      }
+      ws().requestProviderSwitch(provider);
+    },
+    '/model': async (argument) => {
+      if (argument === '') {
+        await listModels('');
+        return;
+      }
+      await ws().switchModel(argument);
+    },
+    '/list': (argument) => listModels(argument),
+    '/ps': async (argument) => {
+      if (ws().session?.provider !== 'ollama') {
+        info('/ps работает только с ollama');
+        return;
+      }
+      const { models } = await api.model.running(argument === '' ? {} : { prefix: argument });
+      if (models.length === 0) {
+        info('В памяти Ollama нет загруженных моделей');
+        return;
+      }
+      info(
+        'Загруженные модели',
+        models.map(
+          (item) =>
+            `${item.name.padEnd(28)} ${gigabytes(item.sizeBytes)}, VRAM ${gigabytes(item.vramBytes)}${item.pid === null ? '' : `, PID ${String(item.pid)}`}`,
+        ),
+      );
+    },
+    '/stop': async (argument) => {
+      if (argument === '') {
+        fail('Укажите модель или PID: /stop <имя|PID>');
+        return;
+      }
+      const { name } = await api.model.stop({ target: argument });
+      info(`Модель ${name} выгружена из памяти`);
+    },
+    '/think': async (argument) => {
+      const session = ws().session;
+      if (session === null) {
+        return;
+      }
+      const value = argument.toLowerCase();
+      if (value === '') {
+        info(
+          session.thinkingSupported
+            ? `Размышления ${session.thinkingEnabled ? 'включены' : 'выключены'}`
+            : `Модель ${session.model} не поддерживает размышления`,
+        );
+      } else if (value === 'on' || value === 'off') {
+        await ws().setThinking(value === 'on');
+      } else {
+        fail('Ожидается /think on или /think off');
+      }
+    },
+    '/mode': async (argument) => {
+      const session = ws().session;
+      if (session === null) {
+        return;
+      }
+      if (argument === '') {
+        info(`Режим ${session.mode}`);
+        return;
+      }
+      const mode = MODES.find((item) => item === argument.toLowerCase());
+      if (mode === undefined) {
+        fail('Ожидается /mode chat или /mode agent');
+        return;
+      }
+      await ws().setMode(mode);
+    },
+    '/tools': async (argument) => {
+      const { tools } = await api.tools.list(argument === '' ? {} : { prefix: argument });
+      if (tools.length === 0) {
+        info('Инструментов не найдено');
+        return;
+      }
+      info(
+        `Инструменты (${String(tools.length)})`,
+        tools.map((tool) => `${tool.name.padEnd(28)} ${summaryOf(tool.description)}`),
+      );
+    },
+  };
+
+  async function listModels(prefix: string): Promise<void> {
+    const { models } = await api.model.list(prefix === '' ? {} : { prefix });
+    const current = ws().session?.model;
+    if (models.length === 0) {
+      info('Моделей не найдено');
+      return;
+    }
+    info(
+      `Модели ${ws().session?.provider ?? ''}`.trim(),
+      models.map((model) => {
+        const traits = [
+          model.parameterSize,
+          model.quantization,
+          model.toolsSupported ? 'tools' : '',
+          model.thinkingSupported ? 'thinking' : '',
+        ].filter((trait) => trait !== '');
+        return `${model.name === current ? '●' : '○'} ${model.name.padEnd(28)} ${traits.join(', ')}`;
+      }),
+    );
+  }
+
+  async function resume(argument: string): Promise<void> {
+    await ws().refreshSessions();
+    const { sessions, session } = ws();
+    if (argument === '') {
+      const latest = sessions.find((item) => item.sessionId !== session?.sessionId);
+      if (latest === undefined) {
+        info('Других сохранённых сессий в проекте нет');
+        return;
+      }
+      await ws().resumeSession(latest.sessionId);
+      return;
+    }
+    const matches = sessions.filter((item) => item.sessionId.startsWith(argument));
+    if (matches.length === 1 && matches[0] !== undefined) {
+      await ws().resumeSession(matches[0].sessionId);
+    } else if (matches.length === 0) {
+      fail(`Сессия «${argument}» не найдена`);
+    } else {
+      fail(
+        `Под «${argument}» подходит несколько сессий`,
+        matches.map((item) => `${item.sessionId}  ${item.title}`),
+      );
+    }
+  }
+
+  return {
+    async run({ name, argument }) {
+      const handler = handlers[name];
+      if (handler === undefined) {
+        fail(`Неизвестная команда ${name}`, ['Список команд — /help']);
+        return;
+      }
+      try {
+        await handler(argument);
+      } catch (error) {
+        fail(`${name}: ${describe(error)}`);
+      }
+    },
+  };
+}
+
+function gigabytes(bytes: number): string {
+  return `${(bytes / 1024 ** 3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ГБ`;
+}
+
+const DESCRIPTION_LENGTH = 80;
+
+/** First sentence of a tool description, cut to fit one line of the feed. */
+function summaryOf(text: string): string {
+  const line = (text.split('\n', 1)[0] ?? '').split(/(?<=\.)\s/u, 1)[0] ?? '';
+  return line.length > DESCRIPTION_LENGTH ? `${line.slice(0, DESCRIPTION_LENGTH - 1)}…` : line;
+}
+
+function describe(error: unknown): string {
+  if (isHarnessFailure(error)) {
+    return error.message;
+  }
+  return error instanceof Error ? error.message : String(error);
+}

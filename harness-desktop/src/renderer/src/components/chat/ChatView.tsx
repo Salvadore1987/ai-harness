@@ -6,6 +6,7 @@ import { chat, useChat } from '../../store';
 import { HarnessMark } from '../HarnessMark';
 import { AssistantMessage } from './AssistantMessage';
 import { CompactionNotice } from './CompactionNotice';
+import { InfoNotice } from './InfoNotice';
 import { UserMessage } from './UserMessage';
 
 interface ChatViewProps {
@@ -48,6 +49,8 @@ export function ChatView({ intro }: ChatViewProps) {
                 return <UserMessage key={entry.key} entry={entry} />;
               case 'compaction':
                 return <CompactionNotice key={entry.key} entry={entry} />;
+              case 'info':
+                return <InfoNotice key={entry.key} entry={entry} />;
               case 'assistant':
                 return (
                   <AssistantMessage

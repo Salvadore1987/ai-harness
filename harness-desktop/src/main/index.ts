@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { IpcChannel, type IpcResponse, type SaveFileOptions } from '../shared/api';
+import {
+  IpcChannel,
+  type FileEntry,
+  type IpcResponse,
+  type PickedFiles,
+  type SaveFileOptions,
+} from '../shared/api';
 import { normalizePrefs, type Prefs } from '../shared/prefs';
 import {
   HarnessRpcError,
@@ -12,6 +18,7 @@ import {
 import { HarnessProcess } from './harness-process';
 import { loginShellEnv } from './login-env';
 import { PrefsFile } from './prefs-file';
+import { listProjectFolder, relativeToProject } from './project-files';
 import { createMainWindow, hardenSession } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -126,6 +133,38 @@ function registerIpc(): void {
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     });
     return result.canceled ? null : result.filePath;
+  });
+  // Only folders of projects the user added can be listed or picked from.
+  const projectRoot = async (root: unknown): Promise<string | null> =>
+    typeof root === 'string' && (await prefs.load()).projects.some((item) => item.path === root)
+      ? root
+      : null;
+  ipcMain.handle(
+    IpcChannel.PICK_FILES,
+    async (event, value: unknown): Promise<PickedFiles | null> => {
+      const root = fromMainWindow(event) ? await projectRoot(value) : null;
+      if (root === null || mainWindow === null) {
+        return null;
+      }
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: 'Приложить файлы проекта',
+        buttonLabel: 'Приложить',
+        defaultPath: root,
+        properties: ['openFile', 'multiSelections'],
+      });
+      return result.canceled ? null : relativeToProject(root, result.filePaths);
+    },
+  );
+  ipcMain.handle(IpcChannel.LIST_FILES, async (event, request: unknown): Promise<FileEntry[]> => {
+    if (!fromMainWindow(event) || typeof request !== 'object' || request === null) {
+      return [];
+    }
+    const { root: value, path } = request as Record<string, unknown>;
+    const root = await projectRoot(value);
+    if (typeof path !== 'string' || root === null) {
+      return [];
+    }
+    return listProjectFolder(root, path);
   });
   ipcMain.handle(IpcChannel.CLIPBOARD_WRITE, async (event, text: unknown): Promise<void> => {
     if (fromMainWindow(event) && typeof text === 'string') {
