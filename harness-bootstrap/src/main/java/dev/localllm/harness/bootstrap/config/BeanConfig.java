@@ -22,6 +22,7 @@ import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
+import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
@@ -52,6 +53,7 @@ import dev.localllm.harness.application.service.SaveAnswerService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
+import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
@@ -218,6 +220,19 @@ public class BeanConfig {
   }
 
   /**
+   * Model stop use case.
+   *
+   * @param runningModelsPort models loaded by the model server
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public StopModelUseCase stopModelUseCase(
+      RunningModelsPort runningModelsPort, TurnApplicationMapper mapper) {
+    return new StopModelService(runningModelsPort, mapper);
+  }
+
+  /**
    * Provider switch use case.
    *
    * @param providerCatalogPort providers and their availability
@@ -353,13 +368,14 @@ public class BeanConfig {
    * Installed models query.
    *
    * @param modelCatalogPort installed models
+   * @param runningModelsPort models loaded by the model server
    * @param mapper result mapper
    * @return the query
    */
   @Bean
-  public ListModelsQuery listModelsQuery(
-      ModelCatalogPort modelCatalogPort, TurnApplicationMapper mapper) {
-    return new ListModelsQueryService(modelCatalogPort, mapper);
+  public ListModelsQuery listModelsQuery(ModelCatalogPort modelCatalogPort,
+      RunningModelsPort runningModelsPort, TurnApplicationMapper mapper) {
+    return new ListModelsQueryService(modelCatalogPort, runningModelsPort, mapper);
   }
 
   /**

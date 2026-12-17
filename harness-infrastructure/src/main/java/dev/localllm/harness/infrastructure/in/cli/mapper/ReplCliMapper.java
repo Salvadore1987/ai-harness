@@ -11,6 +11,7 @@ import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.command.SaveAnswerCommand;
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
 import dev.localllm.harness.application.dto.command.StartSessionCommand;
+import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
@@ -117,6 +118,15 @@ public interface ReplCliMapper {
   @Mapping(target = "provider", source = "session.provider")
   @Mapping(target = "model", source = "model")
   SwitchModelCommand toSwitchModelCommand(ReplSession session, String model);
+
+  /**
+   * Builds the command that unloads a model.
+   *
+   * @param target model tag or process identifier
+   * @return stop command
+   */
+  @Mapping(target = "target", source = "target")
+  StopModelCommand toStopModelCommand(String target);
 
   /**
    * Builds the command that switches to another provider.

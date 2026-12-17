@@ -19,7 +19,7 @@ public class SlashCommandDispatcher {
   /** Names of the supported commands, used for completion. */
   public static final List<String> COMMANDS = List.of("/help", "/exit", "/clear", "/sessions",
       "/purge", "/resume", "/compact", "/context", "/save", "/provider", "/model", "/list", "/ps",
-      "/think", "/mode", "/tools");
+      "/stop", "/think", "/mode", "/tools");
 
   private static final String HELP = """
       /help                 список команд
@@ -35,6 +35,7 @@ public class SlashCommandDispatcher {
       /model [имя]          сменить модель провайдера; без имени — список установленных
       /list [префикс]       модели текущего провайдера
       /ps [префикс]         модели, загруженные в память Ollama (только для ollama)
+      /stop <имя|PID>       выгрузить модель из памяти Ollama (только для ollama)
       /think [on|off]       режим размышлений; без аргумента — текущее состояние
       /mode [chat|agent]    режим: chat — ответ без инструментов, agent — модель читает файлы
       /tools [префикс]      инструменты агента
@@ -78,6 +79,7 @@ public class SlashCommandDispatcher {
         Map.entry("/model", modelCommands::model),
         Map.entry("/list", modelCommands::list),
         Map.entry("/ps", modelCommands::ps),
+        Map.entry("/stop", modelCommands::stop),
         Map.entry("/think", modelCommands::think),
         Map.entry("/mode", agentCommands::mode),
         Map.entry("/tools", (session, argument) -> agentCommands.tools(argument)));

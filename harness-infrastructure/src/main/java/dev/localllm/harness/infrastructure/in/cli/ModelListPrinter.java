@@ -26,8 +26,8 @@ import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 @Component
 public class ModelListPrinter {
 
-  private static final String INSTALLED_ROW = "%s%-32s %6s %-8s %s%n";
-  private static final String RUNNING_ROW = "%-32s %8s %-14s %8s  %s%n";
+  private static final String INSTALLED_ROW = "%s%-32s %6s %-8s %7s  %s%n";
+  private static final String RUNNING_ROW = "%-32s %7s %8s %-14s %8s  %s%n";
   private static final String UNKNOWN = "—";
   private static final double GIGABYTE = 1e9;
   private static final double MEGABYTE = 1e6;
@@ -64,7 +64,8 @@ public class ModelListPrinter {
   }
 
   /**
-   * Prints the installed models of a provider with their size and capabilities.
+   * Prints the installed models of a provider with their size, capabilities and, if
+   * loaded, the process serving them.
    *
    * @param provider provider whose models are listed
    * @param namePrefix name prefix, empty for all models
@@ -77,17 +78,19 @@ public class ModelListPrinter {
     if (models.isEmpty()) {
       writer.println(emptyListMessage(provider, namePrefix, current));
     } else {
-      writer.printf(Locale.ROOT, INSTALLED_ROW, "  ", "МОДЕЛЬ", "ПАРАМ.", "КВАНТ.", "ВОЗМОЖНОСТИ");
+      writer.printf(Locale.ROOT, INSTALLED_ROW, "  ", "МОДЕЛЬ", "ПАРАМ.", "КВАНТ.", "PID",
+          "ВОЗМОЖНОСТИ");
       for (ModelSummaryResult model : models) {
         writer.printf(Locale.ROOT, INSTALLED_ROW, model.name().equals(current) ? "* " : "  ",
-            model.name(), model.parameterSize(), model.quantization(), capabilities(model));
+            model.name(), model.parameterSize(), model.quantization(), pid(model.pid()),
+            capabilities(model));
       }
     }
     writer.flush();
   }
 
   /**
-   * Prints the models loaded into memory with their footprint, context and unload time.
+   * Prints the models loaded into memory with their process, footprint, context and unload time.
    *
    * @param namePrefix name prefix, empty for all loaded models
    */
@@ -99,10 +102,11 @@ public class ModelListPrinter {
       writer.println("Нет загруженных моделей: Ollama загрузит модель при первом запросе");
     } else {
       writer.printf(Locale.ROOT, RUNNING_ROW,
-          "МОДЕЛЬ", "РАЗМЕР", "ПРОЦЕССОР", "КОНТЕКСТ", "ВЫГРУЗКА");
+          "МОДЕЛЬ", "PID", "РАЗМЕР", "ПРОЦЕССОР", "КОНТЕКСТ", "ВЫГРУЗКА");
       Instant now = clock.instant();
       for (RunningModelResult model : models) {
-        writer.printf(Locale.ROOT, RUNNING_ROW, model.name(), size(model.sizeBytes()),
+        writer.printf(Locale.ROOT, RUNNING_ROW, model.name(), pid(model.pid()),
+            size(model.sizeBytes()),
             processor(model.sizeBytes(), model.vramBytes()),
             model.contextLength() == null ? UNKNOWN : model.contextLength(),
             until(model.expiresAt(), now));
@@ -125,6 +129,10 @@ public class ModelListPrinter {
     String thinking = model.thinkingSupported() ? "thinking" : "";
     String tools = model.toolsSupported() ? "tools" : "";
     return (thinking + " " + tools).strip();
+  }
+
+  private static String pid(@Nullable Long pid) {
+    return pid == null ? UNKNOWN : pid.toString();
   }
 
   static String size(long bytes) {
