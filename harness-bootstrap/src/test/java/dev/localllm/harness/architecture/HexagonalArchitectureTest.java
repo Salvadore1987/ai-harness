@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import picocli.CommandLine;
 
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliExceptionHandler;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcExceptionHandler;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -79,8 +80,7 @@ class HexagonalArchitectureTest {
   @ArchTest
   static final ArchRule rpcDoesNotDependOnCli = noClasses()
       .that().resideInAPackage("..infrastructure.in.rpc..")
-      .should().dependOnClassesThat().resideInAPackage("..infrastructure.in.cli..")
-      .allowEmptyShould(true);
+      .should().dependOnClassesThat().resideInAPackage("..infrastructure.in.cli..");
 
   @ArchTest
   static final ArchRule sharedInputCodeDoesNotDependOnAdapters = noClasses()
@@ -97,6 +97,7 @@ class HexagonalArchitectureTest {
   static final ArchRule exceptionHandlersLiveInHandlersPackages = classes()
       .that().implement(CliExceptionHandler.class)
       .or().implement(CommandLine.IExecutionExceptionHandler.class)
+      .or().implement(RpcExceptionHandler.class)
       .should().resideInAPackage("..handlers..");
 
   @ArchTest

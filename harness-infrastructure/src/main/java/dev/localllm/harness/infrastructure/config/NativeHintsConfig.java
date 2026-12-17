@@ -8,6 +8,16 @@ import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
+import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcErrorData;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcFailure;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ShutdownResult;
 import dev.localllm.harness.infrastructure.out.mcp.dto.McpServersFile;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
@@ -49,6 +59,9 @@ public class NativeHintsConfig {
     /** Read and written by Jackson. */
     private static final Class<?>[] JSON_TYPES = {
         JsonlLine.class, JsonlToolCall.class, JsonlProviderState.class, McpServersFile.class,
+        RpcRequest.class, RpcSuccess.class, RpcFailure.class, RpcError.class, RpcErrorData.class,
+        InitializeParams.class, InitializeResult.class, ProviderSummaryDto.class,
+        SessionStateDto.class, ShutdownResult.class,
     };
 
     @Override

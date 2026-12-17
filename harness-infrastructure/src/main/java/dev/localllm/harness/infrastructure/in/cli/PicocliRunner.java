@@ -1,5 +1,7 @@
 package dev.localllm.harness.infrastructure.in.cli;
 
+import java.util.List;
+
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.ExitCodeGenerator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -7,20 +9,22 @@ import org.springframework.stereotype.Component;
 import picocli.CommandLine;
 
 import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
+import dev.localllm.harness.infrastructure.in.shared.HarnessSubcommand;
 
 /**
  * Runs {@link HarnessCommand} once the Spring context is ready and exposes its exit code.
  *
- * <p>Disabled with {@code harness.cli.enabled=false} so that tests can start the context without
- * entering the interactive loop.
+ * <p>Subcommands are the {@link HarnessSubcommand} beans, so other driving adapters (such as
+ * {@code serve}) plug in without the CLI depending on them. Disabled with
+ * {@code harness.cli.enabled=false} so that tests can start the context without entering the
+ * interactive loop.
  */
 @Component
 @ConditionalOnProperty(name = "harness.cli.enabled", havingValue = "true", matchIfMissing = true)
 public class PicocliRunner implements CommandLineRunner, ExitCodeGenerator {
 
   private final HarnessCommand command;
-  private final ListModelsCommand listModelsCommand;
-  private final RunningModelsCommand runningModelsCommand;
+  private final List<HarnessSubcommand> subcommands;
   private final PicocliExceptionHandler exceptionHandler;
   private int exitCode;
 
@@ -28,26 +32,23 @@ public class PicocliRunner implements CommandLineRunner, ExitCodeGenerator {
    * Creates the runner.
    *
    * @param command entry command bean
-   * @param listModelsCommand subcommand {@code list}
-   * @param runningModelsCommand subcommand {@code ps}
-   * @param exceptionHandler reports failures escaping the command
+   * @param subcommands subcommand beans in their {@code @Order}
+   * @param exceptionHandler reports failures of the commands
    */
   public PicocliRunner(
       HarnessCommand command,
-      ListModelsCommand listModelsCommand,
-      RunningModelsCommand runningModelsCommand,
+      List<HarnessSubcommand> subcommands,
       PicocliExceptionHandler exceptionHandler) {
     this.command = command;
-    this.listModelsCommand = listModelsCommand;
-    this.runningModelsCommand = runningModelsCommand;
+    this.subcommands = List.copyOf(subcommands);
     this.exceptionHandler = exceptionHandler;
   }
 
   @Override
   public void run(String... args) {
-    exitCode = new CommandLine(command)
-        .addSubcommand(listModelsCommand)
-        .addSubcommand(runningModelsCommand)
+    CommandLine commandLine = new CommandLine(command);
+    subcommands.forEach(commandLine::addSubcommand);
+    exitCode = commandLine
         .setExecutionExceptionHandler(exceptionHandler)
         .execute(args);
   }

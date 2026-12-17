@@ -20,6 +20,8 @@ dependencies {
     testImplementation(libs.picocli)
     testImplementation(libs.mapstruct)
     testImplementation(libs.wiremock.standalone)
+    // ServeStdioIT parses the NDJSON stdout of the serve subcommand.
+    testImplementation(libs.jackson.databind)
 }
 
 tasks.bootJar {

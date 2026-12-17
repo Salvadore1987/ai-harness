@@ -70,19 +70,40 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
    (3); в существующих тестах поменялись только конструкторы. Тестов 428 (+7),
    `./gradlew build` зелёный.
 
-3. **Java: каркас `in/rpc`.**
-   - [ ] `ServeCommand` (`serve --stdio`), подключён к `HarnessCommand` через
+3. ✅ **Java: каркас `in/rpc`.**
+   - ✅ `ServeCommand` (`serve --stdio`), подключён к `HarnessCommand` через
      `addSubcommand`.
-   - [ ] NDJSON-транспорт: чтение stdin построчно, запись в stdout под блокировкой,
+   - ✅ NDJSON-транспорт: чтение stdin построчно, запись в stdout под блокировкой,
      сопоставление `id`.
-   - [ ] Диспетчер методов; `initialize` (версии протокола и harness, провайдеры, активные
+   - ✅ Диспетчер методов; `initialize` (версии протокола и harness, провайдеры, активные
      провайдер / модель / режим / thinking, `cwd`) и `shutdown`.
-   - [ ] `handlers/`: `HarnessException` → JSON-RPC `error` с кодом и текстом на русском,
+   - ✅ `handlers/`: `HarnessException` → JSON-RPC `error` с кодом и текстом на русском,
      по классу на тему; ключ API в ошибки и логи не попадает.
-   - [ ] Чистый stdout: транспорт пишет в `FileDescriptor.out`, `System.out` → stderr, без
+   - ✅ Чистый stdout: транспорт пишет в `FileDescriptor.out`, `System.out` → stderr, без
      баннера, JLine и ANSI; тест, что в stdout только валидный NDJSON.
-   - [ ] `-32002` до `initialize`, `-32003` при несовместимой версии протокола.
-   - [ ] Закрытие stdin завершает процесс.
+   - ✅ `-32002` до `initialize`, `-32003` при несовместимой версии протокола.
+   - ✅ Закрытие stdin завершает процесс.
+
+   *Итог и отличия от плана:* пакет `in/rpc`: `ServeCommand`, `RpcServer` (цикл чтения),
+   `RpcDispatcher` (проверка запроса и маршрутизация по бинам `RpcMethod`), `NdjsonWriter`,
+   `RpcConnection` (флаг инициализации и `SessionState` клиента), `RpcParams`; методы
+   `method/InitializeMethod` и `method/ShutdownMethod`; DTO в `dto/`, MapStruct `RpcMapper` и
+   `RpcEnvelopeMapper` в `mapper/`, восемь обработчиков и `RpcErrorReporter` в `handlers/`
+   (тексты как в CLI, но без ссылок на slash-команды; имена с префиксом `Rpc`, чтобы бины не
+   конфликтовали с CLI). Подкоманды теперь подключаются через маркер
+   `in/shared/HarnessSubcommand`: `PicocliRunner` не знает об `in/rpc`, ArchUnit `in.cli` ↛
+   `in.rpc` действует уже на реальных классах. Версия harness вынесена в
+   `config/HarnessVersion`. `rpcJsonMapper` объявлен с `defaultCandidate = false`: второй
+   бин `JsonMapper` ломал автоконфигурацию HTTP-конвертеров. `initialize` и `shutdown`
+   выполняются на потоке чтения, остальные запросы — в виртуальных потоках: иначе запрос сразу
+   после `initialize` мог его обогнать и получить `-32002` (ADR-007 обновлён). Неизвестный
+   метод до `initialize` тоже получает `-32002`. Первый `initialize` выбирает провайдера
+   `harness.provider` и его модель по умолчанию и не падает, если провайдер недоступен. DTO
+   протокола зарегистрированы в `NativeHintsConfig` (native-тест — шаг 5). Тесты:
+   `RpcServerTest` (9, сервер на потоках в памяти), `RpcErrorReporterTest` (13),
+   `RpcMapperTest` (2), `ServeStdioIT` — `harness serve --stdio` отдельным JVM-процессом на
+   пайпах: в stdout три валидные строки JSON-RPC, код выхода 0. Тестов 453 (+25),
+   `./gradlew build` зелёный.
 
 4. **Java: запросы без стриминга.**
    - [ ] `session.start`, `session.resume`, `session.list`, `session.purge`,

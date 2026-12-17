@@ -1,0 +1,28 @@
+package dev.localllm.harness.infrastructure.in.rpc.dto;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Conversation state as the client shows it.
+ *
+ * @param sessionId current session, {@code null} before the first one
+ * @param title session title, {@code null} until the first message
+ * @param cwd working directory of the session
+ * @param provider {@code ollama} or {@code anthropic}
+ * @param model model tag
+ * @param mode {@code chat} or {@code agent}
+ * @param thinkingEnabled whether thinking is requested
+ * @param thinkingSupported whether the model can think
+ * @param toolsSupported whether the model can call tools
+ */
+public record SessionStateDto(
+    @Nullable String sessionId,
+    @Nullable String title,
+    String cwd,
+    String provider,
+    String model,
+    String mode,
+    boolean thinkingEnabled,
+    boolean thinkingSupported,
+    boolean toolsSupported) {
+}
