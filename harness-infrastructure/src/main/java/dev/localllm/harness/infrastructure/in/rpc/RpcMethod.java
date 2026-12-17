@@ -40,6 +40,13 @@ public interface RpcMethod {
   }
 
   /**
+   * Runs after a successful answer has been written, for work that must not overtake it, such as
+   * the notifications of a turn.
+   */
+  default void afterResponse() {
+  }
+
+  /**
    * Runs the method.
    *
    * @param params parameters of the request

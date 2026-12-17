@@ -8,6 +8,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.locks.LockSupport;
 
 import org.jspecify.annotations.Nullable;
 import org.mapstruct.factory.Mappers;
@@ -24,9 +26,12 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.ProviderInfo;
+import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
@@ -40,12 +45,16 @@ import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
+import dev.localllm.harness.application.service.SendMessageService;
+import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.TestProperties;
+import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.config.RpcConfig;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
@@ -59,6 +68,7 @@ import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProviderErrorHandl
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcSessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcEnvelopeMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
+import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcNotificationMapper;
 import dev.localllm.harness.infrastructure.in.rpc.method.AnswerSaveMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ContextUsageMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.InitializeMethod;
@@ -78,6 +88,10 @@ import dev.localllm.harness.infrastructure.in.rpc.method.SessionStartMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ShutdownMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ThinkingToggleMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ToolsListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.TurnCancelMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.TurnSendMethod;
+import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
+import dev.localllm.harness.infrastructure.out.mcp.McpStartupReporter;
 
 /**
  * RPC adapter wired to the real application services over in-memory port fakes.
@@ -113,10 +127,24 @@ final class RpcTestContext {
   final FakeChatModelPort chatModel = new FakeChatModelPort();
   final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
       .withMcpTool("mcp__fs__list_directory", "fs");
+  final McpStartupReporter mcpReporter =
+      new McpStartupReporter(TestTerminals.dumb().terminal());
+  /** Notifications written by the harness, one per line. */
+  final ByteArrayOutputStream notifications = new ByteArrayOutputStream();
+  final NdjsonWriter writer = new NdjsonWriter(jsonMapper);
+  final RpcNotificationMapper notificationMapper =
+      Mappers.getMapper(RpcNotificationMapper.class);
+  final RpcNotifier notifier = new RpcNotifier(writer, envelopes, notificationMapper);
+  final RpcTurnOutputAdapter turnOutput = new RpcTurnOutputAdapter(notifier, notificationMapper);
 
   private final TurnApplicationMapper applicationMapper =
       Mappers.getMapper(TurnApplicationMapper.class);
   private final ContextMeter meter = new ContextMeter(new FixedContextBudgetPort(65536), POLICY);
+  private final ConversationCompactor compactor =
+      new ConversationCompactor(conversation, chatModel, meter);
+  private final TurnCancellation cancellation = new TurnCancellation();
+  private final SessionRegistrar registrar = new SessionRegistrar(catalog, Clock.systemUTC());
+  private @Nullable RpcTurns turns;
   private @Nullable RpcDispatcher dispatcher;
   private int nextId = 100;
 
@@ -132,6 +160,23 @@ final class RpcTestContext {
    */
   RpcTestContext(ProviderInfo... providers) {
     this.providers = new FakeProviderCatalogPort(providers);
+    writer.attach(notifications);
+  }
+
+  RpcTurns turns() {
+    RpcTurns current = turns;
+    if (current == null) {
+      current = new RpcTurns(connection,
+          new SendMessageService(conversation, registrar, chatModel, turnOutput, compactor,
+              applicationMapper),
+          new AgentLoopService(conversation, registrar, chatModel, tools, turnOutput, compactor,
+              cancellation, new AgentPolicy(25, 2), applicationMapper),
+          new CancelTurnService(chatModel, cancellation),
+          new FileMentionExpander(), turnOutput, notifier, notificationMapper, errorReporter,
+          mapper);
+      turns = current;
+    }
+    return current;
   }
 
   RpcDispatcher dispatcher() {
@@ -151,8 +196,11 @@ final class RpcTestContext {
     ListProvidersQueryService listProviders =
         new ListProvidersQueryService(providers, applicationMapper);
     return List.of(
-        new InitializeMethod(listProviders, connection, mapper, properties),
-        new ShutdownMethod(),
+        new InitializeMethod(listProviders, connection, mapper, properties, mcpReporter,
+            new RpcMcpStatusListener(notifier, notificationMapper)),
+        new ShutdownMethod(turns()),
+        new TurnSendMethod(turns(), mapper),
+        new TurnCancelMethod(turns(), mapper),
         new SessionStartMethod(start, switchProvider, settings, connection, mapper),
         new SessionResumeMethod(new ResumeSessionService(catalog, providers, applicationMapper),
             settings, connection, mapper),
@@ -162,8 +210,7 @@ final class RpcTestContext {
             new GetSessionHistoryQueryService(catalog, conversation, applicationMapper), mapper),
         new SessionPurgeMethod(
             new PurgeSessionsService(catalog, applicationMapper), connection, mapper),
-        new SessionCompactMethod(new CompactSessionService(
-            new ConversationCompactor(conversation, chatModel, meter), applicationMapper),
+        new SessionCompactMethod(new CompactSessionService(compactor, applicationMapper),
             connection, mapper),
         new ProviderListMethod(listProviders, connection, mapper),
         new ProviderSwitchMethod(switchProvider, start, settings, connection, mapper),
@@ -189,7 +236,7 @@ final class RpcTestContext {
   }
 
   RpcServer server() {
-    return new RpcServer(dispatcher(), new NdjsonWriter(jsonMapper));
+    return new RpcServer(dispatcher(), writer, turns());
   }
 
   /**
@@ -198,7 +245,8 @@ final class RpcTestContext {
    * @return this context
    */
   RpcTestContext initialized() {
-    dispatcher().execute(dispatcher().parse(INITIALIZE));
+    RpcRequest request = dispatcher().parse(INITIALIZE);
+    dispatcher().afterResponse(request, dispatcher().execute(request));
     return this;
   }
 
@@ -213,7 +261,9 @@ final class RpcTestContext {
     String line = "{\"jsonrpc\":\"2.0\",\"id\":" + nextId++ + ",\"method\":\"" + method + "\""
         + (params == null ? "" : ",\"params\":" + params) + "}";
     RpcRequest request = dispatcher().parse(line);
-    return jsonMapper.valueToTree(dispatcher().execute(request));
+    Object response = dispatcher().execute(request);
+    dispatcher().afterResponse(request, response);
+    return jsonMapper.valueToTree(response);
   }
 
   /**
@@ -247,6 +297,53 @@ final class RpcTestContext {
   }
 
   /**
+   * Notifications written so far, oldest first.
+   *
+   * @return notifications as JSON
+   */
+  List<JsonNode> notifications() {
+    synchronized (writer) {
+      return notifications.toString(StandardCharsets.UTF_8).lines()
+          .map(jsonMapper::readTree)
+          .toList();
+    }
+  }
+
+  /**
+   * Notifications of one method, oldest first.
+   *
+   * @param method notification name
+   * @return their params
+   */
+  List<JsonNode> notifications(String method) {
+    return notifications().stream()
+        .filter(message -> method.equals(message.path("method").asString()))
+        .map(message -> message.path("params"))
+        .toList();
+  }
+
+  /**
+   * Waits until a notification of one of the methods arrives.
+   *
+   * @param methods notification names
+   * @return params of the first such notification
+   */
+  JsonNode await(String... methods) {
+    long deadline = System.nanoTime() + 5_000_000_000L;
+    while (System.nanoTime() < deadline) {
+      Optional<JsonNode> found = notifications().stream()
+          .filter(message -> List.of(methods).contains(message.path("method").asString()))
+          .map(message -> message.path("params"))
+          .findFirst();
+      if (found.isPresent()) {
+        return found.get();
+      }
+      LockSupport.parkNanos(10_000_000L);
+    }
+    throw new AssertionError("No " + List.of(methods) + " in " + notifications());
+  }
+
+  /**
    * Feeds the lines to a server and collects what it wrote.
    *
    * @param lines requests, one per line
@@ -255,7 +352,8 @@ final class RpcTestContext {
   Session serve(String... lines) {
     String input = String.join("\n", lines) + "\n";
     ByteArrayOutputStream output = new ByteArrayOutputStream();
-    int exitCode = server().serve(
+    RpcServer server = server();
+    int exitCode = server.serve(
         new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)), output);
     List<JsonNode> messages = output.toString(StandardCharsets.UTF_8).lines()
         .map(jsonMapper::readTree)

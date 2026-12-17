@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcErrorReporter;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcEnvelopeMapper;
 
@@ -172,6 +173,19 @@ public class RpcDispatcher {
       return envelopes.toSuccess(request.id(), result);
     } catch (RuntimeException e) {
       return failure(request.id(), e);
+    }
+  }
+
+  /**
+   * Lets the method continue once its answer is written; nothing happens after a failure.
+   *
+   * @param request the answered request
+   * @param response what {@link #execute} returned
+   */
+  public void afterResponse(RpcRequest request, Object response) {
+    RpcMethod method = methods.get(request.method());
+    if (method != null && response instanceof RpcSuccess) {
+      method.afterResponse();
     }
   }
 

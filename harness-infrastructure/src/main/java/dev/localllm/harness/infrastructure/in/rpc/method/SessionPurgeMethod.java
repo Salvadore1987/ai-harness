@@ -43,7 +43,7 @@ public class SessionPurgeMethod implements RpcMethod {
   @Override
   public Object invoke(RpcParams params) {
     Path cwd = RpcParams.directory(params.read(SessionDirectoryParams.class).cwd());
-    return connection.withState(current -> mapper.toPurgeResult(purgeSessionsUseCase.execute(
-        mapper.toPurgeSessionsCommand(cwd, current.getSessionId()))));
+    return connection.withIdleState(name(), current -> mapper.toPurgeResult(
+        purgeSessionsUseCase.execute(mapper.toPurgeSessionsCommand(cwd, current.getSessionId()))));
   }
 }

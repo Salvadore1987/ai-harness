@@ -39,7 +39,7 @@ public class SessionCompactMethod implements RpcMethod {
 
   @Override
   public Object invoke(RpcParams params) {
-    return connection.withSession(name(), current -> mapper.toCompactionDto(
+    return connection.withIdleSession(name(), current -> mapper.toCompactionDto(
         compactSessionUseCase.execute(mapper.toCompactSessionCommand(current))));
   }
 }

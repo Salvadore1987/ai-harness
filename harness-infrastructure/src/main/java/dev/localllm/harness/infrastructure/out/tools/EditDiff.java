@@ -1,5 +1,7 @@
 package dev.localllm.harness.infrastructure.out.tools;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.model.ToolResult;
 
 /**
@@ -22,5 +24,32 @@ public final class EditDiff {
    */
   public static boolean isDiff(ToolResult result) {
     return !result.error() && TOOL_NAME.equals(result.toolName());
+  }
+
+  /**
+   * First line of the output of {@code edit_file}: {@code Edited <path>}.
+   *
+   * @param result outcome of a successful {@code edit_file}
+   * @return the headline
+   */
+  public static String headline(ToolResult result) {
+    String output = result.output();
+    int newline = output.indexOf('\n');
+    return newline < 0 ? output : output.substring(0, newline);
+  }
+
+  /**
+   * The unified diff after the headline, or {@code null} if the output is not a diff.
+   *
+   * @param result outcome of a call
+   * @return the diff, {@code null} for other tools and for failures
+   */
+  public static @Nullable String diff(ToolResult result) {
+    if (!isDiff(result)) {
+      return null;
+    }
+    String output = result.output();
+    int newline = output.indexOf('\n');
+    return newline < 0 ? "" : output.substring(newline + 1);
   }
 }

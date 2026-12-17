@@ -21,7 +21,8 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
  * <p>Each request runs in its own virtual thread, so a long call does not block the next ones.
  * {@code initialize} and {@code shutdown} run on the reading thread: every request after
  * {@code initialize} sees the client initialized, and {@code shutdown} stops the loop. Requests
- * still running when the loop stops are awaited before {@link #serve} returns.
+ * still running when the loop stops are awaited before {@link #serve} returns; when the input
+ * ends, the running turn is cancelled and awaited first.
  */
 @Component
 public class RpcServer {
@@ -30,16 +31,19 @@ public class RpcServer {
 
   private final RpcDispatcher dispatcher;
   private final NdjsonWriter writer;
+  private final RpcTurns turns;
 
   /**
    * Creates the server.
    *
    * @param dispatcher parses and runs requests
    * @param writer writes responses
+   * @param turns stopped when the input ends
    */
-  public RpcServer(RpcDispatcher dispatcher, NdjsonWriter writer) {
+  public RpcServer(RpcDispatcher dispatcher, NdjsonWriter writer, RpcTurns turns) {
     this.dispatcher = dispatcher;
     this.writer = writer;
+    this.turns = turns;
   }
 
   /**
@@ -60,6 +64,7 @@ public class RpcServer {
         String line = reader.readLine();
         if (line == null) {
           log.info("RPC input closed");
+          turns.cancelAndAwait();
           open = false;
         } else if (!line.isBlank()) {
           open = handle(line, executor);
@@ -90,8 +95,12 @@ public class RpcServer {
 
   private void reply(RpcRequest request) {
     Object response = dispatcher.execute(request);
-    if (request.id() != null) {
-      writer.send(response);
+    try {
+      if (request.id() != null) {
+        writer.send(response);
+      }
+    } finally {
+      dispatcher.afterResponse(request, response);
     }
   }
 }

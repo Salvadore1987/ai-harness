@@ -43,7 +43,7 @@ public class ModelSwitchMethod implements RpcMethod {
   @Override
   public Object invoke(RpcParams params) {
     String model = RpcParams.required(params.read(ModelSwitchParams.class).model(), "model");
-    return connection.withSession(name(), current -> {
+    return connection.withIdleSession(name(), current -> {
       SessionState next = current.copy();
       settings.selectModel(next, model.strip());
       connection.replaceState(next);

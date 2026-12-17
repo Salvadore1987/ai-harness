@@ -11,10 +11,13 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.NullValueCheckStrategy;
 
+import dev.localllm.harness.application.dto.command.CancelTurnCommand;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
+import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.command.SaveAnswerCommand;
+import dev.localllm.harness.application.dto.command.SendMessageCommand;
 import dev.localllm.harness.application.dto.command.StartSessionCommand;
 import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
@@ -68,6 +71,8 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolCallDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCancelResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnSendResult;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
@@ -242,6 +247,45 @@ public interface RpcMapper {
   @Mapping(target = "path", source = "path")
   @Mapping(target = "skipCurrentTurn", source = "skipCurrentTurn")
   SaveAnswerCommand toSaveAnswerCommand(SessionState state, String path, boolean skipCurrentTurn);
+
+  /**
+   * Builds the command of a chat turn.
+   *
+   * @param state conversation with a session, as it was when the turn started
+   * @param text user message with the mentioned files attached
+   * @return command
+   */
+  @Mapping(target = "sessionId", source = "state.sessionId")
+  @Mapping(target = "workingDirectory", source = "state.workingDirectory")
+  @Mapping(target = "provider", source = "state.provider")
+  @Mapping(target = "model", source = "state.model")
+  @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
+  @Mapping(target = "text", source = "text")
+  SendMessageCommand toSendMessageCommand(SessionState state, String text);
+
+  /**
+   * Builds the command of an agent turn.
+   *
+   * @param state conversation with a session, as it was when the turn started
+   * @param text user message with the mentioned files attached
+   * @return command
+   */
+  @Mapping(target = "sessionId", source = "state.sessionId")
+  @Mapping(target = "workingDirectory", source = "state.workingDirectory")
+  @Mapping(target = "provider", source = "state.provider")
+  @Mapping(target = "model", source = "state.model")
+  @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
+  @Mapping(target = "text", source = "text")
+  RunAgentTurnCommand toRunAgentTurnCommand(SessionState state, String text);
+
+  /**
+   * Builds the command that stops the running turn.
+   *
+   * @param sessionId session of the turn
+   * @return command
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  CancelTurnCommand toCancelTurnCommand(SessionId sessionId);
 
   // ---- results ----
 
@@ -489,6 +533,26 @@ public interface RpcMapper {
    * @return protocol record
    */
   SavedAnswerDto toSavedAnswerDto(SavedAnswerResult saved);
+
+  /**
+   * Builds the result of {@code turn.send}.
+   *
+   * @param turnId id of the started turn
+   * @return protocol record
+   */
+  @Mapping(target = "turnId", source = "turnId")
+  TurnSendResult toTurnSendResult(String turnId);
+
+  /**
+   * Builds the result of {@code turn.cancel}. Written by hand: MapStruct does not map from a
+   * primitive parameter.
+   *
+   * @param cancelled whether the turn was running and was asked to stop
+   * @return protocol record
+   */
+  default TurnCancelResult toTurnCancelResult(boolean cancelled) {
+    return new TurnCancelResult(cancelled);
+  }
 
   // ---- wire values ----
 

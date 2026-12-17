@@ -4,7 +4,10 @@ import java.nio.file.Path;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+
+import dev.localllm.harness.application.exception.TurnInProgressException;
 
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
@@ -16,6 +19,8 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
  * <p>Requests run concurrently, so every read and change of the conversation goes through
  * {@link #withState} or {@link #withSession}, one at a time. A method that changes the state
  * works on a copy and installs it with {@link #replaceState} only when every step has succeeded.
+ * While a turn runs, the methods that change the session go through {@link #withIdleState} or
+ * {@link #withIdleSession} and are refused.
  */
 @Component
 public class RpcConnection {
@@ -23,6 +28,7 @@ public class RpcConnection {
   private final ReentrantLock lock = new ReentrantLock();
   private volatile boolean initialized;
   private SessionState state;
+  private @Nullable String activeTurnId;
 
   /**
    * Creates the connection state; the conversation starts in the working directory of the
@@ -96,6 +102,87 @@ public class RpcConnection {
       state = next;
     } finally {
       lock.unlock();
+    }
+  }
+
+  /**
+   * Like {@link #withState}, refused while a turn runs.
+   *
+   * @param method name of the method, for the error
+   * @param action changes the state
+   * @param <T> result type
+   * @return result of the action
+   * @throws TurnInProgressException while a turn runs
+   */
+  public <T> T withIdleState(String method, Function<SessionState, T> action) {
+    return withState(current -> {
+      requireIdle(method);
+      return action.apply(current);
+    });
+  }
+
+  /**
+   * Like {@link #withSession}, refused while a turn runs.
+   *
+   * @param method name of the method, for the error
+   * @param action changes the state
+   * @param <T> result type
+   * @return result of the action
+   * @throws TurnInProgressException while a turn runs
+   * @throws NoActiveSessionException before {@code session.start} or {@code session.resume}
+   */
+  public <T> T withIdleSession(String method, Function<SessionState, T> action) {
+    return withSession(method, current -> {
+      requireIdle(method);
+      return action.apply(current);
+    });
+  }
+
+  /**
+   * Marks a turn as running; call it inside {@link #withSession}.
+   *
+   * @param turnId id of the turn
+   * @throws TurnInProgressException if another turn runs
+   */
+  public void beginTurn(String turnId) {
+    lock.lock();
+    try {
+      requireIdle("turn.send");
+      activeTurnId = turnId;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * Marks the running turn as finished.
+   */
+  public void endTurn() {
+    lock.lock();
+    try {
+      activeTurnId = null;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * Id of the running turn.
+   *
+   * @return turn id, {@code null} when no turn runs
+   */
+  public @Nullable String activeTurnId() {
+    lock.lock();
+    try {
+      return activeTurnId;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void requireIdle(String method) {
+    if (activeTurnId != null) {
+      throw new TurnInProgressException(method);
     }
   }
 }

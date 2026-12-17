@@ -14,13 +14,14 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
 import dev.localllm.harness.infrastructure.in.shared.HarnessSubcommand;
+import dev.localllm.harness.infrastructure.out.routing.RoutingTurnOutputAdapter;
 
 /**
  * {@code harness serve --stdio}: serves the desktop client over stdin and stdout (ADR-007).
  *
  * <p>stdout belongs to the protocol: the messages go straight to the stdout file descriptor and
  * {@link System#out} is redirected to stderr, so a stray print cannot break the stream. Logs keep
- * going to the log file.
+ * going to the log file. The turns are presented as notifications instead of on the terminal.
  */
 @Component
 @Order(3)
@@ -36,14 +37,21 @@ public class ServeCommand implements Callable<Integer>, HarnessSubcommand {
   private boolean stdio;
 
   private final RpcServer server;
+  private final RoutingTurnOutputAdapter turnOutput;
+  private final RpcTurnOutputAdapter rpcTurnOutput;
 
   /**
    * Creates the command.
    *
    * @param server serves the client
+   * @param turnOutput presentation of the turns, the terminal until routed
+   * @param rpcTurnOutput presentation as notifications
    */
-  public ServeCommand(RpcServer server) {
+  public ServeCommand(RpcServer server, RoutingTurnOutputAdapter turnOutput,
+      RpcTurnOutputAdapter rpcTurnOutput) {
     this.server = server;
+    this.turnOutput = turnOutput;
+    this.rpcTurnOutput = rpcTurnOutput;
   }
 
   @Override
@@ -53,6 +61,7 @@ public class ServeCommand implements Callable<Integer>, HarnessSubcommand {
     }
     try (OutputStream protocol = new FileOutputStream(FileDescriptor.out)) {
       System.setOut(System.err);
+      turnOutput.route(rpcTurnOutput);
       return server.serve(System.in, protocol);
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot close stdout", e);

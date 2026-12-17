@@ -44,7 +44,7 @@ public class ThinkingToggleMethod implements RpcMethod {
   public Object invoke(RpcParams params) {
     boolean enabled =
         RpcParams.required(params.read(ThinkingToggleParams.class).enabled(), "enabled");
-    return connection.withSession(name(), current -> {
+    return connection.withIdleSession(name(), current -> {
       ThinkingToggleResult result =
           toggleThinkingUseCase.execute(mapper.toToggleThinkingCommand(current, enabled));
       current.setThinkingEnabled(result.enabled());

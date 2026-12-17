@@ -42,7 +42,7 @@ public class ModeSetMethod implements RpcMethod {
   public Object invoke(RpcParams params) {
     SessionMode mode =
         mapper.toMode(RpcParams.required(params.read(ModeSetParams.class).mode(), "mode"));
-    return connection.withSession(name(), current -> {
+    return connection.withIdleSession(name(), current -> {
       settings.selectMode(current, mode);
       return mapper.toSessionStateDto(current);
     });

@@ -55,7 +55,7 @@ public class SessionResumeMethod implements RpcMethod {
     SessionResumeParams request = params.read(SessionResumeParams.class);
     Path cwd = RpcParams.directory(request.cwd());
     String reference = request.reference() == null ? "" : request.reference();
-    return connection.withState(current -> {
+    return connection.withIdleState(name(), current -> {
       SessionSummaryResult resumed =
           resumeSessionUseCase.execute(mapper.toResumeSessionCommand(cwd, reference));
       SessionState next = current.copyIn(cwd);

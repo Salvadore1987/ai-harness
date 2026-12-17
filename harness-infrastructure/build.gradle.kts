@@ -14,6 +14,8 @@ dependencies {
     implementation(libs.picocli)
     implementation(libs.jline)
     implementation(libs.mapstruct)
+    // UUIDv7 ids of the desktop turns.
+    implementation(libs.java.uuid.generator)
     annotationProcessor(libs.mapstruct.processor)
     annotationProcessor(libs.spring.boot.configuration.processor)
     // Reachability metadata of the picocli commands for the native image.

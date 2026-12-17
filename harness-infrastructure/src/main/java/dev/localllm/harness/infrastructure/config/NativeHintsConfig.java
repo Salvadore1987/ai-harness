@@ -14,6 +14,8 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.LogParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModeSetParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelStopParams;
@@ -27,6 +29,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.PurgeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcErrorData;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcFailure;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcNotification;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
@@ -47,6 +50,15 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingToggleParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolCallDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCancelParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCancelResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnErrorParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnSendParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnSendResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnTextParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolCallParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolResultParams;
 import dev.localllm.harness.infrastructure.out.mcp.dto.McpServersFile;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
@@ -100,6 +112,10 @@ public class NativeHintsConfig {
         SessionResumeParams.class, SessionStartParams.class, SessionSummaryDto.class,
         StoppedModelDto.class, ThinkingResult.class, ThinkingToggleParams.class, ToolCallDto.class,
         ToolListResult.class, ToolSummaryDto.class,
+        LogParams.class, McpStatusParams.class, RpcNotification.class, TurnCancelParams.class,
+        TurnCancelResult.class, TurnCompleteParams.class, TurnErrorParams.class,
+        TurnSendParams.class, TurnSendResult.class, TurnTextParams.class, TurnToolCallParams.class,
+        TurnToolResultParams.class,
     };
 
     @Override

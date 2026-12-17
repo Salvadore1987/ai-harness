@@ -62,7 +62,7 @@ public class SessionStartMethod implements RpcMethod {
   public Object invoke(RpcParams params) {
     SessionStartParams request = params.read(SessionStartParams.class);
     Path cwd = RpcParams.directory(request.cwd());
-    return connection.withState(current -> {
+    return connection.withIdleState(name(), current -> {
       SessionState next = current.copyIn(cwd);
       String provider = request.provider();
       if (provider != null && !provider.isBlank()) {

@@ -118,6 +118,7 @@ public class McpConnector implements DisposableBean {
 
   private @Nullable McpServerTools connect(McpSyncClient client) {
     String server = McpToolNaming.serverName(client.getClientInfo());
+    reporter.connecting(server);
     try {
       client.initialize();
       ToolCallback[] callbacks = SyncMcpToolCallbackProvider.builder()

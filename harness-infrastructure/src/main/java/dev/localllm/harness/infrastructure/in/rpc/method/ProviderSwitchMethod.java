@@ -57,7 +57,7 @@ public class ProviderSwitchMethod implements RpcMethod {
   public Object invoke(RpcParams params) {
     LlmProvider requested = mapper.toProvider(
         RpcParams.required(params.read(ProviderSwitchParams.class).provider(), "provider"));
-    return connection.withSession(name(), current -> {
+    return connection.withIdleSession(name(), current -> {
       if (requested == current.getProvider()) {
         return mapper.toSessionStateDto(current);
       }
