@@ -21,6 +21,7 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisplay;
+import dev.localllm.harness.infrastructure.out.tools.EditDiff;
 
 /**
  * Prints a streamed turn to the terminal.
@@ -153,7 +154,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   private void printStyledResult(ToolResult result, List<String> lines) {
     AttributedStyle style = result.error() ? ERROR_STYLE : TOOL_OUTPUT_STYLE;
-    boolean diff = ToolCallFormatter.isDiff(result);
+    boolean diff = EditDiff.isDiff(result);
     for (int i = 0; i < lines.size(); i++) {
       String line = lines.get(i);
       println(resultPrefix(i) + styled(line, diff && i > 0 ? diffStyle(line) : style));

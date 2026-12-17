@@ -4,15 +4,17 @@ import java.util.Locale;
 
 import picocli.CommandLine;
 
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+
 /**
  * Converts {@code --mode chat|agent} case-insensitively.
  */
-public class ReplModeConverter implements CommandLine.ITypeConverter<ReplMode> {
+public class SessionModeConverter implements CommandLine.ITypeConverter<SessionMode> {
 
   @Override
-  public ReplMode convert(String value) {
+  public SessionMode convert(String value) {
     try {
-      return ReplMode.valueOf(value.toUpperCase(Locale.ROOT));
+      return SessionMode.valueOf(value.toUpperCase(Locale.ROOT));
     } catch (IllegalArgumentException e) {
       throw new CommandLine.TypeConversionException(
           "expected chat or agent, got '" + value + "'");

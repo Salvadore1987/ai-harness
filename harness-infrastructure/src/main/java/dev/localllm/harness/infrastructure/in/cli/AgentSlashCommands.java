@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.port.in.ListToolsQuery;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Slash commands about the agent: {@code /mode} and {@code /tools}.
@@ -43,19 +45,19 @@ public class AgentSlashCommands {
    * @param session CLI state
    * @param argument {@code chat}, {@code agent} or empty to show the mode
    */
-  public void mode(ReplSession session, String argument) {
+  public void mode(SessionState session, String argument) {
     if (argument.isEmpty()) {
       println("Режим: " + name(session.getMode()));
       return;
     }
-    ReplMode requested;
+    SessionMode requested;
     try {
-      requested = ReplMode.valueOf(argument.toUpperCase(Locale.ROOT));
+      requested = SessionMode.valueOf(argument.toUpperCase(Locale.ROOT));
     } catch (IllegalArgumentException e) {
       println("Использование: /mode chat|agent");
       return;
     }
-    if (requested == ReplMode.AGENT && !session.isToolsSupported()) {
+    if (requested == SessionMode.AGENT && !session.isToolsSupported()) {
       println("Модель " + session.getModel() + " не поддерживает инструменты; режим agent "
           + "недоступен. Выберите модель с пометкой tools: /model");
       return;
@@ -91,7 +93,7 @@ public class AgentSlashCommands {
     return server == null ? tool.source().name().toLowerCase(Locale.ROOT) : server;
   }
 
-  private static String name(ReplMode mode) {
+  private static String name(SessionMode mode) {
     return mode.name().toLowerCase(Locale.ROOT);
   }
 

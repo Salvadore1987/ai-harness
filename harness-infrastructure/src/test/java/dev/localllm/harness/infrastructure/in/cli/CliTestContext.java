@@ -53,14 +53,16 @@ import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.in.cli.handlers.AnswerErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
-import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.LlmErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ModelErrorHandler;
+import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * CLI components wired to the real application services over in-memory port fakes.
@@ -180,7 +182,7 @@ final class CliTestContext {
         new AgentLoopService(conversation, registrar, chatModel, tools, output, compactor,
             cancellation, new AgentPolicy(25, 2), applicationMapper),
         new CancelTurnService(chatModel, cancellation),
-        mapper, new FileMentionExpander(), reporter, terminal.terminal());
+        mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }
 
   HarnessCommand command() {
@@ -194,8 +196,8 @@ final class CliTestContext {
         reporter, properties, displayOptions);
   }
 
-  ReplSession session() {
-    ReplSession session = new ReplSession(FakeModelCatalogPort.QWEN.name(), true, false, CWD);
+  SessionState session() {
+    SessionState session = new SessionState(FakeModelCatalogPort.QWEN.name(), true, CWD);
     session.startNew(SessionId.newId());
     return session;
   }

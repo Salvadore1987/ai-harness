@@ -50,14 +50,25 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
    - ✅ Схема протокола в этом файле (раздел «Протокол» ниже): методы, параметры, ответы,
      уведомления, коды ошибок.
 
-2. **Java: нейтральное состояние сессии.**
-   - [ ] Вынести состояние сессии из `ReplSession` (провайдер, модель, режим, thinking,
+2. ✅ **Java: нейтральное состояние сессии.**
+   - ✅ Вынести состояние сессии из `ReplSession` (провайдер, модель, режим, thinking,
      текущая сессия, `cwd`) в пакет, общий для `in/cli` и будущего `in/rpc`.
-   - [ ] Вынести `FileMentionExpander` и распознавание diff из `ToolCallFormatter` из
+   - ✅ Вынести `FileMentionExpander` и распознавание diff из `ToolCallFormatter` из
      `in/cli` / `out/console`; `FileMentionCompleter` и `SlashCommandCompleter` (JLine)
      остаются в CLI.
-   - [ ] ArchUnit: `in.rpc` ↛ `in.cli`, `in.cli` ↛ `in.rpc`.
-   - [ ] Поведение CLI не меняется: существующие тесты зелёные без правок ожиданий.
+   - ✅ ArchUnit: `in.rpc` ↛ `in.cli`, `in.cli` ↛ `in.rpc`.
+   - ✅ Поведение CLI не меняется: существующие тесты зелёные без правок ожиданий.
+
+   *Итог:* новый пакет `infrastructure/in/shared`: `SessionState` (бывший `ReplSession`),
+   `SessionMode` (бывший `ReplMode`) и `FileMentionExpander`. Флаг `--verbose` ушёл из
+   состояния сессии: `TurnExecutor` берёт его из `DisplayOptions`, где он уже был для
+   `ConsoleTurnOutputAdapter`. Конвертер `--mode` переименован в `SessionModeConverter` и
+   остался в CLI. Распознавание diff `edit_file` — `out/tools/EditDiff`, им пользуются
+   `ToolCallFormatter` и `ConsoleTurnOutputAdapter`. ArchUnit: `in.cli` ↛ `in.rpc`,
+   `in.rpc` ↛ `in.cli` (пока пакета нет, правило допускает пустой набор), `in.shared` ↛
+   `in.cli`, `in.rpc`, JLine и Picocli. Новые тесты: `SessionStateTest` (4), `EditDiffTest`
+   (3); в существующих тестах поменялись только конструкторы. Тестов 428 (+7),
+   `./gradlew build` зелёный.
 
 3. **Java: каркас `in/rpc`.**
    - [ ] `ServeCommand` (`serve --stdio`), подключён к `HarnessCommand` через

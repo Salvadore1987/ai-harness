@@ -9,6 +9,7 @@ import org.jline.terminal.Terminal;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Routes REPL slash commands to their handlers; failures are reported and the REPL continues.
@@ -42,7 +43,7 @@ public class SlashCommandDispatcher {
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
       Многострочный ввод: \\ в конце строки или Alt+Enter. Ctrl+C прерывает генерацию.""";
 
-  private final Map<String, BiConsumer<ReplSession, String>> handlers;
+  private final Map<String, BiConsumer<SessionState, String>> handlers;
   private final CliErrorReporter errorReporter;
   private final Terminal terminal;
 
@@ -94,14 +95,14 @@ public class SlashCommandDispatcher {
    * @param session CLI state, updated by the command
    * @return whether the REPL continues
    */
-  public SlashOutcome dispatch(String line, ReplSession session) {
+  public SlashOutcome dispatch(String line, SessionState session) {
     String[] parts = line.trim().split("\\s+", 2);
     String name = parts[0].toLowerCase(Locale.ROOT);
     String argument = parts.length > 1 ? parts[1].trim() : "";
     if ("/exit".equals(name) || "/quit".equals(name)) {
       return SlashOutcome.EXIT;
     }
-    BiConsumer<ReplSession, String> handler = handlers.get(name);
+    BiConsumer<SessionState, String> handler = handlers.get(name);
     if (handler == null) {
       println("Неизвестная команда " + parts[0] + ". Список команд: /help");
       return SlashOutcome.CONTINUE;

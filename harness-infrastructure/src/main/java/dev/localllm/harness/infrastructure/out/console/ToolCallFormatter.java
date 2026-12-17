@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
+import dev.localllm.harness.infrastructure.out.tools.EditDiff;
 
 /**
  * Formats tool calls and results compactly: {@code read_file(src/Main.java)} and the first lines
@@ -20,7 +21,6 @@ final class ToolCallFormatter {
 
   static final int PREVIEW_LINES = 3;
   static final int DIFF_PREVIEW_LINES = 40;
-  static final String EDIT_TOOL = "edit_file";
   private static final int MAX_ARGUMENTS_LENGTH = 100;
   private static final int MAX_LINE_LENGTH = 160;
   private static final String ELLIPSIS = "…";
@@ -55,7 +55,7 @@ final class ToolCallFormatter {
     if (verbose) {
       return all;
     }
-    int limit = isDiff(result) ? DIFF_PREVIEW_LINES : PREVIEW_LINES;
+    int limit = EditDiff.isDiff(result) ? DIFF_PREVIEW_LINES : PREVIEW_LINES;
     List<String> shown = new ArrayList<>(limit + 1);
     for (int i = 0; i < Math.min(limit, all.size()); i++) {
       shown.add(shorten(all.get(i), MAX_LINE_LENGTH));
@@ -64,16 +64,6 @@ final class ToolCallFormatter {
       shown.add(ELLIPSIS + " ещё " + (all.size() - limit) + " строк (--verbose — полностью)");
     }
     return shown;
-  }
-
-  /**
-   * Whether the output is the diff of a successful {@code edit_file}, shown in full and colored.
-   *
-   * @param result outcome of the call
-   * @return {@code true} for a diff
-   */
-  static boolean isDiff(ToolResult result) {
-    return !result.error() && EDIT_TOOL.equals(result.toolName());
   }
 
   private String arguments(String argumentsJson) {
