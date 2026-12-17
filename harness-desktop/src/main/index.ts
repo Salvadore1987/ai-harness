@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { IpcChannel, type IpcResponse } from '../shared/api';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { IpcChannel, type IpcResponse, type SaveFileOptions } from '../shared/api';
 import { normalizePrefs, type Prefs } from '../shared/prefs';
 import {
   HarnessRpcError,
@@ -115,6 +115,31 @@ function registerIpc(): void {
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
+  ipcMain.handle(IpcChannel.SAVE_FILE, async (event, options: unknown): Promise<string | null> => {
+    if (!fromMainWindow(event) || mainWindow === null || !isSaveFileOptions(options)) {
+      return null;
+    }
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: options.title,
+      defaultPath: options.defaultPath,
+      buttonLabel: 'Сохранить',
+      properties: ['createDirectory', 'showOverwriteConfirmation'],
+    });
+    return result.canceled ? null : result.filePath;
+  });
+  ipcMain.handle(IpcChannel.CLIPBOARD_WRITE, async (event, text: unknown): Promise<void> => {
+    if (fromMainWindow(event) && typeof text === 'string') {
+      await clipboard.writeText(text);
+    }
+  });
+}
+
+function isSaveFileOptions(value: unknown): value is SaveFileOptions {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return typeof record['title'] === 'string' && typeof record['defaultPath'] === 'string';
 }
 
 function openWindow(): void {

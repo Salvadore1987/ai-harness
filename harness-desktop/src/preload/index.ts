@@ -87,6 +87,12 @@ const api: HarnessApi = {
 
   dialog: {
     pickDirectory: () => ipcRenderer.invoke(IpcChannel.PICK_DIRECTORY) as Promise<string | null>,
+    saveFile: (options) =>
+      ipcRenderer.invoke(IpcChannel.SAVE_FILE, options) as Promise<string | null>,
+  },
+
+  clipboard: {
+    writeText: (text) => ipcRenderer.invoke(IpcChannel.CLIPBOARD_WRITE, text) as Promise<void>,
   },
 };
 

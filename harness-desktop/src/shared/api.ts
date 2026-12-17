@@ -89,7 +89,20 @@ export interface HarnessApi {
   dialog: {
     /** Asks for a project folder; `null` when the user cancels. */
     pickDirectory(): Promise<string | null>;
+    /** Asks where to save a file; `null` when the user cancels. */
+    saveFile(options: SaveFileOptions): Promise<string | null>;
   };
+
+  /** System clipboard: the renderer has no clipboard permission of its own. */
+  clipboard: {
+    writeText(text: string): Promise<void>;
+  };
+}
+
+export interface SaveFileOptions {
+  title: string;
+  /** Absolute path the dialog opens with: folder and suggested file name. */
+  defaultPath: string;
 }
 
 /** IPC channel names between preload and main. */
@@ -102,6 +115,8 @@ export const IpcChannel = {
   PREFS_LOAD: 'prefs:load',
   PREFS_SAVE: 'prefs:save',
   PICK_DIRECTORY: 'dialog:pick-directory',
+  SAVE_FILE: 'dialog:save-file',
+  CLIPBOARD_WRITE: 'clipboard:write-text',
 } as const;
 
 /** Result of `harness:request`: errors travel as data, Electron IPC drops custom error fields. */
