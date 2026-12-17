@@ -2,6 +2,7 @@ package dev.localllm.harness.application.mapper;
 
 import java.nio.file.Path;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -16,6 +17,7 @@ import dev.localllm.harness.application.dto.result.RunningModelResult;
 import dev.localllm.harness.application.dto.result.SavedAnswerResult;
 import dev.localllm.harness.application.dto.result.SessionResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
@@ -48,9 +50,25 @@ public interface TurnApplicationMapper {
   TurnResult toTurnResult(ChatCompletion completion);
 
   /**
-   * Converts installed model metadata into its summary.
+   * Converts installed model metadata into its summary, without the process.
    *
    * @param model model metadata
+   * @return model summary
+   */
+  @Mapping(target = "pid", ignore = true)
+  @Mapping(
+      target = "thinkingSupported",
+      expression = "java(model.capabilities().contains(ModelCapability.THINKING))")
+  @Mapping(
+      target = "toolsSupported",
+      expression = "java(model.capabilities().contains(ModelCapability.TOOLS))")
+  ModelSummaryResult toModelSummary(ModelInfo model);
+
+  /**
+   * Converts installed model metadata into its summary with the process serving the model.
+   *
+   * @param model model metadata
+   * @param pid process identifier; {@code null} if not loaded or unknown
    * @return model summary
    */
   @Mapping(
@@ -59,7 +77,8 @@ public interface TurnApplicationMapper {
   @Mapping(
       target = "toolsSupported",
       expression = "java(model.capabilities().contains(ModelCapability.TOOLS))")
-  ModelSummaryResult toModelSummary(ModelInfo model);
+  @Mapping(target = "pid", source = "pid")
+  ModelSummaryResult toModelSummary(ModelInfo model, @Nullable Long pid);
 
   /**
    * Converts an available provider into the result of switching to it.
@@ -89,6 +108,14 @@ public interface TurnApplicationMapper {
    * @return loaded model result
    */
   RunningModelResult toRunningModelResult(RunningModelInfo model);
+
+  /**
+   * Converts an unloaded model into the result of stopping it.
+   *
+   * @param model model as it was loaded
+   * @return stopped model result
+   */
+  StoppedModelResult toStoppedModelResult(RunningModelInfo model);
 
   /**
    * Wraps a session identifier into the session result.

@@ -4,16 +4,21 @@ import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 
+import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.RunningModelResult;
+import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
+import dev.localllm.harness.application.exception.ModelNotRunningException;
 import dev.localllm.harness.application.exception.ThinkingNotSupportedException;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
@@ -43,7 +48,7 @@ class ModelServicesTest {
 
     // Assert
     assertThat(result).isEqualTo(
-        new ModelSummaryResult("qwen3.5:27b", "27B", "Q4_K_M", true, true));
+        new ModelSummaryResult("qwen3.5:27b", "27B", "Q4_K_M", true, true, null));
   }
 
   @Test
@@ -113,7 +118,7 @@ class ModelServicesTest {
             FakeModelCatalogPort.QWEN,
             FakeModelCatalogPort.CODELLAMA,
             new ModelInfo("qwen2.5-coder:7b", "7B", "Q4_K_M", Set.of())),
-        mapper);
+        new FakeRunningModelsPort(), mapper);
 
     // Act
     List<ModelSummaryResult> result = service.execute(new ListModelsCriteria(OLLAMA, "qwen"));
@@ -126,7 +131,8 @@ class ModelServicesTest {
   @Test
   void listModels_ForProviderWithoutModels_ReturnsEmpty() {
     // Arrange
-    ListModelsQueryService service = new ListModelsQueryService(catalog, mapper);
+    ListModelsQueryService service = new ListModelsQueryService(catalog,
+        new FakeRunningModelsPort().failWith(new IllegalStateException("not asked")), mapper);
 
     // Act
     List<ModelSummaryResult> result =
@@ -151,8 +157,9 @@ class ModelServicesTest {
   void listRunningModels_WithPrefix_ReturnsMatchingLoadedModelsSortedByName() {
     // Arrange
     RunningModelInfo coder = new RunningModelInfo("qwen2.5-coder:7b", 5_000_000_000L, 0L, null,
-        null);
-    RunningModelInfo llama = new RunningModelInfo("llama3:8b", 6_000_000_000L, 0L, 8192, null);
+        null, null);
+    RunningModelInfo llama =
+        new RunningModelInfo("llama3:8b", 6_000_000_000L, 0L, 8192, null, null);
     ListRunningModelsQueryService service = new ListRunningModelsQueryService(
         new FakeRunningModelsPort(FakeRunningModelsPort.QWEN, llama, coder), mapper);
 
@@ -161,9 +168,9 @@ class ModelServicesTest {
 
     // Assert
     assertThat(result).containsExactly(
-        new RunningModelResult("qwen2.5-coder:7b", 5_000_000_000L, 0L, null, null),
+        new RunningModelResult("qwen2.5-coder:7b", 5_000_000_000L, 0L, null, null, null),
         new RunningModelResult("qwen3.5:27b", 19_744_124_896L, 19_744_124_896L, 32768,
-            FakeRunningModelsPort.QWEN.expiresAt()));
+            FakeRunningModelsPort.QWEN.expiresAt(), 63490L));
   }
 
   @Test
@@ -177,5 +184,50 @@ class ModelServicesTest {
 
     // Assert
     assertThat(result).isEmpty();
+  }
+
+  @Test
+  void listModels_WhenModelIsLoaded_ReturnsItsPid() {
+    // Arrange
+    ListModelsQueryService service = new ListModelsQueryService(
+        catalog, new FakeRunningModelsPort(FakeRunningModelsPort.QWEN), mapper);
+
+    // Act
+    List<ModelSummaryResult> result = service.execute(new ListModelsCriteria(OLLAMA, ""));
+
+    // Assert
+    assertThat(result).extracting(ModelSummaryResult::pid).containsExactly(null, 63490L);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"bge-m3:latest", "bge-m3", "65306"})
+  void stopModel_ByNameOrPid_UnloadsOnlyThatModel(String target) {
+    // Arrange
+    RunningModelInfo embedding =
+        new RunningModelInfo("bge-m3:latest", 689_187_061L, 0L, 8192, null, 65306L);
+    FakeRunningModelsPort running =
+        new FakeRunningModelsPort(FakeRunningModelsPort.QWEN, embedding);
+    StopModelService service = new StopModelService(running, mapper);
+
+    // Act
+    StoppedModelResult result = service.execute(new StopModelCommand(target));
+
+    // Assert
+    assertThat(result).isEqualTo(new StoppedModelResult("bge-m3:latest", 65306L));
+    assertThat(running.listRunning()).containsExactly(FakeRunningModelsPort.QWEN);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"codellama:7b-instruct", "qwen3.5", "6349", "1"})
+  void stopModel_WhenNothingMatches_ThrowsNotRunningAndUnloadsNothing(String target) {
+    // Arrange
+    FakeRunningModelsPort running = new FakeRunningModelsPort(FakeRunningModelsPort.QWEN);
+    StopModelService service = new StopModelService(running, mapper);
+
+    // Act & Assert
+    assertThatThrownBy(() -> service.execute(new StopModelCommand(target)))
+        .isInstanceOf(ModelNotRunningException.class)
+        .hasMessageContaining(target);
+    assertThat(running.listRunning()).hasSize(1);
   }
 }

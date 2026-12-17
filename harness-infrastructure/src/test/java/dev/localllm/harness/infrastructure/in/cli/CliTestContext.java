@@ -42,6 +42,7 @@ import dev.localllm.harness.application.service.SaveAnswerService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
+import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
@@ -146,13 +147,14 @@ final class CliTestContext {
   ModelSlashCommands modelCommands() {
     return new ModelSlashCommands(
         new SwitchModelService(models, applicationMapper),
+        new StopModelService(runningModels, applicationMapper),
         new ToggleThinkingService(models, applicationMapper),
         modelListPrinter(), mapper, terminal.terminal());
   }
 
   ModelListPrinter modelListPrinter() {
     return new ModelListPrinter(
-        new ListModelsQueryService(models, applicationMapper),
+        new ListModelsQueryService(models, runningModels, applicationMapper),
         new ListRunningModelsQueryService(runningModels, applicationMapper),
         mapper, terminal.terminal(), CLOCK);
   }

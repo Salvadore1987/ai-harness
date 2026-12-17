@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
 import dev.localllm.harness.adapter.ollama.dto.OllamaRunningModels;
+import dev.localllm.harness.adapter.ollama.dto.OllamaUnloadRequest;
 
 /**
  * Binds the Ollama settings and registers the reflection the native image needs for them.
@@ -37,7 +38,8 @@ public class OllamaConfig {
             MemberCategory.INVOKE_DECLARED_METHODS, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
       }
       new BindingReflectionHintsRegistrar()
-          .registerReflectionHints(hints.reflection(), OllamaRunningModels.class);
+          .registerReflectionHints(hints.reflection(), OllamaRunningModels.class,
+              OllamaUnloadRequest.class);
     }
   }
 }

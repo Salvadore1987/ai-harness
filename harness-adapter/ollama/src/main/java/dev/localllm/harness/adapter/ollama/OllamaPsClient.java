@@ -3,15 +3,17 @@ package dev.localllm.harness.adapter.ollama;
 import java.util.List;
 import java.util.Objects;
 
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.adapter.ollama.dto.OllamaRunningModels;
+import dev.localllm.harness.adapter.ollama.dto.OllamaUnloadRequest;
 
 /**
- * Calls {@code GET /api/ps}, which Spring AI's {@code OllamaApi} does not cover.
+ * Reads and unloads the loaded models: calls that Spring AI's {@code OllamaApi} does not cover.
  */
 @Component
 public class OllamaPsClient {
@@ -40,5 +42,20 @@ public class OllamaPsClient {
         .retrieve()
         .body(OllamaRunningModels.class);
     return running == null ? List.of() : Objects.requireNonNullElse(running.models(), List.of());
+  }
+
+  /**
+   * Unloads a model the way {@code ollama stop} does: an empty request with a zero keep-alive.
+   *
+   * @param model model tag
+   * @throws RestClientException if the server cannot be reached or answers with an error
+   */
+  public void unload(String model) {
+    restClient.post()
+        .uri("/api/generate")
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(new OllamaUnloadRequest(model))
+        .retrieve()
+        .toBodilessEntity();
   }
 }

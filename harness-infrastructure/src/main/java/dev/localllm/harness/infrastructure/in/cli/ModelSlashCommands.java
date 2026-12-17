@@ -6,19 +6,23 @@ import org.jline.terminal.Terminal;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
+import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 
 /**
- * Slash commands about the model: {@code /model}, {@code /list}, {@code /ps} and {@code /think}.
+ * Slash commands about the model: {@code /model}, {@code /list}, {@code /ps}, {@code /stop} and
+ * {@code /think}.
  */
 @Component
 public class ModelSlashCommands {
 
   private final SwitchModelUseCase switchModelUseCase;
+  private final StopModelUseCase stopModelUseCase;
   private final ToggleThinkingUseCase toggleThinkingUseCase;
   private final ModelListPrinter modelListPrinter;
   private final ReplCliMapper mapper;
@@ -28,6 +32,7 @@ public class ModelSlashCommands {
    * Creates the commands.
    *
    * @param switchModelUseCase validates the model for {@code /model}
+   * @param stopModelUseCase unloads the model for {@code /stop}
    * @param toggleThinkingUseCase validates the thinking state for {@code /think}
    * @param modelListPrinter prints the installed and the loaded models
    * @param mapper builds commands from the CLI state
@@ -35,11 +40,13 @@ public class ModelSlashCommands {
    */
   public ModelSlashCommands(
       SwitchModelUseCase switchModelUseCase,
+      StopModelUseCase stopModelUseCase,
       ToggleThinkingUseCase toggleThinkingUseCase,
       ModelListPrinter modelListPrinter,
       ReplCliMapper mapper,
       Terminal terminal) {
     this.switchModelUseCase = switchModelUseCase;
+    this.stopModelUseCase = stopModelUseCase;
     this.toggleThinkingUseCase = toggleThinkingUseCase;
     this.modelListPrinter = modelListPrinter;
     this.mapper = mapper;
@@ -88,13 +95,31 @@ public class ModelSlashCommands {
    * @param argument name prefix, empty for all loaded models
    */
   public void ps(ReplSession session, String argument) {
-    if (session.getProvider() != LlmProvider.OLLAMA) {
-      println("/ps не поддерживается провайдером "
-          + LlmProviderConverter.displayName(session.getProvider())
-          + ": модели работают на стороне API");
+    if (runsModelsLocally(session, "/ps")) {
+      modelListPrinter.printRunning(argument);
+    }
+  }
+
+  /**
+   * {@code /stop <name|pid>}: unloads a model from the memory of Ollama; the session keeps its
+   * model, and the next request loads it again.
+   *
+   * @param session CLI state with the current provider and model
+   * @param argument model tag or process identifier
+   */
+  public void stop(ReplSession session, String argument) {
+    if (!runsModelsLocally(session, "/stop")) {
       return;
     }
-    modelListPrinter.printRunning(argument);
+    if (argument.isEmpty()) {
+      println("Использование: /stop <имя|PID>. Загруженные модели: /ps");
+      return;
+    }
+    StoppedModelResult stopped = stopModelUseCase.execute(mapper.toStopModelCommand(argument));
+    String process = stopped.pid() == null ? "" : " (PID " + stopped.pid() + ")";
+    String notice = stopped.name().equals(session.getModel())
+        ? ". Это модель сессии: следующий запрос загрузит её снова" : "";
+    println("Модель остановлена: " + stopped.name() + process + notice);
   }
 
   /**
@@ -117,6 +142,16 @@ public class ModelSlashCommands {
         mapper.toToggleThinkingCommand(session, "on".equals(state)));
     session.setThinkingEnabled(result.enabled());
     println("Режим размышлений: " + (result.enabled() ? "on" : "off"));
+  }
+
+  private boolean runsModelsLocally(ReplSession session, String command) {
+    if (session.getProvider() == LlmProvider.OLLAMA) {
+      return true;
+    }
+    println(command + " не поддерживается провайдером "
+        + LlmProviderConverter.displayName(session.getProvider())
+        + ": модели работают на стороне API");
+    return false;
   }
 
   private void switchModel(ReplSession session, String model) {

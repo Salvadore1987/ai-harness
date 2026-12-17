@@ -20,11 +20,14 @@ public interface RunningModelOllamaMapper {
    * Converts a loaded model; sizes the server did not report become zero.
    *
    * @param model entry of {@code /api/ps} with a name
+   * @param pid process serving the model; {@code null} if unknown
    * @return loaded model description
    */
-  @Mapping(target = "sizeBytes", source = "size", defaultValue = "0L")
-  @Mapping(target = "vramBytes", source = "sizeVram", defaultValue = "0L")
-  RunningModelInfo toRunningModelInfo(OllamaRunningModels.RunningModel model);
+  @Mapping(target = "sizeBytes", source = "model.size", defaultValue = "0L")
+  @Mapping(target = "vramBytes", source = "model.sizeVram", defaultValue = "0L")
+  @Mapping(target = "pid", source = "pid")
+  RunningModelInfo toRunningModelInfo(
+      OllamaRunningModels.RunningModel model, @Nullable Long pid);
 
   /**
    * Drops the server's time zone: only the moment matters.

@@ -3,6 +3,8 @@ package dev.localllm.harness.infrastructure.in.cli;
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
@@ -94,6 +96,72 @@ class SlashCommandDispatcherTest {
         .contains("МОДЕЛЬ", "ВОЗМОЖНОСТИ")
         .contains("* qwen3.5:27b")
         .contains("  codellama:7b-instruct");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/list", "/model", "/ps"})
+  void dispatch_ModelLists_PrintPidOfLoadedModel(String command) {
+    // Act
+    dispatcher.dispatch(command, session);
+
+    // Assert
+    assertThat(context.terminal.plainText().lines())
+        .anyMatch(line -> line.contains("МОДЕЛЬ") && line.contains("PID"))
+        .anyMatch(line -> line.contains("qwen3.5:27b") && line.contains(" 63490 "))
+        .noneMatch(line -> line.contains("codellama") && line.contains("63490"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/stop qwen3.5:27b", "/stop 63490"})
+  void dispatch_StopByNameOrPid_UnloadsTheModelAndKeepsTheSession(String command) {
+    // Act
+    SlashOutcome outcome = dispatcher.dispatch(command, session);
+
+    // Assert
+    assertThat(outcome).isEqualTo(SlashOutcome.CONTINUE);
+    assertThat(context.runningModels.listRunning()).isEmpty();
+    assertThat(session.getModel()).isEqualTo("qwen3.5:27b");
+    assertThat(context.terminal.plainText())
+        .contains("Модель остановлена: qwen3.5:27b (PID 63490)", "загрузит её снова");
+  }
+
+  @Test
+  void dispatch_StopUnknownTarget_ReportsAndStopsNothing() {
+    // Act
+    dispatcher.dispatch("/stop 1", session);
+
+    // Assert
+    assertThat(context.runningModels.listRunning()).hasSize(1);
+    assertThat(context.terminal.plainText())
+        .contains("✗ Нет загруженной модели с именем или PID 1");
+  }
+
+  @Test
+  void dispatch_StopWithoutArgument_PrintsUsage() {
+    // Act
+    dispatcher.dispatch("/stop", session);
+
+    // Assert
+    assertThat(context.runningModels.listRunning()).hasSize(1);
+    assertThat(context.terminal.plainText()).contains("Использование: /stop <имя|PID>");
+  }
+
+  @Test
+  void dispatch_StopWithAnthropic_ExplainsItIsNotSupported() {
+    // Arrange
+    CliTestContext anthropicContext = new CliTestContext(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
+    ReplSession current = anthropicContext.session();
+    SlashCommandDispatcher anthropicDispatcher = anthropicContext.dispatcher();
+    anthropicDispatcher.dispatch("/provider anthropic", current);
+
+    // Act
+    anthropicDispatcher.dispatch("/stop qwen3.5:27b", current);
+
+    // Assert
+    assertThat(anthropicContext.runningModels.listRunning()).hasSize(1);
+    assertThat(anthropicContext.terminal.plainText())
+        .contains("/stop не поддерживается провайдером anthropic");
   }
 
   @Test
