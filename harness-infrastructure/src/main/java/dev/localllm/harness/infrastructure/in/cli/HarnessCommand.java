@@ -22,6 +22,7 @@ import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
+import dev.localllm.harness.infrastructure.config.HarnessVersion;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
@@ -32,14 +33,14 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
  * [--mode chat|agent] [--no-think] [--verbose] [-p PROMPT]}.
  *
  * <p>Without {@code -p} it opens the REPL; with {@code -p} it runs one turn, prints the answer
- * and exits with 0 on success or 1 on failure. The subcommands {@link ListModelsCommand} and
- * {@link RunningModelsCommand} are attached by {@link PicocliRunner}.
+ * and exits with 0 on success or 1 on failure. Subcommands ({@code list}, {@code ps},
+ * {@code serve}) are attached by {@link PicocliRunner}.
  */
 @Component
 @Command(
     name = "harness",
     mixinStandardHelpOptions = true,
-    version = "harness 0.1.0",
+    version = "harness " + HarnessVersion.VALUE,
     description = "AI harness for local Ollama models and Claude models.")
 public class HarnessCommand implements Callable<Integer> {
 

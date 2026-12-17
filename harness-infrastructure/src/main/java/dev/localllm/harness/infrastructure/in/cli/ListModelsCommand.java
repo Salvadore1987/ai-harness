@@ -2,6 +2,7 @@ package dev.localllm.harness.infrastructure.in.cli;
 
 import java.util.concurrent.Callable;
 
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import picocli.CommandLine;
 import org.jspecify.annotations.Nullable;
@@ -14,17 +15,19 @@ import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.HarnessSubcommand;
 
 /**
  * Subcommand {@code harness list [--provider P] [PREFIX]}: prints the models of a provider and
  * exits.
  */
 @Component
+@Order(1)
 @Command(
     name = "list",
     mixinStandardHelpOptions = true,
     description = "List the models of a provider; * marks its default model.")
-public class ListModelsCommand implements Callable<Integer> {
+public class ListModelsCommand implements Callable<Integer>, HarnessSubcommand {
 
   @Parameters(arity = "0..1", paramLabel = "PREFIX",
       description = "Only models whose name starts with the prefix.")
