@@ -1,3 +1,5 @@
+import type { Provider } from './protocol';
+
 /**
  * Client-side settings, stored by main as JSON in `userData`. Nothing here is a secret: the API
  * key stays in the environment of the harness process.
@@ -22,6 +24,18 @@ export interface Layout {
   rightVisible: boolean;
 }
 
+/** What the settings window edits. */
+export interface Settings {
+  /** Absolute path of the harness binary; `null` — `HARNESS_BIN` or the bundled one. */
+  harnessBinary: string | null;
+  /** Provider of the first session after the app starts; `null` — the harness default. */
+  startupProvider: Provider | null;
+  /** Show the model's thinking in the chat. */
+  showThinking: boolean;
+  /** Only the dark theme so far: the light one is out of scope. */
+  theme: 'dark';
+}
+
 export interface Prefs {
   version: 1;
   projects: Project[];
@@ -30,6 +44,7 @@ export interface Prefs {
   /** Local session titles, sessionId → title; the harness keeps its own. */
   titles: Record<string, string>;
   layout: Layout;
+  settings: Settings;
 }
 
 export const LEFT_WIDTH = { min: 200, max: 420, initial: 264 } as const;
@@ -47,8 +62,15 @@ export function defaultPrefs(): Prefs {
       rightWidth: RIGHT_WIDTH.initial,
       rightVisible: true,
     },
+    settings: defaultSettings(),
   };
 }
+
+export function defaultSettings(): Settings {
+  return { harnessBinary: null, startupProvider: null, showThinking: true, theme: 'dark' };
+}
+
+const PROVIDERS: readonly Provider[] = ['ollama', 'anthropic'];
 
 export function clampWidth(value: number, bounds: { min: number; max: number }): number {
   if (!Number.isFinite(value)) {
@@ -119,7 +141,26 @@ export function normalizePrefs(raw: unknown): Prefs {
       prefs.layout.rightVisible = layout['rightVisible'];
     }
   }
+  prefs.settings = normalizeSettings(raw['settings']);
   return prefs;
+}
+
+/** Settings of unknown shape: a relative binary path or an unknown provider fall back to defaults. */
+export function normalizeSettings(raw: unknown): Settings {
+  const settings = defaultSettings();
+  if (!isRecord(raw)) {
+    return settings;
+  }
+  const binary = raw['harnessBinary'];
+  if (typeof binary === 'string' && /^(\/|[A-Za-z]:[\\/])/.test(binary.trim())) {
+    settings.harnessBinary = binary.trim();
+  }
+  const provider = raw['startupProvider'];
+  settings.startupProvider = PROVIDERS.find((item) => item === provider) ?? null;
+  if (typeof raw['showThinking'] === 'boolean') {
+    settings.showThinking = raw['showThinking'];
+  }
+  return settings;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

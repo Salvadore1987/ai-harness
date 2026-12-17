@@ -198,4 +198,18 @@ describe('HarnessProcess', () => {
     ]);
     expect(listed).toMatchObject({ sessions: [] });
   });
+
+  it('restart() after setCommand() runs the new binary', async () => {
+    // Arrange
+    const { harness } = createHarness('normal', '/nonexistent/harness');
+    await harness.start();
+
+    // Act
+    harness.setCommand(process.execPath);
+    await harness.restart();
+
+    // Assert
+    expect(harness.command).toBe(process.execPath);
+    expect(harness.status.state).toBe('ready');
+  });
 });

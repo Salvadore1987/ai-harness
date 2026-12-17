@@ -1,3 +1,4 @@
+import type { McpServerStatus } from './mcp';
 import type { Prefs } from './prefs';
 import type {
   ClientMethod,
@@ -78,6 +79,14 @@ export interface HarnessApi {
   onStatus(callback: (status: HarnessStatus) => void): () => void;
   /** Restarts the harness process (the error screen's "Перезапустить"). */
   restart(): Promise<void>;
+  /** Which harness binary is used and whether it exists. */
+  binary(): Promise<BinaryInfo>;
+  /**
+   * MCP servers of the running process as main has seen them so far; later changes arrive as
+   * `mcp.status` notifications. Main keeps them because the first ones come before the renderer
+   * may be listening.
+   */
+  mcpServers(): Promise<McpServerStatus[]>;
 
   /** Client settings kept in `userData`: projects, pins, local titles, layout. */
   prefs: {
@@ -96,6 +105,8 @@ export interface HarnessApi {
      * cancels. `root` must be one of the projects in the settings.
      */
     pickFiles(root: string): Promise<PickedFiles | null>;
+    /** Asks for the harness binary (the settings window); `null` when the user cancels. */
+    pickBinary(): Promise<string | null>;
   };
 
   /** Files of a project, for `@` completion. */
@@ -105,6 +116,13 @@ export interface HarnessApi {
      * outside the project or `root` is not a project in the settings.
      */
     list(request: ListFilesRequest): Promise<FileEntry[]>;
+    /**
+     * Text of a file inside a project for the right panel's preview. `path` is relative to the
+     * project or absolute, as tools report it.
+     */
+    read(request: ProjectFileRequest): Promise<FilePreview>;
+    /** Shows a file of a project in Finder; `false` when it is missing or outside the project. */
+    reveal(request: ProjectFileRequest): Promise<boolean>;
   };
 
   /** System clipboard: the renderer has no clipboard permission of its own. */
@@ -126,6 +144,41 @@ export interface ListFilesRequest {
   path: string;
 }
 
+export interface ProjectFileRequest {
+  /** Absolute path of the project. */
+  root: string;
+  /** File relative to the project or absolute. */
+  path: string;
+}
+
+/** Why a file cannot be previewed. */
+export type FilePreviewProblem = 'missing' | 'outside' | 'directory' | 'binary' | 'unreadable';
+
+export type FilePreview =
+  | {
+      ok: true;
+      /** Absolute path after symlinks. */
+      file: string;
+      content: string;
+      /** Size on disk in bytes. */
+      size: number;
+      /** Only the first `PREVIEW_LIMIT` bytes are in `content`. */
+      truncated: boolean;
+    }
+  | { ok: false; problem: FilePreviewProblem };
+
+/** The preview reads at most this many bytes of a file. */
+export const PREVIEW_LIMIT = 512 * 1024;
+
+/** Where the harness binary comes from, in order of precedence. */
+export type BinarySource = 'settings' | 'env' | 'bundled' | 'dev';
+
+export interface BinaryInfo {
+  path: string;
+  source: BinarySource;
+  exists: boolean;
+}
+
 export interface FileEntry {
   name: string;
   directory: boolean;
@@ -145,12 +198,17 @@ export const IpcChannel = {
   STATUS: 'harness:status',
   STATUS_CHANGED: 'harness:status-changed',
   RESTART: 'harness:restart',
+  BINARY: 'harness:binary',
+  MCP_SERVERS: 'harness:mcp-servers',
   PREFS_LOAD: 'prefs:load',
   PREFS_SAVE: 'prefs:save',
   PICK_DIRECTORY: 'dialog:pick-directory',
   SAVE_FILE: 'dialog:save-file',
   PICK_FILES: 'dialog:pick-files',
+  PICK_BINARY: 'dialog:pick-binary',
   LIST_FILES: 'files:list',
+  READ_FILE: 'files:read',
+  REVEAL_FILE: 'files:reveal',
   CLIPBOARD_WRITE: 'clipboard:write-text',
 } as const;
 

@@ -8,6 +8,7 @@ import {
   projectName,
   type Layout,
   type Prefs,
+  type Settings,
 } from '@shared/prefs';
 import {
   RpcErrorCode,
@@ -48,6 +49,7 @@ export interface WorkspaceState {
   busy: boolean;
   error: string | null;
   paletteOpen: boolean;
+  settingsOpen: boolean;
   confirm: ConfirmRequest | null;
 
   loadPrefs(): Promise<void>;
@@ -78,7 +80,12 @@ export interface WorkspaceState {
   requestPurge(): void;
 
   setLayout(patch: Partial<Layout>, persist: boolean): void;
+  /** Shows or hides the right panel (⌘B). */
+  toggleRightPanel(): void;
   setPaletteOpen(open: boolean): void;
+  setSettingsOpen(open: boolean): void;
+  /** Saves a change of the settings window; main restarts the harness for a new binary. */
+  updateSettings(patch: Partial<Settings>): Promise<void>;
   resolveConfirm(confirmed: boolean): Promise<void>;
   dismissError(): void;
 }
@@ -89,6 +96,8 @@ export type WorkspaceStore = StoreApi<WorkspaceState>;
 export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
   // Session changes run one after another, so fast clicks cannot interleave start and resume.
   let queue: Promise<unknown> = Promise.resolve();
+  // The first session after the app starts takes the provider of the settings.
+  let startupPending = true;
 
   return createStore<WorkspaceState>()((set, get) => {
     function serial<T>(task: () => Promise<T>): Promise<T | undefined> {
@@ -109,11 +118,17 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
     }
 
     function updatePrefs(change: (prefs: Prefs) => Prefs, persist = true): void {
+      void changePrefs(change, persist);
+    }
+
+    /** Like `updatePrefs`, for callers that wait until the settings are on disk. */
+    function changePrefs(change: (prefs: Prefs) => Prefs, persist: boolean): Promise<void> {
       const prefs = change(get().prefs);
       set({ prefs });
-      if (persist) {
-        api.prefs.save(prefs).catch((error: unknown) => set({ error: describe(error) }));
+      if (!persist) {
+        return Promise.resolve();
       }
+      return api.prefs.save(prefs).catch((error: unknown) => set({ error: describe(error) }));
     }
 
     async function openSession(state: SessionState): Promise<void> {
@@ -149,7 +164,18 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
     }
 
     async function startIn(cwd: string): Promise<void> {
-      await openSession(await api.session.start({ cwd }));
+      const provider = startupPending ? startupProvider() : undefined;
+      startupPending = false;
+      await openSession(
+        await api.session.start(provider === undefined ? { cwd } : { cwd, provider }),
+      );
+    }
+
+    /** The provider of the settings, if the harness can use it. */
+    function startupProvider(): Provider | undefined {
+      const wanted = get().prefs.settings.startupProvider;
+      const summary = get().providers.find((item) => item.provider === wanted);
+      return summary?.available === true && !summary.active ? summary.provider : undefined;
     }
 
     return {
@@ -164,6 +190,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       busy: false,
       error: null,
       paletteOpen: false,
+      settingsOpen: false,
       confirm: null,
 
       async loadPrefs() {
@@ -262,6 +289,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
           return;
         }
         await serial(async () => {
+          startupPending = false;
           await openSession(await api.session.resume({ cwd, reference: sessionId }));
         });
       },
@@ -462,8 +490,23 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         }, persist);
       },
 
+      toggleRightPanel() {
+        get().setLayout({ rightVisible: !get().prefs.layout.rightVisible }, true);
+      },
+
       setPaletteOpen(open) {
         set({ paletteOpen: open });
+      },
+
+      setSettingsOpen(open) {
+        set({ settingsOpen: open });
+      },
+
+      updateSettings(patch) {
+        return changePrefs(
+          (prefs) => ({ ...prefs, settings: { ...prefs.settings, ...patch } }),
+          true,
+        );
       },
 
       async resolveConfirm(confirmed) {

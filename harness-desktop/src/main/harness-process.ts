@@ -70,6 +70,15 @@ export class HarnessProcess {
     return this.current;
   }
 
+  get command(): string {
+    return this.options.command;
+  }
+
+  /** Executable for the next start; the running process is left alone until `restart()`. */
+  setCommand(command: string): void {
+    this.options.command = command;
+  }
+
   /** Spawns the process and runs `initialize`; resolves once it is ready or has failed. */
   async start(): Promise<void> {
     if (this.child !== null) {

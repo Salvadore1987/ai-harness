@@ -5,6 +5,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ResizeHandle } from './components/ResizeHandle';
 import { RightPanel } from './components/RightPanel';
+import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
 import { useHotkeys } from './hooks/useHotkeys';
 import { useWorkspace, workspace } from './store';
@@ -55,6 +56,7 @@ export function App() {
         </>
       )}
       <CommandPalette />
+      <SettingsDialog />
       <ConfirmDialog />
     </div>
   );

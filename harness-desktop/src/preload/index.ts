@@ -1,12 +1,15 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
   IpcChannel,
+  type BinaryInfo,
   type FileEntry,
+  type FilePreview,
   type HarnessApi,
   type HarnessFailure,
   type IpcResponse,
   type PickedFiles,
 } from '../shared/api';
+import type { McpServerStatus } from '../shared/mcp';
 import type { Prefs } from '../shared/prefs';
 import {
   type ClientMethod,
@@ -86,6 +89,8 @@ const api: HarnessApi = {
   },
 
   restart: () => ipcRenderer.invoke(IpcChannel.RESTART) as Promise<void>,
+  binary: () => ipcRenderer.invoke(IpcChannel.BINARY) as Promise<BinaryInfo>,
+  mcpServers: () => ipcRenderer.invoke(IpcChannel.MCP_SERVERS) as Promise<McpServerStatus[]>,
 
   prefs: {
     load: () => ipcRenderer.invoke(IpcChannel.PREFS_LOAD) as Promise<Prefs>,
@@ -98,10 +103,13 @@ const api: HarnessApi = {
       ipcRenderer.invoke(IpcChannel.SAVE_FILE, options) as Promise<string | null>,
     pickFiles: (root) =>
       ipcRenderer.invoke(IpcChannel.PICK_FILES, root) as Promise<PickedFiles | null>,
+    pickBinary: () => ipcRenderer.invoke(IpcChannel.PICK_BINARY) as Promise<string | null>,
   },
 
   files: {
     list: (request) => ipcRenderer.invoke(IpcChannel.LIST_FILES, request) as Promise<FileEntry[]>,
+    read: (request) => ipcRenderer.invoke(IpcChannel.READ_FILE, request) as Promise<FilePreview>,
+    reveal: (request) => ipcRenderer.invoke(IpcChannel.REVEAL_FILE, request) as Promise<boolean>,
   },
 
   clipboard: {

@@ -7,6 +7,7 @@ import {
   FolderTree,
   Globe,
   Loader2,
+  PanelRightOpen,
   Plug,
   Save,
   Search,
@@ -17,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ToolBlock } from '../../lib/chat';
+import { outputPath } from '../../lib/outputs';
+import { panel, useWorkspace } from '../../store';
 import {
   diffStats,
   formatArguments,
@@ -49,37 +52,56 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const argument = mainArgument(block.arguments);
   const result = block.result;
   const stats = result?.diff != null ? diffStats(result.diff) : null;
+  const cwd = useWorkspace((state) => state.session?.cwd ?? '');
+  const file = outputPath(block, cwd);
 
   return (
     <div className="my-2 overflow-hidden rounded-[10px] border border-border bg-raised">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen(!open)}
-        className="flex h-10 w-full items-center gap-2.5 px-3 text-left hover:bg-hover"
-      >
-        <ChevronRight
-          size={14}
-          aria-hidden="true"
-          className={`flex-none text-muted transition-transform ${open ? 'rotate-90' : ''}`}
-        />
-        <Icon size={15} aria-hidden="true" className="flex-none text-subtle" />
-        <span className="flex-none font-mono text-[12.5px] text-fg">{toolTitle(block.name)}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">{argument}</span>
-        {stats !== null && (
-          <span className="flex-none font-mono text-[11.5px]">
-            <span className="text-ok">+{stats.added}</span>{' '}
-            <span className="text-danger">−{stats.removed}</span>
+      <div className="flex items-center hover:bg-hover">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen(!open)}
+          className="flex h-10 min-w-0 flex-1 items-center gap-2.5 px-3 text-left"
+        >
+          <ChevronRight
+            size={14}
+            aria-hidden="true"
+            className={`flex-none text-muted transition-transform ${open ? 'rotate-90' : ''}`}
+          />
+          <Icon size={15} aria-hidden="true" className="flex-none text-subtle" />
+          <span className="flex-none font-mono text-[12.5px] text-fg">{toolTitle(block.name)}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
+            {argument}
           </span>
+          {stats !== null && (
+            <span className="flex-none font-mono text-[11.5px]">
+              <span className="text-ok">+{stats.added}</span>{' '}
+              <span className="text-danger">−{stats.removed}</span>
+            </span>
+          )}
+          {result?.durationMs != null && (
+            <span className="flex-none text-[11.5px] text-muted">
+              {formatDuration(result.durationMs)}
+            </span>
+          )}
+          <ToolStatus block={block} />
+        </button>
+        {file !== null && (
+          <button
+            type="button"
+            aria-label={`Открыть ${file} в панели`}
+            title="Открыть в панели"
+            onClick={() =>
+              void panel.getState().openFile(file, result?.diff != null ? 'diff' : 'file')
+            }
+            className="mr-1.5 grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-active hover:text-fg"
+          >
+            <PanelRightOpen size={14} aria-hidden="true" />
+          </button>
         )}
-        {result?.durationMs != null && (
-          <span className="flex-none text-[11.5px] text-muted">
-            {formatDuration(result.durationMs)}
-          </span>
-        )}
-        <ToolStatus block={block} />
-      </button>
+      </div>
       {open && (
         <div id={bodyId} className="flex flex-col gap-2.5 border-t border-border px-3 py-2.5">
           <ToolDetails block={block} />

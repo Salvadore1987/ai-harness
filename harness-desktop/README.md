@@ -6,7 +6,7 @@ protocol: [docs/desktop-plan.md](../docs/desktop-plan.md), decision:
 
 ```bash
 npm install
-npm run dev          # HARNESS_BIN overrides the binary, default ../bin/harness
+npm run dev          # binary: Settings (⌘,), then HARNESS_BIN, default ../bin/harness
 npm run lint && npm run typecheck && npm test
 npm run build        # bundles into out/
 ```

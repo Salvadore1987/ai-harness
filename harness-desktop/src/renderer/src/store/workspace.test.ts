@@ -56,8 +56,8 @@ class FakeHarness {
 
   readonly api = {
     session: {
-      start: ({ cwd }: { cwd: string }) => {
-        this.calls.push(`start ${cwd}`);
+      start: ({ cwd, provider }: { cwd: string; provider?: Provider }) => {
+        this.calls.push(provider === undefined ? `start ${cwd}` : `start ${cwd} ${provider}`);
         this.current = this.state(cwd, `new-${String(this.nextId++)}`, null);
         return Promise.resolve(this.current);
       },
@@ -473,5 +473,69 @@ describe('workspace store', () => {
     // Assert
     expect(store.getState().session?.model).toBe('qwen3.5:27b');
     expect(store.getState().error).toBe('Модель missing не найдена');
+  });
+
+  describe('settings', () => {
+    const PROVIDERS: InitializeResult['providers'] = [
+      { provider: 'ollama', available: true, active: true, defaultModel: 'q' },
+      { provider: 'anthropic', available: true, active: false, defaultModel: 'claude' },
+    ];
+
+    it('starts the first session with the provider of the settings', async () => {
+      // Arrange
+      harness.pickedDirectory = '/work/app';
+      await store.getState().updateSettings({ startupProvider: 'anthropic' });
+
+      // Act
+      await store.getState().onConnected({ ...INFO, providers: PROVIDERS });
+      await store.getState().addProject();
+      await store.getState().newSession();
+
+      // Assert
+      expect(harness.calls.filter((call) => call.startsWith('start'))).toEqual([
+        'start /work/app anthropic',
+        'start /work/app',
+      ]);
+    });
+
+    it('ignores a startup provider that is unavailable', async () => {
+      // Arrange
+      harness.pickedDirectory = '/work/app';
+      await store.getState().updateSettings({ startupProvider: 'anthropic' });
+      const providers = PROVIDERS.map((item) => ({ ...item, available: item.active }));
+
+      // Act
+      await store.getState().onConnected({ ...INFO, providers });
+      await store.getState().addProject();
+
+      // Assert
+      expect(harness.calls).toContain('start /work/app');
+    });
+
+    it('saves a settings change', async () => {
+      // Arrange
+      const binary = '/opt/harness/bin/harness';
+
+      // Act
+      await store.getState().updateSettings({ harnessBinary: binary, showThinking: false });
+
+      // Assert
+      expect(harness.savedPrefs.at(-1)?.settings).toMatchObject({
+        harnessBinary: binary,
+        showThinking: false,
+      });
+    });
+
+    it('toggles the right panel and remembers it', () => {
+      // Arrange
+      const visible = store.getState().prefs.layout.rightVisible;
+
+      // Act
+      store.getState().toggleRightPanel();
+
+      // Assert
+      expect(store.getState().prefs.layout.rightVisible).toBe(!visible);
+      expect(harness.savedPrefs.at(-1)?.layout.rightVisible).toBe(!visible);
+    });
   });
 });

@@ -1,0 +1,84 @@
+import type { McpServerStatus } from '@shared/mcp';
+import type { Mode } from '@shared/protocol';
+import { usePanel } from '../../store';
+import { SectionTitle } from '../RightPanel';
+
+const STATES: Readonly<Record<McpServerStatus['state'], { dot: string; text: string }>> = {
+  connecting: { dot: 'bg-accent animate-pulse', text: 'подключается…' },
+  connected: { dot: 'bg-ok', text: 'подключён' },
+  failed: { dot: 'bg-danger', text: 'ошибка запуска' },
+};
+
+/** «Инструменты»: built-in tools and the MCP servers with their state. */
+export function ToolsSection({ mode }: { mode: Mode }) {
+  const tools = usePanel((state) => state.tools);
+  const servers = usePanel((state) => state.mcpServers);
+  const builtin = tools.filter((tool) => tool.source === 'builtin');
+
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="panel-tools">
+      <SectionTitle id="panel-tools">Инструменты</SectionTitle>
+      {mode === 'chat' && (
+        <p className="px-1 text-[12px] text-muted">
+          В режиме chat модель не вызывает инструменты: включите agent в композере.
+        </p>
+      )}
+      {builtin.length === 0 ? (
+        <p className="px-1 text-[12px] text-muted">Список инструментов пока не получен.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-1.5 px-1" aria-label="Встроенные инструменты">
+          {builtin.map((tool) => (
+            <li
+              key={tool.name}
+              title={tool.description}
+              className="rounded-md bg-[#262626] px-2 py-0.5 font-mono text-[11.5px] text-fg-soft"
+            >
+              {tool.name}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h3 className="mt-2 px-1 text-xs font-normal text-muted">MCP-серверы</h3>
+      {servers.length === 0 ? (
+        <p className="px-1 text-[12px] text-muted">
+          Серверы не настроены: добавьте их в конфигурацию harness.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-0.5">
+          {servers.map((server) => (
+            <McpServerRow
+              key={server.server}
+              server={server}
+              tools={tools.filter((tool) => tool.server === server.server).map((tool) => tool.name)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function McpServerRow({ server, tools }: { server: McpServerStatus; tools: string[] }) {
+  const state = STATES[server.state];
+  const count = server.tools ?? tools.length;
+  const details =
+    server.state === 'failed'
+      ? (server.error ?? state.text)
+      : tools.length > 0
+        ? tools.join('\n')
+        : undefined;
+  return (
+    <li title={details} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px]">
+      <span aria-hidden="true" className={`size-2 flex-none rounded-full ${state.dot}`} />
+      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-fg">
+        {server.server}
+      </span>
+      <span
+        className={`min-w-0 truncate text-[12px] ${server.state === 'failed' ? 'text-danger' : 'text-muted'}`}
+      >
+        {server.state === 'connected' ? `${state.text} · ${String(count)}` : state.text}
+      </span>
+    </li>
+  );
+}

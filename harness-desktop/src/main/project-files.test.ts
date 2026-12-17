@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listProjectFolder, relativeToProject } from './project-files';
+import { PREVIEW_LIMIT } from '../shared/api';
+import { listProjectFolder, readProjectFile, relativeToProject } from './project-files';
 
 describe('listProjectFolder', () => {
   let base: string;
@@ -83,5 +84,81 @@ describe('relativeToProject', () => {
       files: ['src/Main.java', 'README.md'],
       skipped: ['/work/other/x.md', '/work/app/my notes.md', '/work/app-two/y.md'],
     });
+  });
+});
+
+describe('readProjectFile', () => {
+  let base: string;
+  let root: string;
+
+  beforeEach(async () => {
+    base = await realpath(await mkdtemp(join(tmpdir(), 'harness-preview-')));
+    root = join(base, 'project');
+    await mkdir(join(root, 'docs'), { recursive: true });
+    await writeFile(join(root, 'docs', 'notes.md'), '# Заметки\n');
+    await writeFile(join(base, 'secret.txt'), 'x');
+  });
+
+  afterEach(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+
+  it('reads a file by a relative or an absolute path inside the project', async () => {
+    // Arrange
+    const paths = ['docs/notes.md', join(root, 'docs', 'notes.md')];
+
+    // Act
+    const previews = await Promise.all(paths.map((path) => readProjectFile(root, path)));
+
+    // Assert
+    for (const preview of previews) {
+      expect(preview).toEqual({
+        ok: true,
+        file: join(root, 'docs', 'notes.md'),
+        content: '# Заметки\n',
+        size: Buffer.byteLength('# Заметки\n'),
+        truncated: false,
+      });
+    }
+  });
+
+  it('refuses files outside the project, also through a symlink', async () => {
+    // Arrange
+    await symlink(join(base, 'secret.txt'), join(root, 'link.txt'));
+
+    // Act
+    const direct = await readProjectFile(root, '../secret.txt');
+    const linked = await readProjectFile(root, 'link.txt');
+
+    // Assert
+    expect(direct).toEqual({ ok: false, problem: 'outside' });
+    expect(linked).toEqual({ ok: false, problem: 'outside' });
+  });
+
+  it('tells missing files, folders and binary files apart', async () => {
+    // Arrange
+    await writeFile(join(root, 'image.bin'), Buffer.from([0x89, 0x50, 0x00, 0x47]));
+
+    // Act
+    const missing = await readProjectFile(root, 'nope.txt');
+    const folder = await readProjectFile(root, 'docs');
+    const binary = await readProjectFile(root, 'image.bin');
+
+    // Assert
+    expect(missing).toEqual({ ok: false, problem: 'missing' });
+    expect(folder).toEqual({ ok: false, problem: 'directory' });
+    expect(binary).toEqual({ ok: false, problem: 'binary' });
+  });
+
+  it('reads only the beginning of a large file', async () => {
+    // Arrange
+    await writeFile(join(root, 'big.log'), 'a'.repeat(PREVIEW_LIMIT + 10));
+
+    // Act
+    const preview = await readProjectFile(root, 'big.log');
+
+    // Assert
+    expect(preview.ok && preview.truncated).toBe(true);
+    expect(preview.ok && preview.content.length).toBe(PREVIEW_LIMIT);
   });
 });
