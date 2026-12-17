@@ -1,0 +1,82 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { IpcChannel, type HarnessApi, type HarnessFailure, type IpcResponse } from '../shared/api';
+import {
+  type ClientMethod,
+  type HarnessStatus,
+  type Notification,
+  type NotificationMap,
+  type NotificationMethod,
+} from '../shared/protocol';
+
+async function call(method: ClientMethod, params?: unknown): Promise<never> {
+  const response = (await ipcRenderer.invoke(
+    IpcChannel.REQUEST,
+    method,
+    params,
+  )) as IpcResponse<never>;
+  if (!response.ok) {
+    // contextBridge keeps only `message` of an Error, so the rejection is a plain object.
+    const failure: HarnessFailure = {
+      code: response.error.code,
+      message: response.error.message,
+      harnessCode: response.error.data?.harnessCode ?? null,
+    };
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    throw failure;
+  }
+  return response.result;
+}
+
+function method(name: ClientMethod) {
+  return (params?: unknown) => call(name, params);
+}
+
+const api: HarnessApi = {
+  session: {
+    start: method('session.start'),
+    resume: method('session.resume'),
+    list: method('session.list'),
+    history: method('session.history'),
+    purge: method('session.purge'),
+    compact: method('session.compact'),
+  },
+  turn: { send: method('turn.send'), cancel: method('turn.cancel') },
+  provider: { list: method('provider.list'), switch: method('provider.switch') },
+  model: {
+    list: method('model.list'),
+    switch: method('model.switch'),
+    running: method('model.running'),
+    stop: method('model.stop'),
+  },
+  thinking: { toggle: method('thinking.toggle') },
+  mode: { set: method('mode.set') },
+  tools: { list: method('tools.list') },
+  context: { usage: method('context.usage') },
+  answer: { save: method('answer.save') },
+
+  on<M extends NotificationMethod>(name: M, callback: (params: NotificationMap[M]) => void) {
+    const listener = (_event: IpcRendererEvent, notification: Notification) => {
+      if (notification.method === name) {
+        callback(notification.params as NotificationMap[M]);
+      }
+    };
+    ipcRenderer.on(IpcChannel.NOTIFICATION, listener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.NOTIFICATION, listener);
+    };
+  },
+
+  status: () => ipcRenderer.invoke(IpcChannel.STATUS) as Promise<HarnessStatus>,
+
+  onStatus(callback) {
+    const listener = (_event: IpcRendererEvent, status: HarnessStatus) => callback(status);
+    ipcRenderer.on(IpcChannel.STATUS_CHANGED, listener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.STATUS_CHANGED, listener);
+    };
+  },
+
+  restart: () => ipcRenderer.invoke(IpcChannel.RESTART) as Promise<void>,
+};
+
+contextBridge.exposeInMainWorld('harness', api);

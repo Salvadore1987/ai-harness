@@ -190,19 +190,50 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
    `initialize` → `session.start` → `turn.send` в native-бинарнике). Тестов 523 (+24),
    `./gradlew build` зелёный.
 
-6. **Electron: каркас `harness-desktop`.**
-   - [ ] electron-vite, React 19, TypeScript strict, Tailwind, Zustand, ESLint + Prettier,
+6. ✅ **Electron: каркас `harness-desktop`.**
+   - ✅ electron-vite, React 19, TypeScript strict, Tailwind, Zustand, ESLint + Prettier,
      Vitest.
-   - [ ] `src/shared/protocol.ts`: типы протокола, общие для main, preload и renderer.
-   - [ ] `HarnessProcess` (main): spawn `HARNESS_BIN` (по умолчанию `../bin/harness`), разбор
+   - ✅ `src/shared/protocol.ts`: типы протокола, общие для main, preload и renderer.
+   - ✅ `HarnessProcess` (main): spawn `HARNESS_BIN` (по умолчанию `../bin/harness`), разбор
      NDJSON, `id` ↔ Promise, рассылка уведомлений, перезапуск при падении, `shutdown` при
      выходе.
-   - [ ] Окружение login-shell (`zsh -ilc env`) один раз при старте.
-   - [ ] Preload: `contextBridge.exposeInMainWorld('harness', api)`, типизированные методы и
+   - ✅ Окружение login-shell (`zsh -ilc env`) один раз при старте.
+   - ✅ Preload: `contextBridge.exposeInMainWorld('harness', api)`, типизированные методы и
      `on(event, cb)`; сырой `ipcRenderer` наружу не отдаётся.
-   - [ ] Окно: `contextIsolation`, `sandbox`, без `nodeIntegration`, CSP,
+   - ✅ Окно: `contextIsolation`, `sandbox`, без `nodeIntegration`, CSP,
      `setWindowOpenHandler` → системный браузер.
-   - [ ] Vitest: разбор NDJSON и сопоставление ответов.
+   - ✅ Vitest: разбор NDJSON и сопоставление ответов.
+
+   *Итог и отличия от плана:* Electron 45, electron-vite 6 (Vite 8), React 19.3, Tailwind 4,
+   Zustand 5, ESLint 10 (`strictTypeChecked`), Vitest 5; версии закреплены точно (`.npmrc`
+   `save-exact`). TypeScript — 6.0, а не 7: typescript-eslint пока поддерживает только
+   `<6.1`. `package.json` без `"type": "module"`: main и preload собираются в CommonJS, иначе
+   preload не загрузится в `sandbox`. main разделён на чистые части: `NdjsonDecoder`
+   (склейка UTF-8 через границы чанков, `\r\n`, пустые строки) и `RpcClient` (нумерация,
+   сопоставление `id`, уведомления, `rejectAll` при выходе процесса) — и `HarnessProcess`,
+   который владеет процессом: `initialize` отправляет сам main, `initialize` и `shutdown`
+   renderer недоступны (белый список `CLIENT_METHODS`). Статус процесса —
+   `HarnessStatus`: `starting`, `ready` (с результатом `initialize`), `restarting`, `failed`
+   (причина и последние 16 КБ stderr), `stopped`. Перезапуск — не больше 3 падений за 60 с,
+   затем `failed`; ошибка `initialize` (например, `-32003`) и отсутствие бинарника — сразу
+   `failed` без перезапуска. Остановка: `shutdown`, затем закрытие stdin, `SIGTERM`,
+   `SIGKILL` с тайм-аутом 5 с на шаг; `before-quit` ждёт её. Окружение login-shell:
+   `$SHELL -ilc` запускает сам Electron как Node (`ELECTRON_RUN_AS_NODE`) и печатает
+   `process.env` JSON-ом между маркерами — вывод rc-файлов не мешает, многострочные значения
+   не ломаются; при ошибке или тайм-ауте — окружение процесса. **Уточнение API:** ошибка
+   запроса в renderer — простой объект `HarnessFailure {code, message, harnessCode}`, а не
+   `Error`: `contextBridge` сохраняет у `Error` только `message`. Preload отдаёт по функции на
+   метод (`harness.session.start(...)`), `on`, `status`, `onStatus`, `restart`; IPC-обработчики
+   main принимают вызовы только от главного фрейма своего окна. CSP: строгий meta-тег
+   вставляется при сборке (`file://` без заголовков), в dev main ставит заголовок с
+   `'unsafe-inline'` и `ws:` для HMR; разрешения сессии запрещены, навигация вне приложения
+   уходит в системный браузер. Renderer пока — экран состояния подключения (версии,
+   провайдеры, stderr и «Перезапустить»). Тестов 26: `NdjsonDecoder` (5), `RpcClient` (7),
+   `login-env` (4), `HarnessProcess` (10) против фейкового `serve --stdio` на Node — готовность,
+   ответы и ошибки, `shutdown`, убийство зависшего процесса, перезапуск после падения и
+   отказ после лимита, падение готового процесса с ожидающим запросом, `-32003`, нет
+   бинарника, `restart()`. Вручную: с настоящим native-бинарником `initialize` →
+   `provider.list` → `shutdown`; собранное приложение поднимает harness и гасит его при выходе.
 
 7. **Electron: layout и сайдбар.**
    - [ ] Три колонки, ширина боковых меняется перетаскиванием и запоминается.

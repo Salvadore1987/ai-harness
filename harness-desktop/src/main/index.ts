@@ -1,0 +1,157 @@
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { IpcChannel, type IpcResponse } from '../shared/api';
+import {
+  HarnessRpcError,
+  RpcErrorCode,
+  isClientMethod,
+  type HarnessStatus,
+} from '../shared/protocol';
+import { HarnessProcess } from './harness-process';
+import { loginShellEnv } from './login-env';
+import { createMainWindow, hardenSession } from './window';
+
+const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+
+let mainWindow: BrowserWindow | null = null;
+let harness: HarnessProcess | null = null;
+let quitting = false;
+
+/** `HARNESS_BIN`, otherwise the bundled binary, otherwise `../bin/harness` in dev. */
+function harnessBinary(env: NodeJS.ProcessEnv): string {
+  const configured = env['HARNESS_BIN'];
+  if (configured !== undefined && configured !== '') {
+    return resolve(configured);
+  }
+  if (app.isPackaged) {
+    return join(process.resourcesPath, 'bin', 'harness');
+  }
+  return resolve(app.getAppPath(), '..', 'bin', 'harness');
+}
+
+function broadcast(channel: string, payload: unknown): void {
+  if (mainWindow !== null && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function fromMainWindow(event: IpcMainInvokeEvent): boolean {
+  return (
+    mainWindow !== null &&
+    event.sender === mainWindow.webContents &&
+    event.senderFrame === mainWindow.webContents.mainFrame
+  );
+}
+
+function registerIpc(): void {
+  ipcMain.handle(
+    IpcChannel.REQUEST,
+    async (event, method: unknown, params: unknown): Promise<IpcResponse<unknown>> => {
+      if (!fromMainWindow(event) || !isClientMethod(method)) {
+        return {
+          ok: false,
+          error: { code: RpcErrorCode.METHOD_NOT_FOUND, message: 'Метод недоступен' },
+        };
+      }
+      if (harness === null) {
+        return {
+          ok: false,
+          error: { code: RpcErrorCode.PROCESS_EXITED, message: 'Harness не запущен' },
+        };
+      }
+      try {
+        // The method is checked against the allowlist; params are validated by the harness.
+        const result: unknown = await harness.request(method, params as never);
+        return { ok: true, result };
+      } catch (error) {
+        if (error instanceof HarnessRpcError) {
+          return {
+            ok: false,
+            error: {
+              code: error.code,
+              message: error.message,
+              ...(error.harnessCode === undefined
+                ? {}
+                : { data: { harnessCode: error.harnessCode } }),
+            },
+          };
+        }
+        return {
+          ok: false,
+          error: { code: RpcErrorCode.INTERNAL_ERROR, message: String(error) },
+        };
+      }
+    },
+  );
+  ipcMain.handle(IpcChannel.STATUS, (event): HarnessStatus | null =>
+    fromMainWindow(event) ? (harness?.status ?? { state: 'stopped' }) : null,
+  );
+  ipcMain.handle(IpcChannel.RESTART, async (event): Promise<void> => {
+    if (fromMainWindow(event) && harness !== null) {
+      await harness.restart();
+    }
+  });
+}
+
+function openWindow(): void {
+  const window = createMainWindow(devServerUrl);
+  window.on('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+  });
+  mainWindow = window;
+}
+
+async function startHarness(): Promise<void> {
+  const env = await loginShellEnv(process.env);
+  const command = harnessBinary(env);
+  harness = new HarnessProcess(
+    {
+      command,
+      env,
+      cwd: app.getPath('home'),
+      clientName: `harness-desktop ${app.getVersion()}`,
+    },
+    {
+      onNotification: (notification) => broadcast(IpcChannel.NOTIFICATION, notification),
+      onStatus: (status) => broadcast(IpcChannel.STATUS_CHANGED, status),
+      onDiagnostic: (message) => console.warn(`[harness] ${message}`),
+    },
+  );
+  if (!existsSync(command)) {
+    console.warn(`[harness] binary not found at ${command}`);
+  }
+  await harness.start();
+}
+
+app.enableSandbox();
+
+void app.whenReady().then(() => {
+  hardenSession(devServerUrl);
+  registerIpc();
+  openWindow();
+  void startHarness();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      openWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('before-quit', (event) => {
+  if (quitting || harness === null) {
+    return;
+  }
+  event.preventDefault();
+  quitting = true;
+  void harness.stop().finally(() => app.quit());
+});

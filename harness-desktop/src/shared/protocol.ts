@@ -1,0 +1,258 @@
+/**
+ * Harness stdio JSON-RPC protocol, version 1 (docs/desktop-plan.md#протокол, ADR-007).
+ * Shared by main, preload and renderer. The Java side mirrors these types as records in
+ * harness-infrastructure/.../in/rpc/dto.
+ */
+
+export const PROTOCOL_VERSION = '1';
+
+export type Provider = 'ollama' | 'anthropic';
+export type Mode = 'chat' | 'agent';
+
+export interface SessionState {
+  sessionId: string | null;
+  title: string | null;
+  cwd: string;
+  provider: Provider;
+  model: string;
+  mode: Mode;
+  thinkingEnabled: boolean;
+  thinkingSupported: boolean;
+  toolsSupported: boolean;
+}
+
+export interface SessionSummary {
+  sessionId: string;
+  title: string;
+  provider: Provider;
+  model: string;
+  createdAt: string;
+  messageCount: number;
+}
+
+export interface ProviderSummary {
+  provider: Provider;
+  available: boolean;
+  active: boolean;
+  defaultModel: string;
+}
+
+export interface ModelSummary {
+  name: string;
+  parameterSize: string;
+  quantization: string;
+  thinkingSupported: boolean;
+  toolsSupported: boolean;
+  pid: number | null;
+}
+
+export interface RunningModel {
+  name: string;
+  sizeBytes: number;
+  vramBytes: number;
+  contextLength: number | null;
+  expiresAt: string | null;
+  pid: number | null;
+}
+
+export interface ToolSummary {
+  name: string;
+  description: string;
+  source: 'builtin' | 'mcp';
+  server: string | null;
+}
+
+export interface Compaction {
+  compacted: boolean;
+  summarized: boolean;
+  tokensBefore: number;
+  tokensAfter: number;
+}
+
+export interface ToolCall {
+  callId: string;
+  name: string;
+  /** JSON-encoded arguments. */
+  arguments: string;
+}
+
+export interface HistoryMessage {
+  role: 'user' | 'assistant' | 'tool_result';
+  content: string;
+  toolCalls: ToolCall[];
+  toolCallId: string | null;
+  toolName: string | null;
+}
+
+export interface InitializeResult {
+  protocolVersion: string;
+  harnessVersion: string;
+  providers: ProviderSummary[];
+  state: SessionState;
+}
+
+export interface ContextUsage {
+  usedTokens: number;
+  budgetTokens: number;
+  percent: number;
+}
+
+/** Requests GUI → harness: method name → params and result. */
+export interface RequestMap {
+  initialize: { params: { protocolVersion: string; client: string }; result: InitializeResult };
+  shutdown: { params: undefined; result: Record<string, never> };
+  'session.start': {
+    params: { cwd: string; provider?: Provider; model?: string; mode?: Mode };
+    result: SessionState;
+  };
+  'session.resume': { params: { cwd: string; reference?: string }; result: SessionState };
+  'session.list': { params: { cwd?: string }; result: { sessions: SessionSummary[] } };
+  'session.history': { params: { sessionId: string }; result: { messages: HistoryMessage[] } };
+  'session.purge': { params: { cwd: string }; result: { deletedCount: number } };
+  'session.compact': { params: undefined; result: Compaction };
+  'turn.send': { params: { text: string }; result: { turnId: string } };
+  'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
+  'provider.list': { params: undefined; result: { providers: ProviderSummary[] } };
+  'provider.switch': { params: { provider: Provider }; result: SessionState };
+  'model.list': { params: { prefix?: string }; result: { models: ModelSummary[] } };
+  'model.switch': { params: { model: string }; result: SessionState };
+  'model.running': { params: { prefix?: string }; result: { models: RunningModel[] } };
+  'model.stop': { params: { target: string }; result: { name: string; pid: number | null } };
+  'thinking.toggle': { params: { enabled: boolean }; result: { enabled: boolean } };
+  'mode.set': { params: { mode: Mode }; result: SessionState };
+  'tools.list': { params: { prefix?: string }; result: { tools: ToolSummary[] } };
+  'context.usage': { params: undefined; result: ContextUsage };
+  'answer.save': {
+    params: { path: string; skipCurrentTurn?: boolean };
+    result: { file: string; characters: number };
+  };
+}
+
+export type RequestMethod = keyof RequestMap;
+export type RequestParams<M extends RequestMethod> = RequestMap[M]['params'];
+export type RequestResult<M extends RequestMethod> = RequestMap[M]['result'];
+
+/** Methods owned by the main process: the renderer never sends them. */
+export const LIFECYCLE_METHODS = ['initialize', 'shutdown'] as const;
+export type LifecycleMethod = (typeof LIFECYCLE_METHODS)[number];
+export type ClientMethod = Exclude<RequestMethod, LifecycleMethod>;
+
+export const CLIENT_METHODS: readonly ClientMethod[] = [
+  'session.start',
+  'session.resume',
+  'session.list',
+  'session.history',
+  'session.purge',
+  'session.compact',
+  'turn.send',
+  'turn.cancel',
+  'provider.list',
+  'provider.switch',
+  'model.list',
+  'model.switch',
+  'model.running',
+  'model.stop',
+  'thinking.toggle',
+  'mode.set',
+  'tools.list',
+  'context.usage',
+  'answer.save',
+];
+
+export function isClientMethod(method: unknown): method is ClientMethod {
+  return typeof method === 'string' && (CLIENT_METHODS as readonly string[]).includes(method);
+}
+
+export type TurnStatus = 'completed' | 'cancelled' | 'interrupted';
+
+/** Notifications harness → GUI: method name → params. */
+export interface NotificationMap {
+  'turn.thinking': { turnId: string; text: string };
+  'turn.content': { turnId: string; text: string };
+  'turn.toolCall': { turnId: string } & ToolCall;
+  'turn.toolResult': {
+    turnId: string;
+    callId: string;
+    name: string;
+    ok: boolean;
+    output: string;
+    truncated: boolean;
+    durationMs: number;
+    /** Unified diff of edit_file; output is then `Edited <path>`. */
+    diff?: string;
+  };
+  'turn.complete': {
+    turnId: string;
+    status: TurnStatus;
+    promptTokens: number;
+    completionTokens: number;
+    durationMs: number;
+  };
+  'turn.error': { turnId: string; code: number; message: string };
+  'session.compacted': Compaction;
+  'mcp.status': {
+    server: string;
+    state: 'connecting' | 'connected' | 'failed';
+    /** Number of tools the server exposes, once connected. */
+    tools?: number;
+    error?: string;
+  };
+  log: { level: 'info' | 'warn'; message: string };
+}
+
+export type NotificationMethod = keyof NotificationMap;
+
+export interface Notification<M extends NotificationMethod = NotificationMethod> {
+  method: M;
+  params: NotificationMap[M];
+}
+
+export interface RpcErrorObject {
+  code: number;
+  message: string;
+  data?: { harnessCode: string };
+}
+
+export const RpcErrorCode = {
+  PARSE_ERROR: -32700,
+  INVALID_REQUEST: -32600,
+  METHOD_NOT_FOUND: -32601,
+  INVALID_PARAMS: -32602,
+  INTERNAL_ERROR: -32603,
+  NOT_INITIALIZED: -32002,
+  UNSUPPORTED_PROTOCOL: -32003,
+  AGENT_LIMIT_EXCEEDED: 200001,
+  TURN_IN_PROGRESS: 200002,
+  MODEL_NOT_FOUND: 300001,
+  THINKING_NOT_SUPPORTED: 300002,
+  SESSION_NOT_FOUND: 300003,
+  NOTHING_TO_SAVE: 300004,
+  MODEL_NOT_LOADED: 300005,
+  PROVIDER_UNREACHABLE: 500001,
+  LLM_RESPONSE_ERROR: 500002,
+  PROVIDER_UNAVAILABLE: 500003,
+  UNEXPECTED: 999999,
+  /** Client-side: the harness process exited before answering. */
+  PROCESS_EXITED: -32099,
+} as const;
+
+/** Error of a JSON-RPC request, raised in main and re-created in preload. */
+export class HarnessRpcError extends Error {
+  readonly code: number;
+  readonly harnessCode: string | undefined;
+
+  constructor(error: RpcErrorObject) {
+    super(error.message);
+    this.name = 'HarnessRpcError';
+    this.code = error.code;
+    this.harnessCode = error.data?.harnessCode;
+  }
+}
+
+/** State of the harness child process as the main process sees it (not part of the wire protocol). */
+export type HarnessStatus =
+  | { state: 'starting' }
+  | { state: 'ready'; info: InitializeResult }
+  | { state: 'restarting'; attempt: number; stderr: string }
+  | { state: 'failed'; reason: string; stderr: string }
+  | { state: 'stopped' };
