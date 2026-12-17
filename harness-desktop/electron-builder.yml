@@ -1,0 +1,29 @@
+# Packaging: npm run dist. The native harness binary must be built first
+# (./gradlew :harness-bootstrap:nativeCompile); it is platform-specific, so each
+# platform's package is built on that platform.
+appId: dev.localllm.harness
+productName: Harness
+directories:
+  output: dist
+  buildResources: build-resources
+files:
+  - out/**
+  - package.json
+  # main and preload use only electron and Node built-ins; the renderer is bundled by Vite.
+  - '!node_modules/**'
+# The UI is Russian; other Chromium locales only add weight.
+electronLanguages: [en, ru]
+extraResources:
+  - from: ../harness-bootstrap/build/native/nativeCompile/harness
+    to: bin/harness
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+  # Not signed or notarized: see docs/desktop.md about Gatekeeper.
+  identity: null
+dmg:
+  artifactName: Harness-${version}-${arch}.dmg
+linux:
+  target: AppImage
+  category: Development
+  artifactName: Harness-${version}-${arch}.AppImage

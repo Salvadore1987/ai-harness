@@ -42,6 +42,14 @@ import { createMainWindow, hardenSession } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 
+// For the e2e tests: settings in a folder of their own, and exactly the environment the test
+// passes, without what the user's login shell would add.
+const userDataOverride = process.env['HARNESS_DESKTOP_USER_DATA'];
+if (userDataOverride !== undefined && userDataOverride !== '') {
+  app.setPath('userData', userDataOverride);
+}
+const skipLoginShell = process.env['HARNESS_DESKTOP_LOGIN_SHELL'] === '0';
+
 let mainWindow: BrowserWindow | null = null;
 let harness: HarnessProcess | null = null;
 let quitting = false;
@@ -280,7 +288,7 @@ function openWindow(): void {
 }
 
 async function startHarness(): Promise<void> {
-  harnessEnv = await loginShellEnv(process.env);
+  harnessEnv = skipLoginShell ? process.env : await loginShellEnv(process.env);
   const { path: command } = harnessBinary(await prefsStore().load());
   harness = new HarnessProcess(
     {

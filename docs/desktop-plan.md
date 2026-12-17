@@ -393,11 +393,35 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
     `setCommand` у `HarnessProcess` (1), стор workspace (+4). Ручная проверка интерфейса с
     native-бинарником в этом шаге не проводилась.
 
-11. **Дистрибутив, e2e, документация.**
-    - [ ] electron-builder: macOS dmg (Linux AppImage по возможности), `bin/harness` в
+11. ✅ **Дистрибутив, e2e, документация.**
+    - ✅ electron-builder: macOS dmg (Linux AppImage по возможности), `bin/harness` в
       `extraResources`.
-    - [ ] Playwright (`_electron`) e2e против harness с фейковым провайдером.
-    - [ ] `docs/desktop.md`, раздел в `README.md`.
+    - ✅ Playwright (`_electron`) e2e против harness с фейковым провайдером.
+    - ✅ `docs/desktop.md`, раздел в `README.md`.
+
+    *Итог и отличия от плана:* Протокол и Java не менялись. **Дистрибутив:**
+    `electron-builder.yml`, `npm run dist` сначала проверяет, что native-бинарник собран
+    (`scripts/check-binary.mjs`), и кладёт в `Resources/bin/harness` сам бинарник из
+    `harness-bootstrap/build/native/nativeCompile`, а не обёртку `bin/harness` из репозитория.
+    В asar — только `out/` (main и preload используют лишь Electron и модули Node, renderer
+    собран Vite), локали Chromium — en и ru. dmg arm64 собран и проверен по содержимому
+    (около 205 МБ); приложение не подписано (`mac.identity: null`), про Gatekeeper — в
+    `docs/desktop.md`. Цель AppImage в конфигурации есть, но native image не
+    кросс-компилируется: собирать на Linux, эта сборка не проверялась. **e2e:** Playwright
+    1.66 запускает собранное приложение через `_electron` против настоящего native-бинарника;
+    фейковый провайдер — HTTP-сервер `e2e/fake-ollama.ts` (`/api/tags`, `/api/show`,
+    `/api/ps`, `/api/generate`, потоковый `/api/chat` со сценарием: размышление и ответ,
+    вызов `write_file`, подтверждение). Для изоляции в main добавлены переменные
+    `HARNESS_DESKTOP_USER_DATA` (своя папка настроек) и `HARNESS_DESKTOP_LOGIN_SHELL=0` (не
+    читать `~/.zshrc`). Три сценария: ответ со стримингом и размышлением; ход агента — карточка
+    `write_file`, файл на диске, строка в «Результатах» и превью markdown; экран ошибки и
+    «Файл не найден» в настройках при отсутствующем бинарнике. Без бинарника тесты
+    пропускаются; `npm run e2e` не входит в `npm test`. 3 прогона подряд — 9/9 зелёных.
+    **Документация:** `docs/desktop.md` (установка, ключ API, работа с приложением, горячие
+    клавиши, настройки, ошибки, безопасность, разработка, тесты, сборка), раздел и ссылка в
+    `README.md`, ссылка в ADR-007, команды в `harness-desktop/README.md`. `npm audit`
+    сообщает об уязвимости moderate в `glob` внутри electron-builder (только время сборки,
+    исправления без понижения мажорной версии нет).
 
 ## Протокол
 
@@ -561,10 +585,16 @@ interface HistoryMessage {
 
 ## Критерии готовности
 
-- [ ] `harness serve --stdio` проходит native-тест, stdout содержит только валидный NDJSON.
-- [ ] CLI/REPL работают как раньше, все существующие тесты зелёные.
-- [ ] В приложении можно выбрать проект, начать и продолжить сессию, переключить провайдера и
+- ✅ `harness serve --stdio` проходит native-тест, stdout содержит только валидный NDJSON.
+- ✅ CLI/REPL работают как раньше, все существующие тесты зелёные.
+- ✅ В приложении можно выбрать проект, начать и продолжить сессию, переключить провайдера и
   модель, получить потоковый ответ с thinking, остановить ход, в режиме agent увидеть вызовы
   инструментов с diff и открыть созданный файл в правой панели.
-- [ ] Renderer не имеет доступа к Node, ключ API не покидает main-процесс и harness.
-- [ ] Документация обновлена: `docs/desktop.md`, README, ADR-007.
+- ✅ Renderer не имеет доступа к Node, ключ API не покидает main-процесс и harness.
+- ✅ Документация обновлена: `docs/desktop.md`, README, ADR-007.
+
+Чем подтверждено: `NativeImageSmokeIT` (`-PincludeTags=native`, 9 тестов, в том числе
+`serve`) и `./gradlew build`; Playwright e2e шага 11 — проект, сессия, потоковый ответ с
+thinking, ход агента и файл в правой панели; ручные проверки шагов 8 и 9 с Ollama —
+продолжение сессии, смена провайдера и модели, остановка хода, diff `edit_file`; настройки
+renderer (`contextIsolation`, `sandbox`, CSP) и API preload — шаг 6.
