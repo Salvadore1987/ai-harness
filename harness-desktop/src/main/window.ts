@@ -1,0 +1,69 @@
+import { join } from 'node:path';
+import { BrowserWindow, session, shell } from 'electron';
+import { DEV_CSP } from '../shared/csp';
+
+/** Opens http(s) links in the system browser; everything else is dropped. */
+export function openExternally(url: string): void {
+  try {
+    const { protocol } = new URL(url);
+    if (protocol === 'https:' || protocol === 'http:') {
+      void shell.openExternal(url);
+    }
+  } catch {
+    // Not a URL: ignore.
+  }
+}
+
+/** Session-wide hardening: no permissions, relaxed CSP header only for the dev server. */
+export function hardenSession(devServerUrl: string | undefined): void {
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
+    callback(false),
+  );
+  if (devServerUrl !== undefined) {
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [DEV_CSP] },
+      });
+    });
+  }
+}
+
+export function createMainWindow(devServerUrl: string | undefined): BrowserWindow {
+  const window = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    show: false,
+    backgroundColor: '#1f1f1f',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false,
+    },
+  });
+
+  window.once('ready-to-show', () => window.show());
+
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    openExternally(url);
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (url !== window.webContents.getURL()) {
+      event.preventDefault();
+      openExternally(url);
+    }
+  });
+
+  if (devServerUrl !== undefined) {
+    void window.loadURL(devServerUrl);
+  } else {
+    void window.loadFile(join(__dirname, '../renderer/index.html'));
+  }
+  return window;
+}
