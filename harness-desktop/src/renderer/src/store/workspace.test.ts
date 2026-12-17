@@ -8,7 +8,15 @@ import type {
   SessionState,
   SessionSummary,
 } from '@shared/protocol';
-import { createWorkspaceStore, type WorkspaceStore } from './workspace';
+import {
+  contextCwd,
+  contextSessions,
+  createWorkspaceStore,
+  isChatContext,
+  type WorkspaceStore,
+} from './workspace';
+
+const CHATS = '/home/.harness/chats';
 
 /** In-memory harness: sessions per directory, the current one, saved prefs. */
 class FakeHarness {
@@ -16,7 +24,10 @@ class FakeHarness {
   current: SessionState | null = null;
   savedPrefs: Prefs[] = [];
   pickedDirectory: string | null = null;
+  /** Whether the model can call tools: `agent` is refused without them. */
+  tools = true;
   calls: string[] = [];
+  chats: string | null = CHATS;
   usageCalls = 0;
   private nextId = 1;
 
@@ -40,25 +51,36 @@ class FakeHarness {
     this.stored.set(cwd, list);
   }
 
-  private state(cwd: string, sessionId: string, title: string | null): SessionState {
+  private state(cwd: string, sessionId: string, title: string | null, mode: Mode): SessionState {
     return {
       sessionId,
       title,
       cwd,
       provider: 'ollama',
       model: 'qwen3.5:27b',
-      mode: 'chat',
+      mode,
       thinkingEnabled: false,
       thinkingSupported: true,
-      toolsSupported: true,
+      toolsSupported: this.tools,
     };
+  }
+
+  /** Like the harness, a session keeps the mode of the previous one unless one is given. */
+  private get mode(): Mode {
+    return this.current?.mode ?? 'chat';
   }
 
   readonly api = {
     session: {
-      start: ({ cwd, provider }: { cwd: string; provider?: Provider }) => {
-        this.calls.push(provider === undefined ? `start ${cwd}` : `start ${cwd} ${provider}`);
-        this.current = this.state(cwd, `new-${String(this.nextId++)}`, null);
+      start: ({ cwd, provider, mode }: { cwd: string; provider?: Provider; mode?: Mode }) => {
+        this.calls.push(
+          [`start ${cwd}`, mode, provider].filter((part) => part !== undefined).join(' '),
+        );
+        if (mode === 'agent' && !this.tools) {
+          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+          return Promise.reject(failure(-32602, 'Модель не поддерживает инструменты'));
+        }
+        this.current = this.state(cwd, `new-${String(this.nextId++)}`, null, mode ?? this.mode);
         return Promise.resolve(this.current);
       },
       resume: ({ cwd, reference }: { cwd: string; reference?: string }) => {
@@ -68,7 +90,7 @@ class FakeHarness {
           // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
           return Promise.reject(failure(300003, 'Сессия не найдена'));
         }
-        this.current = this.state(cwd, found.sessionId, found.title);
+        this.current = this.state(cwd, found.sessionId, found.title, this.mode);
         return Promise.resolve(this.current);
       },
       list: ({ cwd }: { cwd?: string }) =>
@@ -105,7 +127,7 @@ class FakeHarness {
         this.calls.push(`provider ${provider}`);
         const cwd = this.current?.cwd ?? '/';
         this.current = {
-          ...this.state(cwd, `new-${String(this.nextId++)}`, null),
+          ...this.state(cwd, `new-${String(this.nextId++)}`, null, this.mode),
           provider,
           model: 'claude',
         };
@@ -150,6 +172,8 @@ class FakeHarness {
         return Promise.resolve();
       },
     },
+    chatsDirectory: () =>
+      this.chats === null ? Promise.reject(new Error('no chats')) : Promise.resolve(this.chats),
     dialog: { pickDirectory: () => Promise.resolve(this.pickedDirectory) },
   };
 }
@@ -191,66 +215,223 @@ describe('workspace store', () => {
     await store.getState().addProject();
   }
 
-  it('adds a picked folder as the active project and starts a session there', async () => {
-    // Arrange
-    harness.store('/work/app', 's1', 'Первая');
-    harness.pickedDirectory = '/work/app';
-    await store.getState().onConnected(INFO);
+  const starts = () => harness.calls.filter((call) => call.startsWith('start'));
 
-    // Act
-    await store.getState().addProject();
+  describe('chats', () => {
+    it('starts a chat in the chats folder when the app connects without a project', async () => {
+      // Arrange
+      harness.store(CHATS, 'c1', 'Вчерашний чат');
 
-    // Assert
-    const state = store.getState();
-    expect(state.prefs.projects).toEqual([{ path: '/work/app', name: 'app' }]);
-    expect(state.prefs.activeProject).toBe('/work/app');
-    expect(state.session?.cwd).toBe('/work/app');
-    expect(state.sessions.map((s) => s.sessionId)).toEqual(['s1']);
-    expect(state.providers).toHaveLength(1);
-    expect(harness.savedPrefs.at(-1)?.activeProject).toBe('/work/app');
+      // Act
+      await store.getState().onConnected(INFO);
+
+      // Assert
+      const state = store.getState();
+      expect(state.chatsDirectory).toBe(CHATS);
+      expect(state.prefs.activeProject).toBeNull();
+      expect(state.session).toMatchObject({ cwd: CHATS, mode: 'chat' });
+      expect(state.sessionsByCwd[CHATS]?.map((s) => s.sessionId)).toEqual(['c1']);
+      expect(contextSessions(state).map((s) => s.sessionId)).toEqual(['c1']);
+      expect(harness.calls).toContain(`start ${CHATS} chat`);
+    });
+
+    it('a new chat leaves the project for the chats, in chat mode', async () => {
+      // Arrange
+      await connectWithProject('/work/app');
+
+      // Act
+      await store.getState().newChat();
+
+      // Assert
+      const state = store.getState();
+      expect(state.prefs.activeProject).toBeNull();
+      expect(isChatContext(state)).toBe(true);
+      expect(contextCwd(state)).toBe(CHATS);
+      expect(state.session).toMatchObject({ cwd: CHATS, mode: 'chat' });
+      expect(harness.savedPrefs.at(-1)?.activeProject).toBeNull();
+    });
+
+    it('a new session of the chat context is a new chat', async () => {
+      // Arrange
+      await store.getState().onConnected(INFO);
+
+      // Act
+      await store.getState().newSession();
+
+      // Assert
+      expect(starts()).toEqual([`start ${CHATS} chat`, `start ${CHATS} chat`]);
+    });
+
+    it('brings a resumed chat back to chat mode', async () => {
+      // Arrange
+      harness.store(CHATS, 'c1', 'Чат');
+      await connectWithProject('/work/app');
+
+      // Act
+      await store.getState().resumeSession('c1', CHATS);
+
+      // Assert
+      expect(harness.calls.slice(-2)).toEqual(['resume c1', 'mode chat']);
+      expect(store.getState().session).toMatchObject({ sessionId: 'c1', mode: 'chat' });
+      expect(store.getState().prefs.activeProject).toBeNull();
+    });
+
+    it('reports the missing chats folder instead of starting a session', async () => {
+      // Arrange
+      harness.chats = null;
+      await store.getState().loadPrefs();
+
+      // Act
+      await store.getState().onConnected(INFO);
+
+      // Assert
+      expect(store.getState().chatsDirectory).toBeNull();
+      expect(store.getState().error).toContain('Папка чатов недоступна');
+      expect(harness.calls).toEqual([]);
+    });
+
+    it('asks to purge old chats in the chat context', async () => {
+      // Arrange
+      harness.store(CHATS, 'c1', 'Старый');
+      await store.getState().onConnected(INFO);
+
+      // Act
+      store.getState().requestPurge();
+      const confirm = store.getState().confirm;
+      await store.getState().resolveConfirm(true);
+
+      // Assert
+      expect(confirm?.title).toBe('Удалить старые чаты?');
+      expect(store.getState().sessionsByCwd[CHATS]).toEqual([]);
+    });
   });
 
-  it('does nothing when the folder dialog is cancelled', async () => {
-    // Arrange
-    await store.getState().onConnected(INFO);
-    harness.pickedDirectory = null;
+  describe('projects', () => {
+    it('adds a picked folder, expands it and starts an agent session there', async () => {
+      // Arrange
+      harness.store('/work/app', 's1', 'Первая');
+      harness.pickedDirectory = '/work/app';
+      await store.getState().onConnected(INFO);
 
-    // Act
-    await store.getState().addProject();
+      // Act
+      await store.getState().addProject();
 
-    // Assert
-    expect(store.getState().prefs.projects).toEqual([]);
-    expect(harness.calls).toEqual([]);
-  });
+      // Assert
+      const state = store.getState();
+      expect(state.prefs.projects).toEqual([{ path: '/work/app', name: 'app' }]);
+      expect(state.prefs.activeProject).toBe('/work/app');
+      expect(state.prefs.expandedProjects).toEqual(['/work/app']);
+      expect(state.session).toMatchObject({ cwd: '/work/app', mode: 'agent' });
+      expect(state.sessionsByCwd['/work/app']?.map((s) => s.sessionId)).toEqual(['s1']);
+      expect(state.providers).toHaveLength(1);
+      expect(harness.savedPrefs.at(-1)?.activeProject).toBe('/work/app');
+    });
 
-  it('switching projects starts a session in the new one and lists its sessions', async () => {
-    // Arrange
-    harness.store('/work/lib', 'l1', 'Lib');
-    await connectWithProject('/work/app');
-    harness.pickedDirectory = '/work/lib';
-    await store.getState().addProject();
+    it('does nothing when the folder dialog is cancelled', async () => {
+      // Arrange
+      await store.getState().onConnected(INFO);
+      const calls = [...harness.calls];
+      harness.pickedDirectory = null;
 
-    // Act
-    await store.getState().selectProject('/work/app');
+      // Act
+      await store.getState().addProject();
 
-    // Assert
-    expect(store.getState().session?.cwd).toBe('/work/app');
-    expect(store.getState().sessions).toEqual([]);
-    expect(harness.calls.filter((call) => call.startsWith('start'))).toHaveLength(3);
-  });
+      // Assert
+      expect(store.getState().prefs.projects).toEqual([]);
+      expect(harness.calls).toEqual(calls);
+    });
 
-  it('resumes a session from the list and skips the one already open', async () => {
-    // Arrange
-    harness.store('/work/app', 's1', 'Первая');
-    await connectWithProject('/work/app');
+    it('starts a project session in chat mode when the model cannot call tools', async () => {
+      // Arrange
+      await store.getState().onConnected(INFO);
+      // Another model, which the harness refuses `agent` for: only the refusal tells.
+      harness.tools = false;
 
-    // Act
-    await store.getState().resumeSession('s1');
-    await store.getState().resumeSession('s1');
+      // Act
+      harness.pickedDirectory = '/work/app';
+      await store.getState().addProject();
+      await store.getState().newProjectSession('/work/app');
 
-    // Assert
-    expect(store.getState().session?.sessionId).toBe('s1');
-    expect(harness.calls.filter((call) => call === 'resume s1')).toHaveLength(1);
+      // Assert
+      expect(store.getState().error).toBeNull();
+      expect(store.getState().session).toMatchObject({ cwd: '/work/app', mode: 'chat' });
+      expect(starts().slice(1)).toEqual([
+        'start /work/app agent',
+        'start /work/app chat',
+        'start /work/app chat',
+      ]);
+    });
+
+    it('expands a project with its sessions and collapses it without starting one', async () => {
+      // Arrange
+      harness.store('/work/lib', 'l1', 'Lib');
+      await connectWithProject('/work/app');
+      harness.pickedDirectory = '/work/lib';
+      await store.getState().addProject();
+      await store.getState().newChat();
+      await store.getState().toggleProject('/work/lib');
+      const callsBefore = harness.calls.length;
+
+      // Act
+      await store.getState().toggleProject('/work/lib');
+      const expanded = store.getState().prefs.expandedProjects;
+      await store.getState().refreshSessions();
+
+      // Assert
+      expect(callsBefore).toBe(harness.calls.length);
+      expect(expanded).toEqual(['/work/app', '/work/lib']);
+      expect(store.getState().sessionsByCwd['/work/lib']?.map((s) => s.sessionId)).toEqual(['l1']);
+      expect(store.getState().session?.cwd).toBe(CHATS);
+    });
+
+    it('resumes a session of another project and makes it the context', async () => {
+      // Arrange
+      harness.store('/work/lib', 'l1', 'Lib');
+      await connectWithProject('/work/lib');
+      await connectWithProject('/work/app');
+
+      // Act
+      await store.getState().resumeSession('l1', '/work/lib');
+      await store.getState().resumeSession('l1', '/work/lib');
+
+      // Assert
+      expect(store.getState().session?.sessionId).toBe('l1');
+      expect(store.getState().prefs.activeProject).toBe('/work/lib');
+      expect(harness.calls.filter((call) => call === 'resume l1')).toHaveLength(1);
+    });
+
+    it('removing the active project opens a new chat and forgets its pins', async () => {
+      // Arrange
+      harness.store('/work/app', 's1', 'Первая');
+      await connectWithProject('/work/app');
+      store.getState().togglePin('s1', '/work/app');
+
+      // Act
+      await store.getState().removeProject('/work/app');
+
+      // Assert
+      const state = store.getState();
+      expect(state.prefs.projects).toEqual([]);
+      expect(state.prefs.activeProject).toBeNull();
+      expect(state.prefs.expandedProjects).toEqual([]);
+      expect(state.prefs.pinned).toEqual([]);
+      expect(state.sessionsByCwd['/work/app']).toBeUndefined();
+      expect(state.session).toMatchObject({ cwd: CHATS, mode: 'chat' });
+    });
+
+    it('removing another project keeps the current session', async () => {
+      // Arrange
+      await connectWithProject('/work/lib');
+      await connectWithProject('/work/app');
+      const sessionId = store.getState().session?.sessionId;
+
+      // Act
+      await store.getState().removeProject('/work/lib');
+
+      // Assert
+      expect(store.getState().prefs.projects.map((p) => p.path)).toEqual(['/work/app']);
+      expect(store.getState().session?.sessionId).toBe(sessionId);
+    });
   });
 
   it('pins, renames locally and unpins, saving each change', async () => {
@@ -259,10 +440,10 @@ describe('workspace store', () => {
     await connectWithProject('/work/app');
 
     // Act
-    store.getState().togglePin('s1');
+    store.getState().togglePin('s1', '/work/app');
     store.getState().renameSession('s1', '  Важная ');
     const pinned = store.getState().prefs;
-    store.getState().togglePin('s1');
+    store.getState().togglePin('s1', '/work/app');
     store.getState().renameSession('s1', ' ');
 
     // Assert
@@ -277,48 +458,48 @@ describe('workspace store', () => {
     // Arrange
     harness.store('/work/app', 's1', 'Первая');
     await connectWithProject('/work/app');
-    store.getState().togglePin('s1');
+    store.getState().togglePin('s1', '/work/app');
     store.getState().renameSession('s1', 'Важная');
 
     // Act
-    store.getState().requestDelete('s1');
+    store.getState().requestDelete('s1', '/work/app');
     const confirm = store.getState().confirm;
     await store.getState().resolveConfirm(true);
 
     // Assert
     expect(confirm?.message).toContain('«Важная»');
-    expect(store.getState().sessions).toEqual([]);
+    expect(store.getState().sessionsByCwd['/work/app']).toEqual([]);
     expect(store.getState().prefs.pinned).toEqual([]);
     expect(store.getState().prefs.titles).toEqual({});
   });
 
-  it('moves to a new session before deleting the one in use', async () => {
+  it('moves to a new session of the same context before deleting the one in use', async () => {
     // Arrange
     harness.store('/work/app', 's1', 'Первая');
     await connectWithProject('/work/app');
-    await store.getState().resumeSession('s1');
+    await store.getState().resumeSession('s1', '/work/app');
 
     // Act
-    await store.getState().deleteSession('s1');
+    await store.getState().deleteSession('s1', '/work/app');
 
     // Assert
     expect(store.getState().error).toBeNull();
     expect(store.getState().session?.sessionId).not.toBe('s1');
-    expect(harness.calls.slice(-2)).toEqual(['start /work/app', 'delete s1']);
+    expect(harness.calls.slice(-2)).toEqual(['start /work/app agent', 'delete s1']);
   });
 
   it('keeps the session when deletion is cancelled', async () => {
     // Arrange
     harness.store('/work/app', 's1', 'Первая');
     await connectWithProject('/work/app');
-    store.getState().requestDelete('s1');
+    store.getState().requestDelete('s1', '/work/app');
 
     // Act
     await store.getState().resolveConfirm(false);
 
     // Assert
     expect(store.getState().confirm).toBeNull();
-    expect(store.getState().sessions).toHaveLength(1);
+    expect(store.getState().sessionsByCwd['/work/app']).toHaveLength(1);
   });
 
   it('shows the harness error message when an action fails', async () => {
@@ -326,7 +507,7 @@ describe('workspace store', () => {
     await connectWithProject('/work/app');
 
     // Act
-    await store.getState().resumeSession('missing');
+    await store.getState().resumeSession('missing', '/work/app');
 
     // Assert
     expect(store.getState().error).toBe('Сессия не найдена');
@@ -337,7 +518,7 @@ describe('workspace store', () => {
     // Arrange
     harness.store('/work/app', 's1', 'Первая');
     await connectWithProject('/work/app');
-    await store.getState().resumeSession('s1');
+    await store.getState().resumeSession('s1', '/work/app');
     store.getState().onDisconnected();
 
     // Act
@@ -358,26 +539,7 @@ describe('workspace store', () => {
 
     // Assert
     expect(store.getState().error).toBeNull();
-    expect(harness.calls.slice(-2)).toEqual(['resume new-1', 'start /work/app']);
-  });
-
-  it('removing the active project opens the next one and forgets its pins', async () => {
-    // Arrange
-    harness.store('/work/app', 's1', 'Первая');
-    await connectWithProject('/work/app');
-    store.getState().togglePin('s1');
-    harness.pickedDirectory = '/work/lib';
-    await store.getState().addProject();
-    await store.getState().selectProject('/work/app');
-
-    // Act
-    await store.getState().removeProject('/work/app');
-
-    // Assert
-    expect(store.getState().prefs.projects.map((p) => p.path)).toEqual(['/work/lib']);
-    expect(store.getState().prefs.activeProject).toBe('/work/lib');
-    expect(store.getState().prefs.pinned).toEqual([]);
-    expect(store.getState().session?.cwd).toBe('/work/lib');
+    expect(harness.calls.slice(-2)).toEqual(['resume new-2', 'start /work/app agent']);
   });
 
   it('clamps widths and saves layout only when asked to persist', () => {
@@ -399,10 +561,9 @@ describe('workspace store', () => {
   it('opening a session loads its context usage', async () => {
     // Arrange
     harness.pickedDirectory = '/work/app';
-    await store.getState().onConnected(INFO);
 
     // Act
-    await store.getState().addProject();
+    await store.getState().onConnected(INFO);
 
     // Assert
     expect(store.getState().contextUsage).toEqual({
@@ -449,17 +610,17 @@ describe('workspace store', () => {
     const usageBefore = harness.usageCalls;
 
     // Act
-    await store.getState().setMode('agent');
+    await store.getState().setMode('chat');
     await store.getState().setThinking(true);
     await store.getState().switchModel('llama3');
 
     // Assert
     const session = store.getState().session;
     expect(session?.sessionId).toBe(sessionId);
-    expect(session?.mode).toBe('agent');
+    expect(session?.mode).toBe('chat');
     expect(session?.thinkingEnabled).toBe(true);
     expect(session?.model).toBe('llama3');
-    expect(harness.calls.slice(-3)).toEqual(['mode agent', 'thinking true', 'model llama3']);
+    expect(harness.calls.slice(-3)).toEqual(['mode chat', 'thinking true', 'model llama3']);
     expect(harness.usageCalls - usageBefore).toBe(3);
   });
 
@@ -483,33 +644,26 @@ describe('workspace store', () => {
 
     it('starts the first session with the provider of the settings', async () => {
       // Arrange
-      harness.pickedDirectory = '/work/app';
       await store.getState().updateSettings({ startupProvider: 'anthropic' });
 
       // Act
       await store.getState().onConnected({ ...INFO, providers: PROVIDERS });
-      await store.getState().addProject();
-      await store.getState().newSession();
+      await store.getState().newChat();
 
       // Assert
-      expect(harness.calls.filter((call) => call.startsWith('start'))).toEqual([
-        'start /work/app anthropic',
-        'start /work/app',
-      ]);
+      expect(starts()).toEqual([`start ${CHATS} chat anthropic`, `start ${CHATS} chat`]);
     });
 
     it('ignores a startup provider that is unavailable', async () => {
       // Arrange
-      harness.pickedDirectory = '/work/app';
       await store.getState().updateSettings({ startupProvider: 'anthropic' });
       const providers = PROVIDERS.map((item) => ({ ...item, available: item.active }));
 
       // Act
       await store.getState().onConnected({ ...INFO, providers });
-      await store.getState().addProject();
 
       // Assert
-      expect(harness.calls).toContain('start /work/app');
+      expect(starts()).toEqual([`start ${CHATS} chat`]);
     });
 
     it('saves a settings change', async () => {

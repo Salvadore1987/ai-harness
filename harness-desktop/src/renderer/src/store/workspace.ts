@@ -21,7 +21,7 @@ import {
   type SessionSummary,
   type ProviderSummary,
 } from '@shared/protocol';
-import { prunePins } from '../lib/sessions';
+import { listedDirectories, prunePins } from '../lib/sessions';
 
 export interface ConfirmRequest {
   title: string;
@@ -34,12 +34,20 @@ export interface ConfirmRequest {
 export interface WorkspaceState {
   prefs: Prefs;
   prefsLoaded: boolean;
+  /**
+   * Folder of the chats, `<HARNESS_HOME>/chats`: the `cwd` of sessions without a project; `null`
+   * until known or when main could not tell it.
+   */
+  chatsDirectory: string | null;
   /** Harness connection is initialized and session methods can be called. */
   connected: boolean;
-  /** Current harness session; `null` until a project is opened. */
+  /** Current harness session; `null` until one starts. */
   session: SessionState | null;
-  /** Stored sessions of the active project, newest first. */
-  sessions: SessionSummary[];
+  /**
+   * Stored sessions by folder, newest first: the chats, the current context, the expanded projects
+   * and the projects with pins (`listedDirectories`).
+   */
+  sessionsByCwd: Record<string, SessionSummary[]>;
   providers: ProviderSummary[];
   /** Models of the current provider, loaded when the model menu opens. */
   models: ModelSummary[];
@@ -56,12 +64,22 @@ export interface WorkspaceState {
   onConnected(info: InitializeResult): Promise<void>;
   onDisconnected(): void;
 
+  /** Asks for a folder, adds it as a project and starts a session there. */
   addProject(): Promise<void>;
-  selectProject(path: string): Promise<void>;
+  /** Forgets the project; its open session gives way to a new chat. */
   removeProject(path: string): Promise<void>;
+  /** Opens or closes the project's list of sessions in the sidebar. */
+  toggleProject(path: string): Promise<void>;
 
+  /** Starts a chat: a session in the chats folder, always in `chat` mode (⌘N). */
+  newChat(): Promise<void>;
+  /** Starts a session of the project, in `agent` mode when the model can call tools. */
+  newProjectSession(path: string): Promise<void>;
+  /** Starts a session in the current context: a chat or the active project (`/clear`). */
   newSession(): Promise<void>;
-  resumeSession(sessionId: string): Promise<void>;
+  /** Continues a stored session; its folder becomes the context. */
+  resumeSession(sessionId: string, cwd: string): Promise<void>;
+  /** Reloads the sessions of every listed folder. */
   refreshSessions(): Promise<void>;
   refreshProviders(): Promise<void>;
   refreshModels(): Promise<void>;
@@ -73,10 +91,11 @@ export interface WorkspaceState {
   setMode(mode: Mode): Promise<void>;
   setThinking(enabled: boolean): Promise<void>;
 
-  togglePin(sessionId: string): void;
+  togglePin(sessionId: string, cwd: string): void;
   renameSession(sessionId: string, title: string): void;
-  requestDelete(sessionId: string): void;
-  deleteSession(sessionId: string): Promise<void>;
+  requestDelete(sessionId: string, cwd: string): void;
+  deleteSession(sessionId: string, cwd: string): Promise<void>;
+  /** Asks to confirm, then deletes the stored sessions of the context except the open one. */
   requestPurge(): void;
 
   setLayout(patch: Partial<Layout>, persist: boolean): void;
@@ -92,12 +111,37 @@ export interface WorkspaceState {
 
 export type WorkspaceStore = StoreApi<WorkspaceState>;
 
+type ContextState = Pick<WorkspaceState, 'prefs' | 'chatsDirectory'>;
+
+/** Folder of new sessions: the active project, or the chats folder without one. */
+export function contextCwd(state: ContextState): string | null {
+  return state.prefs.activeProject ?? state.chatsDirectory;
+}
+
+/** The current context is the chats, not a project. */
+export function isChatContext(state: ContextState): boolean {
+  return state.prefs.activeProject === null;
+}
+
+/** Stored sessions of the current context, newest first. */
+export function contextSessions(
+  state: ContextState & Pick<WorkspaceState, 'sessionsByCwd'>,
+): SessionSummary[] {
+  const cwd = contextCwd(state);
+  return cwd === null ? [] : (state.sessionsByCwd[cwd] ?? []);
+}
+
+const NO_CHATS = 'Папка чатов недоступна: перезапустите приложение';
+
 /** Workspace state over the harness API; `api` is `window.harness` in the app and a fake in tests. */
 export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
   // Session changes run one after another, so fast clicks cannot interleave start and resume.
   let queue: Promise<unknown> = Promise.resolve();
   // The first session after the app starts takes the provider of the settings.
   let startupPending = true;
+  // Whether the model of the last known state can call tools: a project session starts in
+  // `agent` only then. `null` — unknown, `agent` is tried.
+  let toolsSupported: boolean | null = null;
 
   return createStore<WorkspaceState>()((set, get) => {
     function serial<T>(task: () => Promise<T>): Promise<T | undefined> {
@@ -131,8 +175,29 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       return api.prefs.save(prefs).catch((error: unknown) => set({ error: describe(error) }));
     }
 
+    /** Makes the folder the context of new sessions; a project is expanded in the sidebar. */
+    function setContext(cwd: string): void {
+      const project = cwd === get().chatsDirectory ? null : cwd;
+      const { activeProject, expandedProjects } = get().prefs;
+      const expand = project !== null && !expandedProjects.includes(project);
+      if (activeProject === project && !expand) {
+        return;
+      }
+      updatePrefs((prefs) => ({
+        ...prefs,
+        activeProject: project,
+        expandedProjects: expand ? [...prefs.expandedProjects, project] : prefs.expandedProjects,
+      }));
+    }
+
+    function track(state: SessionState): SessionState {
+      toolsSupported = state.toolsSupported;
+      return state;
+    }
+
     async function openSession(state: SessionState): Promise<void> {
-      set({ session: state, contextUsage: null });
+      setContext(state.cwd);
+      set({ session: track(state), contextUsage: null });
       await Promise.all([
         loadSessions(state.cwd),
         get().refreshProviders(),
@@ -146,29 +211,59 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         return;
       }
       await serial(async () => {
-        set({ session: await change() });
+        set({ session: track(await change()) });
         await get().refreshContext();
       });
     }
 
     async function loadSessions(cwd: string): Promise<void> {
       const { sessions } = await api.session.list({ cwd });
-      if (get().prefs.activeProject !== cwd) {
+      if (!listedDirectories(get().prefs, get().chatsDirectory).includes(cwd)) {
         return;
       }
-      set({ sessions });
+      set({ sessionsByCwd: { ...get().sessionsByCwd, [cwd]: sessions } });
       const pinned = prunePins(get().prefs.pinned, cwd, sessions);
       if (pinned.length !== get().prefs.pinned.length) {
         updatePrefs((prefs) => ({ ...prefs, pinned }));
       }
     }
 
-    async function startIn(cwd: string): Promise<void> {
+    /**
+     * Starts a session in the folder without opening it. The harness carries the mode of the
+     * previous session over, so it is always given: `chat` for a chat, `agent` for a project when
+     * the model can call tools, and `chat` again if the harness refuses `agent` for the model.
+     */
+    async function startSession(cwd: string): Promise<SessionState> {
       const provider = startupPending ? startupProvider() : undefined;
       startupPending = false;
-      await openSession(
-        await api.session.start(provider === undefined ? { cwd } : { cwd, provider }),
-      );
+      const params = provider === undefined ? { cwd } : { cwd, provider };
+      // Another provider brings another model: what was known about tools no longer holds.
+      const noTools = provider === undefined && toolsSupported === false;
+      if (cwd === get().chatsDirectory || noTools) {
+        return api.session.start({ ...params, mode: 'chat' });
+      }
+      try {
+        return await api.session.start({ ...params, mode: 'agent' });
+      } catch (error) {
+        if (!isHarnessFailure(error) || error.code !== RpcErrorCode.INVALID_PARAMS) {
+          throw error;
+        }
+        return api.session.start({ ...params, mode: 'chat' });
+      }
+    }
+
+    async function startIn(cwd: string): Promise<void> {
+      await openSession(await startSession(cwd));
+    }
+
+    /** Continues a stored session; a chat is brought back to `chat` if the harness kept `agent`. */
+    async function resumeIn(cwd: string, sessionId: string): Promise<void> {
+      startupPending = false;
+      let state = await api.session.resume({ cwd, reference: sessionId });
+      if (cwd === get().chatsDirectory && state.mode !== 'chat') {
+        state = await api.mode.set({ mode: 'chat' });
+      }
+      await openSession(state);
     }
 
     /** The provider of the settings, if the harness can use it. */
@@ -181,9 +276,10 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
     return {
       prefs: defaultPrefs(),
       prefsLoaded: false,
+      chatsDirectory: null,
       connected: false,
       session: null,
-      sessions: [],
+      sessionsByCwd: {},
       providers: [],
       models: [],
       contextUsage: null,
@@ -194,22 +290,27 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       confirm: null,
 
       async loadPrefs() {
-        const prefs = await api.prefs.load();
-        set({ prefs, prefsLoaded: true });
+        const [prefs, chatsDirectory] = await Promise.all([
+          api.prefs.load(),
+          api.chatsDirectory().catch(() => null),
+        ]);
+        set({ prefs, chatsDirectory, prefsLoaded: true });
       },
 
       async onConnected(info) {
         const previous = get().session;
+        toolsSupported = info.state.toolsSupported;
         set({ connected: true, providers: info.providers, session: null });
-        const cwd = get().prefs.activeProject;
+        const cwd = contextCwd(get());
         if (cwd === null) {
+          set({ error: NO_CHATS });
           return;
         }
         await serial(async () => {
           // After a restart, continue the session that was open if it was already stored.
           if (previous?.sessionId != null && previous.cwd === cwd) {
             try {
-              await openSession(await api.session.resume({ cwd, reference: previous.sessionId }));
+              await resumeIn(cwd, previous.sessionId);
               return;
             } catch (error) {
               if (!isHarnessFailure(error) || error.code !== RpcErrorCode.SESSION_NOT_FOUND) {
@@ -219,6 +320,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
           }
           await startIn(cwd);
         });
+        await get().refreshSessions();
       },
 
       onDisconnected() {
@@ -236,73 +338,87 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
             projects: [...prefs.projects, { path, name: projectName(path) }],
           }));
         }
-        await get().selectProject(path);
+        await get().newProjectSession(path);
       },
 
-      async selectProject(path) {
-        if (get().prefs.activeProject !== path) {
-          updatePrefs((prefs) => ({ ...prefs, activeProject: path }));
-          set({ sessions: [] });
+      async removeProject(path) {
+        const wasActive = get().prefs.activeProject === path;
+        updatePrefs((prefs) => ({
+          ...prefs,
+          projects: prefs.projects.filter((project) => project.path !== path),
+          activeProject: wasActive ? null : prefs.activeProject,
+          expandedProjects: prefs.expandedProjects.filter((item) => item !== path),
+          pinned: prefs.pinned.filter((pin) => pin.cwd !== path),
+        }));
+        set({ sessionsByCwd: withoutKey(get().sessionsByCwd, path) });
+        if (!wasActive) {
+          return;
         }
+        set({ session: null, contextUsage: null });
+        await get().newChat();
+      },
+
+      async toggleProject(path) {
+        const expanded = get().prefs.expandedProjects.includes(path);
+        updatePrefs((prefs) => ({
+          ...prefs,
+          expandedProjects: expanded
+            ? prefs.expandedProjects.filter((item) => item !== path)
+            : [...prefs.expandedProjects, path],
+        }));
+        if (expanded || !get().connected) {
+          return;
+        }
+        try {
+          await loadSessions(path);
+        } catch (error) {
+          set({ error: describe(error) });
+        }
+      },
+
+      async newChat() {
+        const chats = get().chatsDirectory;
+        if (chats === null) {
+          set({ error: NO_CHATS });
+          return;
+        }
+        setContext(chats);
+        if (!get().connected) {
+          return;
+        }
+        await serial(() => startIn(chats));
+      },
+
+      async newProjectSession(path) {
+        setContext(path);
         if (!get().connected) {
           return;
         }
         await serial(() => startIn(path));
       },
 
-      async removeProject(path) {
-        const wasActive = get().prefs.activeProject === path;
-        updatePrefs((prefs) => {
-          const projects = prefs.projects.filter((project) => project.path !== path);
-          return {
-            ...prefs,
-            projects,
-            activeProject: wasActive ? (projects[0]?.path ?? null) : prefs.activeProject,
-            pinned: prefs.pinned.filter((pin) => pin.cwd !== path),
-          };
-        });
-        if (!wasActive) {
-          return;
-        }
-        set({ sessions: [], session: null });
-        const next = get().prefs.activeProject;
-        if (next !== null) {
-          await get().selectProject(next);
-        }
-      },
-
       async newSession() {
-        const cwd = get().prefs.activeProject;
-        if (cwd === null) {
-          await get().addProject();
-          return;
-        }
-        if (!get().connected) {
-          return;
-        }
-        await serial(() => startIn(cwd));
+        const project = get().prefs.activeProject;
+        await (project === null ? get().newChat() : get().newProjectSession(project));
       },
 
-      async resumeSession(sessionId) {
-        const cwd = get().prefs.activeProject;
-        if (cwd === null || !get().connected || get().session?.sessionId === sessionId) {
+      async resumeSession(sessionId, cwd) {
+        const current = get().session;
+        if (!get().connected || (current?.sessionId === sessionId && current.cwd === cwd)) {
           return;
         }
-        await serial(async () => {
-          startupPending = false;
-          await openSession(await api.session.resume({ cwd, reference: sessionId }));
-        });
+        await serial(() => resumeIn(cwd, sessionId));
       },
 
       async refreshSessions() {
-        const cwd = get().prefs.activeProject;
-        if (cwd === null || !get().connected) {
+        if (!get().connected) {
           return;
         }
-        try {
-          await loadSessions(cwd);
-        } catch (error) {
-          set({ error: describe(error) });
+        const folders = listedDirectories(get().prefs, get().chatsDirectory);
+        const results = await Promise.allSettled(folders.map((cwd) => loadSessions(cwd)));
+        const failed = results.find((result) => result.status === 'rejected');
+        if (failed !== undefined) {
+          set({ error: describe(failed.reason) });
         }
       },
 
@@ -354,7 +470,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
           confirm: {
             title: `Переключиться на ${provider}?`,
             message:
-              'Смена провайдера начинает новую сессию с его моделью по умолчанию. Текущая сессия сохранится в «Недавних».',
+              'Смена провайдера начинает новую сессию с его моделью по умолчанию. Текущая сессия сохранится в списке.',
             confirmLabel: 'Переключить',
             danger: false,
             onConfirm: async () => {
@@ -395,11 +511,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         });
       },
 
-      togglePin(sessionId) {
-        const cwd = get().prefs.activeProject;
-        if (cwd === null) {
-          return;
-        }
+      togglePin(sessionId, cwd) {
         updatePrefs((prefs) => ({
           ...prefs,
           pinned: prefs.pinned.some((pin) => pin.sessionId === sessionId)
@@ -419,8 +531,8 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         });
       },
 
-      requestDelete(sessionId) {
-        const summary = get().sessions.find((session) => session.sessionId === sessionId);
+      requestDelete(sessionId, cwd) {
+        const summary = get().sessionsByCwd[cwd]?.find((item) => item.sessionId === sessionId);
         const title = get().prefs.titles[sessionId] ?? summary?.title ?? 'сессию';
         set({
           confirm: {
@@ -428,20 +540,20 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
             message: `«${title}» и её история будут удалены с диска. Это нельзя отменить.`,
             confirmLabel: 'Удалить',
             danger: true,
-            onConfirm: () => get().deleteSession(sessionId),
+            onConfirm: () => get().deleteSession(sessionId, cwd),
           },
         });
       },
 
-      async deleteSession(sessionId) {
-        const cwd = get().prefs.activeProject;
-        if (cwd === null || !get().connected) {
+      async deleteSession(sessionId, cwd) {
+        if (!get().connected) {
           return;
         }
         await serial(async () => {
           // The harness refuses to delete the session in use: move to a new one first.
-          if (get().session?.sessionId === sessionId) {
-            set({ session: await api.session.start({ cwd }) });
+          const current = get().session;
+          if (current?.sessionId === sessionId) {
+            set({ session: track(await startSession(current.cwd)), contextUsage: null });
           }
           await api.session.delete({ sessionId });
           updatePrefs((prefs) => {
@@ -456,14 +568,17 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       },
 
       requestPurge() {
-        const cwd = get().prefs.activeProject;
+        const cwd = contextCwd(get());
         if (cwd === null) {
           return;
         }
+        const chats = isChatContext(get());
         set({
           confirm: {
-            title: 'Удалить сессии проекта?',
-            message: `Все сохранённые сессии ${projectName(cwd)}, кроме текущей, будут удалены с диска.`,
+            title: chats ? 'Удалить старые чаты?' : 'Удалить сессии проекта?',
+            message: chats
+              ? 'Все сохранённые чаты, кроме текущего, будут удалены с диска.'
+              : `Все сохранённые сессии ${projectName(cwd)}, кроме текущей, будут удалены с диска.`,
             confirmLabel: 'Удалить',
             danger: true,
             onConfirm: async () => {
@@ -524,7 +639,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
   });
 }
 
-function withoutKey(record: Readonly<Record<string, string>>, key: string): Record<string, string> {
+function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
   return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
 }
 

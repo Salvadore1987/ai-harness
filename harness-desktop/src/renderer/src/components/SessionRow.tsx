@@ -6,6 +6,8 @@ import { RowMenu } from './RowMenu';
 
 interface SessionRowProps {
   session: SessionItem;
+  /** Shows the project of a project session: «Закреплённые» mixes chats and projects. */
+  showProject?: boolean;
   active: boolean;
   onOpen: () => void;
   onTogglePin: () => void;
@@ -13,9 +15,10 @@ interface SessionRowProps {
   onDelete: () => void;
 }
 
-/** Session in «Закреплённые» or «Недавние»: provider badge, title, `…` menu, inline rename. */
+/** Session of a sidebar list: provider badge, title, `…` menu, inline rename. */
 export function SessionRow({
   session,
+  showProject = false,
   active,
   onOpen,
   onTogglePin,
@@ -26,6 +29,7 @@ export function SessionRow({
   // Enter or Escape ends the edit; the blur that follows must not apply it again.
   const finished = useRef(false);
   const ollama = session.provider === 'ollama';
+  const project = showProject ? session.project : null;
 
   const startEdit = () => {
     finished.current = false;
@@ -80,10 +84,15 @@ export function SessionRow({
           type="button"
           onClick={onOpen}
           aria-current={active ? 'true' : undefined}
-          title={`${session.title} · ${relativeTime(session.createdAt)}`}
-          className="min-w-0 flex-1 truncate py-1.5 text-left"
+          title={[session.title, project, relativeTime(session.createdAt)]
+            .filter((part) => part !== null)
+            .join(' · ')}
+          className="flex min-w-0 flex-1 items-baseline gap-1.5 py-1.5 text-left"
         >
-          {session.title}
+          <span className="truncate">{session.title}</span>
+          {project !== null && (
+            <span className="max-w-[45%] flex-none truncate text-xs text-muted">{project}</span>
+          )}
         </button>
       )}
       {!editing && (

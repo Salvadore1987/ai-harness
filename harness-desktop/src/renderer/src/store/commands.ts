@@ -3,7 +3,7 @@ import type { Mode, Provider } from '@shared/protocol';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
-import type { WorkspaceStore } from './workspace';
+import { contextCwd, contextSessions, isChatContext, type WorkspaceStore } from './workspace';
 
 const PROVIDERS: readonly Provider[] = ['ollama', 'anthropic'];
 const MODES: readonly Mode[] = ['chat', 'agent'];
@@ -193,19 +193,28 @@ export function createCommandRunner(
 
   async function resume(argument: string): Promise<void> {
     await ws().refreshSessions();
-    const { sessions, session } = ws();
+    const cwd = contextCwd(ws());
+    if (cwd === null) {
+      return;
+    }
+    const sessions = contextSessions(ws());
+    const session = ws().session;
     if (argument === '') {
       const latest = sessions.find((item) => item.sessionId !== session?.sessionId);
       if (latest === undefined) {
-        info('Других сохранённых сессий в проекте нет');
+        info(
+          isChatContext(ws())
+            ? 'Других сохранённых чатов нет'
+            : 'Других сохранённых сессий в проекте нет',
+        );
         return;
       }
-      await ws().resumeSession(latest.sessionId);
+      await ws().resumeSession(latest.sessionId, cwd);
       return;
     }
     const matches = sessions.filter((item) => item.sessionId.startsWith(argument));
     if (matches.length === 1 && matches[0] !== undefined) {
-      await ws().resumeSession(matches[0].sessionId);
+      await ws().resumeSession(matches[0].sessionId, cwd);
     } else if (matches.length === 0) {
       fail(`Сессия «${argument}» не найдена`);
     } else {
