@@ -45,12 +45,12 @@
 0. ✅ **План.**
    - ✅ `docs/desktop-chats-plan.md` — этот план.
 
-1. **Main и настройки: папка чатов.**
-   - [ ] Main вычисляет папку чатов из окружения harness (`HARNESS_HOME`, иначе
+1. ✅ **Main и настройки: папка чатов.**
+   - ✅ Main вычисляет папку чатов из окружения harness (`HARNESS_HOME`, иначе
      `~/.harness`) + `/chats`, создаёт её при старте; preload — `chatsDirectory()`.
-   - [ ] `Prefs`: `expandedProjects: string[]` (только пути из `projects`), нормализация и
+   - ✅ `Prefs`: `expandedProjects: string[]` (только пути из `projects`), нормализация и
      миграция: активный проект раскрыт.
-   - [ ] Тесты: путь папки чатов при разном окружении, `normalizePrefs`.
+   - ✅ Тесты: путь папки чатов при разном окружении, `normalizePrefs`.
 
 2. **Workspace и сайдбар: чаты и проекты.**
    - [ ] Стор: контекст сессии (`activeProject`, `null` — чаты), `cwd` контекста; списки

@@ -14,7 +14,7 @@ export interface Project {
 
 export interface Pin {
   sessionId: string;
-  /** Project the session belongs to. */
+  /** Project the session belongs to, or the chats folder for a chat. */
   cwd: string;
 }
 
@@ -39,7 +39,10 @@ export interface Settings {
 export interface Prefs {
   version: 1;
   projects: Project[];
+  /** Context of the current session: a project's path, or `null` for the chats. */
   activeProject: string | null;
+  /** Projects open in the sidebar with their sessions listed; only paths from `projects`. */
+  expandedProjects: string[];
   pinned: Pin[];
   /** Local session titles, sessionId → title; the harness keeps its own. */
   titles: Record<string, string>;
@@ -55,6 +58,7 @@ export function defaultPrefs(): Prefs {
     version: 1,
     projects: [],
     activeProject: null,
+    expandedProjects: [],
     pinned: [],
     titles: {},
     layout: {
@@ -107,6 +111,20 @@ export function normalizePrefs(raw: unknown): Prefs {
 
   const active = raw['activeProject'];
   prefs.activeProject = typeof active === 'string' && seen.has(active) ? active : null;
+
+  // Settings written before the field existed: the active project stays open.
+  const expanded = raw['expandedProjects'];
+  if (Array.isArray(expanded)) {
+    const open = new Set<string>();
+    for (const item of expanded) {
+      if (typeof item === 'string' && seen.has(item) && !open.has(item)) {
+        open.add(item);
+        prefs.expandedProjects.push(item);
+      }
+    }
+  } else if (prefs.activeProject !== null) {
+    prefs.expandedProjects.push(prefs.activeProject);
+  }
 
   const pinned = new Set<string>();
   for (const item of asArray(raw['pinned'])) {

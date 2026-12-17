@@ -91,6 +91,7 @@ const api: HarnessApi = {
   restart: () => ipcRenderer.invoke(IpcChannel.RESTART) as Promise<void>,
   binary: () => ipcRenderer.invoke(IpcChannel.BINARY) as Promise<BinaryInfo>,
   mcpServers: () => ipcRenderer.invoke(IpcChannel.MCP_SERVERS) as Promise<McpServerStatus[]>,
+  chatsDirectory: () => ipcRenderer.invoke(IpcChannel.CHATS_DIRECTORY) as Promise<string>,
 
   prefs: {
     load: () => ipcRenderer.invoke(IpcChannel.PREFS_LOAD) as Promise<Prefs>,
