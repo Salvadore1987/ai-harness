@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
+import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.StartSessionCommand;
@@ -15,6 +16,7 @@ import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
 import dev.localllm.harness.application.dto.result.PurgedSessionsResult;
 import dev.localllm.harness.application.dto.result.SessionResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.exception.ActiveSessionDeletionException;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.exception.SessionNotFoundException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
@@ -191,6 +193,46 @@ class SessionServicesTest {
     // Assert
     assertThat(result.deletedCount()).isEqualTo(1);
     assertThat(catalog.list(CWD)).isEmpty();
+  }
+
+  @Test
+  void deleteSession_StoredSession_DeletesOnlyThatSession() {
+    // Arrange
+    SessionInfo current = register(CWD, "current", "2026-10-29T10:00:00Z");
+    SessionInfo doomed = register(CWD, "doomed", "2026-10-28T10:00:00Z");
+    register(CWD, "kept", "2026-10-27T10:00:00Z");
+    DeleteSessionService service = new DeleteSessionService(catalog);
+
+    // Act
+    service.execute(new DeleteSessionCommand(doomed.sessionId(), current.sessionId()));
+
+    // Assert
+    assertThat(catalog.list(CWD)).extracting(SessionInfo::title)
+        .containsExactly("current", "kept");
+  }
+
+  @Test
+  void deleteSession_CurrentSession_ThrowsAndKeepsIt() {
+    // Arrange
+    SessionInfo current = register(CWD, "current", "2026-10-29T10:00:00Z");
+    DeleteSessionService service = new DeleteSessionService(catalog);
+
+    // Act / Assert
+    assertThatThrownBy(() -> service.execute(
+        new DeleteSessionCommand(current.sessionId(), current.sessionId())))
+        .isInstanceOf(ActiveSessionDeletionException.class);
+    assertThat(catalog.find(current.sessionId())).isPresent();
+  }
+
+  @Test
+  void deleteSession_UnknownSession_ThrowsSessionNotFound() {
+    // Arrange
+    DeleteSessionService service = new DeleteSessionService(catalog);
+    SessionId unknown = SessionId.newId();
+
+    // Act / Assert
+    assertThatThrownBy(() -> service.execute(new DeleteSessionCommand(unknown, null)))
+        .isInstanceOf(SessionNotFoundException.class);
   }
 
   @Test

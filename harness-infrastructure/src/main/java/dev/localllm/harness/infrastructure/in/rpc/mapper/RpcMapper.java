@@ -13,6 +13,7 @@ import org.mapstruct.NullValueCheckStrategy;
 
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
+import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
@@ -62,6 +63,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.PurgeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SavedAnswerDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
@@ -135,6 +137,18 @@ public interface RpcMapper {
    */
   @Mapping(target = "sessionId", source = "sessionId")
   SessionHistoryCriteria toSessionHistoryCriteria(SessionId sessionId);
+
+  /**
+   * Builds the command that deletes one stored session.
+   *
+   * @param sessionId session to delete
+   * @param currentSessionId session in use, {@code null} when there is none
+   * @return command
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  @Mapping(target = "currentSessionId", source = "currentSessionId")
+  DeleteSessionCommand toDeleteSessionCommand(
+      SessionId sessionId, @Nullable SessionId currentSessionId);
 
   /**
    * Builds the command that deletes the sessions of a directory.
@@ -407,6 +421,15 @@ public interface RpcMapper {
   default SessionHistoryResult toSessionHistoryResult(List<HistoryMessageResult> messages) {
     return new SessionHistoryResult(toHistoryMessageDtos(messages));
   }
+
+  /**
+   * Builds the result of {@code session.delete}.
+   *
+   * @param sessionId deleted session
+   * @return protocol record
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  SessionDeleteResult toSessionDeleteResult(SessionId sessionId);
 
   /**
    * Converts the outcome of a purge.

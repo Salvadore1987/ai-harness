@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LEFT_WIDTH,
+  RIGHT_WIDTH,
+  clampWidth,
+  defaultPrefs,
+  normalizePrefs,
+  projectName,
+} from './prefs';
+
+describe('normalizePrefs', () => {
+  it('returns defaults for anything that is not an object', () => {
+    // Arrange
+    const inputs = [undefined, null, 'x', 42, []];
+
+    // Act
+    const results = inputs.map(normalizePrefs);
+
+    // Assert
+    for (const result of results) {
+      expect(result).toEqual(defaultPrefs());
+    }
+  });
+
+  it('keeps well-formed entries and drops broken or duplicate ones', () => {
+    // Arrange
+    const raw = {
+      projects: [
+        { path: '/work/app', name: 'app' },
+        { path: '/work/app', name: 'dup' },
+        { path: '/work/lib' },
+        { name: 'no path' },
+        'junk',
+      ],
+      activeProject: '/work/lib',
+      pinned: [
+        { sessionId: 's1', cwd: '/work/app' },
+        { sessionId: 's1', cwd: '/work/app' },
+        { sessionId: '', cwd: '/work/app' },
+      ],
+      titles: { s1: '  Мой заголовок ', s2: '   ', s3: 7 },
+    };
+
+    // Act
+    const prefs = normalizePrefs(raw);
+
+    // Assert
+    expect(prefs.projects).toEqual([
+      { path: '/work/app', name: 'app' },
+      { path: '/work/lib', name: 'lib' },
+    ]);
+    expect(prefs.activeProject).toBe('/work/lib');
+    expect(prefs.pinned).toEqual([{ sessionId: 's1', cwd: '/work/app' }]);
+    expect(prefs.titles).toEqual({ s1: 'Мой заголовок' });
+  });
+
+  it('forgets an active project that is not in the list', () => {
+    // Arrange
+    const raw = { projects: [{ path: '/a' }], activeProject: '/gone' };
+
+    // Act
+    const prefs = normalizePrefs(raw);
+
+    // Assert
+    expect(prefs.activeProject).toBeNull();
+  });
+
+  it('clamps column widths into their bounds', () => {
+    // Arrange
+    const raw = { layout: { leftWidth: 10, rightWidth: 9999, rightVisible: false } };
+
+    // Act
+    const prefs = normalizePrefs(raw);
+
+    // Assert
+    expect(prefs.layout).toEqual({
+      leftWidth: LEFT_WIDTH.min,
+      rightWidth: RIGHT_WIDTH.max,
+      rightVisible: false,
+    });
+  });
+});
+
+describe('clampWidth', () => {
+  it('rounds and clamps, and treats NaN as the minimum', () => {
+    // Arrange
+    const bounds = { min: 200, max: 400 };
+
+    // Act
+    const values = [
+      clampWidth(250.6, bounds),
+      clampWidth(Number.NaN, bounds),
+      clampWidth(500, bounds),
+    ];
+
+    // Assert
+    expect(values).toEqual([251, 200, 400]);
+  });
+});
+
+describe('projectName', () => {
+  it('takes the last path segment, ignoring a trailing slash', () => {
+    // Arrange
+    const paths = ['/Users/me/dev/harness', '/Users/me/dev/harness/', 'C:\\work\\app', '/'];
+
+    // Act
+    const names = paths.map(projectName);
+
+    // Assert
+    expect(names).toEqual(['harness', 'harness', 'app', '/']);
+  });
+});

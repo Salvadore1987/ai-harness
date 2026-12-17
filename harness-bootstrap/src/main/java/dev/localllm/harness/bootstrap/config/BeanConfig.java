@@ -16,6 +16,7 @@ import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.ListRunningModelsQuery;
 import dev.localllm.harness.application.port.in.ListSessionsQuery;
+import dev.localllm.harness.application.port.in.DeleteSessionUseCase;
 import dev.localllm.harness.application.port.in.PurgeSessionsUseCase;
 import dev.localllm.harness.application.port.in.ListToolsQuery;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
@@ -48,6 +49,7 @@ import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
+import dev.localllm.harness.application.service.DeleteSessionService;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.ResumeSessionService;
@@ -336,6 +338,17 @@ public class BeanConfig {
   public PurgeSessionsUseCase purgeSessionsUseCase(
       SessionCatalogPort sessionCatalogPort, TurnApplicationMapper mapper) {
     return new PurgeSessionsService(sessionCatalogPort, mapper);
+  }
+
+  /**
+   * Single stored session deletion use case.
+   *
+   * @param sessionCatalogPort session metadata storage
+   * @return the use case
+   */
+  @Bean
+  public DeleteSessionUseCase deleteSessionUseCase(SessionCatalogPort sessionCatalogPort) {
+    return new DeleteSessionService(sessionCatalogPort);
   }
 
   /**

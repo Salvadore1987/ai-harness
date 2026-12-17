@@ -1,0 +1,110 @@
+import { Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import type { SessionItem } from '../lib/sessions';
+import { relativeTime } from '../lib/time';
+import { RowMenu } from './RowMenu';
+
+interface SessionRowProps {
+  session: SessionItem;
+  active: boolean;
+  onOpen: () => void;
+  onTogglePin: () => void;
+  onRename: (title: string) => void;
+  onDelete: () => void;
+}
+
+/** Session in «Закреплённые» or «Недавние»: provider badge, title, `…` menu, inline rename. */
+export function SessionRow({
+  session,
+  active,
+  onOpen,
+  onTogglePin,
+  onRename,
+  onDelete,
+}: SessionRowProps) {
+  const [editing, setEditing] = useState(false);
+  // Enter or Escape ends the edit; the blur that follows must not apply it again.
+  const finished = useRef(false);
+  const ollama = session.provider === 'ollama';
+
+  const startEdit = () => {
+    finished.current = false;
+    setEditing(true);
+  };
+  const finishEdit = (value: string | null) => {
+    if (finished.current) {
+      return;
+    }
+    finished.current = true;
+    setEditing(false);
+    if (value !== null && value.trim() !== session.title) {
+      onRename(value);
+    }
+  };
+  const onEditKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      finishEdit(event.currentTarget.value);
+    } else if (event.key === 'Escape') {
+      event.stopPropagation();
+      finishEdit(null);
+    }
+  };
+
+  return (
+    <div
+      className={`group flex min-h-8 items-center gap-2.5 rounded-lg pr-1.5 pl-2.5 ${
+        active ? 'bg-active text-fg' : 'text-fg-soft hover:bg-hover'
+      }`}
+    >
+      <span
+        title={session.provider}
+        aria-label={session.provider}
+        className={`grid size-[18px] flex-none place-items-center rounded-[5px] bg-active text-[10px] font-bold ${
+          ollama ? 'text-ollama' : 'text-accent'
+        }`}
+      >
+        {ollama ? 'O' : 'A'}
+      </span>
+      {editing ? (
+        <input
+          autoFocus
+          aria-label="Название сессии"
+          defaultValue={session.title}
+          onKeyDown={onEditKey}
+          onBlur={(event) => finishEdit(event.currentTarget.value)}
+          onFocus={(event) => event.currentTarget.select()}
+          className="min-w-0 flex-1 rounded border border-accent/60 bg-sidebar px-1.5 py-0.5 text-[13px] text-fg outline-none"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-current={active ? 'true' : undefined}
+          title={`${session.title} · ${relativeTime(session.createdAt)}`}
+          className="min-w-0 flex-1 truncate py-1.5 text-left"
+        >
+          {session.title}
+        </button>
+      )}
+      {!editing && (
+        <RowMenu
+          label={`Действия с сессией «${session.title}»`}
+          alwaysVisible={active}
+          items={[
+            {
+              label: session.pinned ? 'Открепить' : 'Закрепить',
+              icon: session.pinned ? <PinOff size={14} /> : <Pin size={14} />,
+              onSelect: onTogglePin,
+            },
+            {
+              label: 'Переименовать',
+              icon: <Pencil size={14} />,
+              onSelect: startEdit,
+            },
+            { label: 'Удалить', icon: <Trash2 size={14} />, danger: true, onSelect: onDelete },
+          ]}
+        />
+      )}
+    </div>
+  );
+}

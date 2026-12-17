@@ -1,3 +1,4 @@
+import type { Prefs } from './prefs';
 import type {
   ClientMethod,
   HarnessStatus,
@@ -40,6 +41,7 @@ export interface HarnessApi {
     list: Call<'session.list'>;
     history: Call<'session.history'>;
     purge: Call<'session.purge'>;
+    delete: Call<'session.delete'>;
     compact: Call<'session.compact'>;
   };
   turn: {
@@ -76,6 +78,18 @@ export interface HarnessApi {
   onStatus(callback: (status: HarnessStatus) => void): () => void;
   /** Restarts the harness process (the error screen's "Перезапустить"). */
   restart(): Promise<void>;
+
+  /** Client settings kept in `userData`: projects, pins, local titles, layout. */
+  prefs: {
+    load(): Promise<Prefs>;
+    save(prefs: Prefs): Promise<void>;
+  };
+
+  /** System dialogs. */
+  dialog: {
+    /** Asks for a project folder; `null` when the user cancels. */
+    pickDirectory(): Promise<string | null>;
+  };
 }
 
 /** IPC channel names between preload and main. */
@@ -85,6 +99,9 @@ export const IpcChannel = {
   STATUS: 'harness:status',
   STATUS_CHANGED: 'harness:status-changed',
   RESTART: 'harness:restart',
+  PREFS_LOAD: 'prefs:load',
+  PREFS_SAVE: 'prefs:save',
+  PICK_DIRECTORY: 'dialog:pick-directory',
 } as const;
 
 /** Result of `harness:request`: errors travel as data, Electron IPC drops custom error fields. */

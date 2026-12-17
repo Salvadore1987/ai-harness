@@ -195,6 +195,65 @@ class RpcSessionMethodsTest {
   }
 
   @Test
+  void delete_OtherSession_DeletesOnlyIt() {
+    // Arrange
+    SessionInfo older = register("older", "2026-10-28T10:00:00Z", "qwen3.5:27b");
+    SessionInfo current = register("current", "2026-10-29T10:00:00Z", "qwen3.5:27b");
+    context.result("session.resume", "{\"cwd\":" + context.json(project) + "}");
+
+    // Act
+    JsonNode result = context.result(
+        "session.delete", "{\"sessionId\":\"" + older.sessionId() + "\"}");
+
+    // Assert
+    assertThat(result.path("sessionId").asString()).isEqualTo(older.sessionId().toString());
+    assertThat(context.catalog.list(project)).extracting(SessionInfo::sessionId)
+        .containsExactly(current.sessionId());
+  }
+
+  @Test
+  void delete_WithoutStartedSession_DeletesStoredSession() {
+    // Arrange
+    SessionInfo stored = register("stored", "2026-10-28T10:00:00Z", "qwen3.5:27b");
+
+    // Act
+    context.result("session.delete", "{\"sessionId\":\"" + stored.sessionId() + "\"}");
+
+    // Assert
+    assertThat(context.catalog.list(project)).isEmpty();
+  }
+
+  @Test
+  void delete_CurrentSession_AnswersActiveSessionDeletionAndKeepsIt() {
+    // Arrange
+    SessionInfo current = register("current", "2026-10-29T10:00:00Z", "qwen3.5:27b");
+    context.result("session.resume", "{\"cwd\":" + context.json(project) + "}");
+
+    // Act
+    JsonNode error = context.error(
+        "session.delete", "{\"sessionId\":\"" + current.sessionId() + "\"}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(300_006);
+    assertThat(error.path("message").asString()).startsWith("Текущую сессию удалить нельзя");
+    assertThat(context.catalog.find(current.sessionId())).isPresent();
+  }
+
+  @Test
+  void delete_UnknownOrMalformedId_AnswersNotFoundAndInvalidParams() {
+    // Act
+    JsonNode unknown = context.error(
+        "session.delete", "{\"sessionId\":\"" + SessionId.newId() + "\"}");
+    JsonNode malformed = context.error("session.delete", "{\"sessionId\":\"0193\"}");
+    JsonNode missing = context.error("session.delete", "{}");
+
+    // Assert
+    assertThat(unknown.path("code").asInt()).isEqualTo(300_003);
+    assertThat(malformed.path("code").asInt()).isEqualTo(RpcProtocol.INVALID_PARAMS);
+    assertThat(missing.path("code").asInt()).isEqualTo(RpcProtocol.INVALID_PARAMS);
+  }
+
+  @Test
   void sessionMethods_BeforeSessionStart_AnswerNoActiveSession() {
     // Act
     List<JsonNode> errors = List.of(

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IpcChannel, type HarnessApi, type HarnessFailure, type IpcResponse } from '../shared/api';
+import type { Prefs } from '../shared/prefs';
 import {
   type ClientMethod,
   type HarnessStatus,
@@ -38,6 +39,7 @@ const api: HarnessApi = {
     list: method('session.list'),
     history: method('session.history'),
     purge: method('session.purge'),
+    delete: method('session.delete'),
     compact: method('session.compact'),
   },
   turn: { send: method('turn.send'), cancel: method('turn.cancel') },
@@ -77,6 +79,15 @@ const api: HarnessApi = {
   },
 
   restart: () => ipcRenderer.invoke(IpcChannel.RESTART) as Promise<void>,
+
+  prefs: {
+    load: () => ipcRenderer.invoke(IpcChannel.PREFS_LOAD) as Promise<Prefs>,
+    save: (prefs) => ipcRenderer.invoke(IpcChannel.PREFS_SAVE, prefs) as Promise<void>,
+  },
+
+  dialog: {
+    pickDirectory: () => ipcRenderer.invoke(IpcChannel.PICK_DIRECTORY) as Promise<string | null>,
+  },
 };
 
 contextBridge.exposeInMainWorld('harness', api);

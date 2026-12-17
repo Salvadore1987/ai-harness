@@ -1,70 +1,107 @@
 import { useEffect } from 'react';
-import type { HarnessStatus } from '@shared/protocol';
+import { LEFT_WIDTH, RIGHT_WIDTH, type Layout } from '@shared/prefs';
+import { CenterPane } from './components/CenterPane';
+import { CommandPalette } from './components/CommandPalette';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import { ResizeHandle } from './components/ResizeHandle';
+import { RightPanel } from './components/RightPanel';
+import { Sidebar } from './components/Sidebar';
+import { useHotkeys } from './hooks/useHotkeys';
+import { useWorkspace, workspace } from './store';
 import { useConnection } from './store/connection';
 
-/** Placeholder screen of the scaffold: shows the harness connection. Layout comes in step 7. */
+/** Three columns: sidebar, chat, right panel; side widths are dragged and remembered. */
 export function App() {
-  const status = useConnection((store) => store.status);
-  const connect = useConnection((store) => store.connect);
+  const prefsLoaded = useWorkspace((state) => state.prefsLoaded);
+  const layout = useWorkspace((state) => state.prefs.layout);
+  useHotkeys();
+  useHarnessConnection();
 
-  useEffect(() => connect(), [connect]);
+  if (!prefsLoaded) {
+    return null;
+  }
+  const setLayout = (patch: Partial<Layout>, persist: boolean) =>
+    workspace.getState().setLayout(patch, persist);
 
   return (
-    <main className="flex h-full items-center justify-center p-8">
-      <section className="w-full max-w-lg rounded-xl border border-border bg-sidebar p-6">
-        <h1 className="mb-4 text-lg font-semibold">Harness</h1>
-        <StatusView status={status} />
-      </section>
-    </main>
+    <div className="flex h-full">
+      <div style={{ width: layout.leftWidth }} className="h-full flex-none">
+        <Sidebar />
+      </div>
+      <ResizeHandle
+        side="left"
+        label="Ширина боковой панели"
+        width={layout.leftWidth}
+        min={LEFT_WIDTH.min}
+        max={LEFT_WIDTH.max}
+        onResize={(leftWidth, persist) => setLayout({ leftWidth }, persist)}
+      />
+      <div className="h-full min-w-0 flex-1">
+        <CenterPane />
+      </div>
+      {layout.rightVisible && (
+        <>
+          <ResizeHandle
+            side="right"
+            label="Ширина правой панели"
+            width={layout.rightWidth}
+            min={RIGHT_WIDTH.min}
+            max={RIGHT_WIDTH.max}
+            onResize={(rightWidth, persist) => setLayout({ rightWidth }, persist)}
+          />
+          <div style={{ width: layout.rightWidth }} className="h-full flex-none">
+            <RightPanel />
+          </div>
+        </>
+      )}
+      <CommandPalette />
+      <ConfirmDialog />
+    </div>
   );
 }
 
-function StatusView({ status }: { status: HarnessStatus }) {
-  switch (status.state) {
-    case 'starting':
-      return <p className="text-muted">Запуск harness…</p>;
-    case 'restarting':
-      return <p className="text-amber-400">Harness упал, перезапуск (попытка {status.attempt})…</p>;
-    case 'stopped':
-      return <p className="text-muted">Harness остановлен</p>;
-    case 'failed':
-      return (
-        <div className="space-y-3">
-          <p className="text-red-400">{status.reason}</p>
-          {status.stderr !== '' && (
-            <pre className="max-h-60 overflow-auto rounded bg-black/40 p-3 font-mono text-xs whitespace-pre-wrap text-muted">
-              {status.stderr}
-            </pre>
-          )}
-          <button
-            type="button"
-            className="rounded-md bg-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-600"
-            onClick={() => void window.harness.restart()}
-          >
-            Перезапустить
-          </button>
-        </div>
-      );
-    case 'ready': {
-      const { info } = status;
-      return (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted">Harness</dt>
-          <dd>{info.harnessVersion}</dd>
-          <dt className="text-muted">Протокол</dt>
-          <dd>{info.protocolVersion}</dd>
-          <dt className="text-muted">Провайдер</dt>
-          <dd>
-            {info.state.provider} · {info.state.model}
-          </dd>
-          <dt className="text-muted">Провайдеры</dt>
-          <dd>
-            {info.providers
-              .map((p) => `${p.provider}${p.available ? '' : ' (недоступен)'}`)
-              .join(', ')}
-          </dd>
-        </dl>
-      );
-    }
-  }
+/**
+ * Loads the settings, then follows the harness process: a ready process (also after a restart)
+ * reopens the active project, a lost one marks the workspace disconnected.
+ */
+function useHarnessConnection(): void {
+  const connect = useConnection((state) => state.connect);
+
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    let stopStatus: (() => void) | undefined;
+
+    void workspace
+      .getState()
+      .loadPrefs()
+      .then(() => {
+        if (cancelled) {
+          return;
+        }
+        let lastReady: unknown = null;
+        unsubscribe = useConnection.subscribe((state) => {
+          const status = state.status;
+          if (status.state === 'ready') {
+            if (status.info !== lastReady) {
+              lastReady = status.info;
+              void workspace.getState().onConnected(status.info);
+            }
+          } else {
+            lastReady = null;
+            workspace.getState().onDisconnected();
+          }
+        });
+        stopStatus = connect();
+      });
+
+    const onFocus = () => void workspace.getState().refreshSessions();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+      stopStatus?.();
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [connect]);
 }
