@@ -13,6 +13,7 @@ import {
   contextSessions,
   createWorkspaceStore,
   isChatContext,
+  isChatSession,
   type WorkspaceStore,
 } from './workspace';
 
@@ -251,17 +252,6 @@ describe('workspace store', () => {
       expect(harness.savedPrefs.at(-1)?.activeProject).toBeNull();
     });
 
-    it('a new session of the chat context is a new chat', async () => {
-      // Arrange
-      await store.getState().onConnected(INFO);
-
-      // Act
-      await store.getState().newSession();
-
-      // Assert
-      expect(starts()).toEqual([`start ${CHATS} chat`, `start ${CHATS} chat`]);
-    });
-
     it('brings a resumed chat back to chat mode', async () => {
       // Arrange
       harness.store(CHATS, 'c1', 'Чат');
@@ -288,6 +278,50 @@ describe('workspace store', () => {
       expect(store.getState().chatsDirectory).toBeNull();
       expect(store.getState().error).toContain('Папка чатов недоступна');
       expect(harness.calls).toEqual([]);
+    });
+
+    it('keeps a chat in chat mode and refuses agent there', async () => {
+      // Arrange
+      await store.getState().onConnected(INFO);
+      const calls = [...harness.calls];
+
+      // Act
+      await store.getState().setMode('agent');
+
+      // Assert
+      expect(isChatSession(store.getState())).toBe(true);
+      expect(store.getState().session?.mode).toBe('chat');
+      expect(harness.calls).toEqual(calls);
+    });
+
+    it('a session of a project is not a chat', async () => {
+      // Arrange
+      await connectWithProject('/work/app');
+
+      // Act
+      const chat = isChatSession(store.getState());
+
+      // Assert
+      expect(chat).toBe(false);
+    });
+
+    it('/clear in a chat starts another chat, in a project another project session', async () => {
+      // Arrange
+      await store.getState().onConnected(INFO);
+
+      // Act
+      await store.getState().newSession();
+      harness.pickedDirectory = '/work/app';
+      await store.getState().addProject();
+      await store.getState().newSession();
+
+      // Assert
+      expect(starts()).toEqual([
+        `start ${CHATS} chat`,
+        `start ${CHATS} chat`,
+        'start /work/app agent',
+        'start /work/app agent',
+      ]);
     });
 
     it('asks to purge old chats in the chat context', async () => {
