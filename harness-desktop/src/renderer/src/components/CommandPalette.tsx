@@ -7,22 +7,23 @@ import { useWorkspace, workspace } from '../store';
 
 const isMac = navigator.userAgent.includes('Macintosh');
 
-/** Builds the palette entries from the workspace: commands, projects, sessions of the project. */
+/** Builds the palette entries from the workspace: commands, projects, listed sessions. */
 function usePaletteEntries(): PaletteEntry[] {
   const prefs = useWorkspace((state) => state.prefs);
-  const sessions = useWorkspace((state) => state.sessions);
+  const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
+  const chatsDirectory = useWorkspace((state) => state.chatsDirectory);
   const connected = useWorkspace((state) => state.connected);
 
   return useMemo(() => {
     const actions = workspace.getState();
     const entries: PaletteEntry[] = [
       {
-        id: 'new-session',
+        id: 'new-chat',
         group: 'Команды',
-        label: 'Новая сессия',
+        label: 'Новый чат',
         hint: isMac ? '⌘N' : 'Ctrl+N',
-        keywords: '/new',
-        run: () => void actions.newSession(),
+        keywords: 'новая сессия /new',
+        run: () => void actions.newChat(),
       },
       {
         id: 'add-project',
@@ -31,11 +32,12 @@ function usePaletteEntries(): PaletteEntry[] {
         run: () => void actions.addProject(),
       },
     ];
-    if (connected && prefs.activeProject !== null) {
+    if (connected) {
       entries.push({
         id: 'purge',
         group: 'Команды',
-        label: 'Удалить старые сессии проекта',
+        label:
+          prefs.activeProject === null ? 'Удалить старые чаты' : 'Удалить старые сессии проекта',
         hint: '/purge',
         keywords: 'purge очистить',
         run: () => actions.requestPurge(),
@@ -67,34 +69,35 @@ function usePaletteEntries(): PaletteEntry[] {
       run: () => void window.harness.restart(),
     });
     for (const project of prefs.projects) {
-      if (project.path !== prefs.activeProject) {
-        entries.push({
-          id: `project:${project.path}`,
-          group: 'Проекты',
-          label: project.name,
-          hint: 'открыть',
-          keywords: project.path,
-          run: () => void actions.selectProject(project.path),
-        });
-      }
+      entries.push({
+        id: `project:${project.path}`,
+        group: 'Проекты',
+        label: `Новая сессия в ${project.name}`,
+        keywords: project.path,
+        run: () => void actions.newProjectSession(project.path),
+      });
     }
-    const { pinned, recents } = sidebarSessions(
-      sessions,
+    const groups = sidebarSessions(
+      sessionsByCwd,
       prefs.pinned,
       prefs.titles,
-      prefs.activeProject,
+      chatsDirectory,
+      prefs.projects,
     );
-    for (const session of [...pinned, ...recents]) {
+    const listed = [...groups.pinned, ...groups.chats, ...Object.values(groups.projects).flat()];
+    for (const session of listed) {
+      const when = relativeTime(session.createdAt);
       entries.push({
-        id: `session:${session.sessionId}`,
+        id: `session:${session.cwd}:${session.sessionId}`,
         group: 'Сессии',
         label: session.title,
-        hint: relativeTime(session.createdAt),
-        run: () => void actions.resumeSession(session.sessionId),
+        hint: session.project === null ? when : `${session.project} · ${when}`,
+        keywords: session.project ?? 'чат',
+        run: () => void actions.resumeSession(session.sessionId, session.cwd),
       });
     }
     return entries;
-  }, [prefs, sessions, connected]);
+  }, [prefs, sessionsByCwd, chatsDirectory, connected]);
 }
 
 export function CommandPalette() {

@@ -1,41 +1,45 @@
-import { Folder, FolderMinus, Plus, Search, Settings } from 'lucide-react';
+import { ChevronRight, FolderMinus, Plus, Search, Settings, SquarePen } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
-import { sidebarSessions } from '../lib/sessions';
+import type { Project } from '@shared/prefs';
+import { sidebarSessions, type SessionItem } from '../lib/sessions';
 import { useWorkspace, workspace } from '../store';
+import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
 import { SessionRow } from './SessionRow';
-import { HarnessMark } from './HarnessMark';
 
 const isMac = navigator.userAgent.includes('Macintosh');
 const MOD = isMac ? '⌘' : 'Ctrl+';
 
 export function Sidebar() {
   const prefs = useWorkspace((state) => state.prefs);
-  const sessions = useWorkspace((state) => state.sessions);
+  const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
+  const chatsDirectory = useWorkspace((state) => state.chatsDirectory);
   const current = useWorkspace((state) => state.session);
   const connected = useWorkspace((state) => state.connected);
   const actions = workspace.getState();
 
-  const { pinned, recents } = useMemo(
-    () => sidebarSessions(sessions, prefs.pinned, prefs.titles, prefs.activeProject),
-    [sessions, prefs.pinned, prefs.titles, prefs.activeProject],
+  const groups = useMemo(
+    () =>
+      sidebarSessions(sessionsByCwd, prefs.pinned, prefs.titles, chatsDirectory, prefs.projects),
+    [sessionsByCwd, prefs.pinned, prefs.titles, chatsDirectory, prefs.projects],
   );
 
-  const sessionRow = (item: (typeof recents)[number]) => (
+  const sessionRow = (item: SessionItem, showProject = false) => (
     <SessionRow
       key={item.sessionId}
       session={item}
-      active={current?.sessionId === item.sessionId}
-      onOpen={() => void actions.resumeSession(item.sessionId)}
-      onTogglePin={() => actions.togglePin(item.sessionId)}
+      showProject={showProject}
+      active={current?.sessionId === item.sessionId && current.cwd === item.cwd}
+      onOpen={() => void actions.resumeSession(item.sessionId, item.cwd)}
+      onTogglePin={() => actions.togglePin(item.sessionId, item.cwd)}
       onRename={(title) => actions.renameSession(item.sessionId, title)}
-      onDelete={() => actions.requestDelete(item.sessionId)}
+      onDelete={() => actions.requestDelete(item.sessionId, item.cwd)}
     />
   );
 
   return (
-    <aside className="flex h-full min-h-0 flex-col bg-sidebar" aria-label="Проекты и сессии">
+    <aside className="flex h-full min-h-0 flex-col bg-sidebar" aria-label="Чаты и проекты">
       <div className="app-drag flex items-center gap-2.5 px-4 pt-9 pb-2.5">
         <HarnessMark size={22} />
         <span className="text-[15px] font-semibold tracking-wide">Harness</span>
@@ -43,11 +47,11 @@ export function Sidebar() {
 
       <nav className="flex flex-col gap-0.5 px-2 pt-1 pb-2" aria-label="Действия">
         <NavButton
-          icon={<Plus size={16} />}
-          label="Новая сессия"
+          icon={<SquarePen size={16} />}
+          label="Новый чат"
           shortcut={`${MOD}N`}
-          disabled={!connected && prefs.activeProject !== null}
-          onClick={() => void actions.newSession()}
+          disabled={!connected}
+          onClick={() => void actions.newChat()}
         />
         <NavButton
           icon={<Search size={16} />}
@@ -58,6 +62,26 @@ export function Sidebar() {
       </nav>
 
       <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-2 pb-3">
+        {groups.pinned.length > 0 && (
+          <section className="flex flex-col gap-0.5" aria-labelledby="sidebar-pinned">
+            <h2 id="sidebar-pinned" className="px-2.5 py-1 text-xs font-normal text-muted">
+              Закреплённые
+            </h2>
+            {groups.pinned.map((item) => sessionRow(item, true))}
+          </section>
+        )}
+
+        <section className="flex flex-col gap-0.5" aria-labelledby="sidebar-chats">
+          <h2 id="sidebar-chats" className="px-2.5 py-1 text-xs font-normal text-muted">
+            Чаты
+          </h2>
+          {groups.chats.length === 0 ? (
+            <p className="px-2.5 py-1 text-[13px] text-muted">Чатов пока нет</p>
+          ) : (
+            groups.chats.map((item) => sessionRow(item))
+          )}
+        </section>
+
         <section className="flex flex-col gap-0.5" aria-labelledby="sidebar-projects">
           <div className="flex items-center justify-between px-2.5 py-1 text-xs text-muted">
             <h2 id="sidebar-projects" className="font-normal">
@@ -79,66 +103,22 @@ export function Sidebar() {
               onClick={() => void actions.addProject()}
               className="mx-1 rounded-lg border border-dashed border-border-strong px-3 py-2.5 text-left text-[13px] text-subtle hover:border-muted hover:text-fg"
             >
-              Добавьте папку проекта, чтобы начать
+              Добавьте папку проекта, чтобы агент работал с её файлами
             </button>
           )}
-          {prefs.projects.map((project) => {
-            const active = project.path === prefs.activeProject;
-            return (
-              <div
-                key={project.path}
-                className={`group flex min-h-8 items-center gap-2.5 rounded-lg pr-1.5 pl-2.5 ${
-                  active ? 'bg-active text-fg' : 'text-fg-soft hover:bg-hover'
-                }`}
-              >
-                <Folder size={16} aria-hidden="true" className="flex-none text-subtle" />
-                <button
-                  type="button"
-                  title={project.path}
-                  aria-current={active ? 'true' : undefined}
-                  onClick={() => void actions.selectProject(project.path)}
-                  className="min-w-0 flex-1 truncate py-1.5 text-left"
-                >
-                  {project.name}
-                </button>
-                <RowMenu
-                  label={`Действия с проектом ${project.name}`}
-                  items={[
-                    {
-                      label: 'Убрать из списка',
-                      icon: <FolderMinus size={14} />,
-                      onSelect: () => void actions.removeProject(project.path),
-                    },
-                  ]}
-                />
-              </div>
-            );
-          })}
+          {prefs.projects.map((project) => (
+            <ProjectGroup
+              key={project.path}
+              project={project}
+              expanded={prefs.expandedProjects.includes(project.path)}
+              active={project.path === prefs.activeProject}
+              connected={connected}
+              sessions={groups.projects[project.path] ?? []}
+              hasPinned={groups.pinned.some((item) => item.cwd === project.path)}
+              sessionRow={sessionRow}
+            />
+          ))}
         </section>
-
-        {pinned.length > 0 && (
-          <section className="flex flex-col gap-0.5" aria-labelledby="sidebar-pinned">
-            <h2 id="sidebar-pinned" className="px-2.5 py-1 text-xs font-normal text-muted">
-              Закреплённые
-            </h2>
-            {pinned.map(sessionRow)}
-          </section>
-        )}
-
-        {prefs.activeProject !== null && (
-          <section className="flex flex-col gap-0.5" aria-labelledby="sidebar-recents">
-            <h2 id="sidebar-recents" className="px-2.5 py-1 text-xs font-normal text-muted">
-              Недавние
-            </h2>
-            {recents.length === 0 ? (
-              <p className="px-2.5 py-1 text-[13px] text-muted">
-                {pinned.length === 0 ? 'Сессий пока нет' : 'Остальные сессии закреплены'}
-              </p>
-            ) : (
-              recents.map(sessionRow)
-            )}
-          </section>
-        )}
       </div>
 
       <div className="flex items-center gap-2.5 border-t border-border px-3 py-2.5">
@@ -155,6 +135,93 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
+  );
+}
+
+interface ProjectGroupProps {
+  project: Project;
+  expanded: boolean;
+  /** The current session belongs to this project. */
+  active: boolean;
+  connected: boolean;
+  /** Sessions of the project that are not pinned. */
+  sessions: SessionItem[];
+  hasPinned: boolean;
+  sessionRow: (item: SessionItem) => ReactNode;
+}
+
+/** A project row that expands into its sessions; `+` starts a session of the project. */
+function ProjectGroup({
+  project,
+  expanded,
+  active,
+  connected,
+  sessions,
+  hasPinned,
+  sessionRow,
+}: ProjectGroupProps) {
+  const actions = workspace.getState();
+  const listId = `project-sessions-${encodeURIComponent(project.path)}`;
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div
+        className={`group flex min-h-8 items-center gap-1.5 rounded-lg pr-1.5 pl-1.5 ${
+          active ? 'text-fg' : 'text-fg-soft'
+        } hover:bg-hover`}
+      >
+        <button
+          type="button"
+          title={project.path}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => void actions.toggleProject(project.path)}
+          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left"
+        >
+          <ChevronRight
+            size={14}
+            aria-hidden="true"
+            className={`flex-none text-subtle transition-transform ${expanded ? 'rotate-90' : ''}`}
+          />
+          <span className={`truncate ${active ? 'font-medium' : ''}`}>{project.name}</span>
+        </button>
+        <button
+          type="button"
+          aria-label={`Новая сессия в ${project.name}`}
+          title={`Новая сессия в ${project.name}`}
+          disabled={!connected}
+          onClick={() => void actions.newProjectSession(project.path)}
+          className="grid size-6 flex-none place-items-center rounded-md text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-active hover:text-fg focus-visible:opacity-100 disabled:hidden"
+        >
+          <Plus size={14} aria-hidden="true" />
+        </button>
+        <RowMenu
+          label={`Действия с проектом ${project.name}`}
+          items={[
+            {
+              label: 'Убрать из списка',
+              icon: <FolderMinus size={14} />,
+              onSelect: () => void actions.removeProject(project.path),
+            },
+          ]}
+        />
+      </div>
+      {expanded && (
+        <div
+          id={listId}
+          role="group"
+          aria-label={`Сессии ${project.name}`}
+          className="ml-3 flex flex-col gap-0.5 border-l border-border pl-1.5"
+        >
+          {sessions.length === 0 ? (
+            <p className="px-2.5 py-1 text-[13px] text-muted">
+              {hasPinned ? 'Остальные сессии закреплены' : 'Сессий пока нет'}
+            </p>
+          ) : (
+            sessions.map((item) => sessionRow(item))
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

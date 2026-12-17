@@ -1,4 +1,4 @@
-import type { Pin } from '@shared/prefs';
+import type { Pin, Prefs, Project } from '@shared/prefs';
 import type { SessionSummary } from '@shared/protocol';
 
 export interface SessionItem {
@@ -8,40 +8,83 @@ export interface SessionItem {
   provider: SessionSummary['provider'];
   createdAt: string;
   pinned: boolean;
+  /** Folder of the session: a project or the chats folder. */
+  cwd: string;
+  /** Name of the session's project; `null` for a chat. */
+  project: string | null;
 }
 
 export interface SidebarSessions {
+  /** Pinned chats and project sessions, newest first. */
   pinned: SessionItem[];
-  recents: SessionItem[];
+  /** Chats that are not pinned, in the harness order (newest first). */
+  chats: SessionItem[];
+  /** Sessions of each listed project that are not pinned, by project path. */
+  projects: Record<string, SessionItem[]>;
 }
+
+/** Stored sessions by their folder, as `session.list` returned them. */
+export type SessionsByCwd = Readonly<Record<string, readonly SessionSummary[]>>;
 
 const UNTITLED = 'Без названия';
 
 /**
- * Splits the sessions of the active project into pinned and recent ones; a pinned session is not
- * repeated in recents. Order is the harness order, newest first.
+ * Splits the listed sessions into the sidebar's sections: a pinned session moves to «Закреплённые»
+ * and is not repeated in its chat or project list. Folders that are neither the chats folder nor
+ * a project are left out.
  */
 export function sidebarSessions(
-  sessions: readonly SessionSummary[],
+  sessionsByCwd: SessionsByCwd,
   pins: readonly Pin[],
   titles: Readonly<Record<string, string>>,
-  cwd: string | null,
+  chatsDirectory: string | null,
+  projects: readonly Project[],
 ): SidebarSessions {
-  const pinnedIds = new Set(pins.filter((pin) => pin.cwd === cwd).map((pin) => pin.sessionId));
-  const items = sessions.map((session): SessionItem => ({
-    sessionId: session.sessionId,
-    title: titles[session.sessionId] ?? (session.title.trim() || UNTITLED),
-    provider: session.provider,
-    createdAt: session.createdAt,
-    pinned: pinnedIds.has(session.sessionId),
-  }));
-  return {
-    pinned: items.filter((item) => item.pinned),
-    recents: items.filter((item) => !item.pinned),
+  const pinnedIds = new Set(pins.map((pin) => `${pin.cwd}\n${pin.sessionId}`));
+  const items = (cwd: string, project: string | null): SessionItem[] =>
+    (sessionsByCwd[cwd] ?? []).map((session) => ({
+      sessionId: session.sessionId,
+      title: titles[session.sessionId] ?? (session.title.trim() || UNTITLED),
+      provider: session.provider,
+      createdAt: session.createdAt,
+      pinned: pinnedIds.has(`${cwd}\n${session.sessionId}`),
+      cwd,
+      project,
+    }));
+
+  const pinned: SessionItem[] = [];
+  const unpinned = (list: SessionItem[]): SessionItem[] => {
+    pinned.push(...list.filter((item) => item.pinned));
+    return list.filter((item) => !item.pinned);
   };
+
+  const chats = chatsDirectory === null ? [] : unpinned(items(chatsDirectory, null));
+  const byProject: Record<string, SessionItem[]> = {};
+  for (const project of projects) {
+    if (project.path !== chatsDirectory) {
+      byProject[project.path] = unpinned(items(project.path, project.name));
+    }
+  }
+  pinned.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { pinned, chats, projects: byProject };
 }
 
-/** Pins without the sessions that no longer exist in the project's list. */
+/**
+ * Folders whose sessions the workspace lists: the chats, the current context, the expanded
+ * projects and the projects with pinned sessions. Each once, chats first.
+ */
+export function listedDirectories(prefs: Prefs, chatsDirectory: string | null): string[] {
+  const known = new Set(prefs.projects.map((project) => project.path));
+  const folders = [
+    chatsDirectory,
+    prefs.activeProject,
+    ...prefs.expandedProjects,
+    ...prefs.pinned.map((pin) => pin.cwd).filter((cwd) => known.has(cwd)),
+  ];
+  return [...new Set(folders.filter((folder): folder is string => folder !== null))];
+}
+
+/** Pins without the sessions that no longer exist in the folder's list. */
 export function prunePins(
   pins: readonly Pin[],
   cwd: string,

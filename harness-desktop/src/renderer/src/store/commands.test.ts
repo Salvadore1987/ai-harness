@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { HarnessApi, HarnessFailure } from '@shared/api';
+import { defaultPrefs } from '@shared/prefs';
 import type { Compaction, ContextUsage, SessionState, SessionSummary } from '@shared/protocol';
 import type { InfoEntry } from '../lib/chat';
 import type { ChatStore } from './chat';
@@ -46,11 +47,15 @@ class Fixture {
 
   readonly workspace = createStore(() => ({
     session: SESSION,
-    sessions: [
-      summary('0193aaaa-0001', 'Текущая'),
-      summary('0193bbbb-0002', 'Вчерашняя'),
-      summary('0193bbbc-0003', 'Позавчерашняя'),
-    ],
+    prefs: { ...defaultPrefs(), activeProject: '/work/app' },
+    chatsDirectory: '/home/.harness/chats',
+    sessionsByCwd: {
+      '/work/app': [
+        summary('0193aaaa-0001', 'Текущая'),
+        summary('0193bbbb-0002', 'Вчерашняя'),
+        summary('0193bbbc-0003', 'Позавчерашняя'),
+      ],
+    },
     providers: [],
     contextUsage: null as ContextUsage | null,
     refreshSessions: () => Promise.resolve(),
@@ -59,8 +64,8 @@ class Fixture {
       this.actions.push('refreshContext');
       return Promise.resolve();
     },
-    resumeSession: (sessionId: string) => {
-      this.actions.push(`resume ${sessionId}`);
+    resumeSession: (sessionId: string, cwd: string) => {
+      this.actions.push(`resume ${sessionId} ${cwd}`);
       return Promise.resolve();
     },
     setThinking: (enabled: boolean) => {
@@ -172,7 +177,7 @@ describe('slash command runner', () => {
     await runner.run(input);
 
     // Assert
-    expect(fixture.actions).toEqual(['resume 0193bbbb-0002']);
+    expect(fixture.actions).toEqual(['resume 0193bbbb-0002 /work/app']);
   });
 
   it('/resume resolves a unique id prefix and refuses an ambiguous one', async () => {
@@ -185,7 +190,7 @@ describe('slash command runner', () => {
     await runner.run(ambiguous);
 
     // Assert
-    expect(fixture.actions).toEqual(['resume 0193bbbc-0003']);
+    expect(fixture.actions).toEqual(['resume 0193bbbc-0003 /work/app']);
     expect(fixture.infos[0]?.tone).toBe('error');
     expect(fixture.infos[0]?.lines).toHaveLength(2);
   });

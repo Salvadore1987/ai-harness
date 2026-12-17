@@ -48,7 +48,7 @@ export function useHotkeys(): void {
       } else if (event.code === 'KeyN') {
         event.preventDefault();
         state.setPaletteOpen(false);
-        void state.newSession();
+        void state.newChat();
       } else if (event.code === 'KeyK') {
         event.preventDefault();
         state.setPaletteOpen(!state.paletteOpen);
