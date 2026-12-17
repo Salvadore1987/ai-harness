@@ -1,0 +1,367 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createStore } from 'zustand/vanilla';
+import type { HarnessApi, HarnessFailure } from '@shared/api';
+import type {
+  HistoryMessage,
+  NotificationMap,
+  NotificationMethod,
+  SessionState,
+} from '@shared/protocol';
+import type { AssistantEntry } from '../lib/chat';
+import { createChatStore, type ChatStore } from './chat';
+import type { WorkspaceState, WorkspaceStore } from './workspace';
+
+type Listener = (params: never) => void;
+
+/** Harness double: records requests and lets the test emit notifications. */
+class FakeHarness {
+  readonly listeners = new Map<string, Set<Listener>>();
+  readonly sent: string[] = [];
+  readonly cancelled: string[] = [];
+  readonly copied: string[] = [];
+  history = new Map<string, HistoryMessage[]>();
+  saveDialogPath: string | null = '/project/answer.md';
+  saved: string[] = [];
+  /** Resolves `turn.send` only when the test calls it. */
+  releaseSend: (() => void) | null = null;
+  holdSend = false;
+  private nextTurn = 1;
+
+  emit<M extends NotificationMethod>(method: M, params: NotificationMap[M]): void {
+    for (const listener of this.listeners.get(method) ?? []) {
+      (listener as (value: NotificationMap[M]) => void)(params);
+    }
+  }
+
+  readonly api = {
+    on: (method: string, callback: Listener) => {
+      const set = this.listeners.get(method) ?? new Set<Listener>();
+      set.add(callback);
+      this.listeners.set(method, set);
+      return () => set.delete(callback);
+    },
+    turn: {
+      send: async ({ text }: { text: string }) => {
+        this.sent.push(text);
+        const turnId = `t${String(this.nextTurn++)}`;
+        if (this.holdSend) {
+          await new Promise<void>((resolve) => {
+            this.releaseSend = resolve;
+          });
+        }
+        return { turnId };
+      },
+      cancel: ({ turnId }: { turnId: string }) => {
+        this.cancelled.push(turnId);
+        return Promise.resolve({ cancelled: true });
+      },
+    },
+    session: {
+      history: ({ sessionId }: { sessionId: string }) => {
+        const messages = this.history.get(sessionId);
+        if (messages === undefined) {
+          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+          return Promise.reject(failure(300003, 'Сессия не найдена'));
+        }
+        return Promise.resolve({ messages });
+      },
+    },
+    answer: {
+      save: ({ path }: { path: string }) => {
+        this.saved.push(path);
+        return Promise.resolve({ file: path, characters: 1234 });
+      },
+    },
+    dialog: { saveFile: () => Promise.resolve(this.saveDialogPath) },
+    clipboard: {
+      writeText: (text: string) => {
+        this.copied.push(text);
+        return Promise.resolve();
+      },
+    },
+  };
+}
+
+function failure(code: number, message: string): HarnessFailure {
+  return { code, message, harnessCode: String(code) };
+}
+
+function sessionState(sessionId: string): SessionState {
+  return {
+    sessionId,
+    title: null,
+    cwd: '/project',
+    provider: 'ollama',
+    model: 'qwen3.5:27b',
+    mode: 'agent',
+    thinkingEnabled: true,
+    thinkingSupported: true,
+    toolsSupported: true,
+  };
+}
+
+/** Only what the chat reads from the workspace. */
+function fakeWorkspace(): { store: WorkspaceStore; refreshes: () => number } {
+  let refreshes = 0;
+  const store = createStore(() => ({
+    session: sessionState('s1'),
+    connected: true,
+    refreshSessions: () => {
+      refreshes++;
+      return Promise.resolve();
+    },
+  }));
+  return {
+    store: store as unknown as WorkspaceStore,
+    refreshes: () => refreshes,
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function assistant(chat: ChatStore, index = -1): AssistantEntry {
+  const entries = chat.getState().entries.filter((entry) => entry.kind === 'assistant');
+  const entry = entries.at(index);
+  if (entry === undefined) {
+    throw new Error('no assistant entry');
+  }
+  return entry;
+}
+
+describe('chat store', () => {
+  let harness: FakeHarness;
+  let workspace: ReturnType<typeof fakeWorkspace>;
+  let chat: ChatStore;
+
+  beforeEach(async () => {
+    harness = new FakeHarness();
+    workspace = fakeWorkspace();
+    chat = createChatStore(harness.api as unknown as HarnessApi, workspace.store);
+    await flush();
+  });
+
+  it('assembles a streamed turn into one entry', async () => {
+    // Arrange
+    await chat.getState().send('  Объясни @README.md  ');
+
+    // Act
+    harness.emit('turn.thinking', { turnId: 't1', text: 'Хм' });
+    harness.emit('turn.content', { turnId: 't1', text: 'Это ' });
+    harness.emit('turn.toolCall', {
+      turnId: 't1',
+      callId: 'c1',
+      name: 'read_file',
+      arguments: '{"path":"README.md"}',
+    });
+    harness.emit('turn.toolResult', {
+      turnId: 't1',
+      callId: 'c1',
+      name: 'read_file',
+      ok: true,
+      output: '# Harness',
+      truncated: false,
+      durationMs: 3,
+    });
+    harness.emit('turn.content', { turnId: 't1', text: 'проект.' });
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 10,
+      completionTokens: 5,
+      durationMs: 1200,
+    });
+
+    // Assert
+    expect(harness.sent).toEqual(['Объясни @README.md']);
+    const entry = assistant(chat);
+    expect(entry).toMatchObject({ turnId: 't1', phase: 'completed', durationMs: 1200 });
+    expect(entry.finishedAt).not.toBeNull();
+    expect(entry.blocks.map((block) => block.type)).toEqual(['thinking', 'text', 'tool', 'text']);
+    expect(chat.getState().activeKey).toBeNull();
+    expect(workspace.refreshes()).toBe(1);
+  });
+
+  it('accepts notifications that overtake the turn.send response', async () => {
+    // Arrange
+    harness.holdSend = true;
+    const sending = chat.getState().send('hi');
+    await flush();
+
+    // Act
+    harness.emit('turn.content', { turnId: 't1', text: 'Привет' });
+    harness.releaseSend?.();
+    await sending;
+
+    // Assert
+    expect(chat.getState().activeTurnId).toBe('t1');
+    expect(assistant(chat).blocks).toEqual([{ type: 'text', text: 'Привет' }]);
+  });
+
+  it('ignores notifications of another turn', async () => {
+    // Arrange
+    await chat.getState().send('hi');
+
+    // Act
+    harness.emit('turn.content', { turnId: 'old', text: 'stale' });
+
+    // Assert
+    expect(assistant(chat).blocks).toEqual([]);
+  });
+
+  it('cancels the turn, also when asked before its id is known', async () => {
+    // Arrange
+    harness.holdSend = true;
+    const sending = chat.getState().send('long');
+    await flush();
+
+    // Act
+    await chat.getState().cancel();
+    harness.releaseSend?.();
+    await sending;
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'cancelled',
+      promptTokens: 0,
+      completionTokens: 0,
+      durationMs: 10,
+    });
+
+    // Assert
+    expect(harness.cancelled).toEqual(['t1']);
+    expect(assistant(chat).phase).toBe('cancelled');
+  });
+
+  it('marks the turn failed on turn.error and settles running tools', async () => {
+    // Arrange
+    await chat.getState().send('do it');
+    harness.emit('turn.toolCall', {
+      turnId: 't1',
+      callId: 'c1',
+      name: 'run_command',
+      arguments: '{}',
+    });
+
+    // Act
+    harness.emit('turn.error', { turnId: 't1', code: 200001, message: 'Превышен лимит' });
+
+    // Assert
+    const entry = assistant(chat);
+    expect(entry).toMatchObject({ phase: 'failed', error: 'Превышен лимит' });
+    expect(entry.blocks[0]).toMatchObject({ result: { ok: false } });
+    expect(chat.getState().activeKey).toBeNull();
+  });
+
+  it('does not send a second request while a turn runs', async () => {
+    // Arrange
+    await chat.getState().send('first');
+
+    // Act
+    await chat.getState().send('second');
+
+    // Assert
+    expect(harness.sent).toEqual(['first']);
+  });
+
+  it('puts a compaction note into the feed', async () => {
+    // Arrange
+    await chat.getState().send('q');
+
+    // Act
+    harness.emit('session.compacted', {
+      compacted: true,
+      summarized: false,
+      tokensBefore: 9000,
+      tokensAfter: 3000,
+    });
+
+    // Assert
+    expect(chat.getState().entries.at(-1)).toMatchObject({ kind: 'compaction' });
+  });
+
+  it('retries the request of an answer', async () => {
+    // Arrange
+    await chat.getState().send('again?');
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 0,
+      completionTokens: 0,
+      durationMs: 1,
+    });
+
+    // Act
+    await chat.getState().retry(assistant(chat).key);
+
+    // Assert
+    expect(harness.sent).toEqual(['again?', 'again?']);
+  });
+
+  it('loads the history of a resumed session and resets on a new one', async () => {
+    // Arrange
+    harness.history.set('s2', [
+      { role: 'user', content: 'old', toolCalls: [], toolCallId: null, toolName: null },
+      { role: 'assistant', content: 'answer', toolCalls: [], toolCallId: null, toolName: null },
+    ]);
+
+    // Act
+    workspace.store.setState({ session: sessionState('s2') });
+    await flush();
+    const resumed = chat.getState().entries.map((entry) => entry.kind);
+    workspace.store.setState({ session: sessionState('s3') });
+    await flush();
+
+    // Assert
+    expect(resumed).toEqual(['user', 'assistant']);
+    expect(chat.getState()).toMatchObject({ sessionId: 's3', entries: [], notice: null });
+  });
+
+  it('fails the running turn when the harness goes away', async () => {
+    // Arrange
+    await chat.getState().send('q');
+
+    // Act
+    workspace.store.setState({ connected: false } as Partial<WorkspaceState>);
+
+    // Assert
+    expect(assistant(chat)).toMatchObject({ phase: 'failed' });
+    expect(chat.getState().activeKey).toBeNull();
+  });
+
+  it('saves the latest answer to the chosen file', async () => {
+    // Arrange
+    harness.saveDialogPath = '/project/out/answer.md';
+
+    // Act
+    await chat.getState().saveAnswer();
+
+    // Assert
+    expect(harness.saved).toEqual(['/project/out/answer.md']);
+    expect(chat.getState().notice).toMatchObject({ tone: 'info' });
+  });
+
+  it('does nothing when the save dialog is cancelled', async () => {
+    // Arrange
+    harness.saveDialogPath = null;
+
+    // Act
+    await chat.getState().saveAnswer();
+
+    // Assert
+    expect(harness.saved).toEqual([]);
+    expect(chat.getState().notice).toBeNull();
+  });
+
+  it('copies the answer text without thinking and tools', async () => {
+    // Arrange
+    await chat.getState().send('q');
+    harness.emit('turn.thinking', { turnId: 't1', text: 'secret' });
+    harness.emit('turn.content', { turnId: 't1', text: 'Ответ' });
+
+    // Act
+    const copied = await chat.getState().copyAnswer(assistant(chat).key);
+
+    // Assert
+    expect(copied).toBe(true);
+    expect(harness.copied).toEqual(['Ответ']);
+  });
+});

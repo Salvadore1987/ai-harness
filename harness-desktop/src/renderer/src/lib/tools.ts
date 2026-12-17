@@ -1,0 +1,131 @@
+/** Presentation of tool calls: icon kind, title, the argument worth showing, diff lines. */
+
+export type ToolKind =
+  'read' | 'write' | 'edit' | 'list' | 'search' | 'command' | 'fetch' | 'save' | 'mcp' | 'other';
+
+const KINDS: Readonly<Record<string, ToolKind>> = {
+  read_file: 'read',
+  write_file: 'write',
+  edit_file: 'edit',
+  list_dir: 'list',
+  glob: 'search',
+  grep: 'search',
+  run_command: 'command',
+  http_fetch: 'fetch',
+  save_answer: 'save',
+};
+
+export function toolKind(name: string): ToolKind {
+  return KINDS[name] ?? (name.startsWith('mcp__') ? 'mcp' : 'other');
+}
+
+/** `mcp__github__create_issue` → `github · create_issue`; built-in names stay as they are. */
+export function toolTitle(name: string): string {
+  if (!name.startsWith('mcp__')) {
+    return name;
+  }
+  const rest = name.slice('mcp__'.length);
+  const split = rest.indexOf('__');
+  return split === -1 ? rest : `${rest.slice(0, split)} · ${rest.slice(split + 2)}`;
+}
+
+/** Arguments that say what a call is about, in order of preference. */
+const MAIN_ARGUMENTS = ['path', 'command', 'pattern', 'url', 'query', 'file', 'directory', 'dir'];
+const MAX_ARGUMENT = 120;
+
+/** The one argument shown on a collapsed card: a path, a command, a pattern… */
+export function mainArgument(argumentsJson: string): string {
+  const parsed = parseArguments(argumentsJson);
+  if (parsed === null) {
+    return '';
+  }
+  const preferred = MAIN_ARGUMENTS.map((key) => parsed[key]).find(
+    (value) => typeof value === 'string' && value.trim() !== '',
+  );
+  const value =
+    preferred ??
+    Object.values(parsed).find((item) => typeof item === 'string' && item.trim() !== '');
+  if (typeof value !== 'string') {
+    return '';
+  }
+  const line = value.replace(/\s+/g, ' ').trim();
+  return line.length > MAX_ARGUMENT ? `${line.slice(0, MAX_ARGUMENT - 1)}…` : line;
+}
+
+/** Arguments for the expanded card: indented JSON, or the raw text if it is not JSON. */
+export function formatArguments(argumentsJson: string): string {
+  const parsed = parseArguments(argumentsJson);
+  if (parsed === null) {
+    return argumentsJson;
+  }
+  return Object.keys(parsed).length === 0 ? '' : JSON.stringify(parsed, null, 2);
+}
+
+function parseArguments(argumentsJson: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(argumentsJson);
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export type DiffLineKind = 'meta' | 'hunk' | 'add' | 'del' | 'context';
+
+export interface DiffLine {
+  kind: DiffLineKind;
+  text: string;
+}
+
+export function diffLines(diff: string): DiffLine[] {
+  const lines = diff.replace(/\n$/, '').split('\n');
+  return lines.map((text) => ({ kind: diffLineKind(text), text }));
+}
+
+function diffLineKind(line: string): DiffLineKind {
+  if (line.startsWith('+++') || line.startsWith('---')) {
+    return 'meta';
+  }
+  if (line.startsWith('@@')) {
+    return 'hunk';
+  }
+  if (line.startsWith('+')) {
+    return 'add';
+  }
+  if (line.startsWith('-')) {
+    return 'del';
+  }
+  return 'context';
+}
+
+/** Counts of added and removed lines, as shown on an `edit_file` card. */
+export function diffStats(diff: string): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const line of diffLines(diff)) {
+    if (line.kind === 'add') {
+      added++;
+    } else if (line.kind === 'del') {
+      removed++;
+    }
+  }
+  return { added, removed };
+}
+
+const seconds = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+
+/** `850 мс`, `12,3 с`, `2 мин 5 с`. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) {
+    return `${String(Math.max(0, Math.round(ms)))} мс`;
+  }
+  if (ms < 60_000) {
+    return `${seconds.format(ms / 1000)} с`;
+  }
+  const total = Math.round(ms / 1000);
+  const rest = total % 60;
+  const minutes = `${String(Math.floor(total / 60))} мин`;
+  return rest === 0 ? minutes : `${minutes} ${String(rest)} с`;
+}

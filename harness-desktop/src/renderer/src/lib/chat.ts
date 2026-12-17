@@ -1,0 +1,235 @@
+import type { Compaction, HistoryMessage, NotificationMap, TurnStatus } from '@shared/protocol';
+
+/** Where an assistant turn is: still streaming or how it ended. */
+export type TurnPhase = 'streaming' | TurnStatus | 'failed';
+
+export interface ToolOutcome {
+  ok: boolean;
+  output: string;
+  truncated: boolean;
+  /** `null` for results restored from history. */
+  durationMs: number | null;
+  /** Unified diff of `edit_file`. */
+  diff: string | null;
+}
+
+export interface ToolBlock {
+  type: 'tool';
+  callId: string;
+  name: string;
+  /** JSON-encoded arguments. */
+  arguments: string;
+  /** `null` while the tool runs. */
+  result: ToolOutcome | null;
+}
+
+export interface TextBlock {
+  type: 'text' | 'thinking';
+  text: string;
+}
+
+export type AssistantBlock = TextBlock | ToolBlock;
+
+export interface UserEntry {
+  kind: 'user';
+  key: string;
+  text: string;
+}
+
+export interface AssistantEntry {
+  kind: 'assistant';
+  key: string;
+  /** `null` until the harness names the turn; always `null` for history. */
+  turnId: string | null;
+  /** Thinking, text and tool calls in the order they arrived. */
+  blocks: AssistantBlock[];
+  phase: TurnPhase;
+  error: string | null;
+  /** ISO time the turn ended; `null` while streaming and for history. */
+  finishedAt: string | null;
+  durationMs: number | null;
+}
+
+export interface CompactionEntry {
+  kind: 'compaction';
+  key: string;
+  compaction: Compaction;
+}
+
+export type ChatEntry = UserEntry | AssistantEntry | CompactionEntry;
+
+/** Appends a streamed fragment, merging it into the last block of the same type. */
+export function appendText(
+  blocks: readonly AssistantBlock[],
+  type: TextBlock['type'],
+  text: string,
+): AssistantBlock[] {
+  if (text === '') {
+    return [...blocks];
+  }
+  const last = blocks.at(-1);
+  if (last !== undefined && last.type === type) {
+    return [...blocks.slice(0, -1), { type, text: last.text + text }];
+  }
+  return [...blocks, { type, text }];
+}
+
+export function appendToolCall(
+  blocks: readonly AssistantBlock[],
+  call: Pick<ToolBlock, 'callId' | 'name' | 'arguments'>,
+): AssistantBlock[] {
+  return [...blocks, { type: 'tool', ...call, result: null }];
+}
+
+export function outcomeOf(result: NotificationMap['turn.toolResult']): ToolOutcome {
+  return {
+    ok: result.ok,
+    output: result.output,
+    truncated: result.truncated,
+    durationMs: result.durationMs,
+    diff: result.diff ?? null,
+  };
+}
+
+/** Attaches a result to its call; a result without a known call gets a card of its own. */
+export function applyToolResult(
+  blocks: readonly AssistantBlock[],
+  callId: string,
+  name: string,
+  outcome: ToolOutcome,
+): AssistantBlock[] {
+  const index = blocks.findIndex(
+    (block) => block.type === 'tool' && block.callId === callId && block.result === null,
+  );
+  if (index === -1) {
+    return [...blocks, { type: 'tool', callId, name, arguments: '{}', result: outcome }];
+  }
+  return blocks.map((block, i) =>
+    i === index && block.type === 'tool' ? { ...block, result: outcome } : block,
+  );
+}
+
+/** Tools still running when the turn ended never get a result: mark them failed. */
+export function settleTools(blocks: readonly AssistantBlock[]): AssistantBlock[] {
+  return blocks.map((block) =>
+    block.type === 'tool' && block.result === null
+      ? {
+          ...block,
+          result: { ok: false, output: '', truncated: false, durationMs: null, diff: null },
+        }
+      : block,
+  );
+}
+
+/**
+ * Restores the chat from stored history: each user message starts a turn, the assistant
+ * messages and tool results after it form one assistant entry.
+ */
+export function historyToEntries(messages: readonly HistoryMessage[]): ChatEntry[] {
+  const entries: ChatEntry[] = [];
+  let assistant: AssistantEntry | null = null;
+
+  const flush = () => {
+    if (assistant !== null) {
+      entries.push(assistant);
+      assistant = null;
+    }
+  };
+  const current = (): AssistantEntry => {
+    assistant ??= {
+      kind: 'assistant',
+      key: `history-${String(entries.length)}`,
+      turnId: null,
+      blocks: [],
+      phase: 'completed',
+      error: null,
+      finishedAt: null,
+      durationMs: null,
+    };
+    return assistant;
+  };
+
+  for (const message of messages) {
+    if (message.role === 'user') {
+      flush();
+      entries.push({
+        kind: 'user',
+        key: `history-${String(entries.length)}`,
+        text: message.content,
+      });
+    } else if (message.role === 'assistant') {
+      const entry = current();
+      let blocks = appendText(entry.blocks, 'text', separated(entry.blocks, message.content));
+      for (const call of message.toolCalls) {
+        blocks = appendToolCall(blocks, call);
+      }
+      entry.blocks = blocks;
+    } else {
+      // History keeps only the output: success and duration are not stored.
+      const entry = current();
+      const name = message.toolName ?? '';
+      entry.blocks = applyToolResult(entry.blocks, message.toolCallId ?? '', name, {
+        ok: true,
+        truncated: false,
+        durationMs: null,
+        ...splitEditOutput(name, message.content),
+      });
+    }
+  }
+  flush();
+  return entries;
+}
+
+/**
+ * `edit_file` returns `Edited <path>` and the diff in one text; the live notification sends them
+ * apart, history keeps them together.
+ */
+export function splitEditOutput(
+  name: string,
+  output: string,
+): { output: string; diff: string | null } {
+  const newline = output.indexOf('\n');
+  if (name !== 'edit_file' || !output.startsWith('Edited ') || newline === -1) {
+    return { output, diff: null };
+  }
+  const diff = output.slice(newline + 1);
+  return { output: output.slice(0, newline), diff: diff.trim() === '' ? null : diff };
+}
+
+/** Text of two assistant messages in a row reads as two paragraphs. */
+function separated(blocks: readonly AssistantBlock[], text: string): string {
+  const last = blocks.at(-1);
+  return last?.type === 'text' && text !== '' ? `\n\n${text}` : text;
+}
+
+/** The answer as the user reads it: the text blocks, without thinking and tools. */
+export function answerText(entry: AssistantEntry): string {
+  return entry.blocks
+    .filter((block): block is TextBlock => block.type === 'text')
+    .map((block) => block.text.trim())
+    .filter((text) => text !== '')
+    .join('\n\n');
+}
+
+/** The request an assistant entry answers: the nearest user entry before it. */
+export function requestOf(entries: readonly ChatEntry[], key: string): string | null {
+  const index = entries.findIndex((entry) => entry.key === key);
+  for (let i = index - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (entry?.kind === 'user') {
+      return entry.text;
+    }
+  }
+  return null;
+}
+
+/** Key of the last assistant entry: only its answer can be saved, `answer.save` takes the latest. */
+export function lastAssistantKey(entries: readonly ChatEntry[]): string | null {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (entry?.kind === 'assistant') {
+      return entry.key;
+    }
+  }
+  return null;
+}

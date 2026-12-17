@@ -1,10 +1,12 @@
 import { FolderPlus, X } from 'lucide-react';
 import { useConnection } from '../store/connection';
 import { useWorkspace, workspace } from '../store';
+import { ChatView } from './chat/ChatView';
+import { Composer } from './chat/Composer';
 import { ConnectionStatus } from './ConnectionStatus';
 import { HarnessMark } from './HarnessMark';
 
-/** Middle column: session header and, until the chat arrives in the next step, its empty state. */
+/** Middle column: session header, the chat and the message field. */
 export function CenterPane() {
   const status = useConnection((state) => state.status);
   const prefs = useWorkspace((state) => state.prefs);
@@ -60,25 +62,26 @@ export function CenterPane() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        {status.state !== 'ready' ? (
-          <ConnectionStatus status={status} />
-        ) : project === undefined ? (
-          <Welcome />
-        ) : (
-          <div className="flex max-w-sm flex-col items-center gap-3.5 text-center">
-            <HarnessMark size={40} />
-            <h2 className="text-xl font-semibold">С чего начнём?</h2>
-            {session !== null && (
-              <p className="text-subtle">
-                Проект <span className="font-mono text-fg-soft">{project.name}</span>, модель{' '}
-                <span className="font-mono text-fg-soft">{session.model}</span> через{' '}
-                {session.provider}, режим {session.mode}.
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+      {status.state !== 'ready' || project === undefined ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+          {status.state !== 'ready' ? <ConnectionStatus status={status} /> : <Welcome />}
+        </div>
+      ) : (
+        <>
+          <ChatView
+            intro={
+              session === null ? null : (
+                <>
+                  Проект <span className="font-mono text-fg-soft">{project.name}</span>, модель{' '}
+                  <span className="font-mono text-fg-soft">{session.model}</span> через{' '}
+                  {session.provider}, режим {session.mode}.
+                </>
+              )
+            }
+          />
+          <Composer />
+        </>
+      )}
     </main>
   );
 }

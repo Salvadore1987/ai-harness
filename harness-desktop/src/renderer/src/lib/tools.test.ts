@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import {
+  diffLines,
+  diffStats,
+  formatArguments,
+  formatDuration,
+  mainArgument,
+  toolKind,
+  toolTitle,
+} from './tools';
+
+describe('tool presentation', () => {
+  it('maps built-in and MCP tools to kinds', () => {
+    // Arrange
+    const names = ['read_file', 'run_command', 'mcp__github__list_issues', 'unknown'];
+
+    // Act
+    const kinds = names.map(toolKind);
+
+    // Assert
+    expect(kinds).toEqual(['read', 'command', 'mcp', 'other']);
+  });
+
+  it('shows MCP tools as server and tool', () => {
+    // Arrange
+    const name = 'mcp__github__create_issue';
+
+    // Act
+    const title = toolTitle(name);
+
+    // Assert
+    expect(title).toBe('github · create_issue');
+    expect(toolTitle('read_file')).toBe('read_file');
+  });
+
+  it('picks the argument that says what the call is about', () => {
+    // Arrange
+    const command = '{"timeoutSeconds":30,"command":"ls  -la\\nsrc"}';
+
+    // Act
+    const argument = mainArgument(command);
+
+    // Assert
+    expect(argument).toBe('ls -la src');
+    expect(mainArgument('{"limit":3,"owner":"me"}')).toBe('me');
+    expect(mainArgument('not json')).toBe('');
+    expect(mainArgument(`{"path":"${'a'.repeat(200)}"}`)).toHaveLength(120);
+  });
+
+  it('indents JSON arguments and keeps other text', () => {
+    // Arrange
+    const json = '{"path":"a"}';
+
+    // Act
+    const formatted = formatArguments(json);
+
+    // Assert
+    expect(formatted).toBe('{\n  "path": "a"\n}');
+    expect(formatArguments('{}')).toBe('');
+    expect(formatArguments('raw')).toBe('raw');
+  });
+});
+
+describe('diff', () => {
+  const diff = '--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n keep\n-old\n+new\n+more\n';
+
+  it('classifies lines', () => {
+    // Arrange
+    const expected = ['meta', 'meta', 'hunk', 'context', 'del', 'add', 'add'];
+
+    // Act
+    const kinds = diffLines(diff).map((line) => line.kind);
+
+    // Assert
+    expect(kinds).toEqual(expected);
+  });
+
+  it('counts added and removed lines', () => {
+    // Arrange
+    const input = diff;
+
+    // Act
+    const stats = diffStats(input);
+
+    // Assert
+    expect(stats).toEqual({ added: 2, removed: 1 });
+  });
+});
+
+describe('formatDuration', () => {
+  it('uses milliseconds, seconds and minutes', () => {
+    // Arrange
+    const values = [850, 12_340, 60_000, 125_000];
+
+    // Act
+    const formatted = values.map(formatDuration);
+
+    // Assert
+    expect(formatted).toEqual(['850 мс', '12,3 с', '1 мин', '2 мин 5 с']);
+  });
+});
