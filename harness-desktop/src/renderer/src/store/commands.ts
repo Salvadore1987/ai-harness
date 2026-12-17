@@ -1,5 +1,6 @@
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
 import type { Mode, Provider } from '@shared/protocol';
+import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
 import type { WorkspaceStore } from './workspace';
@@ -65,7 +66,7 @@ export function createCommandRunner(
           'Провайдеры',
           ws().providers.map(
             (item) =>
-              `${item.active ? '●' : '○'} ${item.provider.padEnd(10)} ${item.available ? 'доступен' : 'недоступен'}, модель по умолчанию ${item.defaultModel}`,
+              `${item.active ? '●' : '○'} ${item.provider.padEnd(10)} ${item.available ? 'доступен' : 'недоступен'}, модель по умолчанию ${shortModelName(item.defaultModel)}`,
           ),
         );
         return;
@@ -82,7 +83,18 @@ export function createCommandRunner(
         await listModels('');
         return;
       }
-      await ws().switchModel(argument);
+      const { models } = await api.model.list({});
+      const model = resolveModel(
+        models.map((item) => item.name),
+        argument,
+      );
+      if (model === null) {
+        fail(`Модель «${argument}» не найдена или подходит к нескольким`, [
+          'Список моделей — /list',
+        ]);
+        return;
+      }
+      await ws().switchModel(model);
     },
     '/list': (argument) => listModels(argument),
     '/ps': async (argument) => {
@@ -99,7 +111,7 @@ export function createCommandRunner(
         'Загруженные модели',
         models.map(
           (item) =>
-            `${item.name.padEnd(28)} ${gigabytes(item.sizeBytes)}, VRAM ${gigabytes(item.vramBytes)}${item.pid === null ? '' : `, PID ${String(item.pid)}`}`,
+            `${shortModelName(item.name).padEnd(MODEL_NAME_LENGTH)} ${gigabytes(item.sizeBytes)}, VRAM ${gigabytes(item.vramBytes)}${item.pid === null ? '' : `, PID ${String(item.pid)}`}`,
         ),
       );
     },
@@ -121,7 +133,7 @@ export function createCommandRunner(
         info(
           session.thinkingSupported
             ? `Размышления ${session.thinkingEnabled ? 'включены' : 'выключены'}`
-            : `Модель ${session.model} не поддерживает размышления`,
+            : `Модель ${shortModelName(session.model)} не поддерживает размышления`,
         );
       } else if (value === 'on' || value === 'off') {
         await ws().setThinking(value === 'on');
@@ -174,7 +186,7 @@ export function createCommandRunner(
           model.toolsSupported ? 'tools' : '',
           model.thinkingSupported ? 'thinking' : '',
         ].filter((trait) => trait !== '');
-        return `${model.name === current ? '●' : '○'} ${model.name.padEnd(28)} ${traits.join(', ')}`;
+        return `${model.name === current ? '●' : '○'} ${shortModelName(model.name).padEnd(MODEL_NAME_LENGTH)} ${traits.join(', ')}`;
       }),
     );
   }

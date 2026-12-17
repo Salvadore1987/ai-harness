@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { Mode, Provider } from '@shared/protocol';
 import { useFolderEntries } from '../../hooks/useFolderEntries';
+import { shortModelName } from '../../lib/models';
 import { completeMention, insertMentions, matchEntries, mentionAt } from '../../lib/mention';
 import { matchCommands, parseSlash, slashPrefix, type SlashCommand } from '../../lib/slash';
 import { chat, commands, useChat, useWorkspace, workspace } from '../../store';
@@ -283,12 +284,14 @@ function Toolbar({ ready, locked, running, canSubmit, onAttach, onSubmit }: Tool
   const providerOptions: SelectorOption<Provider>[] = providers.map((item) => ({
     value: item.provider,
     label: item.provider,
-    detail: item.available ? `по умолчанию ${item.defaultModel}` : 'недоступен',
+    detail: item.available ? `по умолчанию ${shortModelName(item.defaultModel)}` : 'недоступен',
+    title: item.defaultModel,
     disabled: !item.available,
   }));
   const modelOptions: SelectorOption<string>[] = models.map((model) => ({
     value: model.name,
-    label: model.name,
+    label: shortModelName(model.name),
+    title: model.name,
     detail: [
       model.parameterSize,
       model.quantization,
@@ -349,6 +352,7 @@ function Toolbar({ ready, locked, running, canSubmit, onAttach, onSubmit }: Tool
         <>
           <Selector
             label="Провайдер"
+            align="end"
             display={session.provider}
             value={session.provider}
             options={providerOptions}
@@ -358,7 +362,9 @@ function Toolbar({ ready, locked, running, canSubmit, onAttach, onSubmit }: Tool
           />
           <Selector
             label="Модель"
-            display={<span className="font-mono">{session.model}</span>}
+            align="end"
+            display={<span className="font-mono">{shortModelName(session.model)}</span>}
+            tooltip={`Модель: ${session.model}`}
             value={session.model}
             options={modelOptions}
             emptyText="Загрузка моделей…"

@@ -6,6 +6,8 @@ export interface SelectorOption<T extends string> {
   label: string;
   /** Second line, e.g. model size or why the option is off. */
   detail?: string;
+  /** Tooltip, e.g. the full name behind a shortened label. */
+  title?: string;
   disabled?: boolean;
 }
 
@@ -14,10 +16,14 @@ interface SelectorProps<T extends string> {
   label: string;
   /** Text on the button. */
   display: ReactNode;
+  /** Tooltip of the button; the label by default. */
+  tooltip?: string;
   icon?: ReactNode;
   value: T | null;
   options: readonly SelectorOption<T>[];
   disabled?: boolean;
+  /** Edge of the button the list lines up with; `end` for buttons at the right. */
+  align?: 'start' | 'end';
   /** Shown instead of the list while it is empty. */
   emptyText?: string;
   onOpen?: () => void;
@@ -28,10 +34,12 @@ interface SelectorProps<T extends string> {
 export function Selector<T extends string>({
   label,
   display,
+  tooltip,
   icon,
   value,
   options,
   disabled = false,
+  align = 'start',
   emptyText = 'Пусто',
   onOpen,
   onSelect,
@@ -109,7 +117,7 @@ export function Selector<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        title={label}
+        title={tooltip ?? label}
         disabled={disabled}
         onClick={toggle}
         className="flex h-7 max-w-52 items-center gap-1.5 rounded-lg px-2 text-xs text-subtle hover:bg-hover hover:text-fg disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-subtle"
@@ -127,7 +135,7 @@ export function Selector<T extends string>({
           tabIndex={-1}
           aria-activedescendant={options.length > 0 ? `${listId}-${String(active)}` : undefined}
           onKeyDown={onKeyDown}
-          className="thin-scroll absolute bottom-full left-0 z-30 mb-2 max-h-72 w-max min-w-44 max-w-80 overflow-y-auto rounded-[10px] border border-border-strong bg-raised p-1 shadow-xl shadow-black/40 outline-none"
+          className={`thin-scroll absolute bottom-full ${align === 'end' ? 'right-0' : 'left-0'} z-30 mb-2 max-h-72 w-max min-w-44 max-w-80 overflow-y-auto rounded-[10px] border border-border-strong bg-raised p-1 shadow-xl shadow-black/40 outline-none`}
         >
           {options.length === 0 && (
             <li className="px-2.5 py-1.5 text-xs text-muted">{emptyText}</li>
@@ -139,6 +147,7 @@ export function Selector<T extends string>({
               role="option"
               aria-selected={option.value === value}
               aria-disabled={option.disabled === true}
+              title={option.title}
               onPointerEnter={() => setActive(index)}
               onClick={() => choose(option)}
               className={`flex cursor-default items-start gap-2 rounded-md px-2.5 py-1.5 ${

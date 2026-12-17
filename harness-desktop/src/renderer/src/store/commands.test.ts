@@ -30,6 +30,8 @@ function summary(sessionId: string, title: string): SessionSummary {
   };
 }
 
+const HF_MODEL = 'hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ2_M';
+
 function failure(code: number, message: string): HarnessFailure {
   return { code, message, harnessCode: String(code) };
 }
@@ -112,6 +114,17 @@ class Fixture {
         }),
     },
     model: {
+      list: () =>
+        Promise.resolve({
+          models: ['qwen3.5:27b', 'qwen3-embedding:8b', HF_MODEL].map((name) => ({
+            name,
+            parameterSize: '27B',
+            quantization: 'Q4_K_M',
+            thinkingSupported: true,
+            toolsSupported: true,
+            pid: null,
+          })),
+        }),
       stop: ({ target }: { target: string }) =>
         target === 'nope'
           ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
@@ -279,5 +292,32 @@ describe('slash command runner', () => {
         tone: 'info',
       },
     ]);
+  });
+
+  it('/model accepts the short name shown by /list and refuses an ambiguous one', async () => {
+    // Arrange
+    const short = { name: '/model', argument: 'Qwen3.8-27B' };
+    const ambiguous = { name: '/model', argument: 'qwen3' };
+
+    // Act
+    await runner.run(short);
+    await runner.run(ambiguous);
+
+    // Assert
+    expect(fixture.actions).toEqual([`model ${HF_MODEL}`]);
+    expect(fixture.infos.map((info) => info.tone)).toEqual(['error']);
+  });
+
+  it('/list prints shortened model names in one column', async () => {
+    // Arrange
+    const input = { name: '/list', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    const lines = fixture.infos[0]?.lines ?? [];
+    expect(lines[0]).toMatch(/^● qwen3\.5:27b {21} 27B/u);
+    expect(lines[2]).toMatch(/^○ Qwen3\.8-27B-.*….*GGUF:IQ2_M 27B/u);
   });
 });
