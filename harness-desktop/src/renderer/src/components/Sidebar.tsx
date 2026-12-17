@@ -146,8 +146,9 @@ export function Sidebar() {
         <button
           type="button"
           aria-label="Настройки"
-          title="Настройки появятся в следующем шаге"
-          disabled
+          title={`Настройки (${MOD},)`}
+          aria-keyshortcuts={isMac ? 'Meta+,' : 'Control+,'}
+          onClick={() => actions.setSettingsOpen(true)}
           className="grid size-8 flex-none place-items-center rounded-lg text-subtle enabled:hover:bg-active enabled:hover:text-fg disabled:opacity-50"
         >
           <Settings size={17} aria-hidden="true" />

@@ -4,7 +4,9 @@ import {
   RIGHT_WIDTH,
   clampWidth,
   defaultPrefs,
+  defaultSettings,
   normalizePrefs,
+  normalizeSettings,
   projectName,
 } from './prefs';
 
@@ -108,5 +110,50 @@ describe('projectName', () => {
 
     // Assert
     expect(names).toEqual(['harness', 'harness', 'app', '/']);
+  });
+});
+
+describe('normalizeSettings', () => {
+  it('keeps an absolute binary, a known provider and the thinking switch', () => {
+    // Arrange
+    const raw = {
+      harnessBinary: ' /opt/harness/bin/harness ',
+      startupProvider: 'anthropic',
+      showThinking: false,
+      theme: 'light',
+    };
+
+    // Act
+    const settings = normalizeSettings(raw);
+
+    // Assert
+    expect(settings).toEqual({
+      harnessBinary: '/opt/harness/bin/harness',
+      startupProvider: 'anthropic',
+      showThinking: false,
+      theme: 'dark',
+    });
+  });
+
+  it('drops a relative binary path and an unknown provider', () => {
+    // Arrange
+    const raw = { harnessBinary: 'bin/harness', startupProvider: 'openai', showThinking: 'no' };
+
+    // Act
+    const settings = normalizeSettings(raw);
+
+    // Assert
+    expect(settings).toEqual(defaultSettings());
+  });
+
+  it('is read as part of the prefs', () => {
+    // Arrange
+    const raw = { settings: { startupProvider: 'ollama' } };
+
+    // Act
+    const prefs = normalizePrefs(raw);
+
+    // Assert
+    expect(prefs.settings.startupProvider).toBe('ollama');
   });
 });

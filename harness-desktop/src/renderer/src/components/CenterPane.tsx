@@ -1,4 +1,4 @@
-import { FolderPlus, X } from 'lucide-react';
+import { FolderPlus, PanelRightOpen, X } from 'lucide-react';
 import { useConnection } from '../store/connection';
 import { useWorkspace, workspace } from '../store';
 import { shortModelName } from '../lib/models';
@@ -15,6 +15,7 @@ export function CenterPane() {
   const sessions = useWorkspace((state) => state.sessions);
   const error = useWorkspace((state) => state.error);
   const busy = useWorkspace((state) => state.busy);
+  const panelVisible = useWorkspace((state) => state.prefs.layout.rightVisible);
 
   const stored = sessions.find((item) => item.sessionId === session?.sessionId);
   const title =
@@ -43,6 +44,17 @@ export function CenterPane() {
           <span className="text-xs text-muted" role="status">
             загрузка…
           </span>
+        )}
+        {!panelVisible && (
+          <button
+            type="button"
+            aria-label="Показать панель"
+            title="Показать панель (⌘B)"
+            onClick={() => workspace.getState().toggleRightPanel()}
+            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
+          >
+            <PanelRightOpen size={16} aria-hidden="true" />
+          </button>
         )}
       </header>
 

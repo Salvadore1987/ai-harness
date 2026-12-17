@@ -41,6 +41,24 @@ function usePaletteEntries(): PaletteEntry[] {
         run: () => actions.requestPurge(),
       });
     }
+    entries.push(
+      {
+        id: 'settings',
+        group: 'Команды',
+        label: 'Настройки',
+        hint: isMac ? '⌘,' : 'Ctrl+,',
+        keywords: 'settings бинарник провайдер',
+        run: () => actions.setSettingsOpen(true),
+      },
+      {
+        id: 'toggle-panel',
+        group: 'Команды',
+        label: prefs.layout.rightVisible ? 'Скрыть правую панель' : 'Показать правую панель',
+        hint: isMac ? '⌘B' : 'Ctrl+B',
+        keywords: 'панель результаты контекст',
+        run: () => actions.toggleRightPanel(),
+      },
+    );
     entries.push({
       id: 'restart',
       group: 'Команды',

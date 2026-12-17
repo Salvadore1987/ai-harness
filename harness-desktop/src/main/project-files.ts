@@ -1,6 +1,12 @@
-import { readdir, realpath } from 'node:fs/promises';
+import { open, readdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import type { FileEntry, PickedFiles } from '../shared/api';
+import {
+  PREVIEW_LIMIT,
+  type FileEntry,
+  type FilePreview,
+  type FilePreviewProblem,
+  type PickedFiles,
+} from '../shared/api';
 
 /** At most this many children are listed, so a huge folder cannot flood the menu. */
 export const MAX_ENTRIES = 500;
@@ -55,6 +61,68 @@ export function relativeToProject(root: string, files: readonly string[]): Picke
     }
   }
   return picked;
+}
+
+/**
+ * Absolute path of a file inside the project `root` after symlinks, for the preview and Finder.
+ * `path` is relative to the project or absolute, as the file tools report it.
+ */
+export async function resolveProjectFile(
+  root: string,
+  path: string,
+): Promise<{ file: string } | { problem: FilePreviewProblem }> {
+  if (!isAbsolute(root) || path.trim() === '') {
+    return { problem: 'missing' };
+  }
+  let file: string;
+  let realRoot: string;
+  try {
+    realRoot = await realpath(root);
+    file = await realpath(resolve(root, path));
+  } catch {
+    return { problem: 'missing' };
+  }
+  if (!inside(realRoot, file)) {
+    return { problem: 'outside' };
+  }
+  return { file };
+}
+
+/**
+ * Text of a project file for the right panel: at most `PREVIEW_LIMIT` bytes, UTF-8. A NUL byte
+ * in the first block marks a binary file, which is not shown.
+ */
+export async function readProjectFile(root: string, path: string): Promise<FilePreview> {
+  const resolved = await resolveProjectFile(root, path);
+  if ('problem' in resolved) {
+    return { ok: false, problem: resolved.problem };
+  }
+  try {
+    const info = await stat(resolved.file);
+    if (info.isDirectory()) {
+      return { ok: false, problem: 'directory' };
+    }
+    const handle = await open(resolved.file, 'r');
+    try {
+      const buffer = Buffer.alloc(Math.min(info.size, PREVIEW_LIMIT));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      const bytes = buffer.subarray(0, bytesRead);
+      if (bytes.subarray(0, 8192).includes(0)) {
+        return { ok: false, problem: 'binary' };
+      }
+      return {
+        ok: true,
+        file: resolved.file,
+        content: bytes.toString('utf-8'),
+        size: info.size,
+        truncated: info.size > bytesRead,
+      };
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return { ok: false, problem: 'unreadable' };
+  }
 }
 
 function inside(root: string, path: string): boolean {

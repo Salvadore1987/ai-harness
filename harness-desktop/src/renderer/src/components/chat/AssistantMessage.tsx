@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { answerText, type AssistantEntry } from '../../lib/chat';
 import { relativeTime } from '../../lib/time';
 import { formatDuration } from '../../lib/tools';
-import { chat } from '../../store';
+import { chat, useWorkspace } from '../../store';
 import { CopyButton } from './CopyButton';
 import { Markdown } from './Markdown';
 import { ThinkingBlock } from './ThinkingBlock';
@@ -25,13 +25,17 @@ const ENDINGS: Partial<Record<AssistantEntry['phase'], string>> = {
 /** Assistant turn: thinking, text and tool cards in order, then the actions row. */
 export function AssistantMessage({ entry, turnRunning, canSave }: AssistantMessageProps) {
   const live = entry.phase === 'streaming';
-  const empty = entry.blocks.length === 0;
+  const showThinking = useWorkspace((state) => state.prefs.settings.showThinking);
+  const empty = entry.blocks.every((block) => block.type === 'thinking' && !showThinking);
 
   return (
     <article className="group flex flex-col" aria-busy={live}>
       {entry.blocks.map((block, index) => {
         const last = index === entry.blocks.length - 1;
         if (block.type === 'thinking') {
+          if (!showThinking) {
+            return null;
+          }
           return (
             <ThinkingBlock
               // Remounts when the turn ends, so the block collapses.
