@@ -1,0 +1,149 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+export const FAKE_MODEL = 'fake-model:1b';
+export const ANSWER = 'Привет! Я фейковая модель.';
+export const THOUGHT = 'Пользователь здоровается.';
+export const NOTE_PATH = 'notes.md';
+export const NOTE_CONTENT = '# Заметки\n\nСоздано агентом.\n';
+export const NOTE_DONE = 'Файл notes.md создан.';
+
+interface ChatMessage {
+  role: string;
+  content?: string;
+}
+
+interface ChatRequest {
+  messages?: ChatMessage[];
+  stream?: boolean;
+  think?: boolean;
+}
+
+/**
+ * The part of the Ollama HTTP API the harness uses, with a scripted model: a request containing
+ * «создай» makes it call `write_file`, the tool result makes it confirm, anything else gets a
+ * short answer after a thought.
+ */
+export class FakeOllama {
+  readonly chats: ChatRequest[] = [];
+  private server: Server | null = null;
+
+  get url(): string {
+    const address = this.server?.address() as AddressInfo | null;
+    if (address == null) {
+      throw new Error('Fake Ollama is not running');
+    }
+    return `http://127.0.0.1:${String(address.port)}`;
+  }
+
+  async start(): Promise<void> {
+    const server = createServer((request, response) => {
+      void this.handle(request, response);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    this.server = server;
+  }
+
+  async stop(): Promise<void> {
+    const server = this.server;
+    this.server = null;
+    if (server !== null) {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const body = await readBody(request);
+    const route = `${request.method ?? 'GET'} ${request.url ?? '/'}`;
+    switch (route) {
+      case 'GET /api/tags':
+        json(response, { models: [{ name: FAKE_MODEL, model: FAKE_MODEL }] });
+        return;
+      case 'POST /api/show':
+        json(response, {
+          details: { parameter_size: '1B', quantization_level: 'Q4_K_M' },
+          capabilities: ['completion', 'tools', 'thinking'],
+        });
+        return;
+      case 'GET /api/ps':
+        json(response, { models: [{ name: FAKE_MODEL, context_length: 32768 }] });
+        return;
+      case 'POST /api/generate':
+        json(response, { done: true });
+        return;
+      case 'POST /api/chat':
+        this.chat(JSON.parse(body) as ChatRequest, response);
+        return;
+      default:
+        response.writeHead(404).end();
+    }
+  }
+
+  private chat(request: ChatRequest, response: ServerResponse): void {
+    this.chats.push(request);
+    const messages = request.messages ?? [];
+    const last = messages.at(-1);
+    const chunks: object[] = [];
+    if (last?.role === 'tool') {
+      chunks.push(message({ content: NOTE_DONE }));
+    } else if ((last?.content ?? '').includes('создай')) {
+      chunks.push(
+        message({
+          content: '',
+          tool_calls: [
+            {
+              function: {
+                name: 'write_file',
+                arguments: { path: NOTE_PATH, content: NOTE_CONTENT },
+              },
+            },
+          ],
+        }),
+      );
+    } else {
+      if (request.think === true) {
+        chunks.push(message({ content: '', thinking: THOUGHT }));
+      }
+      // Streamed in two parts, as a real model would.
+      chunks.push(message({ content: ANSWER.slice(0, 8) }), message({ content: ANSWER.slice(8) }));
+    }
+
+    if (request.stream === false) {
+      const content = chunks
+        .map((chunk) => (chunk as { message: { content: string } }).message.content)
+        .join('');
+      json(response, { ...message({ content }), ...DONE });
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    for (const chunk of [...chunks, { ...message({ content: '' }), ...DONE }]) {
+      response.write(`${JSON.stringify(chunk)}\n`);
+    }
+    response.end();
+  }
+}
+
+const DONE = { done: true, done_reason: 'stop', prompt_eval_count: 120, eval_count: 12 };
+
+function message(fields: Record<string, unknown>): object {
+  return {
+    model: FAKE_MODEL,
+    created_at: new Date().toISOString(),
+    message: { role: 'assistant', ...fields },
+    done: false,
+  };
+}
+
+function json(response: ServerResponse, value: unknown): void {
+  response.writeHead(200, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(value));
+}
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  const parts: Buffer[] = [];
+  for await (const part of request) {
+    parts.push(part as Buffer);
+  }
+  return Buffer.concat(parts).toString('utf-8');
+}

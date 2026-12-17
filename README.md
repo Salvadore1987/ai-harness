@@ -15,6 +15,8 @@ API; провайдер выбирается прямо в консоли. На�
 - **Файлы в запросе** — `@путь` прикладывает файл из рабочей директории.
 - **Агентный режим** — модель сама читает и правит код, выполняет команды и скачивает страницы.
 - **MCP** — подключение инструментов внешних MCP-серверов.
+- **Desktop-приложение** — Harness Desktop на Electron: проекты, сессии, чат и файлы агента в
+  окне, тот же harness внутри.
 
 ## Требования
 
@@ -267,8 +269,25 @@ harness:
 | `harness-adapter:anthropic` | Провайдер Claude (Anthropic Java SDK) |
 | `harness-bootstrap` | Точка входа, конфигурация Spring, сборка `bootJar` и native image |
 
+## Desktop-приложение
+
+Harness Desktop — графический клиент: сайдбар с проектами и сессиями, чат со стримингом,
+размышлениями и карточками инструментов, правая панель с файлами сессии, контекстом и
+MCP-серверами. Приложение запускает `harness serve --stdio` дочерним процессом и общается с
+ним по JSON-RPC; логика остаётся в Java.
+
+```bash
+./gradlew :harness-bootstrap:nativeCompile
+cd harness-desktop && npm install
+npm run dev    # запуск из исходников
+npm run dist   # dmg с бинарником harness внутри: harness-desktop/dist
+```
+
+Установка, горячие клавиши, настройки, e2e-тесты и сборка — в [docs/desktop.md](docs/desktop.md).
+
 ## Документация
 
 - [Сборка](docs/build.md)
 - [Запуск бинарника](docs/run.md)
 - [Использование](docs/usage.md)
+- [Desktop-приложение](docs/desktop.md)
