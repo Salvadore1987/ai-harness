@@ -75,4 +75,40 @@ class SessionStateTest {
     assertThat(state.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
     assertThat(state.getModel()).isEqualTo("claude-opus-5-5");
   }
+
+  @Test
+  void copyIn_OtherDirectory_KeepsSettingsWithoutSessionAndStaysIndependent() {
+    // Arrange
+    SessionState state = new SessionState("qwen3:14b", true, CWD);
+    state.applyProvider(new ProviderResult(LlmProvider.ANTHROPIC, "claude-opus-5-5"));
+    state.setMode(SessionMode.AGENT);
+    state.startNew(SessionId.newId());
+
+    // Act
+    SessionState copy = state.copyIn(Path.of("/work/other"));
+    copy.setMode(SessionMode.CHAT);
+
+    // Assert
+    assertThat(copy.getWorkingDirectory()).isEqualTo(Path.of("/work/other"));
+    assertThat(copy.getSessionId()).isNull();
+    assertThat(copy.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(copy.getModel()).isEqualTo("claude-opus-5-5");
+    assertThat(copy.isThinkingEnabled()).isTrue();
+    assertThat(state.getMode()).isEqualTo(SessionMode.AGENT);
+  }
+
+  @Test
+  void copy_StartedSession_KeepsSessionAndDirectory() {
+    // Arrange
+    SessionState state = new SessionState("qwen3:14b", false, CWD);
+    SessionId id = SessionId.newId();
+    state.startNew(id);
+
+    // Act
+    SessionState copy = state.copy();
+
+    // Assert
+    assertThat(copy.getSessionId()).isEqualTo(id);
+    assertThat(copy.getWorkingDirectory()).isEqualTo(CWD);
+  }
 }

@@ -153,4 +153,25 @@ class RpcServerTest {
     assertThat(session.response(99).has("result")).isTrue();
     assertThat(context.connection.isInitialized()).isTrue();
   }
+
+  @Test
+  void serve_Initialize_SendsKnownMcpStatesAfterItsResponse() {
+    // Arrange
+    context.mcpReporter.connecting("fs");
+    context.mcpReporter.connected("fs", 3);
+    context.mcpReporter.problem("mcp.json: нет объекта mcpServers");
+
+    // Act
+    RpcTestContext.Session session = context.serve(INITIALIZE, SHUTDOWN);
+
+    // Assert
+    assertThat(session.messages()).extracting(message -> message.path("method").asString(""))
+        .containsExactly("", "mcp.status", "log", "");
+    JsonNode status = session.messages().get(1).path("params");
+    assertThat(status.path("server").asString()).isEqualTo("fs");
+    assertThat(status.path("state").asString()).isEqualTo("connected");
+    assertThat(status.path("tools").asInt()).isEqualTo(3);
+    assertThat(session.messages().get(2).path("params").path("level").asString())
+        .isEqualTo("warn");
+  }
 }

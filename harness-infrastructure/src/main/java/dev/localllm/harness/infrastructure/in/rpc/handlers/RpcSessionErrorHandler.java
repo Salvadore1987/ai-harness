@@ -6,9 +6,10 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.AnswerNotFoundException;
 import dev.localllm.harness.application.exception.SessionNotFoundException;
+import dev.localllm.harness.infrastructure.in.rpc.NoActiveSessionException;
 
 /**
- * Missing session, or no answer to save yet.
+ * Missing session, no current session, or no answer to save yet.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 3)
@@ -16,13 +17,18 @@ public class RpcSessionErrorHandler implements RpcExceptionHandler {
 
   @Override
   public boolean supports(Throwable error) {
-    return error instanceof SessionNotFoundException || error instanceof AnswerNotFoundException;
+    return error instanceof SessionNotFoundException
+        || error instanceof NoActiveSessionException
+        || error instanceof AnswerNotFoundException;
   }
 
   @Override
   public String describe(Throwable error) {
     if (error instanceof AnswerNotFoundException) {
       return "Сохранять нечего: в этой сессии ещё нет ответа модели";
+    }
+    if (error instanceof NoActiveSessionException) {
+      return "Сессия не начата: выберите проект или продолжите сохранённую сессию";
     }
     return "Сессия не найдена: " + error.getMessage();
   }

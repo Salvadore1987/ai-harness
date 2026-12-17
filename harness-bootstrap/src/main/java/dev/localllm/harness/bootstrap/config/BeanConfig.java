@@ -11,6 +11,7 @@ import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
+import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.ListRunningModelsQuery;
@@ -42,6 +43,7 @@ import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
@@ -307,6 +309,20 @@ public class BeanConfig {
   public ListSessionsQuery listSessionsQuery(
       SessionCatalogPort sessionCatalogPort, TurnApplicationMapper mapper) {
     return new ListSessionsQueryService(sessionCatalogPort, mapper);
+  }
+
+  /**
+   * Stored session history query.
+   *
+   * @param sessionCatalogPort session metadata storage
+   * @param conversationPort conversation storage
+   * @param mapper result mapper
+   * @return the query
+   */
+  @Bean
+  public GetSessionHistoryQuery getSessionHistoryQuery(SessionCatalogPort sessionCatalogPort,
+      ConversationPort conversationPort, TurnApplicationMapper mapper) {
+    return new GetSessionHistoryQueryService(sessionCatalogPort, conversationPort, mapper);
   }
 
   /**

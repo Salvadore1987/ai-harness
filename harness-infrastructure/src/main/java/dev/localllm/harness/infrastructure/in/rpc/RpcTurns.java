@@ -1,0 +1,216 @@
+package dev.localllm.harness.infrastructure.in.rpc;
+
+import java.time.Duration;
+import java.util.List;
+
+import com.fasterxml.uuid.Generators;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.port.in.CancelTurnUseCase;
+import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
+import dev.localllm.harness.application.port.in.SendMessageUseCase;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnErrorParams;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcErrorReporter;
+import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
+import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcNotificationMapper;
+import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.in.shared.SessionState;
+
+/**
+ * Runs the turns of the desktop client, one at a time.
+ *
+ * <p>{@code turn.send} only prepares a turn and answers with its id; the turn starts on its own
+ * virtual thread after that answer is written, so no {@code turn.*} notification can overtake
+ * it. The turn works on a copy of the conversation taken when it was prepared. The last
+ * notification of a turn is {@code turn.complete}, or {@code turn.error} if it failed; it is sent
+ * after the turn has stopped blocking other requests, so the client may change the session as
+ * soon as it arrives.
+ */
+@Component
+public class RpcTurns {
+
+  private static final Logger log = LoggerFactory.getLogger(RpcTurns.class);
+  private static final Duration STOP_TIMEOUT = Duration.ofSeconds(10);
+
+  private final RpcConnection connection;
+  private final SendMessageUseCase sendMessageUseCase;
+  private final RunAgentTurnUseCase runAgentTurnUseCase;
+  private final CancelTurnUseCase cancelTurnUseCase;
+  private final FileMentionExpander fileMentionExpander;
+  private final RpcTurnOutputAdapter output;
+  private final RpcNotifier notifier;
+  private final RpcNotificationMapper notifications;
+  private final RpcErrorReporter errorReporter;
+  private final RpcMapper mapper;
+
+  private @Nullable Turn pending;
+  private @Nullable Turn running;
+  private @Nullable Thread runningThread;
+
+  /**
+   * Creates the turn runner.
+   *
+   * @param connection conversation of the client and the running turn
+   * @param sendMessageUseCase runs a chat turn
+   * @param runAgentTurnUseCase runs an agent turn
+   * @param cancelTurnUseCase stops the running turn
+   * @param fileMentionExpander attaches the mentioned files
+   * @param output presents the turn as notifications
+   * @param notifier sends {@code turn.error} and warnings
+   * @param notifications builds their params
+   * @param errorReporter turns a failure into a code and a message
+   * @param mapper builds the commands
+   */
+  public RpcTurns(
+      RpcConnection connection,
+      SendMessageUseCase sendMessageUseCase,
+      RunAgentTurnUseCase runAgentTurnUseCase,
+      CancelTurnUseCase cancelTurnUseCase,
+      FileMentionExpander fileMentionExpander,
+      RpcTurnOutputAdapter output,
+      RpcNotifier notifier,
+      RpcNotificationMapper notifications,
+      RpcErrorReporter errorReporter,
+      RpcMapper mapper) {
+    this.connection = connection;
+    this.sendMessageUseCase = sendMessageUseCase;
+    this.runAgentTurnUseCase = runAgentTurnUseCase;
+    this.cancelTurnUseCase = cancelTurnUseCase;
+    this.fileMentionExpander = fileMentionExpander;
+    this.output = output;
+    this.notifier = notifier;
+    this.notifications = notifications;
+    this.errorReporter = errorReporter;
+    this.mapper = mapper;
+  }
+
+  /**
+   * Prepares a turn of the current session; {@link #startPrepared} runs it.
+   *
+   * @param text user message
+   * @return id of the turn
+   * @throws dev.localllm.harness.application.exception.TurnInProgressException if a turn runs
+   * @throws NoActiveSessionException before {@code session.start} or {@code session.resume}
+   */
+  public String prepare(String text) {
+    return connection.withSession("turn.send", state -> {
+      String turnId = Generators.timeBasedEpochGenerator().generate().toString();
+      connection.beginTurn(turnId);
+      FileMentionExpander.Expansion expansion =
+          fileMentionExpander.expand(text, state.getWorkingDirectory());
+      synchronized (this) {
+        pending = new Turn(turnId, state.copy(), expansion.text(), expansion.problems());
+      }
+      return turnId;
+    });
+  }
+
+  /**
+   * Starts the prepared turn, if there is one.
+   */
+  public synchronized void startPrepared() {
+    Turn turn = pending;
+    if (turn == null) {
+      return;
+    }
+    pending = null;
+    running = turn;
+    runningThread = Thread.ofVirtual().name("rpc-turn-" + turn.id()).start(() -> run(turn));
+  }
+
+  /**
+   * Asks the running turn to stop; it still ends with {@code turn.complete}.
+   *
+   * @param turnId the turn to stop
+   * @return {@code false} if that turn is not running
+   */
+  public boolean cancel(String turnId) {
+    SessionId sessionId;
+    synchronized (this) {
+      Turn turn = running;
+      if (turn == null || !turn.id().equals(turnId)) {
+        return false;
+      }
+      sessionId = turn.sessionId();
+    }
+    cancelTurnUseCase.execute(mapper.toCancelTurnCommand(sessionId));
+    log.info("RPC turn {} cancelled", turnId);
+    return true;
+  }
+
+  /**
+   * Stops the running turn and waits for it, for {@code shutdown} and the end of the input.
+   */
+  public void cancelAndAwait() {
+    Turn turn;
+    Thread thread;
+    synchronized (this) {
+      turn = running;
+      thread = runningThread;
+    }
+    if (turn == null || thread == null) {
+      return;
+    }
+    cancel(turn.id());
+    try {
+      if (!thread.join(STOP_TIMEOUT)) {
+        log.warn("RPC turn {} did not stop in {}", turn.id(), STOP_TIMEOUT);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private void run(Turn turn) {
+    output.begin(turn.id());
+    TurnErrorParams failure = null;
+    TurnCompleteParams completion;
+    try {
+      turn.problems().forEach(problem -> notifier.log(RpcNotifier.WARN, problem));
+      if (turn.state().getMode() == SessionMode.AGENT) {
+        runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(turn.state(), turn.text()));
+      } else {
+        sendMessageUseCase.execute(mapper.toSendMessageCommand(turn.state(), turn.text()));
+      }
+    } catch (RuntimeException e) {
+      failure = notifications.toTurnError(turn.id(), errorReporter.toError(e));
+    } finally {
+      completion = output.end();
+      synchronized (this) {
+        running = null;
+        runningThread = null;
+      }
+      connection.endTurn();
+    }
+    if (failure != null) {
+      notifier.notify("turn.error", failure);
+    } else if (completion != null) {
+      notifier.notify("turn.complete", completion);
+    }
+  }
+
+  /**
+   * A prepared or running turn.
+   *
+   * @param id turn id
+   * @param state conversation as it was when the turn was prepared
+   * @param text user message with the mentioned files attached
+   * @param problems mentions that could not be attached
+   */
+  private record Turn(String id, SessionState state, String text, List<String> problems) {
+
+    SessionId sessionId() {
+      SessionId sessionId = state.getSessionId();
+      if (sessionId == null) {
+        throw new IllegalStateException("A turn needs a session");
+      }
+      return sessionId;
+    }
+  }
+}

@@ -8,6 +8,7 @@ import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
@@ -19,9 +20,11 @@ import dev.localllm.harness.application.dto.result.SessionResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
+import dev.localllm.harness.application.dto.result.ToolCallResult;
 import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.LlmProvider;
@@ -31,6 +34,7 @@ import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.RunningModelInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
+import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolSpec;
 
 /**
@@ -185,4 +189,22 @@ public interface TurnApplicationMapper {
    */
   @Mapping(target = "deletedCount", source = "deletedCount")
   PurgedSessionsResult toPurgedSessionsResult(Integer deletedCount);
+
+  /**
+   * Converts a stored message into a history entry.
+   *
+   * @param message stored message
+   * @return history entry
+   */
+  HistoryMessageResult toHistoryMessage(ChatMessage message);
+
+  /**
+   * Converts a stored tool call.
+   *
+   * @param call stored tool call
+   * @return tool call entry
+   */
+  @Mapping(target = "callId", source = "id")
+  @Mapping(target = "arguments", source = "argumentsJson")
+  ToolCallResult toToolCallResult(ToolCall call);
 }

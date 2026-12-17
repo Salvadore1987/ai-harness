@@ -105,32 +105,90 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
    пайпах: в stdout три валидные строки JSON-RPC, код выхода 0. Тестов 453 (+25),
    `./gradlew build` зелёный.
 
-4. **Java: запросы без стриминга.**
-   - [ ] `session.start`, `session.resume`, `session.list`, `session.purge`,
+4. ✅ **Java: запросы без стриминга.**
+   - ✅ `session.start`, `session.resume`, `session.list`, `session.purge`,
      `session.compact`.
-   - [ ] `session.history`: новый query в `harness-application`, если подходящего порта нет
+   - ✅ `session.history`: новый query в `harness-application`, если подходящего порта нет
      (роли, текст, вызовы инструментов), с unit-тестами на фейках.
-   - [ ] `provider.list` / `provider.switch`, `model.list` / `model.switch`, `model.running`, `model.stop`.
-   - [ ] `thinking.toggle`, `mode.set`, `tools.list`, `context.usage`, `answer.save`.
-   - [ ] MapStruct-мапперы протокол ↔ Command/Query/Result; unit-тесты мапперов и диспетчера.
+   - ✅ `provider.list` / `provider.switch`, `model.list` / `model.switch`, `model.running`, `model.stop`.
+   - ✅ `thinking.toggle`, `mode.set`, `tools.list`, `context.usage`, `answer.save`.
+   - ✅ MapStruct-мапперы протокол ↔ Command/Query/Result; unit-тесты мапперов и диспетчера.
 
-5. **Java: ход и стриминг.**
-   - [ ] `turn.send` (chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`) сразу
+   *Итог и отличия от плана:* 17 методов в `in/rpc/method`, по классу на метод; params и
+   results — records в `dto/`, преобразования — `RpcMapper` (обёртки списков вида
+   `{sessions: [...]}` и `ListSessionsCriteria` написаны default-методами: MapStruct не строит
+   bean из единственного параметра-`Iterable`, а `Path` им является). В application — новый
+   `GetSessionHistoryQuery` (`SessionHistoryCriteria` → `HistoryMessageResult` с
+   `ToolCallResult`): сообщения без `system` (сводка сжатия тоже скрыта), неизвестная сессия —
+   `SessionNotFoundException`. `RpcConnection` теперь хранит состояние под `ReentrantLock`
+   (`withState`, `withSession`, `replaceState`); меняющие методы работают с копией
+   (`SessionState.copyIn` / `copy`) и подменяют состояние только после успеха (ADR-007
+   дополнен). Выбор модели и режима как в REPL — `RpcSessionSettings`: модель без thinking
+   выключает его, без инструментов возвращает режим chat. Уточнения протокола (раздел ниже
+   обновлён): методы списков (`provider.list`, `model.list`, `model.running`, `model.stop`,
+   `tools.list`) работают и без сессии; 300003 до `session.start` получают только методы,
+   которым нужна текущая сессия, — новое `NoActiveSessionException` с кодом
+   `SessionNotFoundException`, текст «Сессия не начата…»; `cwd` — абсолютный путь к
+   существующей директории, иначе `-32602`; `provider.switch` на активного провайдера ничего не
+   меняет; `mode.set agent` и `session.start` с `mode: agent` на модели без инструментов —
+   `-32602`; `model.running` у Anthropic — пустой список, `model.stop` — `300005`. DTO
+   протокола добавлены в `NativeHintsConfig`. Тесты: `GetSessionHistoryQueryServiceTest` (3),
+   `RpcSessionMethodsTest` (15) и `RpcModelMethodsTest` (18) — диспетчер с реальными
+   сервисами на фейках портов, `RpcMapperTest` (+8), `SessionStateTest` (+2). Тестов 499 (+46),
+   `./gradlew build` зелёный.
+
+5. ✅ **Java: ход и стриминг.**
+   - ✅ `turn.send` (chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`) сразу
      возвращает `turnId`; `@путь` разворачивается `FileMentionExpander`.
-   - [ ] `turn.cancel`; `TurnInProgressException` (`200002`) для второго `turn.send` и
+   - ✅ `turn.cancel`; `TurnInProgressException` (`200002`) для второго `turn.send` и
      методов, меняющих сессию, во время хода.
-   - [ ] `TurnOutputPort` — переключаемый маршрутизатор: `ConsoleTurnOutputAdapter` по
+   - ✅ `TurnOutputPort` — переключаемый маршрутизатор: `ConsoleTurnOutputAdapter` по
      умолчанию, `RpcTurnOutputAdapter` в `serve`; REPL не меняется.
-   - [ ] `RpcTurnOutputAdapter`: `turn.thinking`, `turn.content`, `turn.toolCall`,
+   - ✅ `RpcTurnOutputAdapter`: `turn.thinking`, `turn.content`, `turn.toolCall`,
      `turn.toolResult` (unified diff для `edit_file`), `turn.complete`, `turn.error`,
      `session.compacted`.
-   - [ ] `McpStartupReporter` пишет в переключаемый приёмник: терминал в REPL, уведомления
+   - ✅ `McpStartupReporter` пишет в переключаемый приёмник: терминал в REPL, уведомления
      `mcp.status` и `log` в `serve`.
-   - [ ] Закрытие stdin отменяет ход и завершает MCP-клиенты.
-   - [ ] Интеграционный тест: `serve` на пайпах, NDJSON-скрипт, сверка потока уведомлений,
+   - ✅ Закрытие stdin отменяет ход и завершает MCP-клиенты.
+   - ✅ Интеграционный тест: `serve` на пайпах, NDJSON-скрипт, сверка потока уведомлений,
      LLM через WireMock.
-   - [ ] Reflection hints для DTO протокола; native-тест (`-PincludeTags=native`):
+   - ✅ Reflection hints для DTO протокола; native-тест (`-PincludeTags=native`):
      `initialize` → `turn.send`.
+
+   *Итог и отличия от плана:* `RpcTurns` готовит ход в `turn.send` (под блокировкой
+   `RpcConnection`, на копии состояния) и запускает его в виртуальном потоке только после того,
+   как ответ `{turnId}` записан: для этого у `RpcMethod` появился хук `afterResponse`, его
+   вызывает `RpcServer`. Так ни одно уведомление `turn.*` не обгоняет ответ. Методы, меняющие
+   сессию (`session.start`, `session.resume`, `session.purge`, `session.compact`,
+   `provider.switch`, `model.switch`, `mode.set`, `thinking.toggle`), во время хода получают
+   `200002` (`RpcConnection.withIdleState` / `withIdleSession`); чтение разрешено.
+   **Уточнение протокола:** `turn.complete` (или `turn.error`) — последнее уведомление хода, оно
+   уходит уже после того, как ход освободил сессию, поэтому `session.compacted` приходит *до*
+   `turn.complete`. Первая версия отправляла `turn.complete` прямо из `onComplete`, и
+   интеграционный тест поймал гонку: `mode.set` сразу после `turn.complete` получал `200002`,
+   потому что после ответа ещё шло автосжатие. Маршрутизатор —
+   `out/routing/RoutingTurnOutputAdapter` (`@Primary`), `ServeCommand` переключает его на
+   `RpcTurnOutputAdapter`. MCP: `McpStartupReporter` хранит последнее состояние каждого сервера
+   (новое состояние `connecting` шлёт `McpConnector`) и принимает `McpStatusListener`;
+   `InitializeMethod` подключает `RpcMcpStatusListener` после своего ответа — клиент получает
+   накопленные `mcp.status` и `log`, а затем изменения; терминал после этого не печатает ничего.
+   Подключение MCP начинается при старте приложения, ещё до `initialize`, поэтому слушатель
+   получает и то, что случилось раньше. `shutdown` и конец stdin отменяют ход и ждут его до 10 с;
+   MCP-клиенты закрывает Spring при выходе. Уведомление, которое нельзя записать (клиент ушёл),
+   отбрасывается без ошибки хода (`RpcNotifier`). `edit_file`: `EditDiff.headline` / `diff`
+   делят вывод на `Edited <path>` и diff. Новые классы: `RpcTurns`, `RpcTurnOutputAdapter`,
+   `RpcNotifier`, `RpcMcpStatusListener`, `method/TurnSendMethod`, `method/TurnCancelMethod`,
+   MapStruct `RpcNotificationMapper`, 12 DTO (зарегистрированы в `NativeHintsConfig`);
+   в application — `TurnInProgressException`; в infrastructure добавлен
+   `java-uuid-generator` для UUIDv7 `turnId`. Тесты: `RpcTurnMethodsTest` (7: стриминг chat,
+   `@`-упоминания, agent с инструментом, `turn.error`, отказ изменений и отмена во время хода,
+   `shutdown` во время хода, ошибки параметров), `RpcTurnOutputAdapterTest` (2),
+   `RpcNotificationMapperTest` (6), `McpStartupReporterTest` (3),
+   `RoutingTurnOutputAdapterTest` (2), `EditDiffTest` (+2), `RpcServerTest` (+1: повтор MCP после
+   `initialize`), `ServeTurnIT` — отдельный JVM-процесс на пайпах, Ollama в WireMock: ход chat,
+   ход agent с `read_file`, `shutdown`, код выхода 0; `NativeImageSmokeIT` (+1:
+   `initialize` → `session.start` → `turn.send` в native-бинарнике). Тестов 523 (+24),
+   `./gradlew build` зелёный.
 
 6. **Electron: каркас `harness-desktop`.**
    - [ ] electron-vite, React 19, TypeScript strict, Tailwind, Zustand, ESLint + Prettier,
@@ -244,7 +302,7 @@ interface SessionSummary {        // SessionSummaryResult
 | `session.start` | `{cwd, provider?, model?, mode?}` | `SessionState` | `StartSessionUseCase` |
 | `session.resume` | `{cwd, reference}` (id или префикс) | `SessionState` | `ResumeSessionUseCase` |
 | `session.list` | `{cwd}` | `{sessions: SessionSummary[]}`, свежие сверху | `ListSessionsQuery` |
-| `session.history` | `{sessionId}` | `{messages: HistoryMessage[]}` | новый query (шаг 4) |
+| `session.history` | `{sessionId}` | `{messages: HistoryMessage[]}` | `GetSessionHistoryQuery` |
 | `session.purge` | `{cwd}` | `{deletedCount}` | `PurgeSessionsUseCase` (текущая сессия сохраняется) |
 | `session.compact` | — | `Compaction` | `CompactSessionUseCase` |
 | `turn.send` | `{text}` | `{turnId}` | chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`; `@путь` разворачивает `FileMentionExpander` |
@@ -261,8 +319,26 @@ interface SessionSummary {        // SessionSummaryResult
 | `context.usage` | — | `{usedTokens, budgetTokens, percent}` | `GetContextUsageQuery` |
 | `answer.save` | `{path, skipCurrentTurn?}` | `{file, characters}` | `SaveAnswerUseCase` |
 
-Методы без `cwd` работают с текущей сессией. Пока её нет (до `session.start` или
-`session.resume`), они получают ошибку `300003`: GUI начинает сессию при выборе проекта.
+Методы, которым нужна текущая сессия (`session.compact`, `provider.switch`, `model.switch`,
+`thinking.toggle`, `mode.set`, `context.usage`, `answer.save`), до `session.start` или
+`session.resume` получают ошибку `300003`: GUI начинает сессию при выборе проекта. Методы
+списков (`provider.list`, `model.list`, `model.running`, `model.stop`, `tools.list`) работают и
+без сессии — с провайдером, выбранным при `initialize`.
+
+Уточнения к таблице:
+
+- `cwd` — абсолютный путь к существующей директории, иначе `-32602`. В `session.list` его можно
+  опустить: тогда берётся директория текущего состояния.
+- `session.start`: `provider`, `model`, `mode` по умолчанию — как у текущего состояния; новый
+  провайдер приносит свою модель по умолчанию, если `model` не указан. Модель проверяется; если
+  она не умеет thinking, он выключается. При ошибке любого шага состояние не меняется.
+- `session.resume`: провайдер и модель — из сохранённой сессии, режим и thinking сохраняются;
+  без `reference` — последняя сессия директории.
+- `provider.switch` на уже активного провайдера ничего не меняет и сессию не начинает.
+- `model.switch` на модель без инструментов возвращает режим `chat`; `mode.set` и
+  `session.start` с `agent` на такой модели — ошибка `-32602`.
+- `model.running` у Anthropic возвращает пустой список, `model.stop` — ошибку `300005`.
+- `session.history` неизвестной сессии — `300003`; `sessionId` не UUID — `-32602`.
 
 ```ts
 interface ProviderSummary { provider: Provider; available: boolean; active: boolean; defaultModel: string }
@@ -293,10 +369,10 @@ interface HistoryMessage {
 | `turn.content` | `{turnId, text}` | `onContent`, фрагмент |
 | `turn.toolCall` | `{turnId, callId, name, arguments}` (`arguments` — JSON-строка) | `onToolCall` |
 | `turn.toolResult` | `{turnId, callId, name, ok, output, truncated, durationMs, diff?}` | `onToolResult`; `diff` — unified diff для `edit_file`, тогда `output` — строка `Edited <path>` |
-| `turn.complete` | `{turnId, status, promptTokens, completionTokens, durationMs}` | `onComplete`; `status`: `completed`, `cancelled`, `interrupted` |
-| `turn.error` | `{turnId, code, message}` | исключение во время хода; после него `turn.complete` не приходит |
-| `session.compacted` | `Compaction` | `onCompaction` после хода |
-| `mcp.status` | `{server, state, tools?, error?}`; `state`: `connecting`, `connected`, `failed` | подключение MCP-серверов в фоне |
+| `turn.complete` | `{turnId, status, promptTokens, completionTokens, durationMs}` | `onComplete`; `status`: `completed`, `cancelled`, `interrupted`. Последнее уведомление хода: приходит, когда ход уже освободил сессию |
+| `turn.error` | `{turnId, code, message}` | исключение во время хода; последнее уведомление хода, `turn.complete` после него не приходит |
+| `session.compacted` | `Compaction` | `onCompaction`: автосжатие в конце хода, приходит до `turn.complete` |
+| `mcp.status` | `{server, state, tools?, error?}`; `state`: `connecting`, `connected`, `failed` | подключение MCP-серверов в фоне; после ответа на `initialize` приходят накопленные состояния, затем изменения |
 | `log` | `{level, message}`; `level`: `info`, `warn` | предупреждения для пользователя, не файловый лог |
 
 ### Ошибки

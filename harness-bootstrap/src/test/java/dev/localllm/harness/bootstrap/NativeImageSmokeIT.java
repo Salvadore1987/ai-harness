@@ -1,6 +1,9 @@
 package dev.localllm.harness.bootstrap;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -207,6 +210,64 @@ class NativeImageSmokeIT {
     // Assert
     assertThat(result.exitCode()).isNotZero();
     assertThat(result.stdout() + result.stderr()).contains("✗");
+  }
+
+  @Test
+  void serve_InitializeAndTurnSend_StreamsTheAnswerAsNotifications() throws Exception {
+    // Arrange
+    ProcessBuilder builder = new ProcessBuilder(BINARY.toString(), "serve", "--stdio");
+    builder.environment().put("HARNESS_HOME", home.toString());
+    builder.environment().put("HARNESS_OLLAMA_BASE_URL", ollama.baseUrl());
+    Path err = home.resolve("serve-stderr.txt");
+    builder.redirectError(err.toFile());
+    Process process = builder.start();
+    List<String> lines = new ArrayList<>();
+
+    // Act
+    try (BufferedReader stdout = new BufferedReader(
+        new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+      OutputStream stdin = process.getOutputStream();
+      stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
+          + "\"params\":{\"protocolVersion\":\"1\"}}\n"
+          + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session.start\","
+          + "\"params\":{\"cwd\":\"" + cwd.toString().replace("\\", "\\\\") + "\"}}\n")
+          .getBytes(StandardCharsets.UTF_8));
+      stdin.flush();
+      readUntil(stdout, lines, "\"id\":2");
+      stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"turn.send\","
+          + "\"params\":{\"text\":\"привет\"}}\n").getBytes(StandardCharsets.UTF_8));
+      stdin.flush();
+      readUntil(stdout, lines, "turn.complete");
+      stdin.write("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"shutdown\"}\n"
+          .getBytes(StandardCharsets.UTF_8));
+      stdin.close();
+      readUntil(stdout, lines, "\"id\":4");
+    }
+    boolean exited = process.waitFor(60, TimeUnit.SECONDS);
+
+    // Assert
+    assertThat(exited).isTrue();
+    assertThat(process.exitValue()).isZero();
+    assertThat(lines).allSatisfy(line -> assertThat(line).startsWith("{\"jsonrpc\":\"2.0\""));
+    assertThat(String.join("\n", lines))
+        .contains("\"turnId\"", "\"method\":\"turn.content\"", "готово",
+            "\"status\":\"completed\"")
+        .doesNotContain("\"error\"");
+    assertThat(Files.readString(err, StandardCharsets.UTF_8))
+        .doesNotContain("MissingReflectionRegistrationError", "Exception");
+  }
+
+  private static void readUntil(BufferedReader stdout, List<String> lines, String marker)
+      throws IOException {
+    String line = stdout.readLine();
+    while (line != null) {
+      lines.add(line);
+      if (line.contains(marker)) {
+        return;
+      }
+      line = stdout.readLine();
+    }
+    throw new AssertionError("stdout ended before " + marker + ": " + lines);
   }
 
   private static String answer(String text) {

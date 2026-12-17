@@ -9,10 +9,11 @@ import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcErrorData;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcFailure;
+import dev.localllm.harness.infrastructure.in.rpc.dto.RpcNotification;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
 
 /**
- * Wraps results and errors into JSON-RPC 2.0 responses.
+ * Wraps results and errors into JSON-RPC 2.0 responses, and params into notifications.
  */
 @Mapper
 public interface RpcEnvelopeMapper {
@@ -62,4 +63,16 @@ public interface RpcEnvelopeMapper {
    */
   @Mapping(target = "harnessCode", source = "harnessCode")
   RpcErrorData toErrorData(String harnessCode);
+
+  /**
+   * Builds a notification.
+   *
+   * @param method notification name
+   * @param params notification params
+   * @return notification
+   */
+  @Mapping(target = "jsonrpc", constant = RpcProtocol.JSONRPC)
+  @Mapping(target = "method", source = "method")
+  @Mapping(target = "params", source = "params")
+  RpcNotification toNotification(String method, Object params);
 }
