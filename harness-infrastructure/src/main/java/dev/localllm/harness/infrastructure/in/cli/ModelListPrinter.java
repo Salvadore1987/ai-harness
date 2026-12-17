@@ -26,8 +26,8 @@ import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 @Component
 public class ModelListPrinter {
 
-  private static final String INSTALLED_ROW = "%s%-32s %6s %-8s %7s  %s%n";
-  private static final String RUNNING_ROW = "%-32s %7s %8s %-14s %8s  %s%n";
+  private static final String MARK = "* ";
+  private static final String NO_MARK = "  ";
   private static final String UNKNOWN = "—";
   private static final double GIGABYTE = 1e9;
   private static final double MEGABYTE = 1e6;
@@ -78,12 +78,21 @@ public class ModelListPrinter {
     if (models.isEmpty()) {
       writer.println(emptyListMessage(provider, namePrefix, current));
     } else {
-      writer.printf(Locale.ROOT, INSTALLED_ROW, "  ", "МОДЕЛЬ", "ПАРАМ.", "КВАНТ.", "PID",
-          "ВОЗМОЖНОСТИ");
+      TextTable table = new TextTable(List.of(
+          TextTable.Column.left("МОДЕЛЬ"),
+          TextTable.Column.right("ПАРАМ."),
+          TextTable.Column.left("КВАНТ."),
+          TextTable.Column.right("PID"),
+          TextTable.Column.left("ВОЗМОЖНОСТИ")));
       for (ModelSummaryResult model : models) {
-        writer.printf(Locale.ROOT, INSTALLED_ROW, model.name().equals(current) ? "* " : "  ",
-            model.name(), model.parameterSize(), model.quantization(), pid(model.pid()),
-            capabilities(model));
+        table.addRow(model.name(), model.parameterSize(), model.quantization(),
+            pid(model.pid()), capabilities(model));
+      }
+      List<String> lines = table.lines();
+      writer.println(NO_MARK + lines.getFirst());
+      for (int i = 0; i < models.size(); i++) {
+        String mark = models.get(i).name().equals(current) ? MARK : NO_MARK;
+        writer.println(mark + lines.get(i + 1));
       }
     }
     writer.flush();
@@ -101,16 +110,22 @@ public class ModelListPrinter {
     if (models.isEmpty()) {
       writer.println("Нет загруженных моделей: Ollama загрузит модель при первом запросе");
     } else {
-      writer.printf(Locale.ROOT, RUNNING_ROW,
-          "МОДЕЛЬ", "PID", "РАЗМЕР", "ПРОЦЕССОР", "КОНТЕКСТ", "ВЫГРУЗКА");
+      TextTable table = new TextTable(List.of(
+          TextTable.Column.left("МОДЕЛЬ"),
+          TextTable.Column.right("PID"),
+          TextTable.Column.right("РАЗМЕР"),
+          TextTable.Column.left("ПРОЦЕССОР"),
+          TextTable.Column.right("КОНТЕКСТ"),
+          TextTable.Column.left("ВЫГРУЗКА")));
       Instant now = clock.instant();
       for (RunningModelResult model : models) {
-        writer.printf(Locale.ROOT, RUNNING_ROW, model.name(), pid(model.pid()),
-            size(model.sizeBytes()),
+        Integer context = model.contextLength();
+        table.addRow(model.name(), pid(model.pid()), size(model.sizeBytes()),
             processor(model.sizeBytes(), model.vramBytes()),
-            model.contextLength() == null ? UNKNOWN : model.contextLength(),
+            context == null ? UNKNOWN : context.toString(),
             until(model.expiresAt(), now));
       }
+      table.lines().forEach(writer::println);
     }
     writer.flush();
   }
