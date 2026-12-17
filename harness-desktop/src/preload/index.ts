@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { IpcChannel, type HarnessApi, type HarnessFailure, type IpcResponse } from '../shared/api';
+import {
+  IpcChannel,
+  type FileEntry,
+  type HarnessApi,
+  type HarnessFailure,
+  type IpcResponse,
+  type PickedFiles,
+} from '../shared/api';
 import type { Prefs } from '../shared/prefs';
 import {
   type ClientMethod,
@@ -89,6 +96,12 @@ const api: HarnessApi = {
     pickDirectory: () => ipcRenderer.invoke(IpcChannel.PICK_DIRECTORY) as Promise<string | null>,
     saveFile: (options) =>
       ipcRenderer.invoke(IpcChannel.SAVE_FILE, options) as Promise<string | null>,
+    pickFiles: (root) =>
+      ipcRenderer.invoke(IpcChannel.PICK_FILES, root) as Promise<PickedFiles | null>,
+  },
+
+  files: {
+    list: (request) => ipcRenderer.invoke(IpcChannel.LIST_FILES, request) as Promise<FileEntry[]>,
   },
 
   clipboard: {

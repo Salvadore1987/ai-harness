@@ -1,5 +1,6 @@
 import { useConnection } from '../store/connection';
 import { useWorkspace } from '../store';
+import { shortModelName } from '../lib/models';
 
 /** Active provider, its model and whether it is reachable; the harness state when not ready. */
 export function ProviderStatus() {
@@ -32,18 +33,27 @@ export function ProviderStatus() {
     <Indicator
       dot={available ? 'bg-ok' : 'bg-danger'}
       title={name}
-      subtitle={`${model} · ${available ? 'доступен' : 'недоступен'}`}
+      subtitle={`${shortModelName(model)} · ${available ? 'доступен' : 'недоступен'}`}
+      tooltip={model}
     />
   );
 }
 
-function Indicator({ dot, title, subtitle }: { dot: string; title: string; subtitle: string }) {
+interface IndicatorProps {
+  dot: string;
+  title: string;
+  subtitle: string;
+  /** Tooltip of the subtitle; the subtitle itself by default. */
+  tooltip?: string;
+}
+
+function Indicator({ dot, title, subtitle, tooltip }: IndicatorProps) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5" role="status">
       <span className={`size-2 flex-none rounded-full ${dot}`} aria-hidden="true" />
       <div className="flex min-w-0 flex-col leading-tight">
         <span className="text-[13px]">{title}</span>
-        <span className="truncate text-xs text-muted" title={subtitle}>
+        <span className="truncate text-xs text-muted" title={tooltip ?? subtitle}>
           {subtitle}
         </span>
       </div>

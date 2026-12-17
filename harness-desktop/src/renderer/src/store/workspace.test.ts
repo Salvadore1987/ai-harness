@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { HarnessApi, HarnessFailure } from '@shared/api';
 import { defaultPrefs, type Prefs } from '@shared/prefs';
-import type { InitializeResult, SessionState, SessionSummary } from '@shared/protocol';
+import type {
+  InitializeResult,
+  Mode,
+  Provider,
+  SessionState,
+  SessionSummary,
+} from '@shared/protocol';
 import { createWorkspaceStore, type WorkspaceStore } from './workspace';
 
 /** In-memory harness: sessions per directory, the current one, saved prefs. */
@@ -11,7 +17,15 @@ class FakeHarness {
   savedPrefs: Prefs[] = [];
   pickedDirectory: string | null = null;
   calls: string[] = [];
+  usageCalls = 0;
   private nextId = 1;
+
+  private requireCurrent(): SessionState {
+    if (this.current === null) {
+      throw new Error('no session');
+    }
+    return this.current;
+  }
 
   store(cwd: string, sessionId: string, title: string): void {
     const list = this.stored.get(cwd) ?? [];
@@ -87,6 +101,47 @@ class FakeHarness {
             { provider: 'ollama' as const, available: true, active: true, defaultModel: 'q' },
           ],
         }),
+      switch: ({ provider }: { provider: Provider }) => {
+        this.calls.push(`provider ${provider}`);
+        const cwd = this.current?.cwd ?? '/';
+        this.current = {
+          ...this.state(cwd, `new-${String(this.nextId++)}`, null),
+          provider,
+          model: 'claude',
+        };
+        return Promise.resolve(this.current);
+      },
+    },
+    model: {
+      switch: ({ model }: { model: string }) => {
+        this.calls.push(`model ${model}`);
+        if (model === 'missing') {
+          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+          return Promise.reject(failure(300001, 'Модель missing не найдена'));
+        }
+        this.current = { ...this.requireCurrent(), model };
+        return Promise.resolve(this.current);
+      },
+    },
+    mode: {
+      set: ({ mode }: { mode: Mode }) => {
+        this.calls.push(`mode ${mode}`);
+        this.current = { ...this.requireCurrent(), mode };
+        return Promise.resolve(this.current);
+      },
+    },
+    thinking: {
+      toggle: ({ enabled }: { enabled: boolean }) => {
+        this.calls.push(`thinking ${String(enabled)}`);
+        this.current = { ...this.requireCurrent(), thinkingEnabled: enabled };
+        return Promise.resolve({ enabled });
+      },
+    },
+    context: {
+      usage: () => {
+        this.usageCalls++;
+        return Promise.resolve({ usedTokens: 1200, budgetTokens: 32000, percent: 3.75 });
+      },
     },
     prefs: {
       load: () => Promise.resolve(defaultPrefs()),
@@ -339,5 +394,84 @@ describe('workspace store', () => {
     expect(whileDragging).toBe(saves);
     expect(clamped).toBe(420);
     expect(harness.savedPrefs.at(-1)?.layout.leftWidth).toBe(300);
+  });
+
+  it('opening a session loads its context usage', async () => {
+    // Arrange
+    harness.pickedDirectory = '/work/app';
+    await store.getState().onConnected(INFO);
+
+    // Act
+    await store.getState().addProject();
+
+    // Assert
+    expect(store.getState().contextUsage).toEqual({
+      usedTokens: 1200,
+      budgetTokens: 32000,
+      percent: 3.75,
+    });
+  });
+
+  it('switches the provider only after confirmation, in a new session', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+    const before = store.getState().session?.sessionId;
+
+    // Act
+    store.getState().requestProviderSwitch('anthropic');
+    const pending = store.getState().confirm;
+    const callsBeforeConfirm = [...harness.calls];
+    await store.getState().resolveConfirm(true);
+
+    // Assert
+    expect(pending?.title).toContain('anthropic');
+    expect(callsBeforeConfirm).not.toContain('provider anthropic');
+    expect(harness.calls.at(-1)).toBe('provider anthropic');
+    expect(store.getState().session?.provider).toBe('anthropic');
+    expect(store.getState().session?.sessionId).not.toBe(before);
+  });
+
+  it('does not ask to switch to the provider already in use', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+
+    // Act
+    store.getState().requestProviderSwitch('ollama');
+
+    // Assert
+    expect(store.getState().confirm).toBeNull();
+  });
+
+  it('changes model, mode and thinking in the same session', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+    const sessionId = store.getState().session?.sessionId;
+    const usageBefore = harness.usageCalls;
+
+    // Act
+    await store.getState().setMode('agent');
+    await store.getState().setThinking(true);
+    await store.getState().switchModel('llama3');
+
+    // Assert
+    const session = store.getState().session;
+    expect(session?.sessionId).toBe(sessionId);
+    expect(session?.mode).toBe('agent');
+    expect(session?.thinkingEnabled).toBe(true);
+    expect(session?.model).toBe('llama3');
+    expect(harness.calls.slice(-3)).toEqual(['mode agent', 'thinking true', 'model llama3']);
+    expect(harness.usageCalls - usageBefore).toBe(3);
+  });
+
+  it('keeps the session and shows the error when a model switch fails', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+
+    // Act
+    await store.getState().switchModel('missing');
+
+    // Assert
+    expect(store.getState().session?.model).toBe('qwen3.5:27b');
+    expect(store.getState().error).toBe('Модель missing не найдена');
   });
 });

@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
-import { RpcErrorCode } from '@shared/protocol';
+import { RpcErrorCode, type Compaction } from '@shared/protocol';
 import {
   answerText,
   appendText,
@@ -12,6 +12,7 @@ import {
   settleTools,
   type AssistantEntry,
   type ChatEntry,
+  type InfoEntry,
 } from '../lib/chat';
 import type { WorkspaceStore } from './workspace';
 
@@ -36,8 +37,17 @@ export interface ChatState {
   cancel(): Promise<void>;
   /** Sends the request of an assistant entry again. */
   retry(key: string): Promise<void>;
-  /** Saves the latest answer into a file chosen in the system dialog (`answer.save`). */
-  saveAnswer(): Promise<void>;
+  /**
+   * Saves the latest answer (`answer.save`) into `path`, relative paths against the project;
+   * without a path, into a file chosen in the system dialog.
+   */
+  saveAnswer(path?: string): Promise<void>;
+  /** Adds the output of a slash command to the feed. */
+  addInfo(title: string, lines?: readonly string[], tone?: InfoEntry['tone']): void;
+  /** Adds the note of a manual compaction (`session.compact`). */
+  addCompaction(compaction: Compaction): void;
+  /** Shows a short message over the feed. */
+  notify(notice: ChatNotice): void;
   copyText(text: string): Promise<boolean>;
   copyAnswer(key: string): Promise<boolean>;
   dismissNotice(): void;
@@ -127,15 +137,20 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
       }
     },
 
-    async saveAnswer() {
+    async saveAnswer(target) {
       const session = workspace.getState().session;
       if (session === null || get().activeKey !== null) {
         return;
       }
-      const path = await api.dialog.saveFile({
-        title: 'Сохранить ответ',
-        defaultPath: `${session.cwd}/${answerFileName(new Date())}`,
-      });
+      const path =
+        target === undefined || target === ''
+          ? await api.dialog.saveFile({
+              title: 'Сохранить ответ',
+              defaultPath: `${session.cwd}/${answerFileName(new Date())}`,
+            })
+          : target.startsWith('/')
+            ? target
+            : `${session.cwd}/${target}`;
       if (path === null) {
         return;
       }
@@ -166,6 +181,25 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
         (item): item is AssistantEntry => item.kind === 'assistant' && item.key === key,
       );
       return entry === undefined ? false : get().copyText(answerText(entry));
+    },
+
+    addInfo(title, lines = [], tone = 'info') {
+      set({
+        entries: [
+          ...get().entries,
+          { kind: 'info', key: newKey('info'), tone, title, lines: [...lines] },
+        ],
+      });
+    },
+
+    addCompaction(compaction) {
+      set({
+        entries: [...get().entries, { kind: 'compaction', key: newKey('compaction'), compaction }],
+      });
+    },
+
+    notify(notice) {
+      set({ notice });
     },
 
     dismissNotice() {
@@ -222,6 +256,7 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
       cancelRequested = false;
       // The first turn stores a new session: the sidebar should list it.
       void workspace.getState().refreshSessions();
+      void workspace.getState().refreshContext();
     }
   }
 
@@ -315,12 +350,7 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     }),
     api.on('session.compacted', (compaction) => {
       if (compaction.compacted) {
-        set({
-          entries: [
-            ...get().entries,
-            { kind: 'compaction', key: newKey('compaction'), compaction },
-          ],
-        });
+        get().addCompaction(compaction);
       }
     }),
     workspace.subscribe((state, previous) => {

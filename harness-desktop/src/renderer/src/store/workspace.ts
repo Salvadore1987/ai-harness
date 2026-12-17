@@ -11,10 +11,14 @@ import {
 } from '@shared/prefs';
 import {
   RpcErrorCode,
+  type ContextUsage,
   type InitializeResult,
-  type ProviderSummary,
+  type Mode,
+  type ModelSummary,
+  type Provider,
   type SessionState,
   type SessionSummary,
+  type ProviderSummary,
 } from '@shared/protocol';
 import { prunePins } from '../lib/sessions';
 
@@ -36,6 +40,10 @@ export interface WorkspaceState {
   /** Stored sessions of the active project, newest first. */
   sessions: SessionSummary[];
   providers: ProviderSummary[];
+  /** Models of the current provider, loaded when the model menu opens. */
+  models: ModelSummary[];
+  /** Context of the current session; `null` until known. */
+  contextUsage: ContextUsage | null;
   /** A session change is in flight. */
   busy: boolean;
   error: string | null;
@@ -54,6 +62,14 @@ export interface WorkspaceState {
   resumeSession(sessionId: string): Promise<void>;
   refreshSessions(): Promise<void>;
   refreshProviders(): Promise<void>;
+  refreshModels(): Promise<void>;
+  refreshContext(): Promise<void>;
+
+  /** Asks to confirm, then switches the provider in a new session (`provider.switch`). */
+  requestProviderSwitch(provider: Provider): void;
+  switchModel(model: string): Promise<void>;
+  setMode(mode: Mode): Promise<void>;
+  setThinking(enabled: boolean): Promise<void>;
 
   togglePin(sessionId: string): void;
   renameSession(sessionId: string, title: string): void;
@@ -101,8 +117,23 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
     }
 
     async function openSession(state: SessionState): Promise<void> {
-      set({ session: state });
-      await Promise.all([loadSessions(state.cwd), get().refreshProviders()]);
+      set({ session: state, contextUsage: null });
+      await Promise.all([
+        loadSessions(state.cwd),
+        get().refreshProviders(),
+        get().refreshContext(),
+      ]);
+    }
+
+    /** Runs a change of the current session; the harness answers with its new state. */
+    async function changeSession(change: () => Promise<SessionState>): Promise<void> {
+      if (get().session === null || !get().connected) {
+        return;
+      }
+      await serial(async () => {
+        set({ session: await change() });
+        await get().refreshContext();
+      });
     }
 
     async function loadSessions(cwd: string): Promise<void> {
@@ -128,6 +159,8 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       session: null,
       sessions: [],
       providers: [],
+      models: [],
+      contextUsage: null,
       busy: false,
       error: null,
       paletteOpen: false,
@@ -162,7 +195,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       },
 
       onDisconnected() {
-        set({ connected: false });
+        set({ connected: false, contextUsage: null });
       },
 
       async addProject() {
@@ -255,6 +288,83 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         } catch {
           // The indicator keeps the last known state.
         }
+      },
+
+      async refreshModels() {
+        if (!get().connected) {
+          return;
+        }
+        try {
+          const { models } = await api.model.list({});
+          set({ models });
+        } catch (error) {
+          set({ error: describe(error) });
+        }
+      },
+
+      async refreshContext() {
+        if (get().session === null || !get().connected) {
+          return;
+        }
+        const sessionId = get().session?.sessionId;
+        try {
+          const usage = await api.context.usage();
+          if (get().session?.sessionId === sessionId) {
+            set({ contextUsage: usage });
+          }
+        } catch {
+          // The ring keeps the last known value.
+        }
+      },
+
+      requestProviderSwitch(provider) {
+        const session = get().session;
+        if (session === null || session.provider === provider) {
+          return;
+        }
+        set({
+          confirm: {
+            title: `Переключиться на ${provider}?`,
+            message:
+              'Смена провайдера начинает новую сессию с его моделью по умолчанию. Текущая сессия сохранится в «Недавних».',
+            confirmLabel: 'Переключить',
+            danger: false,
+            onConfirm: async () => {
+              if (!get().connected) {
+                return;
+              }
+              await serial(async () => {
+                set({ models: [] });
+                await openSession(await api.provider.switch({ provider }));
+              });
+            },
+          },
+        });
+      },
+
+      async switchModel(model) {
+        if (get().session?.model === model) {
+          return;
+        }
+        await changeSession(() => api.model.switch({ model }));
+      },
+
+      async setMode(mode) {
+        if (get().session?.mode === mode) {
+          return;
+        }
+        await changeSession(() => api.mode.set({ mode }));
+      },
+
+      async setThinking(enabled) {
+        await changeSession(async () => {
+          const result = await api.thinking.toggle({ enabled });
+          const session = get().session;
+          if (session === null) {
+            throw new Error('Нет активной сессии');
+          }
+          return { ...session, thinkingEnabled: result.enabled };
+        });
       },
 
       togglePin(sessionId) {

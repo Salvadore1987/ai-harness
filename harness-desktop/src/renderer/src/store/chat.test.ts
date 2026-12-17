@@ -110,6 +110,7 @@ function fakeWorkspace(): { store: WorkspaceStore; refreshes: () => number } {
       refreshes++;
       return Promise.resolve();
     },
+    refreshContext: () => Promise.resolve(),
   }));
   return {
     store: store as unknown as WorkspaceStore,
@@ -349,6 +350,34 @@ describe('chat store', () => {
     // Assert
     expect(harness.saved).toEqual([]);
     expect(chat.getState().notice).toBeNull();
+  });
+
+  it('saves to a path given by /save without the dialog, relative to the project', async () => {
+    // Arrange
+    harness.saveDialogPath = null;
+
+    // Act
+    await chat.getState().saveAnswer('notes/a.md');
+    await chat.getState().saveAnswer('/tmp/b.md');
+
+    // Assert
+    expect(harness.saved).toEqual(['/project/notes/a.md', '/tmp/b.md']);
+  });
+
+  it('adds slash command output to the feed', () => {
+    // Arrange
+    const lines = ['● ollama', '○ anthropic'];
+
+    // Act
+    chat.getState().addInfo('Провайдеры', lines);
+
+    // Assert
+    expect(chat.getState().entries.at(-1)).toMatchObject({
+      kind: 'info',
+      tone: 'info',
+      title: 'Провайдеры',
+      lines,
+    });
   });
 
   it('copies the answer text without thinking and tools', async () => {

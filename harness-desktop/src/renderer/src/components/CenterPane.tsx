@@ -1,6 +1,7 @@
 import { FolderPlus, X } from 'lucide-react';
 import { useConnection } from '../store/connection';
 import { useWorkspace, workspace } from '../store';
+import { shortModelName } from '../lib/models';
 import { ChatView } from './chat/ChatView';
 import { Composer } from './chat/Composer';
 import { ConnectionStatus } from './ConnectionStatus';
@@ -73,8 +74,10 @@ export function CenterPane() {
               session === null ? null : (
                 <>
                   Проект <span className="font-mono text-fg-soft">{project.name}</span>, модель{' '}
-                  <span className="font-mono text-fg-soft">{session.model}</span> через{' '}
-                  {session.provider}, режим {session.mode}.
+                  <span className="font-mono text-fg-soft" title={session.model}>
+                    {shortModelName(session.model)}
+                  </span>{' '}
+                  через {session.provider}, режим {session.mode}.
                 </>
               )
             }
