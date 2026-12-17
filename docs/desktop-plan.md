@@ -235,14 +235,46 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
    бинарника, `restart()`. Вручную: с настоящим native-бинарником `initialize` →
    `provider.list` → `shutdown`; собранное приложение поднимает harness и гасит его при выходе.
 
-7. **Electron: layout и сайдбар.**
-   - [ ] Три колонки, ширина боковых меняется перетаскиванием и запоминается.
-   - [ ] Проекты: добавление через диалог выбора папки, хранение в `userData`, активный
+7. ✅ **Electron: layout и сайдбар.**
+   - ✅ Три колонки, ширина боковых меняется перетаскиванием и запоминается.
+   - ✅ Проекты: добавление через диалог выбора папки, хранение в `userData`, активный
      проект задаёт `cwd`.
-   - [ ] Новая сессия (`⌘N`), «Недавние» из `session.list`, «Закреплённые» (хранит клиент),
+   - ✅ Новая сессия (`⌘N`), «Недавние» из `session.list`, «Закреплённые» (хранит клиент),
      меню `…`: закрепить, переименовать локально, удалить.
-   - [ ] Поиск и палитра команд (`⌘K`).
-   - [ ] Индикатор провайдера и его доступности, кнопка настроек.
+   - ✅ Поиск и палитра команд (`⌘K`).
+   - ✅ Индикатор провайдера и его доступности, кнопка настроек.
+
+   *Итог и отличия от плана:* **Протокол:** добавлен `session.delete {sessionId} →
+   {sessionId}` — в протоколе было только `session.purge`, а «Удалить» в меню должно удалять
+   сессию с диска. В application — `DeleteSessionCommand`, `DeleteSessionUseCase`,
+   `DeleteSessionService` (через существующий `SessionCatalogPort.delete`) и
+   `ActiveSessionDeletionException` с новым кодом `300006`; в `in/rpc` — `SessionDeleteMethod`
+   (под `withIdleState`, как `session.purge`), DTO в `NativeHintsConfig`, текст ошибки в
+   `RpcSessionErrorHandler`. Тесты: `SessionServicesTest` (+3), `RpcSessionMethodsTest` (+4);
+   Java-тестов 530 (+7). Клиент удаляет текущую сессию так: сначала `session.start`, потом
+   `session.delete`. **Клиент:** настройки (`Prefs`: проекты, активный проект, закрепления,
+   локальные названия, ширины колонок) хранит main в `userData/harness-desktop.json`
+   (`PrefsFile`: запись через временный файл и очередь, чтение через `normalizePrefs`, которая
+   отбрасывает битые записи и зажимает ширины). Preload получил `prefs.load/save` и
+   `dialog.pickDirectory`. Состояние renderer — `createWorkspaceStore(api)` на
+   `zustand/vanilla`: API передаётся параметром, поэтому стор тестируется на фейке. Смены
+   сессии идут последовательно (очередь), ошибки harness показываются плашкой в центре. Выбор
+   проекта сразу делает `session.start`: сессия попадает в каталог только с первым сообщением,
+   так что пустых записей в «Недавних» не появляется. После перезапуска harness открытая сессия
+   продолжается через `session.resume`, если её уже сохранили, иначе начинается новая.
+   «Закреплённые» показываются для активного проекта; закрепление удалённой сессии снимается
+   при обновлении списка. Переименование — поле прямо в строке (Enter/Esc/blur). Удаление
+   сессии и `/purge` — через диалог подтверждения. Палитра `⌘K`: команды (новая сессия,
+   добавить проект, `/purge`, перезапуск harness), другие проекты, сессии проекта; поиск по
+   всем словам без учёта регистра и `ё`, стрелки, Enter, Esc. Горячие клавиши сопоставляются по
+   `event.code`, поэтому работают и в русской раскладке. Разделители колонок — `role="separator"`,
+   двигаются и мышью, и стрелками; ширина сохраняется по окончании перетаскивания. Список
+   сессий обновляется, когда окно получает фокус (сессии могли появиться из CLI). В проекте
+   есть пункт «Убрать из списка» (папка и сессии на диске остаются). Кнопка настроек пока
+   неактивна — окно настроек в шаге 10; правая панель — заглушка до шага 10. Добавлен
+   `lucide-react`. Тестов Vitest 57 (+31): `prefs` (6), `PrefsFile` (3), `sessions` (3),
+   `palette` (3), `time` (3), стор (13). Вручную: собранное приложение с native-бинарником
+   показывает проекты и реальные сессии, палитру и меню сессии.
 
 8. **Electron: чат.**
    - [ ] Стриминг ответа, markdown (`react-markdown` + `remark-gfm`), блоки кода с Shiki,
@@ -335,6 +367,7 @@ interface SessionSummary {        // SessionSummaryResult
 | `session.list` | `{cwd}` | `{sessions: SessionSummary[]}`, свежие сверху | `ListSessionsQuery` |
 | `session.history` | `{sessionId}` | `{messages: HistoryMessage[]}` | `GetSessionHistoryQuery` |
 | `session.purge` | `{cwd}` | `{deletedCount}` | `PurgeSessionsUseCase` (текущая сессия сохраняется) |
+| `session.delete` | `{sessionId}` | `{sessionId}` | `DeleteSessionUseCase` (текущую сессию удалить нельзя — `300006`) |
 | `session.compact` | — | `Compaction` | `CompactSessionUseCase` |
 | `turn.send` | `{text}` | `{turnId}` | chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`; `@путь` разворачивает `FileMentionExpander` |
 | `turn.cancel` | `{turnId}` | `{cancelled: boolean}` | `CancelTurnUseCase` |
@@ -370,6 +403,8 @@ interface SessionSummary {        // SessionSummaryResult
   `session.start` с `agent` на такой модели — ошибка `-32602`.
 - `model.running` у Anthropic возвращает пустой список, `model.stop` — ошибку `300005`.
 - `session.history` неизвестной сессии — `300003`; `sessionId` не UUID — `-32602`.
+- `session.delete` работает и без начатой сессии; неизвестная сессия — `300003`, `sessionId` не
+  UUID — `-32602`, текущая сессия — `300006`. Во время хода — `200002`.
 
 ```ts
 interface ProviderSummary { provider: Provider; available: boolean; active: boolean; defaultModel: string }
@@ -427,6 +462,7 @@ interface HistoryMessage {
 | `300003` | Сессия не найдена |
 | `300004` | Нет ответа для сохранения |
 | `300005` | Модель не загружена (`model.stop`) |
+| `300006` | Текущую сессию удалить нельзя (`session.delete`) |
 | `500001` | Провайдер недоступен по сети |
 | `500002` | Ошибка ответа LLM |
 | `500003` | Провайдер недоступен (нет ключа, нет модуля) |

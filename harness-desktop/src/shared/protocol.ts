@@ -109,6 +109,7 @@ export interface RequestMap {
   'session.list': { params: { cwd?: string }; result: { sessions: SessionSummary[] } };
   'session.history': { params: { sessionId: string }; result: { messages: HistoryMessage[] } };
   'session.purge': { params: { cwd: string }; result: { deletedCount: number } };
+  'session.delete': { params: { sessionId: string }; result: { sessionId: string } };
   'session.compact': { params: undefined; result: Compaction };
   'turn.send': { params: { text: string }; result: { turnId: string } };
   'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
@@ -143,6 +144,7 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'session.list',
   'session.history',
   'session.purge',
+  'session.delete',
   'session.compact',
   'turn.send',
   'turn.cancel',
@@ -228,6 +230,7 @@ export const RpcErrorCode = {
   SESSION_NOT_FOUND: 300003,
   NOTHING_TO_SAVE: 300004,
   MODEL_NOT_LOADED: 300005,
+  SESSION_IN_USE: 300006,
   PROVIDER_UNREACHABLE: 500001,
   LLM_RESPONSE_ERROR: 500002,
   PROVIDER_UNAVAILABLE: 500003,

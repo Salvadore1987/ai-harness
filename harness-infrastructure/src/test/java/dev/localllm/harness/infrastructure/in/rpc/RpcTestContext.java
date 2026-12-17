@@ -35,6 +35,7 @@ import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.DeleteSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
@@ -80,6 +81,7 @@ import dev.localllm.harness.infrastructure.in.rpc.method.ModelSwitchMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ProviderListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ProviderSwitchMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionCompactMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionDeleteMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionHistoryMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionPurgeMethod;
@@ -210,6 +212,7 @@ final class RpcTestContext {
             new GetSessionHistoryQueryService(catalog, conversation, applicationMapper), mapper),
         new SessionPurgeMethod(
             new PurgeSessionsService(catalog, applicationMapper), connection, mapper),
+        new SessionDeleteMethod(new DeleteSessionService(catalog), connection, mapper),
         new SessionCompactMethod(new CompactSessionService(compactor, applicationMapper),
             connection, mapper),
         new ProviderListMethod(listProviders, connection, mapper),

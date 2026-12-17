@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { IpcChannel, type IpcResponse } from '../shared/api';
+import { normalizePrefs, type Prefs } from '../shared/prefs';
 import {
   HarnessRpcError,
   RpcErrorCode,
@@ -10,6 +11,7 @@ import {
 } from '../shared/protocol';
 import { HarnessProcess } from './harness-process';
 import { loginShellEnv } from './login-env';
+import { PrefsFile } from './prefs-file';
 import { createMainWindow, hardenSession } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -91,6 +93,27 @@ function registerIpc(): void {
     if (fromMainWindow(event) && harness !== null) {
       await harness.restart();
     }
+  });
+
+  const prefs = new PrefsFile(join(app.getPath('userData'), 'harness-desktop.json'));
+  ipcMain.handle(IpcChannel.PREFS_LOAD, (event): Promise<Prefs> =>
+    fromMainWindow(event) ? prefs.load() : Promise.resolve(normalizePrefs(undefined)),
+  );
+  ipcMain.handle(IpcChannel.PREFS_SAVE, async (event, value: unknown): Promise<void> => {
+    if (fromMainWindow(event)) {
+      await prefs.save(value);
+    }
+  });
+  ipcMain.handle(IpcChannel.PICK_DIRECTORY, async (event): Promise<string | null> => {
+    if (!fromMainWindow(event) || mainWindow === null) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Папка проекта',
+      buttonLabel: 'Добавить',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 }
 
