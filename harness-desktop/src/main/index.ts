@@ -29,6 +29,7 @@ import {
   type NotificationMap,
 } from '../shared/protocol';
 import { resolveBinary } from './binary';
+import { chatsDirectory, ensureChatsDirectory } from './chats';
 import { HarnessProcess } from './harness-process';
 import { loginShellEnv } from './login-env';
 import { PrefsFile } from './prefs-file';
@@ -55,9 +56,30 @@ let harness: HarnessProcess | null = null;
 let quitting = false;
 /** Environment of the login shell, read once at startup: the harness gets the API key from it. */
 let harnessEnv: NodeJS.ProcessEnv = process.env;
+/** The login shell's environment once it is read; set when the app is ready. */
+let harnessEnvReady: Promise<NodeJS.ProcessEnv> = Promise.resolve(process.env);
+/** Folder of the chats, created once the environment of the harness is known. */
+let chatsFolder: Promise<string> | null = null;
 /** MCP servers of the running process: the first states arrive before the renderer listens. */
 let mcpServers: McpServerStatus[] = [];
 let prefsFile: PrefsFile | null = null;
+
+/**
+ * Folder of the chats from the environment the harness runs with. A failed `mkdir` is only logged:
+ * the harness then reports the missing folder when a chat starts.
+ */
+function chatsStore(): Promise<string> {
+  chatsFolder ??= harnessEnvReady.then(async (env) => {
+    const path = chatsDirectory(env, app.getPath('home'));
+    try {
+      return await ensureChatsDirectory(path);
+    } catch (error) {
+      console.warn(`[chats] cannot create ${path}: ${String(error)}`);
+      return path;
+    }
+  });
+  return chatsFolder;
+}
 
 /** Settings file in `userData`, created once the app is ready. */
 function prefsStore(): PrefsFile {
@@ -155,6 +177,9 @@ function registerIpc(): void {
   });
   ipcMain.handle(IpcChannel.MCP_SERVERS, (event): McpServerStatus[] =>
     fromMainWindow(event) ? mcpServers : [],
+  );
+  ipcMain.handle(IpcChannel.CHATS_DIRECTORY, (event): Promise<string | null> =>
+    fromMainWindow(event) ? chatsStore() : Promise.resolve(null),
   );
 
   const prefs = prefsStore();
@@ -288,7 +313,7 @@ function openWindow(): void {
 }
 
 async function startHarness(): Promise<void> {
-  harnessEnv = skipLoginShell ? process.env : await loginShellEnv(process.env);
+  harnessEnv = await harnessEnvReady;
   const { path: command } = harnessBinary(await prefsStore().load());
   harness = new HarnessProcess(
     {
@@ -327,6 +352,8 @@ app.enableSandbox();
 
 void app.whenReady().then(() => {
   hardenSession(devServerUrl);
+  harnessEnvReady = skipLoginShell ? Promise.resolve(process.env) : loginShellEnv(process.env);
+  void chatsStore();
   registerIpc();
   openWindow();
   void startHarness();

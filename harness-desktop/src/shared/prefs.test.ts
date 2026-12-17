@@ -67,6 +67,44 @@ describe('normalizePrefs', () => {
     expect(prefs.activeProject).toBeNull();
   });
 
+  it('keeps expanded projects that are in the list, once each', () => {
+    // Arrange
+    const raw = {
+      projects: [{ path: '/a' }, { path: '/b' }, { path: '/c' }],
+      activeProject: '/a',
+      expandedProjects: ['/c', '/gone', '/b', '/c', 7, ''],
+    };
+
+    // Act
+    const prefs = normalizePrefs(raw);
+
+    // Assert
+    expect(prefs.expandedProjects).toEqual(['/c', '/b']);
+  });
+
+  it('keeps an empty list of expanded projects even with an active project', () => {
+    // Arrange
+    const raw = { projects: [{ path: '/a' }], activeProject: '/a', expandedProjects: [] };
+
+    // Act
+    const prefs = normalizePrefs(raw);
+
+    // Assert
+    expect(prefs.expandedProjects).toEqual([]);
+  });
+
+  it('expands the active project of settings written before the field existed', () => {
+    // Arrange
+    const withProject = { projects: [{ path: '/a' }, { path: '/b' }], activeProject: '/b' };
+    const withoutProject = { projects: [{ path: '/a' }], activeProject: null };
+
+    // Act
+    const migrated = [normalizePrefs(withProject), normalizePrefs(withoutProject)];
+
+    // Assert
+    expect(migrated.map((prefs) => prefs.expandedProjects)).toEqual([['/b'], []]);
+  });
+
   it('clamps column widths into their bounds', () => {
     // Arrange
     const raw = { layout: { leftWidth: 10, rightWidth: 9999, rightVisible: false } };

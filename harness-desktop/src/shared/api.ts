@@ -87,6 +87,11 @@ export interface HarnessApi {
    * may be listening.
    */
   mcpServers(): Promise<McpServerStatus[]>;
+  /**
+   * Absolute path of the chats folder, `<HARNESS_HOME>/chats`: the `cwd` of sessions without a
+   * project. Main creates it at startup.
+   */
+  chatsDirectory(): Promise<string>;
 
   /** Client settings kept in `userData`: projects, pins, local titles, layout. */
   prefs: {
@@ -200,6 +205,7 @@ export const IpcChannel = {
   RESTART: 'harness:restart',
   BINARY: 'harness:binary',
   MCP_SERVERS: 'harness:mcp-servers',
+  CHATS_DIRECTORY: 'harness:chats-directory',
   PREFS_LOAD: 'prefs:load',
   PREFS_SAVE: 'prefs:save',
   PICK_DIRECTORY: 'dialog:pick-directory',
