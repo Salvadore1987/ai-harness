@@ -136,11 +136,11 @@ frontmatter, кроме `name` и `description` (читаются, но игно
 
 ## Задачи
 
-0. [ ] **План и ADR.**
-   - [ ] `docs/assistant-context-plan.md` — этот план.
-   - [ ] `docs/adr/ADR-008-long-term-memory.md`.
-   - [ ] `docs/adr/ADR-009-session-export.md`; ссылка из ADR-004.
-   - [ ] `docs/adr/ADR-010-project-rules-and-skills.md`: `INIT.md`, skills, сборщик промпта,
+0. ✅ **План и ADR.**
+   - ✅ `docs/assistant-context-plan.md` — этот план.
+   - ✅ `docs/adr/ADR-008-long-term-memory.md`.
+   - ✅ `docs/adr/ADR-009-session-export.md`; ссылка из ADR-004.
+   - ✅ `docs/adr/ADR-010-project-rules-and-skills.md`: `INIT.md`, skills, сборщик промпта,
      узкий цикл инструментов в `chat`.
 
 1. [ ] **Экспорт сессии в Markdown (Java, CLI, RPC).**
