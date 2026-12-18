@@ -90,6 +90,9 @@ test('lists chats and project sessions in their sections and keeps them after a 
   await expect(first.page.getByText(ANSWER)).toBeVisible();
   await first.page.getByRole('button', { name: 'Новый чат' }).click();
   await expect(first.page.getByRole('heading', { level: 1 })).toHaveText('Новый чат');
+  await expect(
+    first.page.getByRole('region', { name: 'Чаты' }).getByText('Новый чат', { exact: true }),
+  ).toBeVisible();
   await message.fill('Вопрос в чате');
   await message.press('Enter');
   await expect(first.page.getByText(ANSWER)).toBeVisible();

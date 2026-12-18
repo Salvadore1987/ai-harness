@@ -1,7 +1,12 @@
 import { ChevronRight, FolderMinus, Plus, Search, Settings, SquarePen } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import type { Project } from '@shared/prefs';
-import { sidebarSessions, type SessionItem } from '../lib/sessions';
+import {
+  draftPlacement,
+  sidebarSessions,
+  type DraftPlacement,
+  type SessionItem,
+} from '../lib/sessions';
 import { useWorkspace, workspace } from '../store';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
@@ -24,6 +29,8 @@ export function Sidebar() {
       sidebarSessions(sessionsByCwd, prefs.pinned, prefs.titles, chatsDirectory, prefs.projects),
     [sessionsByCwd, prefs.pinned, prefs.titles, chatsDirectory, prefs.projects],
   );
+  const draft = draftPlacement(current, sessionsByCwd, chatsDirectory, prefs.projects);
+  const chatDraft = draft?.project === null ? draft : null;
 
   const sessionRow = (item: SessionItem, showProject = false) => (
     <SessionRow
@@ -75,7 +82,8 @@ export function Sidebar() {
           <h2 id="sidebar-chats" className="px-2.5 py-1 text-xs font-normal text-muted">
             Чаты
           </h2>
-          {groups.chats.length === 0 ? (
+          {chatDraft !== null && <DraftRow draft={chatDraft} />}
+          {groups.chats.length === 0 && chatDraft === null ? (
             <p className="px-2.5 py-1 text-[13px] text-muted">Чатов пока нет</p>
           ) : (
             groups.chats.map((item) => sessionRow(item))
@@ -114,6 +122,7 @@ export function Sidebar() {
               active={project.path === prefs.activeProject}
               connected={connected}
               sessions={groups.projects[project.path] ?? []}
+              draft={draft?.project === project.path ? draft : null}
               hasPinned={groups.pinned.some((item) => item.cwd === project.path)}
               sessionRow={sessionRow}
             />
@@ -146,6 +155,8 @@ interface ProjectGroupProps {
   connected: boolean;
   /** Sessions of the project that are not pinned. */
   sessions: SessionItem[];
+  /** The open session of this project before its first message. */
+  draft: DraftPlacement | null;
   hasPinned: boolean;
   sessionRow: (item: SessionItem) => ReactNode;
 }
@@ -157,6 +168,7 @@ function ProjectGroup({
   active,
   connected,
   sessions,
+  draft,
   hasPinned,
   sessionRow,
 }: ProjectGroupProps) {
@@ -212,7 +224,8 @@ function ProjectGroup({
           aria-label={`Сессии ${project.name}`}
           className="ml-3 flex flex-col gap-0.5 border-l border-border pl-1.5"
         >
-          {sessions.length === 0 ? (
+          {draft !== null && <DraftRow draft={draft} />}
+          {sessions.length === 0 && draft === null ? (
             <p className="px-2.5 py-1 text-[13px] text-muted">
               {hasPinned ? 'Остальные сессии закреплены' : 'Сессий пока нет'}
             </p>
@@ -221,6 +234,19 @@ function ProjectGroup({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The open session that the harness has not stored yet; it becomes a real row after a reply. */
+function DraftRow({ draft }: { draft: DraftPlacement }) {
+  return (
+    <div
+      aria-current="true"
+      className="flex min-h-8 items-center gap-2.5 rounded-lg bg-active pr-1.5 pl-2.5 text-fg"
+    >
+      <SquarePen size={14} aria-hidden="true" className="flex-none text-subtle" />
+      <span className="truncate py-1.5">{draft.title}</span>
     </div>
   );
 }
