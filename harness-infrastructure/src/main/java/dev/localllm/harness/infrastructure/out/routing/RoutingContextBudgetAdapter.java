@@ -24,6 +24,6 @@ public class RoutingContextBudgetAdapter implements ContextBudgetPort {
 
   @Override
   public int contextLength(ProviderId provider, String model) {
-    return registry.available(provider).contextLength(model);
+    return registry.withAvailable(provider, adapters -> adapters.contextLength(model));
   }
 }

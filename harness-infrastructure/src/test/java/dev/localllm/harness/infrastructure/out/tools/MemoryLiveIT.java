@@ -106,7 +106,7 @@ class MemoryLiveIT {
             .toolObjects(new FileTools(), memoryTools).build()),
         McpTestSupport.noServers(), Mappers.getMapper(ToolSpecSpringAiMapper.class), properties);
     InMemoryConversationPort conversation = new InMemoryConversationPort();
-    ChatModelPort chatModel = new RoutingChatModelAdapter(new LlmProviderRegistry(List.of(
+    ChatModelPort chatModel = new RoutingChatModelAdapter(LlmProviderRegistry.of(List.of(
         OllamaTestSupport.providerAdapters(OllamaTestSupport.chatAdapter(BASE_URL), BASE_URL))));
     ConversationCompactor compactor = new ConversationCompactor(conversation, chatModel,
         new ContextMeter(new FixedContextBudgetPort(OllamaTestProperties.NUM_CTX),

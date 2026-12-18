@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
@@ -24,6 +26,9 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   private final FakeChatModelPort chatModel = new FakeChatModelPort();
   private final List<ModelInfo> models;
   private final int contextLength;
+  private @Nullable ProviderKind kind;
+  private @Nullable RuntimeException listFailure;
+  private int closeCount;
 
   /**
    * Creates the fake.
@@ -44,6 +49,37 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   }
 
   /**
+   * Speaks another protocol than the one its id suggests.
+   *
+   * @param ownKind kind of the provider
+   * @return this fake
+   */
+  public FakeLlmProviderAdapters ofKind(ProviderKind ownKind) {
+    this.kind = ownKind;
+    return this;
+  }
+
+  /**
+   * Makes listing the models fail.
+   *
+   * @param failure exception thrown by {@link #listModels}
+   * @return this fake
+   */
+  public FakeLlmProviderAdapters failListingWith(RuntimeException failure) {
+    this.listFailure = failure;
+    return this;
+  }
+
+  /**
+   * Tells how often the provider was closed.
+   *
+   * @return number of {@link #close} calls
+   */
+  public int closeCount() {
+    return closeCount;
+  }
+
+  /**
    * Scripted chat model that answers {@link #stream} and counts {@link #cancelActive} calls.
    *
    * @return chat model
@@ -58,12 +94,16 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   }
 
   /**
-   * Kind of a built-in provider: Anthropic for {@code anthropic}, Ollama for any other id.
+   * Kind set by {@link #ofKind}, else that of a built-in provider: Anthropic for
+   * {@code anthropic}, Ollama for any other id.
    *
    * @return kind
    */
   @Override
   public ProviderKind kind() {
+    if (kind != null) {
+      return kind;
+    }
     return ProviderId.ANTHROPIC.equals(provider) ? ProviderKind.ANTHROPIC : ProviderKind.OLLAMA;
   }
 
@@ -94,6 +134,10 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
 
   @Override
   public List<ModelInfo> listModels() {
+    RuntimeException failure = listFailure;
+    if (failure != null) {
+      throw failure;
+    }
     return models;
   }
 
@@ -105,5 +149,10 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   @Override
   public int contextLength(String model) {
     return contextLength;
+  }
+
+  @Override
+  public void close() {
+    closeCount++;
   }
 }

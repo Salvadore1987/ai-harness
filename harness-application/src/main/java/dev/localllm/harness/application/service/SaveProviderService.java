@@ -15,18 +15,20 @@ import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.model.Secret;
 import dev.localllm.harness.application.port.in.SaveProviderUseCase;
 import dev.localllm.harness.application.port.out.ProviderDefinitionPort;
+import dev.localllm.harness.application.port.out.ProviderRegistryPort;
 import dev.localllm.harness.application.port.out.SecretStorePort;
 
 /**
  * Stores a new or changed provider as the values that differ from its preset; a change without a
  * key keeps the stored one, and a stored provider may take the id of an environment one, which it
- * then replaces.
+ * then replaces. The saved provider is usable at once, without a restart.
  */
 public class SaveProviderService implements SaveProviderUseCase {
 
   private final ProviderConfigurations configurations;
   private final ProviderDefinitionPort definitionPort;
   private final SecretStorePort secretStorePort;
+  private final ProviderRegistryPort registryPort;
 
   /**
    * Creates the service.
@@ -34,12 +36,15 @@ public class SaveProviderService implements SaveProviderUseCase {
    * @param configurations rules of the configurations
    * @param definitionPort stores the configuration
    * @param secretStorePort stores the key
+   * @param registryPort rebuilds the saved provider
    */
   public SaveProviderService(ProviderConfigurations configurations,
-      ProviderDefinitionPort definitionPort, SecretStorePort secretStorePort) {
+      ProviderDefinitionPort definitionPort, SecretStorePort secretStorePort,
+      ProviderRegistryPort registryPort) {
     this.configurations = configurations;
     this.definitionPort = definitionPort;
     this.secretStorePort = secretStorePort;
+    this.registryPort = registryPort;
   }
 
   @Override
@@ -72,6 +77,7 @@ public class SaveProviderService implements SaveProviderUseCase {
       secretStorePort.put(draft.provider(), draft.apiKey());
     }
     definitionPort.save(settings);
+    registryPort.reload(draft.provider());
     return configurations.describe(definition);
   }
 }

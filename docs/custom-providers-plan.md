@@ -183,7 +183,7 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    *Поправка:* `providers.json` хранит `ProviderSettings` — без вида, пустые значения не
    пишутся, неизвестные поля игнорируются; запись без id или шаблона пропускается, но остаётся
    в файле. Тестов 793; `clean check` зелёный.
-6. **Фабрики и динамический реестр.** SPI `LlmProviderFactory` в
+6. ✅ **Фабрики и динамический реестр.** SPI `LlmProviderFactory` в
    `harness-application/port/out`. `harness-adapter:ollama` и `harness-adapter:anthropic`
    переходят с одного бина-фасада на фабрику: настройки экземпляра приходят из
    `ProviderDefinition`, а не из `@ConfigurationProperties` (общие значения по умолчанию —
@@ -191,6 +191,43 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    `providers.json` и встроенных `env`-экземпляров, пересобирает экземпляр при изменении и
    закрывает старый клиент после завершения его хода. ArchUnit: модули адаптеров по-прежнему
    видят только ядро. Live-тесты Ollama и Anthropic зелёные без изменений.
+   *Итог и отличия от плана:* `LlmProviderFactory` даёт не только `create(definition,
+   Optional<Secret>)`, но и шаблоны своего вида и `env`-экземпляр с ключом: через них
+   инфраструктура реализует `ProviderPresetPort` (`ModuleProviderPresetAdapter`) и
+   `EnvironmentProvidersPort` (`ModuleEnvironmentProvidersAdapter`), а свойства модулей остаются
+   внутри модулей. `LlmProviderAdapters` стал `AutoCloseable` (закрытие по умолчанию — ничего).
+   Пересборку запускает новый порт ядра `ProviderRegistryPort.reload(id)`: его вызывают
+   `SaveProviderService` после сохранения и `DeleteProviderService` после удаления (если
+   вернулся `env`-экземпляр с тем же id — встаёт он). Фабрики модулей — `LlmProviderFactories`
+   (два модуля одного вида — ошибка старта). Шаблоны пока минимальные, каталог — шаг 8:
+   `anthropic` (Claude API, ключ обязателен) и `ollama` (сервер Ollama без ключа, модель вводит
+   пользователь). Anthropic: клиент, адаптеры и переводчик ошибок создаются на экземпляр;
+   ключ, адрес и заголовки — из определения, `max-tokens`, `effort` и запасное окно — из
+   `harness.anthropic.*`; бин `AnthropicClient` удалён; окно контекста — API → окно модели в
+   определении → запасное окно экземпляра → свойство модуля. `env`-экземпляр `anthropic` есть,
+   только если задан `ANTHROPIC_API_KEY`; без него `/provider anthropic` подсказывает задать
+   ключ. Ollama: клиенты Spring AI на экземпляр собирает `OllamaClients` из тех же бинов и
+   свойств, что автоконфигурация (`spring.ai.ollama.chat.*`, `init.*`, retry, обработчик
+   ошибок); заголовки определения и ключ (как `Authorization: Bearer`, если своего
+   `Authorization` нет) уходят во все запросы, включая `/api/ps`. `/ps` и `/stop`
+   (`RunningModelsPort`) по-прежнему обслуживают локальный сервер `harness.ollama-base-url`.
+   Реестр создаёт экземпляры лениво, при первом обращении (до него Keychain не читается),
+   по виду и id; экземпляр, вид которого не обслуживает ни один модуль или который не удалось
+   создать (например, не читается ключ), пропускается с предупреждением в логе без ключа.
+   Каждый вызов идёт через «аренду» экземпляра: заменённый экземпляр закрывается после
+   последнего хода на нём, отмена хода уходит именно ему. Для тестов и live-тестов —
+   `LlmProviderRegistry.of(List)` с фиксированными экземплярами. Проверка подключения
+   (`ProviderConnectionPort`) — `FactoryProviderConnectionAdapter`: временный экземпляр через
+   фабрику, список моделей и короткий запрос к модели по умолчанию без инструментов и
+   thinking, затем экземпляр закрывается; ошибки переводятся в `ProviderConnectionException`
+   (`UNREACHABLE`, `CREDENTIALS_REJECTED`, `MODEL_NOT_FOUND`, `FAILED`). Use case'ы
+   определений провайдеров подключены в Spring (`ProviderBeanConfig`); CLI и RPC — шаги 9–10.
+   Тестов 825 (+32: `LlmProviderRegistryTest`, `FactoryProviderConnectionAdapterTest`,
+   `ModuleProviderAdaptersTest`, `AnthropicProviderFactoryIT`, `OllamaProviderFactoryIT`, окна
+   из определения в тестах бюджетов контекста, перезагрузка реестра в тестах сервисов);
+   `clean check`, live (11 прошли, 4 Claude-теста пропущены без ключа), native smoke (11)
+   зелёные. На native-бинарнике без ключа: `--provider anthropic` — «задайте
+   ANTHROPIC_API_KEY», `--provider grok-work` — «такой провайдер не настроен».
 7. **Модуль `harness-adapter:openai`.** Подключение `openai-java` и native-метаданные по итогу
    шага 2 (`--exclude-config` для файла SDK, свой `reachability-metadata.json`, native smoke с
    инструментами); `OpenAiCompatibleFactory`, чат со стримингом и native

@@ -1,22 +1,28 @@
 package dev.localllm.harness.adapter.ollama.fixture;
 
+import java.net.URI;
+import java.util.List;
 import java.util.Map;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.mapstruct.factory.Mappers;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.ai.ollama.management.ModelManagementOptions;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import dev.localllm.harness.adapter.ollama.OllamaChatAdapter;
+import dev.localllm.harness.adapter.ollama.OllamaClients;
 import dev.localllm.harness.adapter.ollama.OllamaContextBudgetAdapter;
 import dev.localllm.harness.adapter.ollama.OllamaErrorTranslator;
 import dev.localllm.harness.adapter.ollama.OllamaModelCatalogAdapter;
 import dev.localllm.harness.adapter.ollama.OllamaProviderAdapters;
+import dev.localllm.harness.adapter.ollama.OllamaProviderFactory;
 import dev.localllm.harness.adapter.ollama.OllamaPsClient;
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties.ToolCallModeType;
-import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.adapter.ollama.mapper.ChatMessageSpringAiMapper;
 import dev.localllm.harness.adapter.ollama.mapper.ChatResponseSpringAiMapper;
 import dev.localllm.harness.adapter.ollama.mapper.ModelInfoOllamaMapper;
@@ -25,6 +31,10 @@ import dev.localllm.harness.adapter.ollama.toolcall.NativeToolCallMode;
 import dev.localllm.harness.adapter.ollama.toolcall.TextJsonToolCallMode;
 import dev.localllm.harness.adapter.ollama.toolcall.ToolBlockParser;
 import dev.localllm.harness.adapter.ollama.toolcall.ToolCallModeResolver;
+import dev.localllm.harness.application.model.ProviderDefinition;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.model.ProviderSource;
 
 /**
  * Builds the Ollama adapters against a given base URL the same way the auto-configuration does.
@@ -62,11 +72,7 @@ public final class OllamaTestSupport {
     OllamaApi api = OllamaApi.builder().baseUrl(baseUrl).build();
     OllamaChatModel chatModel = OllamaChatModel.builder()
         .ollamaApi(api)
-        .options(OllamaChatOptions.builder()
-            .model(MODEL)
-            .numCtx(OllamaTestProperties.NUM_CTX)
-            .keepAlive(KEEP_ALIVE)
-            .build())
+        .options(defaultOptions())
         .build();
     return new OllamaChatAdapter(
         ChatClient.builder(chatModel),
@@ -98,11 +104,46 @@ public final class OllamaTestSupport {
    */
   public static OllamaProviderAdapters providerAdapters(
       OllamaChatAdapter chatAdapter, String baseUrl) {
-    OllamaProperties properties = OllamaTestProperties.create(baseUrl);
-    return new OllamaProviderAdapters(chatAdapter, catalogAdapter(baseUrl),
-        new OllamaContextBudgetAdapter(new OllamaPsClient(RestClient.builder(), properties),
-            properties),
-        properties);
+    return new OllamaProviderAdapters(definition(baseUrl), chatAdapter, catalogAdapter(baseUrl),
+        new OllamaContextBudgetAdapter(new OllamaPsClient(RestClient.builder(), baseUrl),
+            List.of(), OllamaTestProperties.NUM_CTX));
+  }
+
+  /**
+   * The provider {@code ollama} of the environment at the given address.
+   *
+   * @param baseUrl Ollama address
+   * @return its configuration
+   */
+  public static ProviderDefinition definition(String baseUrl) {
+    return new ProviderDefinition(ProviderId.OLLAMA, OllamaProviderFactory.DISPLAY_NAME,
+        ProviderKind.OLLAMA, null, URI.create(baseUrl), MODEL, List.of(), Map.of(), null,
+        ProviderSource.ENVIRONMENT, null);
+  }
+
+  /**
+   * Factory of the Ollama providers whose environment server is at the given address, with the
+   * chat defaults of the tests.
+   *
+   * @param baseUrl address of the environment server
+   * @return the factory
+   */
+  public static OllamaProviderFactory factory(String baseUrl) {
+    OllamaClients clients = new OllamaClients(RestClient.builder(), WebClient.builder(), null,
+        OllamaTestSupport::defaultOptions, ObservationRegistry.NOOP,
+        ModelManagementOptions.defaults(), null);
+    return new OllamaProviderFactory(OllamaTestProperties.create(baseUrl), clients,
+        Mappers.getMapper(ChatResponseSpringAiMapper.class),
+        Mappers.getMapper(ModelInfoOllamaMapper.class),
+        toolCallModes(Map.of("codellama", ToolCallModeType.TEXT_JSON)));
+  }
+
+  private static OllamaChatOptions defaultOptions() {
+    return OllamaChatOptions.builder()
+        .model(MODEL)
+        .numCtx(OllamaTestProperties.NUM_CTX)
+        .keepAlive(KEEP_ALIVE)
+        .build();
   }
 
   /**
@@ -126,6 +167,6 @@ public final class OllamaTestSupport {
    * @return the translator
    */
   public static OllamaErrorTranslator translator(String baseUrl) {
-    return new OllamaErrorTranslator(OllamaTestProperties.create(baseUrl));
+    return new OllamaErrorTranslator(ProviderId.OLLAMA, baseUrl);
   }
 }

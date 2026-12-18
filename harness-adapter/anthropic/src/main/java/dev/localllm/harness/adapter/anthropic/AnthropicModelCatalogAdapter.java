@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 
 import com.anthropic.client.AnthropicClient;
-import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.adapter.anthropic.mapper.ModelInfoAnthropicMapper;
 import dev.localllm.harness.application.model.ModelInfo;
@@ -12,7 +11,6 @@ import dev.localllm.harness.application.model.ModelInfo;
 /**
  * Reads the Claude models of the account from the Models API ({@code GET /v1/models}).
  */
-@Component
 public class AnthropicModelCatalogAdapter {
 
   private final AnthropicClient client;

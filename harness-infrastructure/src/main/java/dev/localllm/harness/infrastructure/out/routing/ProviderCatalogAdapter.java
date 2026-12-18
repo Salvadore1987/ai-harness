@@ -9,7 +9,7 @@ import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.infrastructure.out.routing.mapper.ProviderInfoMapper;
 
 /**
- * Describes the providers whose modules are on the classpath.
+ * Describes the providers of this run, stored and of the environment.
  */
 @Component
 public class ProviderCatalogAdapter implements ProviderCatalogPort {

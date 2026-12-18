@@ -40,6 +40,7 @@ import dev.localllm.harness.application.fixture.FakeProviderConnectionPort;
 import dev.localllm.harness.application.fixture.FakeProviderPresetPort;
 import dev.localllm.harness.application.fixture.InMemoryProviderDefinitionPort;
 import dev.localllm.harness.application.fixture.InMemorySecretStorePort;
+import dev.localllm.harness.application.fixture.RecordingProviderRegistryPort;
 import dev.localllm.harness.application.mapper.ProviderConfigurationMapper;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
@@ -69,14 +70,15 @@ class ProviderConfigurationServicesTest {
   private final FakeProviderPresetPort presets = new FakeProviderPresetPort(
       FakeProviderPresetPort.CLAUDE, FakeProviderPresetPort.REMOTE_OLLAMA);
   private final FakeProviderConnectionPort connection = new FakeProviderConnectionPort();
+  private final RecordingProviderRegistryPort registry = new RecordingProviderRegistryPort();
   private final ProviderConfigurationMapper mapper =
       Mappers.getMapper(ProviderConfigurationMapper.class);
   private final ProviderConfigurations configurations =
       new ProviderConfigurations(stored, environment, secrets, presets, mapper);
   private final SaveProviderService save =
-      new SaveProviderService(configurations, stored, secrets);
+      new SaveProviderService(configurations, stored, secrets, registry);
   private final DeleteProviderService delete =
-      new DeleteProviderService(configurations, stored, secrets, mapper);
+      new DeleteProviderService(configurations, stored, secrets, registry, mapper);
   private final TestProviderService test =
       new TestProviderService(configurations, connection, mapper);
   private final ListProviderDefinitionsQueryService list =
@@ -102,6 +104,7 @@ class ProviderConfigurationServicesTest {
         secret -> assertThat(secret.reveal()).isEqualTo(WORK_KEY));
     assertThat(stored.find(CLAUDE_WORK)).hasValue(new ProviderSettings(CLAUDE_WORK, "anthropic",
         null, null, null, List.of(), Map.of(), null));
+    assertThat(registry.reloaded()).containsExactly(CLAUDE_WORK);
   }
 
   @Test
@@ -240,6 +243,7 @@ class ProviderConfigurationServicesTest {
     // Act & Assert
     assertProblem(() -> save.execute(command), Problem.KEY_REQUIRED);
     assertThat(stored.findAll()).isEmpty();
+    assertThat(registry.reloaded()).isEmpty();
   }
 
   @Test
@@ -391,6 +395,7 @@ class ProviderConfigurationServicesTest {
     assertThat(result).isEqualTo(new DeletedProviderResult(CLAUDE_WORK, false));
     assertThat(stored.findAll()).isEmpty();
     assertThat(secrets.find(CLAUDE_WORK)).isEmpty();
+    assertThat(registry.reloaded()).containsExactly(CLAUDE_WORK, CLAUDE_WORK);
   }
 
   @Test
@@ -405,6 +410,7 @@ class ProviderConfigurationServicesTest {
         .extracting("code").isEqualTo(ActiveProviderDeletionException.CODE);
     assertThat(stored.find(CLAUDE_WORK)).isPresent();
     assertThat(secrets.find(CLAUDE_WORK)).isPresent();
+    assertThat(registry.reloaded()).containsExactly(CLAUDE_WORK);
   }
 
   @Test

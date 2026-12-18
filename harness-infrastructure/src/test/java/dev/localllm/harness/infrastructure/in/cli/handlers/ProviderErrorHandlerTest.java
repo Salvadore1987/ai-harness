@@ -27,6 +27,19 @@ class ProviderErrorHandlerTest {
   }
 
   @Test
+  void describe_AnthropicMissingFromTheEnvironment_AsksToSetTheKey() {
+    // Arrange
+    ProviderUnavailableException error =
+        new ProviderUnavailableException(ProviderId.ANTHROPIC, null);
+
+    // Act
+    String message = handler.describe(error);
+
+    // Assert
+    assertThat(message).isEqualTo("Провайдер anthropic недоступен: задайте ANTHROPIC_API_KEY");
+  }
+
+  @Test
   void describe_ProviderThatIsNotConfigured_SaysSo() {
     // Arrange
     ProviderUnavailableException error =

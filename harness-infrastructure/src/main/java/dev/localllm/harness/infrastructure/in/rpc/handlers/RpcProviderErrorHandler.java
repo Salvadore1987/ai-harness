@@ -28,7 +28,10 @@ public class RpcProviderErrorHandler implements RpcExceptionHandler {
     String prefix = "Провайдер " + provider + " недоступен";
     ProviderKind kind = unavailable.getKind();
     if (kind == null) {
-      return prefix + ": такой провайдер не настроен";
+      // Without its key the environment has no Claude API provider at all.
+      return ProviderId.ANTHROPIC.equals(provider)
+          ? prefix + ": задайте ANTHROPIC_API_KEY в окружении"
+          : prefix + ": такой провайдер не настроен";
     }
     return switch (kind) {
       case ANTHROPIC -> switch (unavailable.getReason()) {

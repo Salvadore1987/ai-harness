@@ -4,52 +4,49 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import org.springframework.stereotype.Component;
-
-import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
-import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
 /**
- * The Ollama provider: chat, installed models and loaded context windows of the local server.
+ * One Ollama provider: chat, installed models and loaded context windows of its server.
  *
  * <p>Ollama is always available; whether the server answers is found out on the first request.
  */
-@Component
 public class OllamaProviderAdapters implements LlmProviderAdapters {
 
+  private final ProviderDefinition definition;
   private final OllamaChatAdapter chatAdapter;
   private final OllamaModelCatalogAdapter catalogAdapter;
   private final OllamaContextBudgetAdapter contextBudgetAdapter;
-  private final String defaultModel;
 
   /**
    * Creates the provider.
    *
+   * @param definition configuration of the provider
    * @param chatAdapter streams answers
    * @param catalogAdapter installed models
    * @param contextBudgetAdapter context window of loaded models
-   * @param properties Ollama settings with the start model
    */
   public OllamaProviderAdapters(
+      ProviderDefinition definition,
       OllamaChatAdapter chatAdapter,
       OllamaModelCatalogAdapter catalogAdapter,
-      OllamaContextBudgetAdapter contextBudgetAdapter,
-      OllamaProperties properties) {
+      OllamaContextBudgetAdapter contextBudgetAdapter) {
+    this.definition = definition;
     this.chatAdapter = chatAdapter;
     this.catalogAdapter = catalogAdapter;
     this.contextBudgetAdapter = contextBudgetAdapter;
-    this.defaultModel = properties.model();
   }
 
   @Override
   public ProviderId provider() {
-    return ProviderId.OLLAMA;
+    return definition.provider();
   }
 
   @Override
@@ -59,7 +56,7 @@ public class OllamaProviderAdapters implements LlmProviderAdapters {
 
   @Override
   public String displayName() {
-    return "Ollama";
+    return definition.displayName();
   }
 
   @Override
@@ -69,7 +66,7 @@ public class OllamaProviderAdapters implements LlmProviderAdapters {
 
   @Override
   public String defaultModel() {
-    return defaultModel;
+    return definition.defaultModel();
   }
 
   @Override

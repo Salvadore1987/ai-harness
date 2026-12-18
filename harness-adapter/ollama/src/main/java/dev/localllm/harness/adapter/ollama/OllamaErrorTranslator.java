@@ -6,12 +6,10 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
-import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.application.exception.HarnessException;
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
@@ -26,8 +24,9 @@ import dev.localllm.harness.application.model.ProviderKind;
  * blocking calls go through {@code RestClient} with the Spring AI error handler and fail with
  * {@code ResourceAccessException} or an {@code AiException} whose message starts with the status
  * code.
+ *
+ * <p>Each provider has its own translator, so the errors name the provider and its address.
  */
-@Component
 public class OllamaErrorTranslator {
 
   /**
@@ -37,15 +36,18 @@ public class OllamaErrorTranslator {
   private static final Pattern NOT_FOUND_MESSAGE =
       Pattern.compile("^(HTTP )?" + HttpStatus.NOT_FOUND.value() + " - ");
 
+  private final ProviderId provider;
   private final String baseUrl;
 
   /**
    * Creates the translator.
    *
-   * @param properties Ollama settings with the server address
+   * @param provider provider whose requests failed
+   * @param baseUrl address of its server
    */
-  public OllamaErrorTranslator(OllamaProperties properties) {
-    this.baseUrl = properties.ollamaBaseUrl();
+  public OllamaErrorTranslator(ProviderId provider, String baseUrl) {
+    this.provider = provider;
+    this.baseUrl = baseUrl;
   }
 
   /**
@@ -57,20 +59,19 @@ public class OllamaErrorTranslator {
    */
   public HarnessException translateStreamFailure(Throwable error, String model) {
     if (isConnectionFailure(error)) {
-      return new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, baseUrl, error);
+      return new LlmUnavailableException(provider, ProviderKind.OLLAMA, baseUrl, error);
     }
     WebClientResponseException response = findCause(error, WebClientResponseException.class);
     if (response != null && response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
-      return new ModelNotFoundException(ProviderId.OLLAMA, ProviderKind.OLLAMA, model);
+      return new ModelNotFoundException(provider, ProviderKind.OLLAMA, model);
     }
     if (response != null) {
-      return new LlmResponseException(ProviderId.OLLAMA, ProviderKind.OLLAMA,
+      return new LlmResponseException(provider, ProviderKind.OLLAMA,
           "Ollama answered " + response.getStatusCode().value() + ": "
               + response.getResponseBodyAsString(), error);
     }
     return new LlmResponseException(
-        ProviderId.OLLAMA, ProviderKind.OLLAMA, "Ollama stream failed: " + error.getMessage(),
-            error);
+        provider, ProviderKind.OLLAMA, "Ollama stream failed: " + error.getMessage(), error);
   }
 
   /**
@@ -81,11 +82,10 @@ public class OllamaErrorTranslator {
    */
   public HarnessException translateRestFailure(Throwable error) {
     if (isConnectionFailure(error)) {
-      return new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, baseUrl, error);
+      return new LlmUnavailableException(provider, ProviderKind.OLLAMA, baseUrl, error);
     }
     return new LlmResponseException(
-        ProviderId.OLLAMA, ProviderKind.OLLAMA, "Ollama request failed: " + error.getMessage(),
-            error);
+        provider, ProviderKind.OLLAMA, "Ollama request failed: " + error.getMessage(), error);
   }
 
   /**

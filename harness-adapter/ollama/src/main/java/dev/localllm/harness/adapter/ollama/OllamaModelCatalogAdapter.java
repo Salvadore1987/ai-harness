@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.ai.ollama.api.OllamaApi;
-import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties.ToolCallModeType;
 import dev.localllm.harness.adapter.ollama.mapper.ModelInfoOllamaMapper;
@@ -22,7 +21,6 @@ import dev.localllm.harness.application.model.ModelInfo;
  * {@link ModelCapability#TOOLS} capability even if it has no native tool calling: the harness
  * describes the tools in the prompt.
  */
-@Component
 public class OllamaModelCatalogAdapter {
 
   private final OllamaApi ollamaApi;

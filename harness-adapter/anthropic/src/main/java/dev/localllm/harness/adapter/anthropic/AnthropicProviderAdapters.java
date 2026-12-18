@@ -4,55 +4,60 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-import org.springframework.stereotype.Component;
+import com.anthropic.client.AnthropicClient;
 
-import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
-import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
 /**
- * The Anthropic provider: Claude chat, the models of the account and their input windows.
+ * One Claude API provider: chat, the models of the account and their input windows.
  *
- * <p>The provider is available when an API key is set; whether the API accepts the key is found
+ * <p>The provider is available when it has an API key; whether the API accepts the key is found
  * out on the first request.
  */
-@Component
 public class AnthropicProviderAdapters implements LlmProviderAdapters {
 
+  private final ProviderDefinition definition;
+  private final boolean available;
+  private final AnthropicClient client;
   private final AnthropicChatAdapter chatAdapter;
   private final AnthropicModelCatalogAdapter catalogAdapter;
   private final AnthropicContextBudgetAdapter contextBudgetAdapter;
-  private final boolean available;
-  private final String defaultModel;
 
   /**
    * Creates the provider.
    *
+   * @param definition configuration of the provider
+   * @param available whether it has an API key
+   * @param client Claude API client, closed with the provider
    * @param chatAdapter streams answers
    * @param catalogAdapter models of the account
    * @param contextBudgetAdapter input window of a model
-   * @param properties Anthropic settings with the key and the start model
    */
   public AnthropicProviderAdapters(
+      ProviderDefinition definition,
+      boolean available,
+      AnthropicClient client,
       AnthropicChatAdapter chatAdapter,
       AnthropicModelCatalogAdapter catalogAdapter,
-      AnthropicContextBudgetAdapter contextBudgetAdapter,
-      AnthropicProperties properties) {
+      AnthropicContextBudgetAdapter contextBudgetAdapter) {
+    this.definition = definition;
+    this.available = available;
+    this.client = client;
     this.chatAdapter = chatAdapter;
     this.catalogAdapter = catalogAdapter;
     this.contextBudgetAdapter = contextBudgetAdapter;
-    this.available = !properties.apiKey().isBlank();
-    this.defaultModel = properties.model();
   }
 
   @Override
   public ProviderId provider() {
-    return ProviderId.ANTHROPIC;
+    return definition.provider();
   }
 
   @Override
@@ -62,7 +67,7 @@ public class AnthropicProviderAdapters implements LlmProviderAdapters {
 
   @Override
   public String displayName() {
-    return "Claude API";
+    return definition.displayName();
   }
 
   @Override
@@ -72,7 +77,7 @@ public class AnthropicProviderAdapters implements LlmProviderAdapters {
 
   @Override
   public String defaultModel() {
-    return defaultModel;
+    return definition.defaultModel();
   }
 
   @Override
@@ -98,5 +103,10 @@ public class AnthropicProviderAdapters implements LlmProviderAdapters {
   @Override
   public int contextLength(String model) {
     return contextBudgetAdapter.contextLength(model);
+  }
+
+  @Override
+  public void close() {
+    client.close();
   }
 }

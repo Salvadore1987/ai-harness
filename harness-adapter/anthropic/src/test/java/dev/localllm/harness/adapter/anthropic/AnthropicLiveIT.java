@@ -6,13 +6,13 @@ import java.util.List;
 import java.util.Objects;
 
 import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
-import dev.localllm.harness.adapter.anthropic.config.AnthropicConfig;
 import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
@@ -60,7 +60,10 @@ class AnthropicLiveIT {
         System.getenv("HARNESS_ANTHROPIC_MODEL"), AnthropicTestSupport.MODEL);
     properties = new AnthropicProperties(System.getenv("ANTHROPIC_API_KEY"), baseUrl, model,
         16_000, AnthropicProperties.Effort.HIGH, AnthropicTestSupport.FALLBACK_CONTEXT_LENGTH);
-    client = new AnthropicConfig().anthropicClient(properties);
+    client = AnthropicOkHttpClient.builder()
+        .apiKey(properties.apiKey())
+        .baseUrl(properties.baseUrl())
+        .build();
   }
 
   @AfterAll
@@ -136,7 +139,8 @@ class AnthropicLiveIT {
   void findModel_WithDefaultModel_ReportsThinkingToolsAndContextWindow() {
     // Arrange
     AnthropicModelCatalogAdapter catalog = AnthropicTestSupport.catalogAdapter(client, properties);
-    AnthropicContextBudgetAdapter budget = new AnthropicContextBudgetAdapter(client, properties);
+    AnthropicContextBudgetAdapter budget = new AnthropicContextBudgetAdapter(
+        client, List.of(), AnthropicTestSupport.FALLBACK_CONTEXT_LENGTH);
 
     // Act
     int contextLength = budget.contextLength(properties.model());

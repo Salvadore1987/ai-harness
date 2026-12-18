@@ -7,6 +7,7 @@ import dev.localllm.harness.application.mapper.ProviderConfigurationMapper;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.DeleteProviderUseCase;
 import dev.localllm.harness.application.port.out.ProviderDefinitionPort;
+import dev.localllm.harness.application.port.out.ProviderRegistryPort;
 import dev.localllm.harness.application.port.out.SecretStorePort;
 
 /**
@@ -18,6 +19,7 @@ public class DeleteProviderService implements DeleteProviderUseCase {
   private final ProviderConfigurations configurations;
   private final ProviderDefinitionPort definitionPort;
   private final SecretStorePort secretStorePort;
+  private final ProviderRegistryPort registryPort;
   private final ProviderConfigurationMapper mapper;
 
   /**
@@ -26,14 +28,16 @@ public class DeleteProviderService implements DeleteProviderUseCase {
    * @param configurations tells a missing provider from an environment one
    * @param definitionPort removes the configuration
    * @param secretStorePort removes the key
+   * @param registryPort drops the provider, or brings back the environment one with its id
    * @param mapper describes the removal
    */
   public DeleteProviderService(ProviderConfigurations configurations,
       ProviderDefinitionPort definitionPort, SecretStorePort secretStorePort,
-      ProviderConfigurationMapper mapper) {
+      ProviderRegistryPort registryPort, ProviderConfigurationMapper mapper) {
     this.configurations = configurations;
     this.definitionPort = definitionPort;
     this.secretStorePort = secretStorePort;
+    this.registryPort = registryPort;
     this.mapper = mapper;
   }
 
@@ -48,6 +52,7 @@ public class DeleteProviderService implements DeleteProviderUseCase {
     }
     definitionPort.delete(provider);
     secretStorePort.delete(provider);
+    registryPort.reload(provider);
     return mapper.toDeletedResult(provider, configurations.inEnvironment(provider));
   }
 }

@@ -123,7 +123,7 @@ class AnthropicModelCatalogAdapterIT {
     return new AnthropicModelCatalogAdapter(
         AnthropicTestSupport.client(claude.baseUrl()),
         Mappers.getMapper(ModelInfoAnthropicMapper.class),
-        new AnthropicErrorTranslator(properties));
+        AnthropicTestSupport.translator(properties));
   }
 
   static String model(String id, boolean thinking) {

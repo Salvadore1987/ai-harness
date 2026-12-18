@@ -143,7 +143,7 @@ class ProviderRoutingTest {
   }
 
   private static LlmProviderRegistry registry(FakeLlmProviderAdapters... adapters) {
-    return new LlmProviderRegistry(List.of(adapters));
+    return LlmProviderRegistry.of(List.of(adapters));
   }
 
   private static ChatRequest request(ProviderId provider, String model) {

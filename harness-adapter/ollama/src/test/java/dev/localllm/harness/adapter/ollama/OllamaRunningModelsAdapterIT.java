@@ -130,7 +130,7 @@ class OllamaRunningModelsAdapterIT {
     RunnerProcessScanner scanner = mock(RunnerProcessScanner.class);
     when(scanner.scan()).thenReturn(List.of(new RunnerProcess(63490L, "qwen3.5:27b")));
     return new OllamaRunningModelsAdapter(
-        new OllamaPsClient(RestClient.builder(), properties),
+        new OllamaPsClient(RestClient.builder(), baseUrl),
         new RunnerPidResolver(scanner, OllamaApi.builder().baseUrl(baseUrl).build(), properties),
         Mappers.getMapper(RunningModelOllamaMapper.class),
         OllamaTestSupport.translator(baseUrl));

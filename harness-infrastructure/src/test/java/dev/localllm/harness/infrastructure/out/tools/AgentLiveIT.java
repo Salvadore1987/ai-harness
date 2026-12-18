@@ -202,7 +202,7 @@ class AgentLiveIT {
   private AgentLoopService service(OllamaChatAdapter chatAdapter,
       RecordingTurnOutputPort output, McpConnector mcpConnector) {
     InMemoryConversationPort conversation = new InMemoryConversationPort();
-    ChatModelPort chatModel = new RoutingChatModelAdapter(new LlmProviderRegistry(
+    ChatModelPort chatModel = new RoutingChatModelAdapter(LlmProviderRegistry.of(
         List.of(OllamaTestSupport.providerAdapters(chatAdapter, BASE_URL))));
     HarnessProperties properties = TestProperties.create(cwd.resolve("home"), false);
     ContextMeter meter = new ContextMeter(
