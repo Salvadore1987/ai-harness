@@ -97,14 +97,14 @@ describe('export store', () => {
     const fixture = new Fixture();
     const store = fixture.store();
     store.getState().open({ sessionId: 'c-9', cwd: CHATS, title: 'Чат' });
-    store.getState().setOptions({ format: 'pdf', thinking: true, tools: false, memory: true });
+    store.getState().setOptions({ format: 'pdf', thinking: true, tools: false });
 
     // Act
     await store.getState().run();
 
     // Assert
     expect(fixture.exports).toEqual([
-      { sessionId: 'c-9', includeThinking: true, includeTools: false, includeMemory: true },
+      { sessionId: 'c-9', includeThinking: true, includeTools: false, includeMemory: false },
     ]);
     expect(fixture.files.map((file) => [file.format, file.request.defaultPath])).toEqual([
       ['pdf', 'Чат.pdf'],

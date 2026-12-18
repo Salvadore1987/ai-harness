@@ -16,16 +16,16 @@ export interface ExportOptions {
   thinking: boolean;
   /** Tool calls as a folded list. */
   tools: boolean;
-  /** Memory the session sees. */
-  memory: boolean;
 }
 
-/** Defaults of `session.export`: tool calls in, reasoning and memory out. */
+/**
+ * Defaults of `session.export`: tool calls in, reasoning out. Memory is never part of a session
+ * export: it has its own export to Markdown in the settings.
+ */
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   format: 'markdown',
   thinking: false,
   tools: true,
-  memory: false,
 };
 
 export interface ExportState {
@@ -122,7 +122,7 @@ export function createExportStore(api: HarnessApi, workspace: WorkspaceStore): E
           sessionId: target.sessionId,
           includeThinking: options.thinking,
           includeTools: options.tools,
-          includeMemory: options.memory,
+          includeMemory: false,
         });
         const request = {
           markdown,

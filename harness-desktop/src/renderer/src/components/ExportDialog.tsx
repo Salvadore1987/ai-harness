@@ -10,7 +10,6 @@ const FORMATS: readonly { format: ExportFormat; label: string; hint: string }[] 
 const FLAGS: readonly { key: keyof Omit<ExportOptions, 'format'>; label: string }[] = [
   { key: 'thinking', label: 'Размышления' },
   { key: 'tools', label: 'Инструменты' },
-  { key: 'memory', label: 'Память' },
 ];
 
 /** Export of a session: format and what to include, then the save dialog of the system. */
