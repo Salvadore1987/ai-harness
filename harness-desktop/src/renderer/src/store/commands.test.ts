@@ -15,7 +15,7 @@ import type { ChatStore } from './chat';
 import type { ExportStore } from './export';
 import type { MemoryStore } from './memory';
 import type { SkillsStore } from './skills';
-import { createCommandRunner, type CommandRunner } from './commands';
+import { createCommandRunner, rememberPrompt, type CommandRunner } from './commands';
 import type { WorkspaceStore } from './workspace';
 
 const SESSION: SessionState = {
@@ -98,6 +98,9 @@ class Fixture {
     },
     resumeSession: (sessionId: string, cwd: string) => {
       this.actions.push(`resume ${sessionId} ${cwd}`);
+      if (this.resumeOpens !== null) {
+        this.workspace.setState({ session: { ...this.resumeOpens, sessionId, cwd } });
+      }
       return Promise.resolve();
     },
     setThinking: (enabled: boolean) => {
@@ -179,6 +182,8 @@ class Fixture {
   }));
 
   exportable = true;
+  /** Session `resumeSession` opens; `null` keeps the current one, as a refused resume does. */
+  resumeOpens: SessionState | null = null;
   memoryError: string | null = null;
   readonly memoryEntries: MemoryEntry[] = [
     entry('0193cccc-0001', '0193cccc', 'global', null, 'Отвечай по-русски'),
@@ -682,6 +687,63 @@ describe('slash command runner', () => {
       'new /work/other',
       'init /work/other',
       'notify Дождитесь конца хода',
+    ]);
+  });
+
+  it('rememberSession opens the session, turns its memory on and asks for memory_save', async () => {
+    // Arrange
+    fixture.resumeOpens = { ...SESSION, memoryEnabled: false };
+
+    // Act
+    await runner.rememberSession('0193bbbb-0002', '/work/app');
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'resume 0193bbbb-0002 /work/app',
+      'memory true',
+      `send - ${rememberPrompt(true)}`,
+    ]);
+  });
+
+  it('rememberSession of a chat asks for global facts only', async () => {
+    // Arrange
+    const chats = '/home/.harness/chats';
+    fixture.resumeOpens = SESSION;
+
+    // Act
+    await runner.rememberSession('0193bbbb-0002', chats);
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      `resume 0193bbbb-0002 ${chats}`,
+      `send - ${rememberPrompt(false)}`,
+    ]);
+    expect(rememberPrompt(false)).not.toContain('project');
+  });
+
+  it('rememberSession refuses a model without tools, a running turn and a refused resume', async () => {
+    // Arrange
+    fixture.resumeOpens = { ...SESSION, toolsSupported: false };
+
+    // Act
+    await runner.rememberSession('0193bbbb-0002', '/work/app');
+    fixture.resumeOpens = null;
+    await runner.rememberSession('0193bbbc-0003', '/work/app');
+    fixture.chat.setState({ activeKey: 'turn-1' });
+    await runner.rememberSession('0193bbbb-0002', '/work/app');
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'resume 0193bbbb-0002 /work/app',
+      'resume 0193bbbc-0003 /work/app',
+      'notify Дождитесь конца хода',
+    ]);
+    expect(fixture.infos).toEqual([
+      {
+        title: 'Запомнить: модель не умеет вызывать инструменты',
+        lines: ['qwen3.5:27b не может вызвать memory_save; выберите модель с поддержкой tools'],
+        tone: 'error',
+      },
     ]);
   });
 });

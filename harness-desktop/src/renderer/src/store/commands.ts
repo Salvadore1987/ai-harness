@@ -28,6 +28,24 @@ export interface CommandRunner {
    * project, or in a new one.
    */
   initProject(project: string): Promise<void>;
+  /**
+   * «Запомнить» of a session: opens it, turns its memory on and asks the model to save the
+   * lasting facts of the conversation with `memory_save`.
+   */
+  rememberSession(sessionId: string, cwd: string): Promise<void>;
+}
+
+/** Request of «Запомнить»: the model saves the facts itself, one `memory_save` call each. */
+export function rememberPrompt(project: boolean): string {
+  return [
+    'Запомни главное из этого разговора: вызови memory_save для каждого устойчивого факта',
+    'обо мне, моих предпочтениях и моей работе — по одному короткому предложению на факт.',
+    project
+      ? 'Факты, которые касаются только этого проекта, сохраняй со scope project, остальные — global.'
+      : 'Сохраняй со scope global.',
+    'Не сохраняй секреты, разовые детали и то, что уже есть в памяти.',
+    'Если сохранять нечего, так и скажи.',
+  ].join(' ');
 }
 
 /**
@@ -426,6 +444,32 @@ export function createCommandRunner(
         }
       } catch (error) {
         fail(`/init: ${describe(error)}`);
+      }
+    },
+
+    async rememberSession(sessionId, cwd) {
+      if (chat.getState().activeKey !== null) {
+        chat.getState().notify({ tone: 'error', text: 'Дождитесь конца хода' });
+        return;
+      }
+      try {
+        await ws().resumeSession(sessionId, cwd);
+        const session = ws().session;
+        if (session?.sessionId !== sessionId || session.cwd !== cwd) {
+          return;
+        }
+        if (!session.toolsSupported) {
+          fail('Запомнить: модель не умеет вызывать инструменты', [
+            `${session.model} не может вызвать memory_save; выберите модель с поддержкой tools`,
+          ]);
+          return;
+        }
+        if (!session.memoryEnabled) {
+          await ws().setMemory(true);
+        }
+        await chat.getState().send(rememberPrompt(!isChatSession(ws())));
+      } catch (error) {
+        fail(`Запомнить: ${describe(error)}`);
       }
     },
   };
