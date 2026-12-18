@@ -215,6 +215,41 @@ describe('slash command runner', () => {
     ]);
   });
 
+  it('/mode agent in a chat is an error and leaves the mode alone', async () => {
+    // Arrange
+    fixture.workspace.setState({ session: { ...SESSION, cwd: '/home/.harness/chats' } });
+    const inputs = [
+      { name: '/mode', argument: 'agent' },
+      { name: '/mode', argument: 'chat' },
+    ];
+
+    // Act
+    for (const input of inputs) {
+      await runner.run(input);
+    }
+
+    // Assert
+    expect(fixture.actions).toEqual(['mode chat']);
+    expect(fixture.infos).toEqual([
+      {
+        title: 'В чате режим agent недоступен',
+        lines: ['Инструменты и файлы работают в сессиях проектов: начните сессию в проекте'],
+        tone: 'error',
+      },
+    ]);
+  });
+
+  it('/clear starts a new session of the same context', async () => {
+    // Arrange
+    const input = { name: '/clear', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.actions).toEqual(['new']);
+  });
+
   it('/provider asks to switch to a known provider only', async () => {
     // Arrange
     const known = { name: '/provider', argument: 'anthropic' };

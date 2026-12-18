@@ -123,6 +123,14 @@ export function isChatContext(state: ContextState): boolean {
   return state.prefs.activeProject === null;
 }
 
+/**
+ * The open session is a chat: it lives in the chats folder. A chat stays in `chat` mode, without
+ * tools, `@` files or the outputs panel.
+ */
+export function isChatSession(state: Pick<WorkspaceState, 'session' | 'chatsDirectory'>): boolean {
+  return state.session !== null && state.session.cwd === state.chatsDirectory;
+}
+
 /** Stored sessions of the current context, newest first. */
 export function contextSessions(
   state: ContextState & Pick<WorkspaceState, 'sessionsByCwd'>,
@@ -494,7 +502,8 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       },
 
       async setMode(mode) {
-        if (get().session?.mode === mode) {
+        // A chat never calls tools: `agent` belongs to project sessions.
+        if (get().session?.mode === mode || (mode === 'agent' && isChatSession(get()))) {
           return;
         }
         await changeSession(() => api.mode.set({ mode }));

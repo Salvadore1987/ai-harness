@@ -13,6 +13,7 @@ import { shortModelName } from '../../lib/models';
 import { completeMention, insertMentions, matchEntries, mentionAt } from '../../lib/mention';
 import { matchCommands, parseSlash, slashPrefix, type SlashCommand } from '../../lib/slash';
 import { chat, commands, useChat, useWorkspace, workspace } from '../../store';
+import { isChatSession } from '../../store/workspace';
 import { ContextRing } from './ContextRing';
 import { Selector, type SelectorOption } from './Selector';
 import { SuggestionMenu, type Suggestion } from './SuggestionMenu';
@@ -22,7 +23,7 @@ const MAX_FILE_SUGGESTIONS = 60;
 /**
  * Message field with the toolbar. Enter sends, Shift+Enter breaks the line, Esc stops a running
  * turn; `/` opens the commands, `@` completes project files, `+` attaches files. Below the field:
- * mode, thinking, provider, model and the context ring.
+ * mode, thinking, provider, model and the context ring. A chat has no project: no files, no mode.
  */
 export function Composer() {
   const [text, setText] = useState('');
@@ -38,6 +39,7 @@ export function Composer() {
   const session = useWorkspace((state) => state.session);
   const connected = useWorkspace((state) => state.connected);
   const busy = useWorkspace((state) => state.busy);
+  const inChat = useWorkspace(isChatSession);
   const ready = connected && session !== null;
   const idle = ready && !busy && !running;
   const command = parseSlash(text);
@@ -45,7 +47,7 @@ export function Composer() {
 
   // Suggestions: `/name` at the start of the message, otherwise the `@path` at the caret.
   const slash = slashPrefix(text);
-  const mention = slash === null && session !== null ? mentionAt(text, caret) : null;
+  const mention = slash === null && session !== null && !inChat ? mentionAt(text, caret) : null;
   const listingKey =
     mention === null ? null : `${session?.cwd ?? ''}|${String(mention.start)}|${mention.parent}`;
   const folderEntries = useFolderEntries(session?.cwd ?? null, mention?.parent ?? null, listingKey);
@@ -173,7 +175,7 @@ export function Composer() {
   };
 
   const attach = async () => {
-    if (session === null) {
+    if (session === null || inChat) {
       return;
     }
     const picked = await window.harness.dialog.pickFiles(session.cwd);
@@ -194,13 +196,15 @@ export function Composer() {
 
   const placeholder = !ready
     ? 'Нет активной сессии'
-    : session.mode === 'agent'
-      ? 'Задача для агента… / — команды, @ — файлы'
-      : 'Сообщение… / — команды, @ — файлы';
+    : inChat
+      ? 'Сообщение… / — команды'
+      : session.mode === 'agent'
+        ? 'Задача для агента… / — команды, @ — файлы'
+        : 'Сообщение… / — команды, @ — файлы';
 
   return (
     <div className="mx-auto w-full max-w-3xl flex-none px-6 pb-5">
-      {session?.mode === 'agent' && (
+      {session?.mode === 'agent' && !inChat && (
         <div
           role="note"
           className="mb-2 flex items-center gap-2 rounded-[10px] border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs text-[#f0c995]"
@@ -243,6 +247,7 @@ export function Composer() {
         />
         <Toolbar
           ready={ready}
+          inChat={inChat}
           locked={!idle}
           running={running}
           canSubmit={canSubmit}
@@ -256,6 +261,8 @@ export function Composer() {
 
 interface ToolbarProps {
   ready: boolean;
+  /** The session is a chat: files cannot be attached and the mode stays `chat`. */
+  inChat: boolean;
   /** A turn or a session change is in flight: settings cannot change now. */
   locked: boolean;
   running: boolean;
@@ -274,7 +281,7 @@ const MODE_OPTIONS = (toolsSupported: boolean): SelectorOption<Mode>[] => [
   },
 ];
 
-function Toolbar({ ready, locked, running, canSubmit, onAttach, onSubmit }: ToolbarProps) {
+function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit }: ToolbarProps) {
   const session = useWorkspace((state) => state.session);
   const providers = useWorkspace((state) => state.providers);
   const models = useWorkspace((state) => state.models);
@@ -312,8 +319,8 @@ function Toolbar({ ready, locked, running, canSubmit, onAttach, onSubmit }: Tool
       <button
         type="button"
         aria-label="Приложить файлы проекта"
-        title="Приложить файлы (@)"
-        disabled={!ready}
+        title={inChat ? 'Файлы прикладываются в сессиях проектов' : 'Приложить файлы (@)'}
+        disabled={!ready || inChat}
         onClick={onAttach}
         className="grid size-7 place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg disabled:opacity-50"
       >
@@ -321,14 +328,16 @@ function Toolbar({ ready, locked, running, canSubmit, onAttach, onSubmit }: Tool
       </button>
       {session !== null && (
         <>
-          <Selector
-            label="Режим"
-            display={session.mode}
-            value={session.mode}
-            options={MODE_OPTIONS(session.toolsSupported)}
-            disabled={locked}
-            onSelect={(mode) => void actions.setMode(mode)}
-          />
+          {!inChat && (
+            <Selector
+              label="Режим"
+              display={session.mode}
+              value={session.mode}
+              options={MODE_OPTIONS(session.toolsSupported)}
+              disabled={locked}
+              onSelect={(mode) => void actions.setMode(mode)}
+            />
+          )}
           <button
             type="button"
             aria-label="Размышления"

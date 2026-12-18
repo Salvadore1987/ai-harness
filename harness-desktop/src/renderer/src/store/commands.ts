@@ -3,7 +3,13 @@ import type { Mode, Provider } from '@shared/protocol';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
-import { contextCwd, contextSessions, isChatContext, type WorkspaceStore } from './workspace';
+import {
+  contextCwd,
+  contextSessions,
+  isChatContext,
+  isChatSession,
+  type WorkspaceStore,
+} from './workspace';
 
 const PROVIDERS: readonly Provider[] = ['ollama', 'anthropic'];
 const MODES: readonly Mode[] = ['chat', 'agent'];
@@ -153,6 +159,12 @@ export function createCommandRunner(
       const mode = MODES.find((item) => item === argument.toLowerCase());
       if (mode === undefined) {
         fail('Ожидается /mode chat или /mode agent');
+        return;
+      }
+      if (mode === 'agent' && isChatSession(ws())) {
+        fail('В чате режим agent недоступен', [
+          'Инструменты и файлы работают в сессиях проектов: начните сессию в проекте',
+        ]);
         return;
       }
       await ws().setMode(mode);
