@@ -16,16 +16,16 @@ export interface ExportOptions {
   thinking: boolean;
   /** Tool calls as a folded list. */
   tools: boolean;
-  /** Memory the session sees. */
-  memory: boolean;
 }
 
-/** Defaults of `session.export`: tool calls in, reasoning and memory out. */
+/**
+ * Defaults of `session.export`: tool calls in, reasoning out. Memory is never part of a session
+ * export: it has its own export to Markdown in the settings.
+ */
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   format: 'markdown',
   thinking: false,
   tools: true,
-  memory: false,
 };
 
 export interface ExportState {
@@ -35,8 +35,6 @@ export interface ExportState {
   options: ExportOptions;
   busy: boolean;
   error: string | null;
-  /** File written by the last export of the open dialog. */
-  savedPath: string | null;
 
   /** Opens the dialog for a stored session (the `…` menu of the sidebar). */
   open(target: ExportTarget): void;
@@ -48,7 +46,10 @@ export interface ExportState {
   openCurrent(): boolean;
   close(): void;
   setOptions(patch: Partial<ExportOptions>): void;
-  /** Builds the document in the harness, asks where to save and writes it. */
+  /**
+   * Builds the document in the harness, asks where to save and writes it; closes the dialog once
+   * the file is written and keeps it open when the save dialog is cancelled or the export fails.
+   */
   run(): Promise<void>;
 }
 
@@ -84,10 +85,9 @@ export function createExportStore(api: HarnessApi, workspace: WorkspaceStore): E
     options: DEFAULT_EXPORT_OPTIONS,
     busy: false,
     error: null,
-    savedPath: null,
 
     open(target) {
-      set({ target, busy: false, error: null, savedPath: null });
+      set({ target, busy: false, error: null });
     },
 
     openCurrent() {
@@ -103,12 +103,12 @@ export function createExportStore(api: HarnessApi, workspace: WorkspaceStore): E
 
     close() {
       if (!get().busy) {
-        set({ target: null, error: null, savedPath: null });
+        set({ target: null, error: null });
       }
     },
 
     setOptions(patch) {
-      set({ options: { ...get().options, ...patch }, savedPath: null });
+      set({ options: { ...get().options, ...patch } });
     },
 
     async run() {
@@ -116,13 +116,13 @@ export function createExportStore(api: HarnessApi, workspace: WorkspaceStore): E
       if (target === null || busy) {
         return;
       }
-      set({ busy: true, error: null, savedPath: null });
+      set({ busy: true, error: null });
       try {
         const { markdown } = await api.session.export({
           sessionId: target.sessionId,
           includeThinking: options.thinking,
           includeTools: options.tools,
-          includeMemory: options.memory,
+          includeMemory: false,
         });
         const request = {
           markdown,
@@ -137,7 +137,7 @@ export function createExportStore(api: HarnessApi, workspace: WorkspaceStore): E
           options.format === 'markdown'
             ? await api.export.markdown(request)
             : await api.export.pdf(request);
-        set({ busy: false, savedPath: path });
+        set(path === null ? { busy: false } : { busy: false, target: null });
       } catch (error) {
         set({ busy: false, error: describe(error) });
       }

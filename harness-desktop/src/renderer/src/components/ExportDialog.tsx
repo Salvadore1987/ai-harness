@@ -10,7 +10,6 @@ const FORMATS: readonly { format: ExportFormat; label: string; hint: string }[] 
 const FLAGS: readonly { key: keyof Omit<ExportOptions, 'format'>; label: string }[] = [
   { key: 'thinking', label: 'Размышления' },
   { key: 'tools', label: 'Инструменты' },
-  { key: 'memory', label: 'Память' },
 ];
 
 /** Export of a session: format and what to include, then the save dialog of the system. */
@@ -19,7 +18,6 @@ export function ExportDialog() {
   const options = useExport((state) => state.options);
   const busy = useExport((state) => state.busy);
   const error = useExport((state) => state.error);
-  const savedPath = useExport((state) => state.savedPath);
   if (target === null) {
     return null;
   }
@@ -103,11 +101,6 @@ export function ExportDialog() {
             {error}
           </p>
         )}
-        {savedPath !== null && (
-          <p role="status" className="break-all text-ok">
-            Сохранено: {savedPath}
-          </p>
-        )}
 
         <div className="flex justify-end gap-2">
           <button
@@ -116,7 +109,7 @@ export function ExportDialog() {
             disabled={busy}
             className="h-9 rounded-[9px] border border-[#3a3a3a] px-3.5 hover:bg-active disabled:opacity-50"
           >
-            {savedPath === null ? 'Отмена' : 'Готово'}
+            Отмена
           </button>
           <button
             type="submit"

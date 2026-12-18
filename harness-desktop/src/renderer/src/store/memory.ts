@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
-import { exportFileName, type ExportFormat } from '@shared/export';
+import { exportFileName } from '@shared/export';
 import { projectName, type Project } from '@shared/prefs';
 import type { MemoryEntry } from '@shared/protocol';
 import type { WorkspaceStore } from './workspace';
@@ -60,8 +60,8 @@ export interface MemoryState {
    * @returns the deleted id and, when it was known, the entry; `null` when refused
    */
   remove(id: string): Promise<{ id: string; entry: MemoryEntry | null } | null>;
-  /** Exports the whole memory: Markdown from the harness, written or printed by main. */
-  exportTo(format: ExportFormat): Promise<void>;
+  /** Exports the whole memory to Markdown: text from the harness, written by main. */
+  exportMarkdown(): Promise<void>;
   dismissError(): void;
 }
 
@@ -130,20 +130,16 @@ export function createMemoryStore(api: HarnessApi, workspace: WorkspaceStore): M
         });
       },
 
-      async exportTo(format) {
+      async exportMarkdown() {
         set({ busy: true, error: null, savedPath: null });
         try {
           const { markdown } = await api.memory.export({});
           const request = {
             markdown,
             title: 'Память harness',
-            defaultPath: exportFileName('memory', format),
+            defaultPath: exportFileName('memory', 'markdown'),
           };
-          const path =
-            format === 'markdown'
-              ? await api.export.markdown(request)
-              : await api.export.pdf(request);
-          set({ savedPath: path });
+          set({ savedPath: await api.export.markdown(request) });
         } catch (error) {
           set({ error: describe(error) });
         } finally {

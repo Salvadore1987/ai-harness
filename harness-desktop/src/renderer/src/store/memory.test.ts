@@ -68,10 +68,6 @@ class Fixture {
         this.files.push({ format: 'markdown', request });
         return Promise.resolve('/out/memory.md');
       },
-      pdf: (request: ExportFileRequest) => {
-        this.files.push({ format: 'pdf', request });
-        return Promise.resolve('/out/memory.pdf');
-      },
     },
   };
 
@@ -179,21 +175,21 @@ describe('memory store', () => {
     expect(fixture.calls).toEqual(['list *']);
   });
 
-  it('exports the whole memory to PDF through main', async () => {
+  it('exports the whole memory to Markdown through main', async () => {
     // Arrange
     const fixture = new Fixture();
     const store = fixture.store();
 
     // Act
-    await store.getState().exportTo('pdf');
+    await store.getState().exportMarkdown();
 
     // Assert
     expect(fixture.files).toEqual([
       {
-        format: 'pdf',
-        request: { markdown: '# Память', title: 'Память harness', defaultPath: 'memory.pdf' },
+        format: 'markdown',
+        request: { markdown: '# Память', title: 'Память harness', defaultPath: 'memory.md' },
       },
     ]);
-    expect(store.getState().savedPath).toBe('/out/memory.pdf');
+    expect(store.getState().savedPath).toBe('/out/memory.md');
   });
 });

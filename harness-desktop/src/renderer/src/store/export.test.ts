@@ -89,7 +89,7 @@ describe('export store', () => {
         },
       },
     ]);
-    expect(store.getState()).toMatchObject({ busy: false, error: null, savedPath: '/out/file' });
+    expect(store.getState()).toMatchObject({ target: null, busy: false, error: null });
   });
 
   it('prints a chat to PDF with the chosen flags and suggests only the file name', async () => {
@@ -97,14 +97,14 @@ describe('export store', () => {
     const fixture = new Fixture();
     const store = fixture.store();
     store.getState().open({ sessionId: 'c-9', cwd: CHATS, title: 'Чат' });
-    store.getState().setOptions({ format: 'pdf', thinking: true, tools: false, memory: true });
+    store.getState().setOptions({ format: 'pdf', thinking: true, tools: false });
 
     // Act
     await store.getState().run();
 
     // Assert
     expect(fixture.exports).toEqual([
-      { sessionId: 'c-9', includeThinking: true, includeTools: false, includeMemory: true },
+      { sessionId: 'c-9', includeThinking: true, includeTools: false, includeMemory: false },
     ]);
     expect(fixture.files.map((file) => [file.format, file.request.defaultPath])).toEqual([
       ['pdf', 'Чат.pdf'],
@@ -122,8 +122,8 @@ describe('export store', () => {
     await store.getState().run();
 
     // Assert
+    expect(store.getState()).toMatchObject({ busy: false, error: null });
     expect(store.getState().target).not.toBeNull();
-    expect(store.getState().savedPath).toBeNull();
   });
 
   it('shows the harness error and writes nothing', async () => {

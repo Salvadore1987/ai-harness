@@ -74,18 +74,15 @@ export function MemorySettings() {
       <div className="flex flex-col gap-1.5 border-t border-border pt-3">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-xs text-subtle">Экспорт всей памяти</span>
-          {(['markdown', 'pdf'] as const).map((format) => (
-            <button
-              key={format}
-              type="button"
-              disabled={busy || !loaded}
-              onClick={() => void memory.getState().exportTo(format)}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-[12.5px] hover:bg-active disabled:opacity-50"
-            >
-              <FileDown size={14} aria-hidden="true" />
-              {format === 'markdown' ? 'Markdown' : 'PDF'}
-            </button>
-          ))}
+          <button
+            type="button"
+            disabled={busy || !loaded}
+            onClick={() => void memory.getState().exportMarkdown()}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-[12.5px] hover:bg-active disabled:opacity-50"
+          >
+            <FileDown size={14} aria-hidden="true" />
+            Markdown
+          </button>
         </div>
         {savedPath !== null && (
           <span role="status" className="break-all text-[12px] text-ok">
