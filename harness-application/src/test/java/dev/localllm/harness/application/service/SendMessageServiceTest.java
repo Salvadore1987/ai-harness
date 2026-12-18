@@ -22,6 +22,7 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -42,6 +43,7 @@ import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
+import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,8 +65,10 @@ class SendMessageServiceTest {
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
-  private final FakeToolExecutorPort tools = new FakeToolExecutorPort(
-      "read_file", SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME);
+  private final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file",
+      SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME,
+      LoadSkillQuery.TOOL_NAME);
+  private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final MemoryCatalog memoryCatalog =
       new MemoryCatalog(memory, new FakeProjectDirectoryPort());
@@ -77,15 +81,16 @@ class SendMessageServiceTest {
         new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
         output,
         new ConversationCompactor(conversation, chatModel, meter),
-        new SystemPromptBuilder(
-            instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
+        new SystemPromptBuilder(instructions, memoryCatalog,
+            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
         new ToolLoop(conversation,
             new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
             tools, output, new ConversationCompactor(conversation, chatModel, meter),
-            new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
+            new SystemPromptBuilder(instructions, memoryCatalog,
+            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
             new TurnCancellation(), new AgentPolicy(5, 2),
             Mappers.getMapper(TurnApplicationMapper.class)),
-        new TurnTools(tools),
+        new TurnTools(tools, skills.catalog()),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 
@@ -374,6 +379,43 @@ class SendMessageServiceTest {
     // Assert
     assertThat(chatModel.requests().getFirst().tools()).isEmpty();
     assertThat(tools.executed()).isEmpty();
+  }
+
+  @Test
+  void execute_SkillsAndToolsSupportedMemoryOff_RunsLoopWithSkillToolOnly() {
+    // Arrange
+    skills.global("review", "Review a change", "Шаги ревью");
+    chatModel.thenCall(new ToolCall("c1", LoadSkillQuery.TOOL_NAME, "{\"name\":\"review\"}"))
+        .thenAnswer(new ChatChunk.Content("Готово"));
+
+    // Act
+    TurnResult result = service.execute(toolCommand("Посмотри изменение", false));
+
+    // Assert
+    assertThat(result.content()).isEqualTo("Готово");
+    ChatRequest first = chatModel.requests().getFirst();
+    assertThat(first.tools()).extracting(ToolSpec::name).containsExactly("skill");
+    assertThat(first.messages().getFirst().content())
+        .startsWith("# Skills")
+        .contains("- review: Review a change")
+        .doesNotContain("# Memory");
+  }
+
+  @Test
+  void execute_SkillsWithoutToolSupport_StreamsWithoutSkillsList() {
+    // Arrange
+    skills.global("review", "Review a change", "Шаги ревью");
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(new SendMessageCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", false, false, false));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).isEmpty();
+    assertThat(request.messages()).extracting(ChatMessage::content)
+        .noneMatch(content -> content.contains("# Skills"));
   }
 
   private SendMessageCommand toolCommand(String text, boolean memoryEnabled) {

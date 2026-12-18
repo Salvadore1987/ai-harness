@@ -20,6 +20,7 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -113,11 +114,12 @@ class MemoryLiveIT {
     SessionRegistrar registrar = new SessionRegistrar(
         new FakeSessionCatalogPort(), new InMemorySessionSettingsPort(), Clock.systemUTC());
     SystemPromptBuilder prompt = new SystemPromptBuilder(
-        new FakeInstructionsPort(), catalog, new PromptPolicy(8000, 4000));
+        new FakeInstructionsPort(), catalog, new InMemorySkillCatalogPort().catalog(),
+        new PromptPolicy(8000, 4000, 4000));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         prompt, new TurnCancellation(), new AgentPolicy(5, 2), mapper);
     return new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
-        loop, new TurnTools(tools), mapper);
+        loop, new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
   }
 
   private SendMessageCommand command(String text) {

@@ -16,6 +16,7 @@ import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.ExpandedSkillResult;
 import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
@@ -32,6 +33,8 @@ import dev.localllm.harness.application.dto.result.RunningModelResult;
 import dev.localllm.harness.application.dto.result.SavedAnswerResult;
 import dev.localllm.harness.application.dto.result.SessionResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.dto.result.SkillContentResult;
+import dev.localllm.harness.application.dto.result.SkillSummaryResult;
 import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.dto.result.ToolCallResult;
@@ -54,6 +57,8 @@ import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.RunningModelInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
+import dev.localllm.harness.application.model.Skill;
+import dev.localllm.harness.application.model.SkillDescriptor;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
@@ -194,6 +199,43 @@ public interface TurnApplicationMapper {
    * @return the change
    */
   MemoryChangeResult toMemoryChangeResult(MemoryChangeAction action, MemoryEntryResult entry);
+
+  /**
+   * Lists skills for the user.
+   *
+   * @param skills skills of a session
+   * @return summaries in the same order
+   */
+  List<SkillSummaryResult> toSkillSummaryResults(List<SkillDescriptor> skills);
+
+  /**
+   * Describes a skill for the user.
+   *
+   * @param skill the skill
+   * @return summary
+   */
+  @Mapping(target = "path", source = "directory")
+  SkillSummaryResult toSkillSummaryResult(SkillDescriptor skill);
+
+  /**
+   * Describes a loaded skill.
+   *
+   * @param skill the skill
+   * @return instructions, folder and files
+   */
+  @Mapping(target = "name", source = "descriptor.name")
+  @Mapping(target = "source", source = "descriptor.source")
+  @Mapping(target = "path", source = "descriptor.directory")
+  SkillContentResult toSkillContentResult(Skill skill);
+
+  /**
+   * Wraps the message of a skill call.
+   *
+   * @param text the call and the instructions
+   * @return result
+   */
+  @Mapping(target = "text", source = "text")
+  ExpandedSkillResult toExpandedSkillResult(String text);
 
   /**
    * Builds the tool turn of an agent request.

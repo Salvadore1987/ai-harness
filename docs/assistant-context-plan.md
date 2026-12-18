@@ -212,16 +212,16 @@ frontmatter, кроме `name` и `description` (читаются, но игно
    - ✅ `NativeHintsConfig`, смоук-тест native.
    - ✅ Тесты: цикл `chat` с фейковой моделью, выключенная память без инструментов, live.
 
-7. [ ] **Skills (Java, CLI, RPC).**
-   - [ ] Application: `SkillDescriptor`, `SkillCatalogPort`, `ListSkillsQuery`,
+7. ✅ **Skills (Java, CLI, RPC).**
+   - ✅ Application: `SkillDescriptor`, `SkillCatalogPort`, `ListSkillsQuery`,
      `LoadSkillQuery`; раздел «Skills» в `SystemPromptBuilder`, `harness.skills.max-chars`.
-   - [ ] Infrastructure: `FileSkillCatalogAdapter` (две папки, перекрытие по имени, кеш по
+   - ✅ Infrastructure: `FileSkillCatalogAdapter` (две папки, перекрытие по имени, кеш по
      mtime, разбор frontmatter через Jackson YAML), инструмент `SkillTools.skill(name)` — в
      `agent` и в узком цикле `chat`.
-   - [ ] CLI: `/skills`, `/<имя> [аргументы]`, `/skill <имя> [аргументы]`, автодополнение;
+   - ✅ CLI: `/skills`, `/<имя> [аргументы]`, `/skill <имя> [аргументы]`, автодополнение;
      RPC `skills.list`, `turn.send {skill}`.
-   - [ ] `NativeHintsConfig`: `SkillTools`, DTO, ресурсы YAML; смоук-тест native.
-   - [ ] Тесты: разбор frontmatter (валидный, без `description`, неверное имя), перекрытие,
+   - ✅ `NativeHintsConfig`: `SkillTools`, DTO, ресурсы YAML; смоук-тест native.
+   - ✅ Тесты: разбор frontmatter (валидный, без `description`, неверное имя), перекрытие,
      чат видит только глобальные, вызов пользователем, инструмент `skill` в обоих режимах.
 
 8. [ ] **Desktop: экспорт сессии в Markdown и PDF.**

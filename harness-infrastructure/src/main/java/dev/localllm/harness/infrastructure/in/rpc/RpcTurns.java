@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
+import dev.localllm.harness.application.port.in.ExpandSkillQuery;
 import dev.localllm.harness.application.port.in.InitProjectUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
@@ -43,6 +44,7 @@ public class RpcTurns {
   private final SendMessageUseCase sendMessageUseCase;
   private final RunAgentTurnUseCase runAgentTurnUseCase;
   private final InitProjectUseCase initProjectUseCase;
+  private final ExpandSkillQuery expandSkillQuery;
   private final CancelTurnUseCase cancelTurnUseCase;
   private final FileMentionExpander fileMentionExpander;
   private final RpcTurnOutputAdapter output;
@@ -62,6 +64,7 @@ public class RpcTurns {
    * @param sendMessageUseCase runs a chat turn
    * @param runAgentTurnUseCase runs an agent turn
    * @param initProjectUseCase runs the agent turn of {@code project.init}
+   * @param expandSkillQuery builds the message of a skill call
    * @param cancelTurnUseCase stops the running turn
    * @param fileMentionExpander attaches the mentioned files
    * @param output presents the turn as notifications
@@ -75,6 +78,7 @@ public class RpcTurns {
       SendMessageUseCase sendMessageUseCase,
       RunAgentTurnUseCase runAgentTurnUseCase,
       InitProjectUseCase initProjectUseCase,
+      ExpandSkillQuery expandSkillQuery,
       CancelTurnUseCase cancelTurnUseCase,
       FileMentionExpander fileMentionExpander,
       RpcTurnOutputAdapter output,
@@ -86,6 +90,7 @@ public class RpcTurns {
     this.sendMessageUseCase = sendMessageUseCase;
     this.runAgentTurnUseCase = runAgentTurnUseCase;
     this.initProjectUseCase = initProjectUseCase;
+    this.expandSkillQuery = expandSkillQuery;
     this.cancelTurnUseCase = cancelTurnUseCase;
     this.fileMentionExpander = fileMentionExpander;
     this.output = output;
@@ -98,19 +103,25 @@ public class RpcTurns {
   /**
    * Prepares a turn of the current session; {@link #startPrepared} runs it.
    *
-   * @param text user message
+   * @param text user message; with a skill, the arguments of the call
+   * @param skill skill to call, or {@code null}
    * @return id of the turn
    * @throws dev.localllm.harness.application.exception.TurnInProgressException if a turn runs
+   * @throws dev.localllm.harness.application.exception.SkillNotFoundException if the session
+   *     sees no such skill
    * @throws NoActiveSessionException before {@code session.start} or {@code session.resume}
    */
-  public String prepare(String text) {
+  public String prepare(String text, @Nullable String skill) {
     return connection.withSession("turn.send", state -> {
-      String turnId = Generators.timeBasedEpochGenerator().generate().toString();
-      connection.beginTurn(turnId);
       FileMentionExpander.Expansion expansion =
           fileMentionExpander.expand(text, state.getWorkingDirectory());
+      String message = skill == null ? expansion.text()
+          : expandSkillQuery.execute(mapper.toExpandSkillCriteria(
+              state.getWorkingDirectory(), skill, expansion.text())).text();
+      String turnId = Generators.timeBasedEpochGenerator().generate().toString();
+      connection.beginTurn(turnId);
       synchronized (this) {
-        pending = new Turn(turnId, state.copy(), expansion.text(), expansion.problems(), false);
+        pending = new Turn(turnId, state.copy(), message, expansion.problems(), false);
       }
       return turnId;
     });

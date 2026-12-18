@@ -78,8 +78,8 @@ public class SendMessageService implements SendMessageUseCase {
 
   @Override
   public TurnResult execute(SendMessageCommand command) {
-    List<ToolSpec> tools =
-        turnTools.select(PromptMode.CHAT, command.memoryEnabled(), command.toolsSupported());
+    List<ToolSpec> tools = turnTools.select(PromptMode.CHAT, command.workingDirectory(),
+        command.memoryEnabled(), command.toolsSupported());
     if (!tools.isEmpty()) {
       return toolLoop.run(mapper.toToolTurn(command, PromptMode.CHAT), tools);
     }

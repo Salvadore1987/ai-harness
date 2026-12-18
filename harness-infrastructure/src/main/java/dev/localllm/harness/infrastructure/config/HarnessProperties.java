@@ -30,6 +30,7 @@ import dev.localllm.harness.application.model.LlmProvider;
  * @param mcp settings of the MCP servers
  * @param instructions limits of the {@code INIT.md} rules
  * @param memory long-term memory switch and limit
+ * @param skills limit of the skills list
  */
 @ConfigurationProperties("harness")
 @Validated
@@ -43,7 +44,8 @@ public record HarnessProperties(
     @NotNull @Valid Tools tools,
     @DefaultValue @NotNull @Valid Mcp mcp,
     @DefaultValue @NotNull @Valid Instructions instructions,
-    @DefaultValue @NotNull @Valid Memory memory) {
+    @DefaultValue @NotNull @Valid Memory memory,
+    @DefaultValue @NotNull @Valid Skills skills) {
 
   /**
    * Directory of the JSONL session files.
@@ -79,6 +81,15 @@ public record HarnessProperties(
    */
   public Path chatsDirectory() {
     return home.resolve("chats");
+  }
+
+  /**
+   * Directory of the global skills, one folder with a {@code SKILL.md} per skill.
+   *
+   * @return skills directory
+   */
+  public Path skillsDirectory() {
+    return home.resolve("skills");
   }
 
   /**
@@ -165,6 +176,15 @@ public record HarnessProperties(
    */
   public record Memory(
       @DefaultValue("true") boolean enabled, @DefaultValue("4000") @Min(0) int maxChars) {
+  }
+
+  /**
+   * Skills.
+   *
+   * @param maxChars characters of the skills list in the system prompt; skills that do not fit
+   *     are left out
+   */
+  public record Skills(@DefaultValue("4000") @Min(0) int maxChars) {
   }
 
   /**

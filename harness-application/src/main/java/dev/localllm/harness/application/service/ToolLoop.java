@@ -138,7 +138,7 @@ public class ToolLoop {
 
   private Step runStep(ToolTurn command, List<ToolSpec> tools,
       TurnProgress progress, boolean firstStep) {
-    List<ChatMessage> messages = requestMessages(command, TurnTools.hasMemoryTools(tools));
+    List<ChatMessage> messages = requestMessages(command, tools);
     if (firstStep) {
       messages.add(progress.userMessage);
     }
@@ -163,10 +163,10 @@ public class ToolLoop {
     return new Step(completion, calls);
   }
 
-  private List<ChatMessage> requestMessages(ToolTurn command, boolean memoryTools) {
+  private List<ChatMessage> requestMessages(ToolTurn command, List<ToolSpec> tools) {
     return systemPromptBuilder.requestMessages(
         new PromptContext(command.mode(), command.workingDirectory(), command.memoryEnabled(),
-            memoryTools),
+            TurnTools.hasMemoryTools(tools), TurnTools.hasSkillTool(tools)),
         conversationPort.history(command.sessionId()));
   }
 

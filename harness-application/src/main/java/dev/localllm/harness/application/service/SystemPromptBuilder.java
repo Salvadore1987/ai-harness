@@ -22,19 +22,21 @@ import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.PromptSection;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.SkillDescriptor;
 import dev.localllm.harness.application.model.SystemPrompt;
 import dev.localllm.harness.application.port.out.InstructionsPort;
 
 /**
  * Builds the system message of every turn: the base prompt of the mode, then the rules of the
- * {@code INIT.md} files, then the long-term memory when the session uses it, then the compaction
- * summary.
+ * {@code INIT.md} files, then the list of skills when the model can load them, then the long-term
+ * memory when the session uses it, then the compaction summary.
  *
  * <p>The message is rebuilt on every turn and never stored, so a changed rules file applies from
  * the next turn. Empty sections are left out: in chat mode without rules the request is the
  * stored history unchanged. The rules of all files together are cut to
  * {@link PromptPolicy#instructionsMaxChars()}, the global file first; the memory to
- * {@link PromptPolicy#memoryMaxChars()}, keeping the most recently changed entries.
+ * {@link PromptPolicy#memoryMaxChars()}, keeping the most recently changed entries; the skills to
+ * {@link PromptPolicy#skillsMaxChars()}, in the order of their names.
  */
 public class SystemPromptBuilder {
 
@@ -51,6 +53,11 @@ public class SystemPromptBuilder {
   private static final String INSTRUCTIONS_HEADER = """
       # Rules from INIT.md
       The user wrote these rules for this work. Follow them.""";
+  private static final String SKILLS_HEADER = """
+      # Skills
+      Skills are instructions for particular tasks. When a request matches the description of \
+      a skill, call skill with its name before you start and follow the instructions it \
+      returns. Do not load a skill that does not match.""";
   private static final String MEMORY_HEADER = """
       # Memory
       Facts saved in earlier conversations with this user. Use them when they are relevant. \
@@ -70,6 +77,7 @@ public class SystemPromptBuilder {
 
   private final InstructionsPort instructionsPort;
   private final MemoryCatalog memoryCatalog;
+  private final SkillCatalog skillCatalog;
   private final PromptPolicy policy;
 
   /**
@@ -77,18 +85,20 @@ public class SystemPromptBuilder {
    *
    * @param instructionsPort reads the rules files
    * @param memoryCatalog selects the memory a session sees
+   * @param skillCatalog lists the skills a session sees
    * @param policy limits of the sections
    */
   public SystemPromptBuilder(InstructionsPort instructionsPort, MemoryCatalog memoryCatalog,
-      PromptPolicy policy) {
+      SkillCatalog skillCatalog, PromptPolicy policy) {
     this.instructionsPort = instructionsPort;
     this.memoryCatalog = memoryCatalog;
+    this.skillCatalog = skillCatalog;
     this.policy = policy;
   }
 
   /**
    * Builds the system prompt without the compaction summary: the base prompt of the mode, the
-   * rules, then the memory.
+   * rules, the skills, then the memory.
    *
    * @param context mode, directory and memory switch of the turn
    * @return prompt sections and the rules files used
@@ -117,6 +127,9 @@ public class SystemPromptBuilder {
     }
     if (!files.isEmpty()) {
       sections.add(new PromptSection(PromptSectionKind.INSTRUCTIONS, rules.toString()));
+    }
+    if (context.skillTool()) {
+      skills(workingDirectory).ifPresent(sections::add);
     }
     if (context.memoryEnabled()) {
       memory(workingDirectory, context.memoryTools()).ifPresent(sections::add);
@@ -147,6 +160,33 @@ public class SystemPromptBuilder {
       messages.addAll(history);
     }
     return messages;
+  }
+
+  /**
+   * The skills section: one line per skill in the order of the names, as many as fit the limit.
+   */
+  private Optional<PromptSection> skills(Path workingDirectory) {
+    List<SkillDescriptor> skills = skillCatalog.visible(workingDirectory);
+    if (skills.isEmpty()) {
+      return Optional.empty();
+    }
+    StringBuilder text = new StringBuilder(SKILLS_HEADER).append('\n');
+    int remaining = policy.skillsMaxChars();
+    int omitted = 0;
+    for (SkillDescriptor skill : skills) {
+      String line = "- " + skill.name() + ": " + skill.description().replace('\n', ' ');
+      if (line.length() + 1 <= remaining) {
+        text.append('\n').append(line);
+        remaining -= line.length() + 1;
+      } else {
+        omitted++;
+      }
+    }
+    if (omitted > 0) {
+      text.append(String.format(Locale.ROOT,
+          "\n[%d more skills did not fit the limit of the list.]", omitted));
+    }
+    return Optional.of(new PromptSection(PromptSectionKind.SKILLS, text.toString()));
   }
 
   /**

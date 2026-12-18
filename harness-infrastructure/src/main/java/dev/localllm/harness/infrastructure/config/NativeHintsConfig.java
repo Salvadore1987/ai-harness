@@ -61,6 +61,9 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStartParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ShutdownResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SkillDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SkillsListParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SkillsListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.StoppedModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingToggleParams;
@@ -87,6 +90,7 @@ import dev.localllm.harness.infrastructure.out.tools.HttpTools;
 import dev.localllm.harness.infrastructure.out.tools.MemoryTools;
 import dev.localllm.harness.infrastructure.out.tools.PlainTextResultConverter;
 import dev.localllm.harness.infrastructure.out.tools.ShellTools;
+import dev.localllm.harness.infrastructure.out.tools.SkillTools;
 
 /**
  * Reflection that Spring AOT does not register on its own, needed by the native image.
@@ -109,12 +113,13 @@ public class NativeHintsConfig {
         HarnessProperties.Tools.class,
         HarnessProperties.Mcp.class,
         HarnessProperties.Instructions.class, HarnessProperties.Memory.class,
+        HarnessProperties.Skills.class,
     };
 
     /** Spring AI calls the {@code @Tool} methods and creates their result converter. */
     private static final Class<?>[] TOOLS = {
         FileTools.class, ShellTools.class, HttpTools.class, AnswerTools.class,
-        MemoryTools.class,
+        MemoryTools.class, SkillTools.class,
         PlainTextResultConverter.class,
     };
 
@@ -127,6 +132,7 @@ public class NativeHintsConfig {
         MemoryChangedParams.class,
         MemoryListParams.class, MemoryListResult.class,
         MemoryUpdateParams.class,
+        SkillDto.class, SkillsListParams.class, SkillsListResult.class,
         RpcRequest.class, RpcSuccess.class, RpcFailure.class, RpcError.class, RpcErrorData.class,
         InitializeParams.class, InitializeResult.class, ProviderSummaryDto.class,
         SessionStateDto.class, ShutdownResult.class,

@@ -167,6 +167,39 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void chatTurnWithSkill_ListsLoadsAndShowsTheSkill() throws IOException {
+    // Arrange
+    Path folder = home.resolve("skills").resolve("review");
+    Files.createDirectories(folder);
+    Files.writeString(folder.resolve("SKILL.md"), """
+        ---
+        name: review
+        description: Review a change
+        ---
+        Проверь тесты
+        """, StandardCharsets.UTF_8);
+    ollama.stubFor(post("/api/chat").inScenario("skill")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("loaded")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"skill\",\"arguments\":{\"name\":\"review\"}}}]",
+            "\"done\":false") + String.format(CHUNK, "\"content\":\"\"", DONE))));
+
+    // Act
+    Result turn = run(List.of("-p", "посмотри изменение"), "");
+    Result repl = run(List.of(), "/skills\n/exit\n");
+
+    // Assert
+    assertThat(turn.exitCode()).isZero();
+    assertThat(turn.stdout()).contains("готово");
+    ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
+        .withRequestBody(matchingJsonPath("$.messages[0].content",
+            containing("- review: Review a change")))
+        .withRequestBody(matchingJsonPath("$.messages[3].content",
+            containing("Проверь тесты"))));
+    assertThat(repl.stdout()).contains("review", "общий", "Review a change");
+  }
+
+  @Test
   void printMode_AgentTurnWithBuiltinAndMcpTools_SendsToolResultsBack() {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("agent")

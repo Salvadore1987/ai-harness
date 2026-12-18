@@ -32,6 +32,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
   @Override
   public TurnResult execute(RunAgentTurnCommand command) {
     return toolLoop.run(mapper.toToolTurn(command, PromptMode.AGENT),
-        turnTools.select(PromptMode.AGENT, command.memoryEnabled(), true));
+        turnTools.select(
+            PromptMode.AGENT, command.workingDirectory(), command.memoryEnabled(), true));
   }
 }

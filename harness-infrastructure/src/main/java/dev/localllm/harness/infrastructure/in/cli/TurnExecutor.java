@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
+import dev.localllm.harness.application.port.in.ExpandSkillQuery;
 import dev.localllm.harness.application.port.in.InitProjectUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
@@ -36,6 +37,7 @@ public class TurnExecutor {
   private final SendMessageUseCase sendMessageUseCase;
   private final RunAgentTurnUseCase runAgentTurnUseCase;
   private final InitProjectUseCase initProjectUseCase;
+  private final ExpandSkillQuery expandSkillQuery;
   private final CancelTurnUseCase cancelTurnUseCase;
   private final ReplCliMapper mapper;
   private final FileMentionExpander fileMentionExpander;
@@ -49,6 +51,7 @@ public class TurnExecutor {
    * @param sendMessageUseCase runs a chat turn
    * @param runAgentTurnUseCase runs an agent turn
    * @param initProjectUseCase writes the project rules in an agent turn
+   * @param expandSkillQuery builds the message of a skill call
    * @param cancelTurnUseCase cancels the running turn on Ctrl+C
    * @param mapper builds commands from the CLI state
    * @param fileMentionExpander attaches files mentioned as {@code @path}
@@ -60,6 +63,7 @@ public class TurnExecutor {
       SendMessageUseCase sendMessageUseCase,
       RunAgentTurnUseCase runAgentTurnUseCase,
       InitProjectUseCase initProjectUseCase,
+      ExpandSkillQuery expandSkillQuery,
       CancelTurnUseCase cancelTurnUseCase,
       ReplCliMapper mapper,
       FileMentionExpander fileMentionExpander,
@@ -69,6 +73,7 @@ public class TurnExecutor {
     this.sendMessageUseCase = sendMessageUseCase;
     this.runAgentTurnUseCase = runAgentTurnUseCase;
     this.initProjectUseCase = initProjectUseCase;
+    this.expandSkillQuery = expandSkillQuery;
     this.cancelTurnUseCase = cancelTurnUseCase;
     this.mapper = mapper;
     this.fileMentionExpander = fileMentionExpander;
@@ -85,16 +90,36 @@ public class TurnExecutor {
    * @return the finished turn, or empty if it failed (the failure is already reported)
    */
   public Optional<TurnResult> execute(SessionState session, String text) {
-    return interruptible(session, () -> {
-      FileMentionExpander.Expansion expansion =
-          fileMentionExpander.expand(text, session.getWorkingDirectory());
-      expansion.problems().forEach(problem -> printStyled("⚠ " + problem, WARNING_STYLE));
-      TurnResult result = session.getMode() == SessionMode.AGENT
-          ? runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, expansion.text()))
-          : sendMessageUseCase.execute(mapper.toSendMessageCommand(session, expansion.text()));
-      printStatsIfVerbose(result);
-      return result;
-    });
+    return interruptible(session, () -> run(session, attach(session, text)));
+  }
+
+  /**
+   * Calls a skill: attaches the files mentioned in the arguments, puts the instructions of the
+   * skill after them and sends the message.
+   *
+   * @param session CLI state
+   * @param name skill name
+   * @param arguments the rest of the input, may be empty
+   * @return the finished turn, or empty if it failed (the failure is already reported)
+   */
+  public Optional<TurnResult> executeSkill(SessionState session, String name, String arguments) {
+    return interruptible(session, () -> run(session, expandSkillQuery.execute(
+        mapper.toExpandSkillCriteria(session, name, attach(session, arguments))).text()));
+  }
+
+  private String attach(SessionState session, String text) {
+    FileMentionExpander.Expansion expansion =
+        fileMentionExpander.expand(text, session.getWorkingDirectory());
+    expansion.problems().forEach(problem -> printStyled("⚠ " + problem, WARNING_STYLE));
+    return expansion.text();
+  }
+
+  private TurnResult run(SessionState session, String text) {
+    TurnResult result = session.getMode() == SessionMode.AGENT
+        ? runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, text))
+        : sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text));
+    printStatsIfVerbose(result);
+    return result;
   }
 
   /**

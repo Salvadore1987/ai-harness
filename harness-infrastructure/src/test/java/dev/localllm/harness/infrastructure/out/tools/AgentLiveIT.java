@@ -31,6 +31,7 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -218,9 +219,10 @@ class AgentLiveIT {
         chatModel, tools, output, new ConversationCompactor(conversation, chatModel, meter),
         new SystemPromptBuilder(new FakeInstructionsPort(),
             new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
-            new PromptPolicy(8000, 4000)),
+            new InMemorySkillCatalogPort().catalog(), new PromptPolicy(8000, 4000, 4000)),
         new TurnCancellation(), new AgentPolicy(10, 2), mapper);
-    return new AgentLoopService(loop, new TurnTools(tools), mapper);
+    return new AgentLoopService(
+        loop, new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {

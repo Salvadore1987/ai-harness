@@ -220,6 +220,12 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 `memory_save`, и в выводе появится строка `◆ Запомнено …`; неверную запись удалит
 `/forget <id>`.
 
+Повторяющиеся задачи удобно оформить skill-ом ([README](../README.md#skills)): папка
+`~/.harness/skills/commit-message/` с файлом `SKILL.md` (frontmatter `name`, `description` и
+инструкции). Модель сама загрузит его, когда просьба подходит под описание, а вызвать вручную
+можно командой `/commit-message [что сделано]`. Список — `/skills`, skills проекта лежат в
+`.harness/skills/` его папки.
+
 ## 9. Если что-то не работает
 
 | Симптом | Что проверить |

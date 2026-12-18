@@ -32,11 +32,13 @@ import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.command.UpdateMemoryCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
+import dev.localllm.harness.application.dto.query.ExpandSkillCriteria;
 import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
 import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
+import dev.localllm.harness.application.dto.query.ListSkillsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
 import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.query.SessionHistoryCriteria;
@@ -55,6 +57,7 @@ import dev.localllm.harness.application.dto.result.PurgedSessionsResult;
 import dev.localllm.harness.application.dto.result.RunningModelResult;
 import dev.localllm.harness.application.dto.result.SavedAnswerResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.dto.result.SkillSummaryResult;
 import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.dto.result.ToolCallResult;
@@ -67,6 +70,7 @@ import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.SkillSource;
 import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocolException;
@@ -95,6 +99,8 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SkillDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SkillsListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.StoppedModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolCallDto;
@@ -634,6 +640,65 @@ public interface RpcMapper {
    */
   default ListMemoryCriteria toListMemoryCriteria(@Nullable Path workingDirectory) {
     return new ListMemoryCriteria(workingDirectory);
+  }
+
+  /**
+   * Asks for the skills of a directory, or the global skills.
+   *
+   * @param workingDirectory directory of a session; {@code null} for the global skills
+   * @return criteria
+   */
+  default ListSkillsCriteria toListSkillsCriteria(@Nullable Path workingDirectory) {
+    return new ListSkillsCriteria(workingDirectory);
+  }
+
+  /**
+   * Builds the call of a skill.
+   *
+   * @param workingDirectory directory of the session
+   * @param name skill name
+   * @param arguments text of the call, files already attached
+   * @return criteria
+   */
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "name", source = "name")
+  @Mapping(target = "arguments", source = "arguments")
+  ExpandSkillCriteria toExpandSkillCriteria(Path workingDirectory, String name, String arguments);
+
+  /**
+   * Converts the listed skills.
+   *
+   * @param skills skills
+   * @return protocol record
+   */
+  default SkillsListResult toSkillsListResult(List<SkillSummaryResult> skills) {
+    return new SkillsListResult(toSkillDtos(skills));
+  }
+
+  /**
+   * Converts skills.
+   *
+   * @param skills skills
+   * @return protocol records in the same order
+   */
+  List<SkillDto> toSkillDtos(List<SkillSummaryResult> skills);
+
+  /**
+   * Converts a skill.
+   *
+   * @param skill skill
+   * @return protocol record
+   */
+  SkillDto toSkillDto(SkillSummaryResult skill);
+
+  /**
+   * Wire name of a skill source.
+   *
+   * @param source global or project
+   * @return {@code global} or {@code project}
+   */
+  default String toWireName(SkillSource source) {
+    return source.name().toLowerCase(Locale.ROOT);
   }
 
   /**
