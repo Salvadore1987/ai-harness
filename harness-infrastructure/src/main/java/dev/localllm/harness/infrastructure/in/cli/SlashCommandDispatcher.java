@@ -19,8 +19,8 @@ public class SlashCommandDispatcher {
 
   /** Names of the supported commands, used for completion. */
   public static final List<String> COMMANDS = List.of("/help", "/exit", "/clear", "/sessions",
-      "/purge", "/resume", "/compact", "/context", "/save", "/provider", "/model", "/list", "/ps",
-      "/stop", "/think", "/mode", "/tools");
+      "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/model",
+      "/list", "/ps", "/stop", "/think", "/mode", "/tools");
 
   private static final String HELP = """
       /help                 список команд
@@ -32,6 +32,8 @@ public class SlashCommandDispatcher {
       /compact              сжать историю: старая часть заменяется сводкой
       /context              сколько контекста занято
       /save [файл]          сохранить последний ответ в файл дословно, без перегенерации
+      /export [файл]        вся сессия в markdown; --thinking — с размышлениями,
+                            --no-tools — без вызовов инструментов
       /provider [имя]       ollama или anthropic, в новой сессии; без имени — список
       /model [имя]          сменить модель провайдера; без имени — список установленных
       /list [префикс]       модели текущего провайдера
@@ -76,6 +78,7 @@ public class SlashCommandDispatcher {
         Map.entry("/compact", (session, argument) -> sessionCommands.compact(session)),
         Map.entry("/context", (session, argument) -> sessionCommands.context(session)),
         Map.entry("/save", sessionCommands::save),
+        Map.entry("/export", sessionCommands::export),
         Map.entry("/provider", providerCommands::provider),
         Map.entry("/model", modelCommands::model),
         Map.entry("/list", modelCommands::list),

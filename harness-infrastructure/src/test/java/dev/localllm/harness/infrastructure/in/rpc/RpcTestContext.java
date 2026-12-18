@@ -25,6 +25,7 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
@@ -37,6 +38,7 @@ import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.DeleteSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
@@ -82,6 +84,7 @@ import dev.localllm.harness.infrastructure.in.rpc.method.ProviderListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ProviderSwitchMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionCompactMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionDeleteMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionExportMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionHistoryMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionPurgeMethod;
@@ -94,6 +97,7 @@ import dev.localllm.harness.infrastructure.in.rpc.method.TurnCancelMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.TurnSendMethod;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
 import dev.localllm.harness.infrastructure.out.mcp.McpStartupReporter;
+import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
 
 /**
  * RPC adapter wired to the real application services over in-memory port fakes.
@@ -235,6 +239,10 @@ final class RpcTestContext {
             connection, mapper),
         new AnswerSaveMethod(
             new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
+            connection, mapper),
+        new SessionExportMethod(
+            new ExportSessionService(catalog, new InMemorySessionTranscriptPort(conversation),
+                new MarkdownTranscriptAdapter(), answerFiles, CLOCK, applicationMapper),
             connection, mapper));
   }
 

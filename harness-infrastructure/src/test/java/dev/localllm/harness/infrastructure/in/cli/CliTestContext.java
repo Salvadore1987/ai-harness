@@ -18,6 +18,7 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -28,6 +29,7 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
+import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
@@ -53,6 +55,7 @@ import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.in.cli.handlers.AnswerErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
+import dev.localllm.harness.infrastructure.in.cli.handlers.ExportErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.LlmErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ModelErrorHandler;
@@ -63,6 +66,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
+import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
 
 /**
  * CLI components wired to the real application services over in-memory port fakes.
@@ -79,6 +83,8 @@ final class CliTestContext {
   final InMemoryConversationPort conversation = new InMemoryConversationPort();
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
+  final InMemorySessionTranscriptPort transcripts =
+      new InMemorySessionTranscriptPort(conversation);
   final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
@@ -95,7 +101,7 @@ final class CliTestContext {
   final CliErrorReporter reporter = new CliErrorReporter(
       List.of(new LlmErrorHandler(), new ModelErrorHandler(), new SessionErrorHandler(),
           new ToolErrorHandler(), new AnswerErrorHandler(), new ProviderErrorHandler(),
-          new FallbackErrorHandler()),
+          new ExportErrorHandler(), new FallbackErrorHandler()),
       terminal.terminal());
   final HarnessProperties properties =
       TestProperties.create(Path.of("build/harness-home"), false);
@@ -143,6 +149,8 @@ final class CliTestContext {
         new CompactSessionService(compactor, applicationMapper),
         new GetContextUsageQueryService(conversation, meter, applicationMapper),
         new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
+        new ExportSessionService(catalog, transcripts, new MarkdownTranscriptAdapter(),
+            answerFiles, CLOCK, applicationMapper),
         mapper, terminal.terminal());
   }
 

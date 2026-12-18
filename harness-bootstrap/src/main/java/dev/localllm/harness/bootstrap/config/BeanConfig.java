@@ -11,6 +11,7 @@ import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
+import dev.localllm.harness.application.port.in.ExportSessionUseCase;
 import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
@@ -36,7 +37,9 @@ import dev.localllm.harness.application.port.out.ModelCatalogPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.RunningModelsPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
+import dev.localllm.harness.application.port.out.SessionTranscriptPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
+import dev.localllm.harness.application.port.out.TranscriptRendererPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
@@ -44,6 +47,7 @@ import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
@@ -377,6 +381,25 @@ public class BeanConfig {
   public SaveAnswerUseCase saveAnswerUseCase(ConversationPort conversationPort,
       AnswerFilePort answerFilePort, Clock clock, TurnApplicationMapper mapper) {
     return new SaveAnswerService(conversationPort, answerFilePort, clock, mapper);
+  }
+
+  /**
+   * Session export use case.
+   *
+   * @param sessionCatalogPort session metadata storage
+   * @param sessionTranscriptPort everything stored about a session
+   * @param transcriptRendererPort renders the Markdown document
+   * @param answerFilePort writes the file
+   * @param clock source of the export time and generated file names
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ExportSessionUseCase exportSessionUseCase(SessionCatalogPort sessionCatalogPort,
+      SessionTranscriptPort sessionTranscriptPort, TranscriptRendererPort transcriptRendererPort,
+      AnswerFilePort answerFilePort, Clock clock, TurnApplicationMapper mapper) {
+    return new ExportSessionService(sessionCatalogPort, sessionTranscriptPort,
+        transcriptRendererPort, answerFilePort, clock, mapper);
   }
 
   /**

@@ -143,13 +143,16 @@ frontmatter, кроме `name` и `description` (читаются, но игно
    - ✅ `docs/adr/ADR-010-project-rules-and-skills.md`: `INIT.md`, skills, сборщик промпта,
      узкий цикл инструментов в `chat`.
 
-1. [ ] **Экспорт сессии в Markdown (Java, CLI, RPC).**
-   - [ ] Application: `ExportSessionUseCase`, `ExportSessionCommand`, `ExportSessionService`,
+1. ✅ **Экспорт сессии в Markdown (Java, CLI, RPC).**
+   - ✅ Application: `ExportSessionUseCase`, `ExportSessionCommand`, `ExportSessionService`,
      `SessionTranscript`, порт `TranscriptRendererPort`, `ExportedSessionResult`, MapStruct.
-   - [ ] Infrastructure: `MarkdownTranscriptAdapter`; запись — через `AnswerFilePort` (имя по
+     Полная запись сессии — через новый порт `SessionTranscriptPort`
+     (`JsonlSessionTranscriptAdapter`): `ConversationPort.history` скрывает сжатые сообщения и
+     размышления. Пустая сессия — `NothingToExportException` (`300009`).
+   - ✅ Infrastructure: `MarkdownTranscriptAdapter`; запись — через `AnswerFilePort` (имя по
      умолчанию `session-<дата>-<время>.md`).
-   - [ ] CLI: `/export [файл] [--thinking] [--no-tools]`; RPC `session.export`.
-   - [ ] Тесты: сервис (AAA, фейк `ConversationPort`), golden-файлы рендера (инструменты,
+   - ✅ CLI: `/export [файл] [--thinking] [--no-tools]`; RPC `session.export`.
+   - ✅ Тесты: сервис (AAA, фейки `SessionTranscriptPort` и рендера), golden-файл рендера (инструменты,
      компакция, размышления), RPC.
 
 2. [ ] **Сборщик промпта и `INIT.md` (Java, CLI, RPC).**

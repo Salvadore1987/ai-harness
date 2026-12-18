@@ -76,6 +76,62 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
+  void dispatch_ExportWithFile_WritesWholeSessionAsMarkdown() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.USER, "Вопрос"));
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.ASSISTANT, "Ответ"));
+
+    // Act
+    SlashOutcome outcome = dispatcher.dispatch("/export notes/chat.md", session);
+
+    // Assert
+    assertThat(outcome).isEqualTo(SlashOutcome.CONTINUE);
+    assertThat(context.answerFiles.files().get(CliTestContext.CWD.resolve("notes/chat.md")))
+        .startsWith("# Вопрос\n")
+        .contains("## Пользователь\n\nВопрос\n\n## Ассистент\n\nОтвет\n");
+    assertThat(context.terminal.plainText())
+        .contains("Сессия экспортирована в /work/project/notes/chat.md");
+  }
+
+  @Test
+  void dispatch_ExportWithoutFile_NamesFileBySessionTime() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.USER, "Вопрос"));
+
+    // Act
+    dispatcher.dispatch("/export --thinking --no-tools", session);
+
+    // Assert
+    assertThat(context.answerFiles.files()).hasSize(1);
+    assertThat(context.answerFiles.files().keySet().iterator().next().getFileName().toString())
+        .startsWith("session-").endsWith(".md");
+  }
+
+  @Test
+  void dispatch_ExportWithUnknownFlag_PrintsUsageWithoutWriting() {
+    // Act
+    dispatcher.dispatch("/export --pdf", session);
+
+    // Assert
+    assertThat(context.answerFiles.files()).isEmpty();
+    assertThat(context.terminal.plainText())
+        .contains("Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools]");
+  }
+
+  @Test
+  void dispatch_ExportNewSession_ReportsNothingToExport() {
+    // Act
+    SlashOutcome outcome = dispatcher.dispatch("/export", session);
+
+    // Assert
+    assertThat(outcome).isEqualTo(SlashOutcome.CONTINUE);
+    assertThat(context.answerFiles.files()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("✗ Экспортировать нечего");
+  }
+
+  @Test
   void dispatch_ModelWithoutArgument_ListsModelsMarkingTheCurrentOne() {
     // Act
     dispatcher.dispatch("/model", session);
@@ -589,6 +645,11 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(context.terminal.plainText()).contains("Неизвестная команда /frobnicate");
+  }
+
+  private void registerCurrent() {
+    context.catalog.register(new SessionInfo(session.getSessionId(), CliTestContext.CWD,
+        LlmProvider.OLLAMA, "qwen3.5:27b", "Вопрос", Instant.parse("2026-10-29T10:00:00Z"), 2));
   }
 
   private SessionInfo register(String title) {

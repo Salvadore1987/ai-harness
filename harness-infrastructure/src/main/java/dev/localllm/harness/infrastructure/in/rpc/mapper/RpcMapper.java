@@ -14,6 +14,7 @@ import org.mapstruct.NullValueCheckStrategy;
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
 import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
+import dev.localllm.harness.application.dto.command.ExportSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
@@ -33,6 +34,7 @@ import dev.localllm.harness.application.dto.query.ListToolsCriteria;
 import dev.localllm.harness.application.dto.query.SessionHistoryCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
@@ -64,6 +66,8 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SavedAnswerDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionExportParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionExportResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
@@ -261,6 +265,36 @@ public interface RpcMapper {
   @Mapping(target = "path", source = "path")
   @Mapping(target = "skipCurrentTurn", source = "skipCurrentTurn")
   SaveAnswerCommand toSaveAnswerCommand(SessionState state, String path, boolean skipCurrentTurn);
+
+  /**
+   * Builds the command that exports a stored session.
+   *
+   * @param sessionId session to export
+   * @param params export params; reasoning is left out and tool calls are kept by default
+   * @return command
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  @Mapping(target = "path", source = "params.path")
+  @Mapping(target = "includeThinking",
+      expression = "java(Boolean.TRUE.equals(params.includeThinking()))")
+  @Mapping(target = "includeTools",
+      expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
+  ExportSessionCommand toExportSessionCommand(SessionId sessionId, SessionExportParams params);
+
+  /**
+   * Builds the command that exports the current session.
+   *
+   * @param state conversation with a session
+   * @param params export params; reasoning is left out and tool calls are kept by default
+   * @return command
+   */
+  @Mapping(target = "sessionId", source = "state.sessionId")
+  @Mapping(target = "path", source = "params.path")
+  @Mapping(target = "includeThinking",
+      expression = "java(Boolean.TRUE.equals(params.includeThinking()))")
+  @Mapping(target = "includeTools",
+      expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
+  ExportSessionCommand toExportSessionCommand(SessionState state, SessionExportParams params);
 
   /**
    * Builds the command of a chat turn.
@@ -556,6 +590,15 @@ public interface RpcMapper {
    * @return protocol record
    */
   SavedAnswerDto toSavedAnswerDto(SavedAnswerResult saved);
+
+  /**
+   * Converts an exported session.
+   *
+   * @param exported exported session
+   * @return protocol record
+   */
+  @Mapping(target = "path", source = "file")
+  SessionExportResult toSessionExportResult(ExportedSessionResult exported);
 
   /**
    * Builds the result of {@code turn.send}.

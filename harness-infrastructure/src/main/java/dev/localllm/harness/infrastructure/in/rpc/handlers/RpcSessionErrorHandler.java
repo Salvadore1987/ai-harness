@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.ActiveSessionDeletionException;
 import dev.localllm.harness.application.exception.AnswerNotFoundException;
+import dev.localllm.harness.application.exception.NothingToExportException;
 import dev.localllm.harness.application.exception.SessionNotFoundException;
 import dev.localllm.harness.infrastructure.in.rpc.NoActiveSessionException;
 
@@ -21,7 +22,8 @@ public class RpcSessionErrorHandler implements RpcExceptionHandler {
     return error instanceof SessionNotFoundException
         || error instanceof ActiveSessionDeletionException
         || error instanceof NoActiveSessionException
-        || error instanceof AnswerNotFoundException;
+        || error instanceof AnswerNotFoundException
+        || error instanceof NothingToExportException;
   }
 
   @Override
@@ -31,6 +33,9 @@ public class RpcSessionErrorHandler implements RpcExceptionHandler {
     }
     if (error instanceof AnswerNotFoundException) {
       return "Сохранять нечего: в этой сессии ещё нет ответа модели";
+    }
+    if (error instanceof NothingToExportException) {
+      return "Экспортировать нечего: в этой сессии ещё нет сообщений";
     }
     if (error instanceof NoActiveSessionException) {
       return "Сессия не начата: выберите проект или продолжите сохранённую сессию";

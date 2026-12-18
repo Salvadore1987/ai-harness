@@ -10,6 +10,7 @@ import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -180,6 +181,17 @@ public interface TurnApplicationMapper {
   @Mapping(target = "file", source = "file")
   @Mapping(target = "characters", source = "characters")
   SavedAnswerResult toSavedAnswerResult(Path file, int characters);
+
+  /**
+   * Describes an exported session.
+   *
+   * @param markdown exported document
+   * @param file absolute path of the written file; {@code null} if none was written
+   * @return exported session result
+   */
+  @Mapping(target = "markdown", source = "markdown")
+  @Mapping(target = "file", source = "file")
+  ExportedSessionResult toExportedSessionResult(String markdown, @Nullable Path file);
 
   /**
    * Describes deleted sessions.

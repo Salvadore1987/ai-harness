@@ -317,6 +317,54 @@ class RpcSessionMethodsTest {
     assertThat(error.path("code").asInt()).isEqualTo(300_004);
   }
 
+  @Test
+  void sessionExport_CurrentSessionWithoutPath_ReturnsMarkdownWithoutFile() {
+    // Arrange
+    SessionId id = new SessionId(UUID.fromString(start().path("sessionId").asString()));
+    context.catalog.register(new SessionInfo(id, project, LlmProvider.OLLAMA, "qwen3.5:27b",
+        "Вопрос", Instant.parse("2026-12-18T10:00:00Z"), 2));
+    context.conversation.append(id, new ChatMessage(Role.USER, "Вопрос"));
+    context.conversation.append(id, ChatMessage.assistant("Ответ", List.of()));
+
+    // Act
+    JsonNode result = context.result("session.export", "{}");
+
+    // Assert
+    assertThat(result.path("markdown").asString())
+        .startsWith("# Вопрос\n")
+        .contains("## Ассистент\n\nОтвет\n");
+    assertThat(result.path("path").isNull()).isTrue();
+    assertThat(context.answerFiles.files()).isEmpty();
+  }
+
+  @Test
+  void sessionExport_StoredSessionWithPath_WritesFileInItsDirectory() {
+    // Arrange
+    SessionInfo stored = register("Прошлая работа", "2026-12-17T10:00:00Z", "qwen3.5:27b");
+    context.conversation.append(stored.sessionId(), new ChatMessage(Role.USER, "Прошлая работа"));
+
+    // Act
+    JsonNode result = context.result("session.export",
+        "{\"sessionId\":\"" + stored.sessionId() + "\",\"path\":\"old.md\"}");
+
+    // Assert
+    assertThat(result.path("path").asString()).isEqualTo(project.resolve("old.md").toString());
+    assertThat(context.answerFiles.files()).containsKey(project.resolve("old.md"));
+  }
+
+  @Test
+  void sessionExport_SessionWithoutMessages_AnswersNothingToExport() {
+    // Arrange
+    start();
+
+    // Act
+    JsonNode error = context.error("session.export", "{}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(300_009);
+    assertThat(error.path("message").asString()).startsWith("Экспортировать нечего");
+  }
+
   private JsonNode start() {
     return context.result("session.start", "{\"cwd\":" + context.json(project) + "}");
   }

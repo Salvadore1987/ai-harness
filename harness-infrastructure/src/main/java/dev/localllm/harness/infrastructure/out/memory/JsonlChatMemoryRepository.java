@@ -175,6 +175,16 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
     append(conversationId, List.of(lineMapper.toThinkingLine(thinking, Instant.now(clock))));
   }
 
+  /**
+   * Reads every line of a session file in the order it was written.
+   *
+   * @param conversationId session identifier
+   * @return parsed lines, empty for an unknown session
+   */
+  public synchronized List<JsonlLine> readLines(String conversationId) {
+    return readAll(conversationId);
+  }
+
   private void rewrite(String conversationId, List<Message> messages) {
     Instant now = Instant.now(clock);
     List<JsonlLine> all = new ArrayList<>(lines(conversationId, JsonlLine.META));

@@ -5,6 +5,7 @@ import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
+import dev.localllm.harness.application.dto.command.ExportSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
@@ -107,6 +108,22 @@ public interface ReplCliMapper {
   @Mapping(target = "path", source = "path")
   @Mapping(target = "skipCurrentTurn", constant = "false")
   SaveAnswerCommand toSaveAnswerCommand(SessionState session, String path);
+
+  /**
+   * Builds the command that exports the current session to a file.
+   *
+   * @param session CLI state with the session
+   * @param path target file, empty for a generated name
+   * @param includeThinking whether to include the stored reasoning
+   * @param includeTools whether to include the tool calls
+   * @return export command
+   */
+  @Mapping(target = "sessionId", source = "session.sessionId")
+  @Mapping(target = "path", source = "path")
+  @Mapping(target = "includeThinking", source = "includeThinking")
+  @Mapping(target = "includeTools", source = "includeTools")
+  ExportSessionCommand toExportSessionCommand(SessionState session, String path,
+      boolean includeThinking, boolean includeTools);
 
   /**
    * Builds the command that switches the model within the provider of the session.
