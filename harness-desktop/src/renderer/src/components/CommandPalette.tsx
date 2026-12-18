@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { filterPalette, type PaletteEntry } from '../lib/palette';
 import { sidebarSessions } from '../lib/sessions';
 import { relativeTime } from '../lib/time';
-import { useWorkspace, workspace } from '../store';
+import { exporter, useWorkspace, workspace } from '../store';
 
 const isMac = navigator.userAgent.includes('Macintosh');
 
@@ -13,6 +13,7 @@ function usePaletteEntries(): PaletteEntry[] {
   const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
   const chatsDirectory = useWorkspace((state) => state.chatsDirectory);
   const connected = useWorkspace((state) => state.connected);
+  const sessionId = useWorkspace((state) => state.session?.sessionId ?? null);
 
   return useMemo(() => {
     const actions = workspace.getState();
@@ -32,6 +33,16 @@ function usePaletteEntries(): PaletteEntry[] {
         run: () => void actions.addProject(),
       },
     ];
+    if (connected && sessionId !== null) {
+      entries.push({
+        id: 'export',
+        group: 'Команды',
+        label: 'Экспорт сессии…',
+        hint: isMac ? '⌘⇧E' : 'Ctrl+Shift+E',
+        keywords: 'export markdown pdf выгрузить /export',
+        run: () => void exporter.getState().openCurrent(),
+      });
+    }
     if (connected) {
       entries.push({
         id: 'purge',
@@ -97,7 +108,7 @@ function usePaletteEntries(): PaletteEntry[] {
       });
     }
     return entries;
-  }, [prefs, sessionsByCwd, chatsDirectory, connected]);
+  }, [prefs, sessionsByCwd, chatsDirectory, connected, sessionId]);
 }
 
 export function CommandPalette() {

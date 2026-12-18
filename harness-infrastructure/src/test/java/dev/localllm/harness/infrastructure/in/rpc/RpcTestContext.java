@@ -138,7 +138,7 @@ final class RpcTestContext {
 
   static final String INITIALIZE =
       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"1\",\"client\":\"test\"}}";
+          + "\"params\":{\"protocolVersion\":\"2\",\"client\":\"test\"}}";
   static final String SHUTDOWN = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"shutdown\"}";
   static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.25, 4.0);
   static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-29T16:30:51Z"), ZoneOffset.UTC);

@@ -184,7 +184,7 @@ function failure(code: number, message: string): HarnessFailure {
 }
 
 const INFO: InitializeResult = {
-  protocolVersion: '1',
+  protocolVersion: '2',
   harnessVersion: 'test',
   providers: [],
   state: {

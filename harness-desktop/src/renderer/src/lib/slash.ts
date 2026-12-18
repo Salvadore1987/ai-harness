@@ -18,6 +18,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   command('/compact', '', 'сжать историю: старая часть заменяется сводкой'),
   command('/context', '', 'сколько контекста занято'),
   command('/save', '[файл]', 'сохранить последний ответ в файл'),
+  command('/export', '', 'выгрузить сессию в Markdown или PDF'),
   command('/provider', '[имя]', 'ollama или anthropic, в новой сессии; без имени — список'),
   command('/model', '[имя]', 'сменить модель; без имени — список'),
   command('/list', '[префикс]', 'модели текущего провайдера'),

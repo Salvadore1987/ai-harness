@@ -1,10 +1,12 @@
-import { PanelRightOpen, X } from 'lucide-react';
+import { FileDown, PanelRightOpen, X } from 'lucide-react';
 import { useConnection } from '../store/connection';
-import { useWorkspace, workspace } from '../store';
+import { exporter, useWorkspace, workspace } from '../store';
 import { shortModelName } from '../lib/models';
 import { ChatView } from './chat/ChatView';
 import { Composer } from './chat/Composer';
 import { ConnectionStatus } from './ConnectionStatus';
+
+const isMac = navigator.userAgent.includes('Macintosh');
 
 /** Middle column: session header, the chat and the message field. */
 export function CenterPane() {
@@ -44,6 +46,17 @@ export function CenterPane() {
           <span className="text-xs text-muted" role="status">
             загрузка…
           </span>
+        )}
+        {session?.sessionId != null && (
+          <button
+            type="button"
+            aria-label="Экспорт сессии"
+            title={`Экспорт сессии (${isMac ? '⌘⇧E' : 'Ctrl+Shift+E'})`}
+            onClick={() => exporter.getState().openCurrent()}
+            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
+          >
+            <FileDown size={16} aria-hidden="true" />
+          </button>
         )}
         {!panelVisible && (
           <button

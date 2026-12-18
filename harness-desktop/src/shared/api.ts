@@ -1,3 +1,4 @@
+import type { ExportFileRequest } from './export';
 import type { McpServerStatus } from './mcp';
 import type { Prefs } from './prefs';
 import type {
@@ -44,6 +45,7 @@ export interface HarnessApi {
     purge: Call<'session.purge'>;
     delete: Call<'session.delete'>;
     compact: Call<'session.compact'>;
+    export: Call<'session.export'>;
   };
   turn: {
     send: Call<'turn.send'>;
@@ -128,6 +130,16 @@ export interface HarnessApi {
     read(request: ProjectFileRequest): Promise<FilePreview>;
     /** Shows a file of a project in Finder; `false` when it is missing or outside the project. */
     reveal(request: ProjectFileRequest): Promise<boolean>;
+  };
+
+  /**
+   * Saves a document of `session.export`: main asks where and writes the file. Each resolves to
+   * the written path, or `null` when the user cancels the dialog.
+   */
+  export: {
+    markdown(request: ExportFileRequest): Promise<string | null>;
+    /** Prints the Markdown to an A4 PDF in a hidden window. */
+    pdf(request: ExportFileRequest): Promise<string | null>;
   };
 
   /** System clipboard: the renderer has no clipboard permission of its own. */
@@ -216,6 +228,8 @@ export const IpcChannel = {
   READ_FILE: 'files:read',
   REVEAL_FILE: 'files:reveal',
   CLIPBOARD_WRITE: 'clipboard:write-text',
+  EXPORT_MARKDOWN: 'export:markdown',
+  EXPORT_PDF: 'export:pdf',
 } as const;
 
 /** Result of `harness:request`: errors travel as data, Electron IPC drops custom error fields. */

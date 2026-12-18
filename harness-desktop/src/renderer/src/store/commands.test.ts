@@ -5,6 +5,7 @@ import { defaultPrefs } from '@shared/prefs';
 import type { Compaction, ContextUsage, SessionState, SessionSummary } from '@shared/protocol';
 import type { InfoEntry } from '../lib/chat';
 import type { ChatStore } from './chat';
+import type { ExportStore } from './export';
 import { createCommandRunner, type CommandRunner } from './commands';
 import type { WorkspaceStore } from './workspace';
 
@@ -102,6 +103,15 @@ class Fixture {
     },
   }));
 
+  readonly exporter = createStore(() => ({
+    openCurrent: () => {
+      this.actions.push('export');
+      return this.exportable;
+    },
+  }));
+
+  exportable = true;
+
   readonly api = {
     session: { compact: () => Promise.resolve(this.compaction) },
     context: { usage: () => Promise.resolve(this.usage) },
@@ -143,6 +153,7 @@ class Fixture {
       this.api as unknown as HarnessApi,
       this.workspace as unknown as WorkspaceStore,
       this.chat as unknown as ChatStore,
+      this.exporter as unknown as ExportStore,
     );
   }
 }
@@ -302,6 +313,31 @@ describe('slash command runner', () => {
 
     // Assert
     expect(fixture.actions).toEqual(['save notes/answer.md']);
+  });
+
+  it('/export opens the export dialog of the open session', async () => {
+    // Arrange
+    const input = { name: '/export', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.actions).toEqual(['export']);
+    expect(fixture.infos).toEqual([]);
+  });
+
+  it('/export without a stored turn explains that there is nothing to export', async () => {
+    // Arrange
+    fixture.exportable = false;
+
+    // Act
+    await runner.run({ name: '/export', argument: '' });
+
+    // Assert
+    expect(fixture.infos.map((info) => info.title)).toEqual([
+      'Экспортировать нечего: в сессии ещё нет сообщений',
+    ]);
   });
 
   it('shows a harness error as the command output', async () => {

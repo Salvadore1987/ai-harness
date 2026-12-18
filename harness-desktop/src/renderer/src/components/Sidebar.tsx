@@ -7,7 +7,7 @@ import {
   type DraftPlacement,
   type SessionItem,
 } from '../lib/sessions';
-import { useWorkspace, workspace } from '../store';
+import { exporter, useWorkspace, workspace } from '../store';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
@@ -41,6 +41,9 @@ export function Sidebar() {
       onOpen={() => void actions.resumeSession(item.sessionId, item.cwd)}
       onTogglePin={() => actions.togglePin(item.sessionId, item.cwd)}
       onRename={(title) => actions.renameSession(item.sessionId, title)}
+      onExport={() =>
+        exporter.getState().open({ sessionId: item.sessionId, cwd: item.cwd, title: item.title })
+      }
       onDelete={() => actions.requestDelete(item.sessionId, item.cwd)}
     />
   );

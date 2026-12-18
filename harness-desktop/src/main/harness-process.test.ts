@@ -165,6 +165,21 @@ describe('HarnessProcess', () => {
     expect(harness.status).toMatchObject({ reason: 'Несовместимая версия протокола' });
   });
 
+  it('fails without restart when the harness speaks another protocol', async () => {
+    // Arrange
+    const { harness, statuses } = createHarness('old-protocol');
+
+    // Act
+    await harness.start();
+
+    // Assert
+    expect(statuses.map((s) => s.state)).toEqual(['starting', 'failed']);
+    expect(harness.status).toMatchObject({
+      reason:
+        'Harness работает с протоколом 1, приложению нужен 2. Обновите harness или приложение',
+    });
+  });
+
   it('fails when the binary does not exist', async () => {
     // Arrange
     const { harness } = createHarness('normal', '/nonexistent/harness');

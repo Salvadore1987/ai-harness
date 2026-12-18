@@ -3,6 +3,7 @@ import type { Mode, Provider } from '@shared/protocol';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
+import type { ExportStore } from './export';
 import {
   contextCwd,
   contextSessions,
@@ -28,6 +29,7 @@ export function createCommandRunner(
   api: HarnessApi,
   workspace: WorkspaceStore,
   chat: ChatStore,
+  exporter: ExportStore,
 ): CommandRunner {
   const ws = () => workspace.getState();
   const info = (title: string, lines: readonly string[] = []) =>
@@ -65,6 +67,11 @@ export function createCommandRunner(
       );
     },
     '/save': (argument) => chat.getState().saveAnswer(argument),
+    '/export': () => {
+      if (!exporter.getState().openCurrent()) {
+        info('Экспортировать нечего: в сессии ещё нет сообщений');
+      }
+    },
     '/provider': async (argument) => {
       if (argument === '') {
         await ws().refreshProviders();

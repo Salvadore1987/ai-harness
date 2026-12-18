@@ -1,0 +1,115 @@
+/* Light print theme of the PDF export: A4, margins from printToPDF. */
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  background: #fff;
+  color: #1f2328;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 11pt;
+  line-height: 1.5;
+}
+
+.print-document {
+  max-width: 100%;
+}
+
+.print-document h1,
+.print-document h2,
+.print-document h3 {
+  line-height: 1.25;
+  margin: 1.2em 0 0.5em;
+  page-break-after: avoid;
+}
+
+.print-document h1 {
+  font-size: 18pt;
+  margin-top: 0;
+}
+
+.print-document h2 {
+  font-size: 14pt;
+  border-bottom: 1px solid #d0d7de;
+  padding-bottom: 0.2em;
+}
+
+.print-document h3 {
+  font-size: 12pt;
+}
+
+.print-document p,
+.print-document ul,
+.print-document ol {
+  margin: 0.5em 0;
+}
+
+.print-document a {
+  color: #0969da;
+  text-decoration: none;
+}
+
+.print-document code {
+  font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  font-size: 9pt;
+  background: #f6f8fa;
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+
+.print-document pre {
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  break-inside: avoid;
+}
+
+.print-document pre code {
+  background: none;
+  padding: 0;
+}
+
+.print-document table {
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  break-inside: avoid;
+}
+
+.print-document th,
+.print-document td {
+  border: 1px solid #d0d7de;
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.print-document blockquote {
+  margin: 0.6em 0;
+  padding: 0 0.8em;
+  color: #57606a;
+  border-left: 3px solid #d0d7de;
+}
+
+.print-document details {
+  margin: 0.6em 0;
+  padding: 6px 10px;
+  border-left: 3px solid #d0d7de;
+  color: #57606a;
+}
+
+.print-document summary {
+  font-weight: 600;
+  list-style: none;
+}
+
+.print-document hr {
+  border: none;
+  border-top: 1px solid #d0d7de;
+  margin: 1.2em 0;
+}

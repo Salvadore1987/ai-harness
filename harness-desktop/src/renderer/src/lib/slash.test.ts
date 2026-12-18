@@ -13,6 +13,7 @@ describe('slash commands', () => {
       '/compact',
       '/context',
       '/save',
+      '/export',
       '/provider',
       '/model',
       '/list',

@@ -11,19 +11,32 @@ import { bundledThemes } from 'shiki/themes';
 
 export const HIGHLIGHT_THEME = 'github-dark';
 
-let highlighter: Promise<HighlighterCore> | null = null;
+export type HighlightTheme = typeof HIGHLIGHT_THEME | typeof PRINT_THEME;
 
-function getHighlighter(): Promise<HighlighterCore> {
-  highlighter ??= createHighlighterCore({
-    themes: [bundledThemes[HIGHLIGHT_THEME]()],
-    langs: [],
-    engine: createJavaScriptRegexEngine({ forgiving: true }),
-  });
+/** Light theme of the PDF export. */
+export const PRINT_THEME = 'github-light';
+
+const highlighters = new Map<HighlightTheme, Promise<HighlighterCore>>();
+
+function getHighlighter(theme: HighlightTheme): Promise<HighlighterCore> {
+  let highlighter = highlighters.get(theme);
+  if (highlighter === undefined) {
+    highlighter = createHighlighterCore({
+      themes: [bundledThemes[theme]()],
+      langs: [],
+      engine: createJavaScriptRegexEngine({ forgiving: true }),
+    });
+    highlighters.set(theme, highlighter);
+  }
   return highlighter;
 }
 
 /** Tokens of `code` in `language` (id or alias), or `null` for an unknown language. */
-export async function highlight(code: string, language: string): Promise<ThemedToken[][] | null> {
+export async function highlight(
+  code: string,
+  language: string,
+  theme: HighlightTheme = HIGHLIGHT_THEME,
+): Promise<ThemedToken[][] | null> {
   const wanted = language.toLowerCase();
   const info = bundledLanguagesInfo.find(
     (item) => item.id === wanted || (item.aliases ?? []).includes(wanted),
@@ -31,9 +44,9 @@ export async function highlight(code: string, language: string): Promise<ThemedT
   if (info === undefined) {
     return null;
   }
-  const instance = await getHighlighter();
+  const instance = await getHighlighter(theme);
   if (!instance.getLoadedLanguages().includes(info.id)) {
     await instance.loadLanguage(info.import());
   }
-  return instance.codeToTokensBase(code, { lang: info.id, theme: HIGHLIGHT_THEME });
+  return instance.codeToTokensBase(code, { lang: info.id, theme });
 }

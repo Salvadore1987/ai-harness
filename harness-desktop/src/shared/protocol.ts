@@ -1,10 +1,16 @@
 /**
- * Harness stdio JSON-RPC protocol, version 1 (docs/desktop-plan.md#протокол, ADR-007).
+ * Harness stdio JSON-RPC protocol, version 2 (docs/desktop-plan.md#протокол, ADR-007,
+ * docs/assistant-context-plan.md#изменения-протокола).
  * Shared by main, preload and renderer. The Java side mirrors these types as records in
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '1';
+export const PROTOCOL_VERSION = '2';
+
+/** Major part of a protocol version: the client and the harness must agree on it. */
+export function protocolMajor(version: string): string {
+  return version.split('.')[0] ?? version;
+}
 
 export type Provider = 'ollama' | 'anthropic';
 export type Mode = 'chat' | 'agent';
@@ -91,6 +97,26 @@ export interface InitializeResult {
   state: SessionState;
 }
 
+/** Params of `session.export`; absent flags take the harness defaults. */
+export interface SessionExportParams {
+  /** Stored session to export; the current one when absent. */
+  sessionId?: string;
+  /** File for the harness to write; the desktop writes the file itself and leaves it out. */
+  path?: string;
+  /** Reasoning of the answers; off by default. */
+  includeThinking?: boolean;
+  /** Tool calls as a folded list; on by default. */
+  includeTools?: boolean;
+  /** Memory the session sees; off by default. */
+  includeMemory?: boolean;
+}
+
+export interface SessionExport {
+  markdown: string;
+  /** File the harness wrote, `null` without `path`. */
+  path: string | null;
+}
+
 export interface ContextUsage {
   usedTokens: number;
   budgetTokens: number;
@@ -111,6 +137,7 @@ export interface RequestMap {
   'session.purge': { params: { cwd: string }; result: { deletedCount: number } };
   'session.delete': { params: { sessionId: string }; result: { sessionId: string } };
   'session.compact': { params: undefined; result: Compaction };
+  'session.export': { params: SessionExportParams; result: SessionExport };
   'turn.send': { params: { text: string }; result: { turnId: string } };
   'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
   'provider.list': { params: undefined; result: { providers: ProviderSummary[] } };
@@ -146,6 +173,7 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'session.purge',
   'session.delete',
   'session.compact',
+  'session.export',
   'turn.send',
   'turn.cancel',
   'provider.list',

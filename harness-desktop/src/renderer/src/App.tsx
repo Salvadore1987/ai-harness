@@ -3,6 +3,7 @@ import { LEFT_WIDTH, RIGHT_WIDTH, type Layout } from '@shared/prefs';
 import { CenterPane } from './components/CenterPane';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { ExportDialog } from './components/ExportDialog';
 import { ResizeHandle } from './components/ResizeHandle';
 import { RightPanel } from './components/RightPanel';
 import { SettingsDialog } from './components/SettingsDialog';
@@ -57,6 +58,7 @@ export function App() {
       )}
       <CommandPalette />
       <SettingsDialog />
+      <ExportDialog />
       <ConfirmDialog />
     </div>
   );

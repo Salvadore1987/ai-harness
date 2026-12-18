@@ -282,7 +282,7 @@ class NativeImageSmokeIT {
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
       stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"1\"}}\n"
+          + "\"params\":{\"protocolVersion\":\"2\"}}\n"
           + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session.start\","
           + "\"params\":{\"cwd\":\"" + cwd.toString().replace("\\", "\\\\") + "\"}}\n")
           .getBytes(StandardCharsets.UTF_8));

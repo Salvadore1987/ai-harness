@@ -26,8 +26,25 @@ function contentSecurityPolicy(): Plugin {
 
 export default defineConfig({
   main: {},
-  preload: {},
+  preload: {
+    build: {
+      rolldownOptions: {
+        input: {
+          index: resolve(import.meta.dirname, 'src/preload/index.ts'),
+          print: resolve(import.meta.dirname, 'src/preload/print.ts'),
+        },
+      },
+    },
+  },
   renderer: {
+    build: {
+      rolldownOptions: {
+        input: {
+          index: resolve(import.meta.dirname, 'src/renderer/index.html'),
+          print: resolve(import.meta.dirname, 'src/renderer/print.html'),
+        },
+      },
+    },
     resolve: {
       alias: { '@shared': resolve(import.meta.dirname, 'src/shared') },
     },

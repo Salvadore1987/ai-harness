@@ -49,7 +49,40 @@ test('starts a project session in agent mode and writes a file', async ({ launch
   await expect(panel.getByRole('button', { name: 'Открыть в Finder' })).toBeEnabled();
 });
 
-test('starts a chat without a project: an answer in chat mode, no files', async ({
+test('exports the session to Markdown and to PDF', async ({ launch, project }) => {
+  // Arrange
+  const { app, page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill('Привет');
+  await message.press('Enter');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const saveAs = (path: string) =>
+    app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: file });
+    }, path);
+  const dialog = page.getByRole('dialog', { name: 'Экспорт сессии' });
+
+  // Act
+  await saveAs(join(project, 'session'));
+  await page.getByRole('button', { name: 'Экспорт сессии' }).click();
+  await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
+  await expect(dialog.getByRole('status')).toContainText('session.md');
+  await saveAs(join(project, 'session.pdf'));
+  await dialog.getByRole('radio', { name: /PDF/ }).check();
+  await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
+  await expect(dialog.getByRole('status')).toContainText('session.pdf');
+
+  // Assert
+  const markdown = await readFile(join(project, 'session.md'), 'utf-8');
+  expect(markdown).toContain(ANSWER);
+  const pdf = await readFile(join(project, 'session.pdf'));
+  expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  expect(pdf.length).toBeGreaterThan(1000);
+  expect(app.windows()).toHaveLength(1);
+});
+
+test('starts a chat without a project: an answer in chat mode, only memory tools', async ({
   launch,
   ollama,
   harnessHome,
@@ -66,7 +99,8 @@ test('starts a chat without a project: an answer in chat mode, no files', async 
   await message.fill('@READ');
 
   // Assert
-  expect(ollama.chats.at(-1)?.tools ?? []).toEqual([]);
+  const tools = (ollama.chats.at(-1)?.tools ?? []).map((tool) => tool.function.name).sort();
+  expect(tools).toEqual(['memory_forget', 'memory_save']);
   expect((await stat(join(harnessHome, 'chats'))).isDirectory()).toBe(true);
   await expect(page.getByRole('listbox', { name: 'Файлы проекта' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);

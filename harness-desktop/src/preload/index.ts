@@ -51,6 +51,7 @@ const api: HarnessApi = {
     purge: method('session.purge'),
     delete: method('session.delete'),
     compact: method('session.compact'),
+    export: method('session.export'),
   },
   turn: { send: method('turn.send'), cancel: method('turn.cancel') },
   provider: { list: method('provider.list'), switch: method('provider.switch') },
@@ -111,6 +112,12 @@ const api: HarnessApi = {
     list: (request) => ipcRenderer.invoke(IpcChannel.LIST_FILES, request) as Promise<FileEntry[]>,
     read: (request) => ipcRenderer.invoke(IpcChannel.READ_FILE, request) as Promise<FilePreview>,
     reveal: (request) => ipcRenderer.invoke(IpcChannel.REVEAL_FILE, request) as Promise<boolean>,
+  },
+
+  export: {
+    markdown: (request) =>
+      ipcRenderer.invoke(IpcChannel.EXPORT_MARKDOWN, request) as Promise<string | null>,
+    pdf: (request) => ipcRenderer.invoke(IpcChannel.EXPORT_PDF, request) as Promise<string | null>,
   },
 
   clipboard: {
