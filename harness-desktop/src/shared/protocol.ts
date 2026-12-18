@@ -1,10 +1,16 @@
 /**
- * Harness stdio JSON-RPC protocol, version 1 (docs/desktop-plan.md#протокол, ADR-007).
+ * Harness stdio JSON-RPC protocol, version 2 (docs/desktop-plan.md#протокол, ADR-007,
+ * docs/assistant-context-plan.md#изменения-протокола).
  * Shared by main, preload and renderer. The Java side mirrors these types as records in
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '1';
+export const PROTOCOL_VERSION = '2';
+
+/** Major part of a protocol version: the client and the harness must agree on it. */
+export function protocolMajor(version: string): string {
+  return version.split('.')[0] ?? version;
+}
 
 export type Provider = 'ollama' | 'anthropic';
 export type Mode = 'chat' | 'agent';
@@ -19,6 +25,28 @@ export interface SessionState {
   thinkingEnabled: boolean;
   thinkingSupported: boolean;
   toolsSupported: boolean;
+  /** The session sees the long-term memory and offers the model the memory tools. */
+  memoryEnabled: boolean;
+}
+
+export type MemoryScope = 'global' | 'project';
+
+/** An entry of the long-term memory (`~/.harness/memory.jsonl`). */
+export interface MemoryEntry {
+  id: string;
+  /** Short form of the id, accepted wherever the id is. */
+  shortId: string;
+  scope: MemoryScope;
+  /** Project folder of a project entry; `null` for a global one. */
+  project: string | null;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryExport {
+  markdown: string;
+  path: string | null;
 }
 
 export interface SessionSummary {
@@ -91,10 +119,74 @@ export interface InitializeResult {
   state: SessionState;
 }
 
+/** Params of `session.export`; absent flags take the harness defaults. */
+export interface SessionExportParams {
+  /** Stored session to export; the current one when absent. */
+  sessionId?: string;
+  /** File for the harness to write; the desktop writes the file itself and leaves it out. */
+  path?: string;
+  /** Reasoning of the answers; off by default. */
+  includeThinking?: boolean;
+  /** Tool calls as a folded list; on by default. */
+  includeTools?: boolean;
+  /** Memory the session sees; off by default. */
+  includeMemory?: boolean;
+}
+
+export interface SessionExport {
+  markdown: string;
+  /** File the harness wrote, `null` without `path`. */
+  path: string | null;
+}
+
+/** Part of the request in `context.usage`, in the order of the system prompt. */
+export type ContextSectionKind = 'base' | 'instructions' | 'skills' | 'memory' | 'history';
+
+export interface ContextSection {
+  kind: ContextSectionKind;
+  /** Estimated tokens. */
+  tokens: number;
+}
+
+/** An `INIT.md` file in the system prompt. */
+export interface InstructionFile {
+  /** `global` — `~/.harness/INIT.md`, `project` — `INIT.md` of the session folder. */
+  scope: 'global' | 'project';
+  path: string;
+  /** Length of the file text. */
+  chars: number;
+  /** The text was cut to fit `harness.instructions.max-chars`. */
+  truncated: boolean;
+}
+
 export interface ContextUsage {
   usedTokens: number;
   budgetTokens: number;
   percent: number;
+  sections: ContextSection[];
+  instructions: InstructionFile[];
+}
+
+/** How `project.init` went: an agent turn, a template, or an existing file left as it was. */
+export type InitOutcome = 'agent_turn' | 'template_created' | 'file_kept';
+
+export interface ProjectInitResult {
+  /** The agent turn writing `INIT.md`; `null` when the model has no tools and no turn runs. */
+  turnId: string | null;
+  outcome: InitOutcome;
+  /** Absolute path of the project `INIT.md`. */
+  path: string;
+}
+
+/** A skill: `<folder>/SKILL.md` in `~/.harness/skills` or `.harness/skills` of the project. */
+export interface SkillSummary {
+  /** Name, also the command `/<name>`. */
+  name: string;
+  description: string;
+  /** A project skill replaces a global one with its name. */
+  source: 'global' | 'project';
+  /** Folder of the skill. */
+  path: string;
 }
 
 /** Requests GUI → harness: method name → params and result. */
@@ -102,7 +194,7 @@ export interface RequestMap {
   initialize: { params: { protocolVersion: string; client: string }; result: InitializeResult };
   shutdown: { params: undefined; result: Record<string, never> };
   'session.start': {
-    params: { cwd: string; provider?: Provider; model?: string; mode?: Mode };
+    params: { cwd: string; provider?: Provider; model?: string; mode?: Mode; memory?: boolean };
     result: SessionState;
   };
   'session.resume': { params: { cwd: string; reference?: string }; result: SessionState };
@@ -111,7 +203,9 @@ export interface RequestMap {
   'session.purge': { params: { cwd: string }; result: { deletedCount: number } };
   'session.delete': { params: { sessionId: string }; result: { sessionId: string } };
   'session.compact': { params: undefined; result: Compaction };
-  'turn.send': { params: { text: string }; result: { turnId: string } };
+  'session.export': { params: SessionExportParams; result: SessionExport };
+  /** With `skill`, the text holds the arguments of the call and may be empty. */
+  'turn.send': { params: { text: string; skill?: string }; result: { turnId: string } };
   'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
   'provider.list': { params: undefined; result: { providers: ProviderSummary[] } };
   'provider.switch': { params: { provider: Provider }; result: SessionState };
@@ -123,6 +217,21 @@ export interface RequestMap {
   'mode.set': { params: { mode: Mode }; result: SessionState };
   'tools.list': { params: { prefix?: string }; result: { tools: ToolSummary[] } };
   'context.usage': { params: undefined; result: ContextUsage };
+  /** Without `cwd` — the whole memory; with it — the global entries and those of its project. */
+  'memory.list': { params: { cwd?: string }; result: { entries: MemoryEntry[] } };
+  'memory.add': {
+    params: { text: string; scope?: MemoryScope; cwd?: string };
+    result: MemoryEntry;
+  };
+  'memory.update': { params: { id: string; text: string }; result: MemoryEntry };
+  'memory.delete': { params: { id: string }; result: { id: string } };
+  /** Switch of the open session, stored in its JSONL; refused during a turn. */
+  'memory.toggle': { params: { enabled: boolean }; result: { enabled: boolean } };
+  'memory.export': { params: { cwd?: string; path?: string }; result: MemoryExport };
+  /** Writes `INIT.md` of the project of the current session; refused in a chat. */
+  'project.init': { params: undefined; result: ProjectInitResult };
+  /** Skills a folder sees; without `cwd` — the global ones only. */
+  'skills.list': { params: { cwd?: string }; result: { skills: SkillSummary[] } };
   'answer.save': {
     params: { path: string; skipCurrentTurn?: boolean };
     result: { file: string; characters: number };
@@ -146,6 +255,7 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'session.purge',
   'session.delete',
   'session.compact',
+  'session.export',
   'turn.send',
   'turn.cancel',
   'provider.list',
@@ -158,6 +268,14 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'mode.set',
   'tools.list',
   'context.usage',
+  'memory.list',
+  'memory.add',
+  'memory.update',
+  'memory.delete',
+  'memory.toggle',
+  'memory.export',
+  'project.init',
+  'skills.list',
   'answer.save',
 ];
 
@@ -192,6 +310,8 @@ export interface NotificationMap {
   };
   'turn.error': { turnId: string; code: number; message: string };
   'session.compacted': Compaction;
+  /** The model saved or forgot an entry with `memory_save` / `memory_forget` during a turn. */
+  'memory.changed': { entry: MemoryEntry; action: 'saved' | 'forgotten' };
   'mcp.status': {
     server: string;
     state: 'connecting' | 'connected' | 'failed';
@@ -231,6 +351,12 @@ export const RpcErrorCode = {
   NOTHING_TO_SAVE: 300004,
   MODEL_NOT_LOADED: 300005,
   SESSION_IN_USE: 300006,
+  MEMORY_TEXT_INVALID: 200005,
+  MEMORY_REFERENCE_AMBIGUOUS: 200006,
+  INIT_REQUIRES_PROJECT: 200003,
+  MEMORY_REQUIRES_PROJECT: 200004,
+  MEMORY_ENTRY_NOT_FOUND: 300007,
+  SKILL_NOT_FOUND: 300008,
   PROVIDER_UNREACHABLE: 500001,
   LLM_RESPONSE_ERROR: 500002,
   PROVIDER_UNAVAILABLE: 500003,

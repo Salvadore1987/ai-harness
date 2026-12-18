@@ -21,6 +21,7 @@ import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
@@ -239,11 +240,12 @@ class ContextServicesTest {
     seed("a".repeat(396));
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
         new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
-            new PromptPolicy(8000, 4000)), mapper);
+            new InMemorySkillCatalogPort().catalog(),
+            new PromptPolicy(8000, 4000, 4000)), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL, true));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL, true, false));
 
     // Assert
     assertThat(result).isEqualTo(new ContextUsageResult(103, 1000, 10,
@@ -255,11 +257,12 @@ class ContextServicesTest {
     // Arrange
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
         new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
-            new PromptPolicy(8000, 4000)), mapper);
+            new InMemorySkillCatalogPort().catalog(),
+            new PromptPolicy(8000, 4000, 4000)), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, false, false));
 
     // Assert
     assertThat(result.sections()).last()
@@ -274,11 +277,12 @@ class ContextServicesTest {
     FakeInstructionsPort instructions = new FakeInstructionsPort().withProject(CWD, "r".repeat(40));
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
         new SystemPromptBuilder(instructions, memoryCatalog,
-            new PromptPolicy(8000, 4000)), mapper);
+            new InMemorySkillCatalogPort().catalog(),
+            new PromptPolicy(8000, 4000, 4000)), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, false, false));
 
     // Assert
     assertThat(result.sections()).extracting(ContextSectionResult::kind).containsExactly(
@@ -288,6 +292,25 @@ class ContextServicesTest {
         .isEqualTo(result.usedTokens());
     assertThat(result.instructions()).containsExactly(new InstructionFileResult(
         InstructionScope.PROJECT, CWD.resolve("INIT.md"), 40, false));
+  }
+
+  @Test
+  void contextUsage_AgentWithSkillsAndMemory_CountsBothSectionsWithoutToolSupportFlag() {
+    // Arrange
+    InMemorySkillCatalogPort skills =
+        new InMemorySkillCatalogPort().global("review", "Review a change", "Шаги");
+    GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
+        new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog, skills.catalog(),
+            new PromptPolicy(8000, 4000, 4000)), mapper);
+
+    // Act
+    ContextUsageResult result = service.execute(
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true, false));
+
+    // Assert
+    assertThat(result.sections()).extracting(ContextSectionResult::kind).containsExactly(
+        PromptSectionKind.BASE, PromptSectionKind.SKILLS, PromptSectionKind.MEMORY,
+        PromptSectionKind.HISTORY);
   }
 
   private void seed(String... contents) {

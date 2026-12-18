@@ -3,6 +3,7 @@ import {
   HarnessRpcError,
   PROTOCOL_VERSION,
   RpcErrorCode,
+  protocolMajor,
   type HarnessStatus,
   type Notification,
   type RequestMethod,
@@ -136,9 +137,21 @@ export class HarnessProcess {
         protocolVersion: PROTOCOL_VERSION,
         client: this.options.clientName,
       });
-      if (this.child === child) {
-        this.setStatus({ state: 'ready', info });
+      if (this.child !== child) {
+        return;
       }
+      if (protocolMajor(info.protocolVersion) !== protocolMajor(PROTOCOL_VERSION)) {
+        this.setStatus({
+          state: 'failed',
+          reason:
+            `Harness работает с протоколом ${info.protocolVersion}, приложению нужен ` +
+            `${PROTOCOL_VERSION}. Обновите harness или приложение`,
+          stderr: this.stderr,
+        });
+        await this.terminate(child);
+        return;
+      }
+      this.setStatus({ state: 'ready', info });
     } catch (error) {
       if (this.child !== child) {
         return;

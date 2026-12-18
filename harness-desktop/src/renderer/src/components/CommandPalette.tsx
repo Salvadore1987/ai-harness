@@ -3,16 +3,22 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { filterPalette, type PaletteEntry } from '../lib/palette';
 import { sidebarSessions } from '../lib/sessions';
 import { relativeTime } from '../lib/time';
-import { useWorkspace, workspace } from '../store';
+import { chat, commands, exporter, skills, useSkills, useWorkspace, workspace } from '../store';
+import { isChatSession } from '../store/workspace';
 
 const isMac = navigator.userAgent.includes('Macintosh');
 
-/** Builds the palette entries from the workspace: commands, projects, listed sessions. */
+/** Builds the palette entries: commands, skills of the session, projects, listed sessions. */
 function usePaletteEntries(): PaletteEntry[] {
+  const sessionSkills = useSkills((state) => state.skills);
+  const projectCwd = useWorkspace((state) =>
+    state.session === null || isChatSession(state) ? null : state.session.cwd,
+  );
   const prefs = useWorkspace((state) => state.prefs);
   const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
   const chatsDirectory = useWorkspace((state) => state.chatsDirectory);
   const connected = useWorkspace((state) => state.connected);
+  const sessionId = useWorkspace((state) => state.session?.sessionId ?? null);
 
   return useMemo(() => {
     const actions = workspace.getState();
@@ -32,6 +38,26 @@ function usePaletteEntries(): PaletteEntry[] {
         run: () => void actions.addProject(),
       },
     ];
+    if (connected && sessionId !== null) {
+      entries.push({
+        id: 'export',
+        group: 'Команды',
+        label: 'Экспорт сессии…',
+        hint: isMac ? '⌘⇧E' : 'Ctrl+Shift+E',
+        keywords: 'export markdown pdf выгрузить /export',
+        run: () => void exporter.getState().openCurrent(),
+      });
+    }
+    if (connected && projectCwd !== null) {
+      entries.push({
+        id: 'init',
+        group: 'Команды',
+        label: 'Инициализировать проект (INIT.md)',
+        hint: '/init',
+        keywords: 'init правила rules',
+        run: () => void commands.initProject(projectCwd),
+      });
+    }
     if (connected) {
       entries.push({
         id: 'purge',
@@ -53,6 +79,13 @@ function usePaletteEntries(): PaletteEntry[] {
         run: () => actions.setSettingsOpen(true),
       },
       {
+        id: 'skills-settings',
+        group: 'Команды',
+        label: 'Skills: список и папки',
+        keywords: 'skills настройки skill.md',
+        run: () => actions.setSettingsOpen(true, 'skills'),
+      },
+      {
         id: 'toggle-panel',
         group: 'Команды',
         label: prefs.layout.rightVisible ? 'Скрыть правую панель' : 'Показать правую панель',
@@ -68,6 +101,19 @@ function usePaletteEntries(): PaletteEntry[] {
       keywords: 'restart процесс',
       run: () => void window.harness.restart(),
     });
+    if (connected && sessionId !== null) {
+      for (const skill of sessionSkills) {
+        entries.push({
+          id: `skill:${skill.name}`,
+          group: 'Skills',
+          label: `/${skill.name}`,
+          detail: skill.description,
+          hint: skill.source === 'project' ? 'проект' : 'общий',
+          keywords: 'skill',
+          run: () => void chat.getState().send('', skill.name),
+        });
+      }
+    }
     for (const project of prefs.projects) {
       entries.push({
         id: `project:${project.path}`,
@@ -97,7 +143,7 @@ function usePaletteEntries(): PaletteEntry[] {
       });
     }
     return entries;
-  }, [prefs, sessionsByCwd, chatsDirectory, connected]);
+  }, [prefs, sessionsByCwd, chatsDirectory, connected, sessionId, sessionSkills, projectCwd]);
 }
 
 export function CommandPalette() {
@@ -112,6 +158,11 @@ function PaletteDialog() {
   const list = useRef<HTMLUListElement>(null);
   const results = useMemo(() => filterPalette(entries, query), [entries, query]);
   const close = () => workspace.getState().setPaletteOpen(false);
+
+  useEffect(() => {
+    // A skill added on disk since the last list shows up.
+    void skills.getState().refresh();
+  }, []);
 
   useEffect(() => {
     list.current
@@ -169,7 +220,7 @@ function PaletteDialog() {
             aria-controls="palette-results"
             aria-activedescendant={activeId}
             aria-label="Поиск сессий и команд"
-            placeholder="Сессия, проект или команда…"
+            placeholder="Сессия, проект, команда или skill…"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -209,7 +260,16 @@ function PaletteDialog() {
                     index === selected ? 'bg-[#2f2f2f]' : ''
                   }`}
                 >
-                  <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className={`truncate ${entry.group === 'Skills' ? 'font-mono' : ''}`}>
+                      {entry.label}
+                    </span>
+                    {entry.detail !== undefined && (
+                      <span className="truncate text-xs text-subtle" title={entry.detail}>
+                        {entry.detail}
+                      </span>
+                    )}
+                  </span>
                   {entry.hint !== undefined && (
                     <span
                       className={`flex-none text-xs text-subtle ${entry.hint.startsWith('/') ? 'font-mono' : ''}`}

@@ -109,7 +109,7 @@ class ServeTurnIT {
         String.format(CHUNK, "\"content\":\"\",\"thinking\":\"думаю\"", "\"done\":false")
             + String.format(CHUNK, "\"content\":\"готово\"", "\"done\":false")
             + String.format(CHUNK, "\"content\":\"\"", DONE))));
-    request("initialize", "{\"protocolVersion\":\"1\",\"client\":\"it\"}");
+    request("initialize", "{\"protocolVersion\":\"2\",\"client\":\"it\"}");
     request("session.start", "{\"cwd\":" + JSON.writeValueAsString(project.toString()) + "}");
 
     // Act: a chat turn

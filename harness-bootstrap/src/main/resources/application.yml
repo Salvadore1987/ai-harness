@@ -55,6 +55,9 @@ harness:
     enabled: ${HARNESS_MEMORY_ENABLED:true}
     # Characters of the memory entries in the system prompt; the newest entries are kept.
     max-chars: ${HARNESS_MEMORY_MAX_CHARS:4000}
+  skills:
+    # Characters of the skills list (name and description) in the system prompt.
+    max-chars: ${HARNESS_SKILLS_MAX_CHARS:4000}
   tools:
     max-output-chars: ${HARNESS_TOOLS_MAX_OUTPUT_CHARS:8000}
     shell: ${HARNESS_TOOLS_SHELL:/bin/zsh}

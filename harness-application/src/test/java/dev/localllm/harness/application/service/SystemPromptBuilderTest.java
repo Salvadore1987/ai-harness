@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.InstructionScope;
@@ -38,6 +39,7 @@ class SystemPromptBuilderTest {
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final MemoryCatalog memoryCatalog =
       new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
 
   @Test
   void build_AgentWithoutRules_HasOnlyBaseWithWorkingDirectory() {
@@ -210,8 +212,8 @@ class SystemPromptBuilderTest {
     MemoryEntry middle = remember(MemoryScope.GLOBAL, "c".repeat(10), 2);
 
     // Act
-    SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog,
-        new PromptPolicy(8000, 70)).build(context(PromptMode.CHAT));
+    SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+        new PromptPolicy(8000, 70, 4000)).build(context(PromptMode.CHAT));
 
     // Assert
     assertThat(prompt.text())
@@ -236,6 +238,71 @@ class SystemPromptBuilderTest {
     assertThat(messages.getFirst().content()).startsWith("# Memory").endsWith("Новый факт");
   }
 
+  @Test
+  void build_SkillToolOffered_ListsSkillsAfterRulesAndBeforeMemory() {
+    // Arrange
+    instructions.withProject(CWD, "Правило");
+    skills.global("review", "Review a change", "Шаги ревью")
+        .project(CWD, "commit-message", "Write a commit message", "Шаги коммита");
+    remember(MemoryScope.GLOBAL, "Факт", 1);
+
+    // Act
+    SystemPrompt prompt = builder(8000)
+        .build(new PromptContext(PromptMode.CHAT, CWD, true, false, true));
+
+    // Assert
+    assertThat(prompt.sections()).extracting(PromptSection::kind).containsExactly(
+        PromptSectionKind.INSTRUCTIONS, PromptSectionKind.SKILLS, PromptSectionKind.MEMORY);
+    assertThat(prompt.sections().get(1).text())
+        .startsWith("# Skills\n")
+        .contains("call skill with its name")
+        .endsWith("\n- commit-message: Write a commit message\n- review: Review a change")
+        .doesNotContain("Шаги");
+  }
+
+  @Test
+  void build_WithoutSkillTool_LeavesSkillsOut() {
+    // Arrange
+    skills.global("review", "Review a change", "Шаги ревью");
+
+    // Act
+    SystemPrompt prompt = builder(8000).build(new PromptContext(PromptMode.CHAT, CWD, false));
+
+    // Assert
+    assertThat(prompt.sections()).isEmpty();
+  }
+
+  @Test
+  void build_ChatWithProjectSkills_ListsOnlyGlobalOnes() {
+    // Arrange
+    skills.global("review", "Review a change", "Шаги")
+        .project(FakeInstructionsPort.CHATS, "local", "Project only", "Шаги");
+
+    // Act
+    SystemPrompt prompt = builder(8000).build(
+        new PromptContext(PromptMode.CHAT, FakeInstructionsPort.CHATS, false, false, true));
+
+    // Assert
+    assertThat(prompt.text()).contains("- review: Review a change").doesNotContain("local");
+  }
+
+  @Test
+  void build_SkillsOverLimit_ListsThoseThatFitAndCountsTheRest() {
+    // Arrange
+    skills.global("alpha", "a".repeat(20), "Шаги").global("beta", "b".repeat(20), "Шаги");
+
+    // Act
+    SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+        new PromptPolicy(8000, 4000, 40)).build(
+            new PromptContext(PromptMode.CHAT, CWD, false, false, true));
+
+    // Assert
+    assertThat(prompt.text())
+        .contains("- alpha: " + "a".repeat(20))
+        .doesNotContain("beta")
+        .endsWith("\n[1 more skills did not fit the limit of the list.]");
+  }
+
   private MemoryEntry remember(MemoryScope scope, String text, int minute) {
     return remember(scope, CWD, text, minute);
   }
@@ -253,6 +320,7 @@ class SystemPromptBuilderTest {
   }
 
   private SystemPromptBuilder builder(int maxChars) {
-    return new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(maxChars, 4000));
+    return new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+        new PromptPolicy(maxChars, 4000, 4000));
   }
 }

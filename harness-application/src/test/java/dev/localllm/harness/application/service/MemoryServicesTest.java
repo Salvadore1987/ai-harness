@@ -17,6 +17,7 @@ import dev.localllm.harness.application.dto.command.ExportMemoryCommand;
 import dev.localllm.harness.application.dto.command.UpdateMemoryCommand;
 import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.exception.AmbiguousMemoryReferenceException;
 import dev.localllm.harness.application.exception.InvalidMemoryTextException;
@@ -27,7 +28,9 @@ import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.RecordingMemoryRendererPort;
+import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryDocument;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryId;
@@ -255,5 +258,51 @@ class MemoryServicesTest {
   private static MemoryEntry entry(String id, String text) {
     return new MemoryEntry(new MemoryId(UUID.fromString(id)), MemoryScope.GLOBAL, null,
         text, EARLIER, EARLIER);
+  }
+
+  @Test
+  void saveModelMemory_ValidText_SavesAndReportsChange() {
+    // Arrange
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    SaveModelMemoryService service = new SaveModelMemoryService(add, output, mapper);
+
+    // Act
+    MemoryEntryResult entry = service.execute(
+        new AddMemoryCommand(MemoryScope.PROJECT, APP, "Тесты: ./gradlew test"));
+
+    // Assert
+    assertThat(memory.findAll()).hasSize(1);
+    assertThat(output.memoryChanges())
+        .containsExactly(new MemoryChangeResult(MemoryChangeAction.SAVED, entry));
+  }
+
+  @Test
+  void saveModelMemory_BlankText_ThrowsAndReportsNothing() {
+    // Arrange
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    SaveModelMemoryService service = new SaveModelMemoryService(add, output, mapper);
+
+    // Act / Assert
+    assertThatThrownBy(() -> service.execute(
+        new AddMemoryCommand(MemoryScope.GLOBAL, APP, "  ")))
+        .isInstanceOf(InvalidMemoryTextException.class);
+    assertThat(output.memoryChanges()).isEmpty();
+  }
+
+  @Test
+  void forgetModelMemory_ByShortId_RemovesAndReportsChange() {
+    // Arrange
+    MemoryEntry stored = stored(MemoryScope.GLOBAL, null, "Отвечай кратко");
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    ForgetModelMemoryService service = new ForgetModelMemoryService(delete, output, mapper);
+
+    // Act
+    MemoryEntryResult entry = service.execute(new DeleteMemoryCommand(stored.id().shortId()));
+
+    // Assert
+    assertThat(memory.findAll()).isEmpty();
+    assertThat(output.memoryChanges()).extracting(MemoryChangeResult::action)
+        .containsExactly(MemoryChangeAction.FORGOTTEN);
+    assertThat(entry.text()).isEqualTo("Отвечай кратко");
   }
 }

@@ -1,3 +1,5 @@
+import type { SkillSummary } from '@shared/protocol';
+
 /** A slash command of the composer, the GUI counterpart of a REPL command. */
 export interface SlashCommand {
   name: string;
@@ -18,6 +20,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   command('/compact', '', 'сжать историю: старая часть заменяется сводкой'),
   command('/context', '', 'сколько контекста занято'),
   command('/save', '[файл]', 'сохранить последний ответ в файл'),
+  command('/export', '', 'выгрузить сессию в Markdown или PDF'),
   command('/provider', '[имя]', 'ollama или anthropic, в новой сессии; без имени — список'),
   command('/model', '[имя]', 'сменить модель; без имени — список'),
   command('/list', '[префикс]', 'модели текущего провайдера'),
@@ -26,6 +29,16 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   command('/think', '[on|off]', 'режим размышлений; без аргумента — текущее состояние'),
   command('/mode', '[chat|agent]', 'chat — без инструментов, agent — модель читает файлы'),
   command('/tools', '[префикс]', 'инструменты агента'),
+  command(
+    '/init',
+    '[status]',
+    'создать или дополнить INIT.md проекта; status — действующие правила',
+  ),
+  command('/skills', '', 'skills сессии: глобальные и проекта'),
+  command('/skill', '<имя> [аргументы]', 'вызвать skill, даже если имя занято командой', true),
+  command('/memory', '[on|off|export]', 'память сессии; on/off — включить или выключить'),
+  command('/remember', '[--project] <текст>', 'запомнить факт; --project — для проекта', true),
+  command('/forget', '<id>', 'удалить запись памяти', true),
 ];
 
 function command(
@@ -64,4 +77,44 @@ export function parseSlash(text: string): SlashInput | null {
   return space < 0
     ? { name: trimmed.toLowerCase(), argument: '' }
     : { name: trimmed.slice(0, space).toLowerCase(), argument: trimmed.slice(space + 1).trim() };
+}
+
+const BUILTIN = new Set(SLASH_COMMANDS.map((item) => item.name));
+
+/** A built-in command takes the name: its skill is called with `/skill <name>` instead. */
+export function isBuiltinCommand(name: string): boolean {
+  return BUILTIN.has(name.toLowerCase());
+}
+
+/** Skills that `/<name>` calls (no built-in of that name) whose command starts with the prefix. */
+export function matchSkills(prefix: string, skills: readonly SkillSummary[]): SkillSummary[] {
+  const lower = prefix.toLowerCase();
+  return skills.filter((skill) => {
+    const name = `/${skill.name}`;
+    return name.startsWith(lower) && !isBuiltinCommand(name);
+  });
+}
+
+export interface SkillCall {
+  skill: string;
+  /** Arguments of the call, sent as the text of the turn; may be `''`. */
+  text: string;
+}
+
+/**
+ * The skill a slash input calls: `/skill <name> [arguments]`, or `/<name> [arguments]` for a
+ * skill the session sees when no built-in command has that name; otherwise `null`.
+ */
+export function skillCall(input: SlashInput, skills: readonly SkillSummary[]): SkillCall | null {
+  if (input.name === '/skill') {
+    const space = input.argument.search(/\s/u);
+    const skill = space < 0 ? input.argument : input.argument.slice(0, space);
+    const text = space < 0 ? '' : input.argument.slice(space + 1).trim();
+    return skill === '' ? null : { skill: skill.toLowerCase(), text };
+  }
+  if (isBuiltinCommand(input.name)) {
+    return null;
+  }
+  const name = input.name.slice(1);
+  return skills.some((skill) => skill.name === name) ? { skill: name, text: input.argument } : null;
 }

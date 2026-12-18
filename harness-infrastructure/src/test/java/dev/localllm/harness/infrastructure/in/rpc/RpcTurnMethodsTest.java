@@ -208,6 +208,39 @@ class RpcTurnMethodsTest {
     assertThat(context.connection.activeTurnId()).isNull();
   }
 
+  @Test
+  void send_WithSkill_SendsCallFollowedByInstructions() {
+    // Arrange
+    start();
+    context.skills.project(project.toAbsolutePath().normalize(), "review", "Review a change",
+        "Проверь тесты");
+    context.chatModel.respondWith(new ChatChunk.Content("Готово"));
+
+    // Act
+    context.result("turn.send", "{\"text\":\"последний коммит\",\"skill\":\"review\"}");
+    context.await("turn.complete");
+
+    // Assert
+    assertThat(context.chatModel.requests().getFirst().messages().getLast().content())
+        .startsWith("/review последний коммит\n\nFollow the skill \"review\"")
+        .endsWith("Проверь тесты");
+  }
+
+  @Test
+  void send_UnknownSkill_IsRefusedWithoutTurn() {
+    // Arrange
+    start();
+
+    // Act
+    JsonNode error = context.error("turn.send", "{\"skill\":\"deploy\"}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(300_008);
+    assertThat(error.path("message").asString()).isEqualTo("Такого skill нет");
+    assertThat(context.connection.activeTurnId()).isNull();
+    assertThat(context.chatModel.requests()).isEmpty();
+  }
+
   private CountDownLatch blockTools() {
     CountDownLatch release = new CountDownLatch(1);
     context.tools.onExecute(() -> {

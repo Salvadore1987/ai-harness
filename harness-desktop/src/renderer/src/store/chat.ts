@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
-import { RpcErrorCode, type Compaction } from '@shared/protocol';
+import { RpcErrorCode, type Compaction, type ProjectInitResult } from '@shared/protocol';
 import {
   answerText,
   appendText,
@@ -13,6 +13,7 @@ import {
   type AssistantEntry,
   type ChatEntry,
   type InfoEntry,
+  type TurnRequest,
 } from '../lib/chat';
 import type { WorkspaceStore } from './workspace';
 
@@ -33,7 +34,16 @@ export interface ChatState {
   activeTurnId: string | null;
   notice: ChatNotice | null;
 
-  send(text: string): Promise<void>;
+  /**
+   * Sends a turn. With a skill the text holds the arguments of the call and may be empty; the
+   * feed shows the call as `/<skill> <text>`.
+   */
+  send(text: string, skill?: string): Promise<void>;
+  /**
+   * `/init`: writes `INIT.md` of the project. A model with tools gets an agent turn that shows
+   * as any answer; without tools the harness answers at once and the feed gets a note.
+   */
+  initProject(): Promise<void>;
   cancel(): Promise<void>;
   /** Sends the request of an assistant entry again. */
   retry(key: string): Promise<void>;
@@ -76,42 +86,29 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     activeTurnId: null,
     notice: null,
 
-    async send(text) {
+    async send(text, skill) {
       const trimmed = text.trim();
-      const { session, connected } = workspace.getState();
-      if (trimmed === '' || session === null || !connected || get().activeKey !== null) {
+      if (trimmed === '' && skill === undefined) {
         return;
       }
-      const assistantKey = newKey('turn');
-      set({
-        entries: [
-          ...get().entries,
-          { kind: 'user', key: newKey('user'), text: trimmed },
-          {
-            kind: 'assistant',
-            key: assistantKey,
-            turnId: null,
-            blocks: [],
-            phase: 'streaming',
-            error: null,
-            finishedAt: null,
-            durationMs: null,
-          },
-        ],
-        activeKey: assistantKey,
-        activeTurnId: null,
-        notice: null,
+      const shown = skill === undefined ? trimmed : `/${skill} ${trimmed}`.trim();
+      await startTurn(shown, { kind: 'message', text: trimmed, skill: skill ?? null }, async () => {
+        const { turnId } = await api.turn.send(
+          skill === undefined ? { text: trimmed } : { text: trimmed, skill },
+        );
+        return turnId;
       });
-      try {
-        const { turnId } = await api.turn.send({ text: trimmed });
-        if (get().activeKey === assistantKey && get().activeTurnId === null) {
-          claimTurn(turnId);
+    },
+
+    async initProject() {
+      await startTurn('/init', { kind: 'init' }, async () => {
+        const result = await api.project.init();
+        if (result.turnId === null) {
+          noteInit(result);
+          void workspace.getState().refreshContext();
         }
-      } catch (error) {
-        if (get().activeKey === assistantKey) {
-          failActive(describe(error));
-        }
-      }
+        return result.turnId;
+      });
     },
 
     async cancel() {
@@ -132,8 +129,10 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
 
     async retry(key) {
       const request = requestOf(get().entries, key);
-      if (request !== null) {
-        await get().send(request);
+      if (request?.kind === 'init') {
+        await get().initProject();
+      } else if (request !== null) {
+        await get().send(request.text, request.skill ?? undefined);
       }
     },
 
@@ -215,6 +214,74 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
 
   const get = store.getState;
   const set = store.setState;
+
+  /**
+   * Adds the request and an answer waiting for the turn, then asks the harness. `call` resolves
+   * to the id of the turn, or `null` when the harness answered without one: the answer goes.
+   */
+  async function startTurn(
+    shown: string,
+    request: TurnRequest,
+    call: () => Promise<string | null>,
+  ): Promise<void> {
+    const { session, connected } = workspace.getState();
+    if (session === null || !connected || get().activeKey !== null) {
+      return;
+    }
+    const assistantKey = newKey('turn');
+    set({
+      entries: [
+        ...get().entries,
+        { kind: 'user', key: newKey('user'), text: shown, request },
+        {
+          kind: 'assistant',
+          key: assistantKey,
+          turnId: null,
+          blocks: [],
+          phase: 'streaming',
+          error: null,
+          finishedAt: null,
+          durationMs: null,
+        },
+      ],
+      activeKey: assistantKey,
+      activeTurnId: null,
+      notice: null,
+    });
+    try {
+      const turnId = await call();
+      if (get().activeKey !== assistantKey) {
+        return;
+      }
+      if (turnId === null) {
+        set({
+          entries: get().entries.filter((entry) => entry.key !== assistantKey),
+          activeKey: null,
+          activeTurnId: null,
+        });
+        cancelRequested = false;
+      } else if (get().activeTurnId === null) {
+        claimTurn(turnId);
+      }
+    } catch (error) {
+      if (get().activeKey === assistantKey) {
+        failActive(describe(error));
+      }
+    }
+  }
+
+  /** Reports `/init` done without a turn: the model has no tools. */
+  function noteInit({ outcome, path }: ProjectInitResult): void {
+    if (outcome === 'template_created') {
+      get().addInfo(`Создан шаблон ${path}`, [
+        'Модель без инструментов не изучит проект: заполните разделы вручную',
+      ]);
+    } else {
+      get().addInfo(`${path} уже есть и не изменён`, [
+        'Модель без инструментов не дополнит его: правьте файл вручную',
+      ]);
+    }
+  }
 
   function claimTurn(turnId: string): void {
     set({ activeTurnId: turnId });
@@ -347,6 +414,20 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     }),
     api.on('turn.error', ({ turnId, message }) => {
       finishTurn(turnId, { phase: 'failed', error: message });
+    }),
+    api.on('memory.changed', ({ entry, action }) => {
+      const { activeKey } = get();
+      if (activeKey === null) {
+        get().addInfo(`${action === 'saved' ? 'Запомнено' : 'Забыто'}: ${entry.text}`);
+        return;
+      }
+      set({
+        entries: get().entries.map((item) =>
+          item.kind === 'assistant' && item.key === activeKey
+            ? { ...item, blocks: [...item.blocks, { type: 'memory', action, entry }] }
+            : item,
+        ),
+      });
     }),
     api.on('session.compacted', (compaction) => {
       if (compaction.compacted) {

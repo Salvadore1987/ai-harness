@@ -1,8 +1,11 @@
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
 import type { Mode, Provider } from '@shared/protocol';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
-import { SLASH_COMMANDS, type SlashInput } from '../lib/slash';
+import { SLASH_COMMANDS, skillCall, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
+import type { ExportStore } from './export';
+import type { MemoryStore } from './memory';
+import type { SkillsStore } from './skills';
 import {
   contextCwd,
   contextSessions,
@@ -16,8 +19,15 @@ const MODES: readonly Mode[] = ['chat', 'agent'];
 const numbers = new Intl.NumberFormat('ru-RU');
 
 export interface CommandRunner {
-  /** Runs a slash command; its output and errors go to the chat feed. */
+  /**
+   * Runs a slash command, or calls the skill it names; output and errors go to the chat feed.
+   */
   run(input: SlashInput): Promise<void>;
+  /**
+   * «Инициализировать (INIT.md)» of a project: runs `/init` in the current session of that
+   * project, or in a new one.
+   */
+  initProject(project: string): Promise<void>;
 }
 
 /**
@@ -28,6 +38,9 @@ export function createCommandRunner(
   api: HarnessApi,
   workspace: WorkspaceStore,
   chat: ChatStore,
+  exporter: ExportStore,
+  memory: MemoryStore,
+  skills: SkillsStore,
 ): CommandRunner {
   const ws = () => workspace.getState();
   const info = (title: string, lines: readonly string[] = []) =>
@@ -65,6 +78,11 @@ export function createCommandRunner(
       );
     },
     '/save': (argument) => chat.getState().saveAnswer(argument),
+    '/export': () => {
+      if (!exporter.getState().openCurrent()) {
+        info('Экспортировать нечего: в сессии ещё нет сообщений');
+      }
+    },
     '/provider': async (argument) => {
       if (argument === '') {
         await ws().refreshProviders();
@@ -169,6 +187,101 @@ export function createCommandRunner(
       }
       await ws().setMode(mode);
     },
+    '/memory': async (argument) => {
+      const session = ws().session;
+      if (session === null) {
+        return;
+      }
+      const value = argument.toLowerCase();
+      if (value === 'on' || value === 'off') {
+        await ws().setMemory(value === 'on');
+        info(`Память в этой сессии ${value === 'on' ? 'включена' : 'выключена'}`);
+      } else if (value === 'export') {
+        ws().setSettingsOpen(true, 'memory');
+      } else if (value === '') {
+        const { entries } = await api.memory.list({ cwd: session.cwd });
+        const state = `в этой сессии ${session.memoryEnabled ? 'включена' : 'выключена'}`;
+        info(
+          entries.length === 0
+            ? `Память пуста, ${state}`
+            : `Память (${String(entries.length)}), ${state}`,
+          entries.map(
+            (entry) =>
+              `[${entry.shortId}] ${(entry.scope === 'project' ? 'проект' : 'общая').padEnd(7)} ${entry.text}`,
+          ),
+        );
+      } else {
+        fail('Ожидается /memory, /memory on, /memory off или /memory export');
+      }
+    },
+    '/remember': async (argument) => {
+      const project = /^--project(\s|$)/u.test(argument);
+      const text = project ? argument.slice('--project'.length).trim() : argument;
+      if (text === '') {
+        fail('Что запомнить? /remember [--project] <текст>');
+        return;
+      }
+      if (project && isChatSession(ws())) {
+        fail('В чате нет проекта', ['Без --project факт запоминается для всех сессий']);
+        return;
+      }
+      const cwd = ws().session?.cwd ?? null;
+      const entry = await memory.getState().add(text, project ? cwd : null);
+      reportMemory(entry === null ? null : `Запомнено [${entry.shortId}]: ${entry.text}`);
+    },
+    '/forget': async (argument) => {
+      if (argument === '') {
+        fail('Укажите id записи: /forget <id>; список — /memory');
+        return;
+      }
+      const removed = await memory.getState().remove(argument);
+      reportMemory(
+        removed === null ? null : `Забыто: ${removed.entry?.text ?? `запись ${removed.id}`}`,
+      );
+    },
+    '/init': async (argument) => {
+      const value = argument.toLowerCase();
+      if (value === 'status') {
+        await showRules();
+      } else if (value !== '') {
+        fail('Ожидается /init или /init status');
+      } else if (isChatSession(ws())) {
+        fail('/init — только в проекте', [
+          'У чатов нет проекта: глобальные правила — INIT.md в папке harness (~/.harness), его правят вручную',
+        ]);
+      } else {
+        await chat.getState().initProject();
+      }
+    },
+    '/skills': async () => {
+      await skills.getState().refresh();
+      const { skills: found, error } = skills.getState();
+      if (error !== null) {
+        fail(`/skills: ${error}`);
+        return;
+      }
+      if (found.length === 0) {
+        info('Skills не найдены', [
+          'Skill — папка с SKILL.md в ~/.harness/skills или .harness/skills проекта',
+        ]);
+        return;
+      }
+      info(
+        `Skills (${String(found.length)})`,
+        found.map(
+          (skill) =>
+            `${`/${skill.name}`.padEnd(24)} ${(skill.source === 'project' ? 'проект' : 'общий').padEnd(7)} ${summaryOf(skill.description)}`,
+        ),
+      );
+    },
+    '/skill': async (argument) => {
+      const call = skillCall({ name: '/skill', argument }, skills.getState().skills);
+      if (call === null) {
+        fail('Укажите skill: /skill <имя> [аргументы]; список — /skills');
+        return;
+      }
+      await chat.getState().send(call.text, call.skill);
+    },
     '/tools': async (argument) => {
       const { tools } = await api.tools.list(argument === '' ? {} : { prefix: argument });
       if (tools.length === 0) {
@@ -181,6 +294,53 @@ export function createCommandRunner(
       );
     },
   };
+
+  /** `/init status`: the rules files in the prompt of the session. */
+  async function showRules(): Promise<void> {
+    const usage = await api.context.usage();
+    workspace.setState({ contextUsage: usage });
+    if (usage.instructions.length === 0) {
+      info(
+        'Правил нет: INIT.md не найден',
+        isChatSession(ws())
+          ? ['Глобальные правила — INIT.md в папке harness (~/.harness)']
+          : ['Создать INIT.md проекта — /init'],
+      );
+      return;
+    }
+    info(
+      `Правила (${String(usage.instructions.length)})`,
+      usage.instructions.map(
+        (file) =>
+          `${(file.scope === 'project' ? 'проект' : 'общие').padEnd(7)} ${file.path} — ${numbers.format(file.chars)} симв.${file.truncated ? ', обрезан по лимиту' : ''}`,
+      ),
+    );
+  }
+
+  /** Calls the skill a slash input names, listing the skills again when it is not known yet. */
+  async function callSkill(input: SlashInput): Promise<boolean> {
+    let call = skillCall(input, skills.getState().skills);
+    if (call === null) {
+      await skills.getState().refresh();
+      call = skillCall(input, skills.getState().skills);
+    }
+    if (call === null) {
+      return false;
+    }
+    await chat.getState().send(call.text, call.skill);
+    return true;
+  }
+
+  /** Reports a change of the memory store, or the error it kept. */
+  function reportMemory(done: string | null): void {
+    if (done !== null) {
+      info(done);
+      return;
+    }
+    const error = memory.getState().error;
+    memory.getState().dismissError();
+    fail(error ?? 'Память не изменилась');
+  }
 
   async function listModels(prefix: string): Promise<void> {
     const { models } = await api.model.list(prefix === '' ? {} : { prefix });
@@ -238,16 +398,34 @@ export function createCommandRunner(
   }
 
   return {
-    async run({ name, argument }) {
-      const handler = handlers[name];
-      if (handler === undefined) {
-        fail(`Неизвестная команда ${name}`, ['Список команд — /help']);
+    async run(input) {
+      const { name, argument } = input;
+      try {
+        const handler = handlers[name];
+        if (handler !== undefined) {
+          await handler(argument);
+        } else if (!(await callSkill(input))) {
+          fail(`Неизвестная команда ${name}`, ['Список команд — /help, skills — /skills']);
+        }
+      } catch (error) {
+        fail(`${name}: ${describe(error)}`);
+      }
+    },
+
+    async initProject(project) {
+      if (chat.getState().activeKey !== null) {
+        chat.getState().notify({ tone: 'error', text: 'Дождитесь конца хода' });
         return;
       }
       try {
-        await handler(argument);
+        if (ws().session?.cwd !== project) {
+          await ws().newProjectSession(project);
+        }
+        if (ws().session?.cwd === project) {
+          await chat.getState().initProject();
+        }
       } catch (error) {
-        fail(`${name}: ${describe(error)}`);
+        fail(`/init: ${describe(error)}`);
       }
     },
   };

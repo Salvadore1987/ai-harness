@@ -238,6 +238,7 @@ public class SessionSlashCommands {
     return switch (kind) {
       case BASE -> "системный промпт";
       case INSTRUCTIONS -> "правила INIT.md";
+      case SKILLS -> "skills";
       case MEMORY -> "память";
       case HISTORY -> "история";
     };

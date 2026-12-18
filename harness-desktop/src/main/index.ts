@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   app,
@@ -19,6 +20,7 @@ import {
   type ProjectFileRequest,
   type SaveFileOptions,
 } from '../shared/api';
+import { EXTENSIONS, isExportFileRequest, type ExportFormat } from '../shared/export';
 import { applyMcpStatus, type McpServerStatus } from '../shared/mcp';
 import { normalizePrefs, type Prefs } from '../shared/prefs';
 import {
@@ -29,7 +31,9 @@ import {
   type NotificationMap,
 } from '../shared/protocol';
 import { resolveBinary } from './binary';
-import { chatsDirectory, ensureChatsDirectory } from './chats';
+import { chatsDirectory, ensureChatsDirectory, harnessHome } from './chats';
+import { exportFile, type ExportDeps } from './export';
+import { openRules, openSkills, type HarnessFileDeps } from './harness-files';
 import { HarnessProcess } from './harness-process';
 import { loginShellEnv } from './login-env';
 import { PrefsFile } from './prefs-file';
@@ -39,6 +43,7 @@ import {
   relativeToProject,
   resolveProjectFile,
 } from './project-files';
+import { printToPdf, registerPrintIpc } from './print-window';
 import { createMainWindow, hardenSession } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -287,12 +292,51 @@ function registerIpc(): void {
     shell.showItemInFolder(resolved.file);
     return true;
   });
+  const exportDeps: ExportDeps = {
+    chooseFile: async ({ title, defaultPath, format }) => {
+      if (mainWindow === null) {
+        return null;
+      }
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title,
+        defaultPath,
+        buttonLabel: 'Экспортировать',
+        filters: [{ name: FILTER_NAME[format], extensions: [EXTENSIONS[format]] }],
+        properties: ['createDirectory', 'showOverwriteConfirmation'],
+      });
+      return result.canceled ? null : result.filePath;
+    },
+    writeFile: (path, data) => writeFile(path, data),
+    printToPdf: (document, options) => printToPdf(document, options, devServerUrl),
+  };
+  const exportHandler =
+    (format: ExportFormat) =>
+    async (event: IpcMainInvokeEvent, request: unknown): Promise<string | null> =>
+      fromMainWindow(event) && isExportFileRequest(request)
+        ? exportFile(exportDeps, format, request)
+        : null;
+  ipcMain.handle(IpcChannel.EXPORT_MARKDOWN, exportHandler('markdown'));
+  ipcMain.handle(IpcChannel.EXPORT_PDF, exportHandler('pdf'));
+  registerPrintIpc();
+  const harnessFiles: HarnessFileDeps = {
+    home: async () => harnessHome(await harnessEnvReady, app.getPath('home')),
+    isProject: async (path) => (await projectRoot(path)) !== null,
+    openPath: (path) => shell.openPath(path),
+  };
+  ipcMain.handle(IpcChannel.OPEN_RULES, (event, target: unknown): Promise<string | null> =>
+    fromMainWindow(event) ? openRules(harnessFiles, target) : Promise.resolve(null),
+  );
+  ipcMain.handle(IpcChannel.OPEN_SKILLS, (event, target: unknown): Promise<string | null> =>
+    fromMainWindow(event) ? openSkills(harnessFiles, target) : Promise.resolve(null),
+  );
   ipcMain.handle(IpcChannel.CLIPBOARD_WRITE, async (event, text: unknown): Promise<void> => {
     if (fromMainWindow(event) && typeof text === 'string') {
       await clipboard.writeText(text);
     }
   });
 }
+
+const FILTER_NAME: Record<ExportFormat, string> = { markdown: 'Markdown', pdf: 'PDF' };
 
 function isSaveFileOptions(value: unknown): value is SaveFileOptions {
   if (typeof value !== 'object' || value === null) {

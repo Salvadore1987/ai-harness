@@ -37,8 +37,14 @@ public class TurnSendMethod implements RpcMethod {
 
   @Override
   public Object invoke(RpcParams params) {
-    String text = RpcParams.required(params.read(TurnSendParams.class).text(), "text");
-    return mapper.toTurnSendResult(turns.prepare(text));
+    TurnSendParams request = params.read(TurnSendParams.class);
+    String skill = request.skill();
+    if (skill == null) {
+      return mapper.toTurnSendResult(
+          turns.prepare(RpcParams.required(request.text(), "text"), null));
+    }
+    String text = request.text();
+    return mapper.toTurnSendResult(turns.prepare(text == null ? "" : text, skill));
   }
 
   @Override

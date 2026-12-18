@@ -23,6 +23,7 @@ import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -38,6 +39,7 @@ import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.DeleteMemoryService;
+import dev.localllm.harness.application.service.ExpandSkillQueryService;
 import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
@@ -48,6 +50,7 @@ import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
+import dev.localllm.harness.application.service.ListSkillsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.MemoryCatalog;
@@ -63,7 +66,9 @@ import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
+import dev.localllm.harness.application.service.TurnTools;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
@@ -79,6 +84,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandl
 import dev.localllm.harness.infrastructure.in.cli.handlers.ProjectErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SessionErrorHandler;
+import dev.localllm.harness.infrastructure.in.cli.handlers.SkillErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
@@ -124,6 +130,7 @@ final class CliTestContext {
       List.of(new LlmErrorHandler(), new ModelErrorHandler(), new SessionErrorHandler(),
           new ToolErrorHandler(), new AnswerErrorHandler(), new ProviderErrorHandler(),
           new ExportErrorHandler(), new ProjectErrorHandler(), new MemoryErrorHandler(),
+          new SkillErrorHandler(),
           new FallbackErrorHandler()),
       terminal.terminal());
   final HarnessProperties properties =
@@ -135,8 +142,10 @@ final class CliTestContext {
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
   final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final SystemPromptBuilder promptBuilder =
-      new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000));
+      new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+          new PromptPolicy(8000, 4000, 4000));
   private final SessionRegistrar registrar = 
       new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
 
@@ -156,7 +165,13 @@ final class CliTestContext {
 
   SlashCommandDispatcher dispatcher() {
     return new SlashCommandDispatcher(sessionCommands(), modelCommands(), providerCommands(),
-        agentCommands(), projectCommands(), memoryCommands(), reporter, terminal.terminal());
+        agentCommands(), projectCommands(), memoryCommands(), skillCommands(), reporter,
+        terminal.terminal());
+  }
+
+  SkillSlashCommands skillCommands() {
+    return new SkillSlashCommands(new ListSkillsQueryService(skills.catalog(), applicationMapper),
+        turnExecutor(), mapper, terminal.terminal());
   }
 
   MemorySlashCommands memoryCommands() {
@@ -229,15 +244,17 @@ final class CliTestContext {
   }
 
   TurnExecutor turnExecutor() {
-    AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel, tools,
-        output, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
-        applicationMapper);
+    ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
+        promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
+    TurnTools turnTools = new TurnTools(tools, skills.catalog());
+    AgentLoopService agent = new AgentLoopService(toolLoop, turnTools, applicationMapper);
     return new TurnExecutor(
         new SendMessageService(conversation, registrar, chatModel, output, compactor,
-            promptBuilder, applicationMapper),
+            promptBuilder, toolLoop, turnTools, applicationMapper),
         agent,
         new InitProjectService(instructions, new LocateProjectRulesQueryService(instructions),
             agent, applicationMapper),
+        new ExpandSkillQueryService(skills.catalog(), applicationMapper),
         new CancelTurnService(chatModel, cancellation),
         mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }

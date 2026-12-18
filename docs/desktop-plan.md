@@ -439,8 +439,8 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
   строкой.
 
 ```text
-→ {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1","client":"harness-desktop 0.1.0"}}
-← {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"1","harnessVersion":"…",...}}
+→ {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2","client":"harness-desktop 0.1.0"}}
+← {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2","harnessVersion":"…",...}}
 → {"jsonrpc":"2.0","id":2,"method":"turn.send","params":{"text":"Объясни @README.md"}}
 ← {"jsonrpc":"2.0","id":2,"result":{"turnId":"0193..."}}
 ← {"jsonrpc":"2.0","method":"turn.content","params":{"turnId":"0193...","text":"Этот проект"}}

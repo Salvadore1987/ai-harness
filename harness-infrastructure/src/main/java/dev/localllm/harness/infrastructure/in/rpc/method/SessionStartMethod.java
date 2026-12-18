@@ -81,6 +81,7 @@ public class SessionStartMethod implements RpcMethod {
       next.startNew(startSessionUseCase.execute(mapper.toStartSessionCommand(next)).sessionId());
       Boolean memory = request.memory();
       if (memory != null) {
+        next.setMemoryDefault(memory);
         next.setMemoryEnabled(memory);
       }
       connection.replaceState(next);

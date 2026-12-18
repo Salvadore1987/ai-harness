@@ -12,6 +12,7 @@ import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ConversationPort;
@@ -24,6 +25,10 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * history unchanged. Reasoning is presented, offered to {@link ConversationPort#recordThinking}
  * and never added to the history. When the history reaches the compaction threshold after the
  * turn, it is compacted before the next request.
+ *
+ * <p>While the memory is on and the model can call tools, the turn runs through
+ * {@link ToolLoop} with the context tools only ({@code memory_save}, {@code memory_forget}): the
+ * chat still never touches files or commands.
  */
 public class SendMessageService implements SendMessageUseCase {
 
@@ -33,6 +38,8 @@ public class SendMessageService implements SendMessageUseCase {
   private final TurnOutputPort turnOutputPort;
   private final ConversationCompactor compactor;
   private final SystemPromptBuilder systemPromptBuilder;
+  private final ToolLoop toolLoop;
+  private final TurnTools turnTools;
   private final TurnApplicationMapper mapper;
 
   /**
@@ -44,6 +51,8 @@ public class SendMessageService implements SendMessageUseCase {
    * @param turnOutputPort presentation of the streamed turn
    * @param compactor compacts the history when it gets too long
    * @param systemPromptBuilder puts the rules of the {@code INIT.md} files in front of the history
+   * @param toolLoop runs the turn when the model gets the context tools
+   * @param turnTools selects the context tools
    * @param mapper converts outcomes into results
    */
   public SendMessageService(
@@ -53,6 +62,8 @@ public class SendMessageService implements SendMessageUseCase {
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
       SystemPromptBuilder systemPromptBuilder,
+      ToolLoop toolLoop,
+      TurnTools turnTools,
       TurnApplicationMapper mapper) {
     this.conversationPort = conversationPort;
     this.sessionRegistrar = sessionRegistrar;
@@ -60,11 +71,18 @@ public class SendMessageService implements SendMessageUseCase {
     this.turnOutputPort = turnOutputPort;
     this.compactor = compactor;
     this.systemPromptBuilder = systemPromptBuilder;
+    this.toolLoop = toolLoop;
+    this.turnTools = turnTools;
     this.mapper = mapper;
   }
 
   @Override
   public TurnResult execute(SendMessageCommand command) {
+    List<ToolSpec> tools = turnTools.select(PromptMode.CHAT, command.workingDirectory(),
+        command.memoryEnabled(), command.toolsSupported());
+    if (!tools.isEmpty()) {
+      return toolLoop.run(mapper.toToolTurn(command, PromptMode.CHAT), tools);
+    }
     ChatMessage userMessage = new ChatMessage(Role.USER, command.text());
     List<ChatMessage> messages = systemPromptBuilder.requestMessages(
         new PromptContext(PromptMode.CHAT, command.workingDirectory(), command.memoryEnabled()),

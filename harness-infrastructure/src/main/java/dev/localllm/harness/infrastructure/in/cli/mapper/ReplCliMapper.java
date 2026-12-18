@@ -22,12 +22,14 @@ import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
 import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
+import dev.localllm.harness.application.dto.query.ExpandSkillCriteria;
 import dev.localllm.harness.application.dto.query.ListInstructionsCriteria;
 import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
 import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
+import dev.localllm.harness.application.dto.query.ListSkillsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.MemoryScope;
@@ -90,6 +92,27 @@ public interface ReplCliMapper {
    * @return criteria
    */
   ListMemoryCriteria toListMemoryCriteria(SessionState session);
+
+  /**
+   * Asks for the skills the session sees.
+   *
+   * @param session CLI state with the working directory
+   * @return criteria
+   */
+  ListSkillsCriteria toListSkillsCriteria(SessionState session);
+
+  /**
+   * Builds the call of a skill.
+   *
+   * @param session CLI state with the working directory
+   * @param name skill name
+   * @param arguments the rest of the input, files already attached
+   * @return criteria
+   */
+  @Mapping(target = "workingDirectory", source = "session.workingDirectory")
+  @Mapping(target = "name", source = "name")
+  @Mapping(target = "arguments", source = "arguments")
+  ExpandSkillCriteria toExpandSkillCriteria(SessionState session, String name, String arguments);
 
   /**
    * Builds the command that switches the memory of the session.

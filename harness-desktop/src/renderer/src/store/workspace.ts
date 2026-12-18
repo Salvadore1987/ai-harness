@@ -58,6 +58,8 @@ export interface WorkspaceState {
   error: string | null;
   paletteOpen: boolean;
   settingsOpen: boolean;
+  /** Section the settings window opens on. */
+  settingsTab: SettingsTab;
   confirm: ConfirmRequest | null;
 
   loadPrefs(): Promise<void>;
@@ -90,6 +92,10 @@ export interface WorkspaceState {
   switchModel(model: string): Promise<void>;
   setMode(mode: Mode): Promise<void>;
   setThinking(enabled: boolean): Promise<void>;
+  /** Switches the memory of the open session (`memory.toggle`), stored in its JSONL. */
+  setMemory(enabled: boolean): Promise<void>;
+  /** Global switch of the settings: whether new sessions see the memory. */
+  setMemoryDefault(enabled: boolean): Promise<void>;
 
   togglePin(sessionId: string, cwd: string): void;
   renameSession(sessionId: string, title: string): void;
@@ -102,7 +108,8 @@ export interface WorkspaceState {
   /** Shows or hides the right panel (⌘B). */
   toggleRightPanel(): void;
   setPaletteOpen(open: boolean): void;
-  setSettingsOpen(open: boolean): void;
+  /** Opens the settings (on `tab`, the general section by default) or closes them. */
+  setSettingsOpen(open: boolean, tab?: SettingsTab): void;
   /** Saves a change of the settings window; main restarts the harness for a new binary. */
   updateSettings(patch: Partial<Settings>): Promise<void>;
   resolveConfirm(confirmed: boolean): Promise<void>;
@@ -110,6 +117,8 @@ export interface WorkspaceState {
 }
 
 export type WorkspaceStore = StoreApi<WorkspaceState>;
+
+export type SettingsTab = 'general' | 'memory' | 'skills';
 
 type ContextState = Pick<WorkspaceState, 'prefs' | 'chatsDirectory'>;
 
@@ -244,7 +253,8 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
     async function startSession(cwd: string): Promise<SessionState> {
       const provider = startupPending ? startupProvider() : undefined;
       startupPending = false;
-      const params = provider === undefined ? { cwd } : { cwd, provider };
+      const memory = get().prefs.memoryEnabled;
+      const params = provider === undefined ? { cwd, memory } : { cwd, provider, memory };
       // Another provider brings another model: what was known about tools no longer holds.
       const noTools = provider === undefined && toolsSupported === false;
       if (cwd === get().chatsDirectory || noTools) {
@@ -295,6 +305,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       error: null,
       paletteOpen: false,
       settingsOpen: false,
+      settingsTab: 'general',
       confirm: null,
 
       async loadPrefs() {
@@ -520,6 +531,21 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         });
       },
 
+      async setMemory(enabled) {
+        await changeSession(async () => {
+          const result = await api.memory.toggle({ enabled });
+          const session = get().session;
+          if (session === null) {
+            throw new Error('Нет активной сессии');
+          }
+          return { ...session, memoryEnabled: result.enabled };
+        });
+      },
+
+      setMemoryDefault(enabled) {
+        return changePrefs((prefs) => ({ ...prefs, memoryEnabled: enabled }), true);
+      },
+
       togglePin(sessionId, cwd) {
         updatePrefs((prefs) => ({
           ...prefs,
@@ -622,8 +648,8 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         set({ paletteOpen: open });
       },
 
-      setSettingsOpen(open) {
-        set({ settingsOpen: open });
+      setSettingsOpen(open, tab = 'general') {
+        set(open ? { settingsOpen: true, settingsTab: tab } : { settingsOpen: false });
       },
 
       updateSettings(patch) {

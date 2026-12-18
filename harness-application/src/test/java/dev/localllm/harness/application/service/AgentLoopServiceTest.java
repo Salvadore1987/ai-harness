@@ -25,6 +25,7 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -40,7 +41,11 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolSource;
+import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
+import dev.localllm.harness.application.port.in.LoadSkillQuery;
+import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,6 +63,7 @@ class AgentLoopServiceTest {
   private final InMemoryConversationPort conversation = new InMemoryConversationPort();
   private final FakeChatModelPort chatModel = new FakeChatModelPort();
   private final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob");
+  private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   private final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
@@ -71,12 +77,88 @@ class AgentLoopServiceTest {
 
   @BeforeEach
   void setUp() {
+    service = service(tools);
+  }
+
+  @Test
+  void execute_MemoryOn_OffersMemoryToolsAndExplainsThem() {
+    // Arrange
+    AgentLoopService withMemoryTools = service(new FakeToolExecutorPort(
+        "read_file", SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME));
+    chatModel.respondWith(new ChatChunk.Content("ok"));
+
+    // Act
+    withMemoryTools.execute(command("Hi"));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).extracting(ToolSpec::name)
+        .containsExactly("read_file", "memory_save", "memory_forget");
+    assertThat(request.messages().getFirst().content())
+        .contains("# Memory", "call memory_save before you answer", "No entries yet.");
+  }
+
+  @Test
+  void execute_MemoryOff_HidesMemoryTools() {
+    // Arrange
+    AgentLoopService withMemoryTools = service(new FakeToolExecutorPort(
+        "read_file", SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME));
+    chatModel.respondWith(new ChatChunk.Content("ok"));
+
+    // Act
+    withMemoryTools.execute(new RunAgentTurnCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", true, false));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).extracting(ToolSpec::name).containsExactly("read_file");
+    assertThat(request.messages().getFirst().content()).doesNotContain("# Memory");
+  }
+
+  @Test
+  void execute_WithSkills_OffersSkillToolAndListsSkills() {
+    // Arrange
+    skills.project(CWD, "deploy", "Deploy the service", "Шаги");
+    AgentLoopService withSkillTool =
+        service(new FakeToolExecutorPort("read_file", LoadSkillQuery.TOOL_NAME));
+    chatModel.respondWith(new ChatChunk.Content("ok"));
+
+    // Act
+    withSkillTool.execute(new RunAgentTurnCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", true, false));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).extracting(ToolSpec::name).containsExactly("read_file", "skill");
+    assertThat(request.messages().getFirst().content()).contains("- deploy: Deploy the service");
+  }
+
+  @Test
+  void execute_WithoutSkills_HidesSkillTool() {
+    // Arrange
+    AgentLoopService withSkillTool =
+        service(new FakeToolExecutorPort("read_file", LoadSkillQuery.TOOL_NAME));
+    chatModel.respondWith(new ChatChunk.Content("ok"));
+
+    // Act
+    withSkillTool.execute(new RunAgentTurnCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", true, false));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).extracting(ToolSpec::name).containsExactly("read_file");
+    assertThat(request.messages().getFirst().content()).doesNotContain("# Skills");
+  }
+
+  private AgentLoopService service(FakeToolExecutorPort registry) {
     ContextMeter meter = new ContextMeter(budget, CONTEXT);
-    service = new AgentLoopService(conversation,
-        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel, tools,
-        output, new ConversationCompactor(conversation, chatModel, meter),
-        new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
+    ToolLoop loop = new ToolLoop(conversation,
+        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
+        registry, output, new ConversationCompactor(conversation, chatModel, meter),
+        new SystemPromptBuilder(instructions, memoryCatalog,
+            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
         cancellation, AGENT, mapper);
+    return new AgentLoopService(loop, new TurnTools(registry, skills.catalog()), mapper);
   }
 
   @Test

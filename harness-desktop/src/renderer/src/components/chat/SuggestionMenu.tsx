@@ -1,14 +1,16 @@
-import { File, Folder, SquareSlash } from 'lucide-react';
+import { File, Folder, Sparkles, SquareSlash } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 export interface Suggestion {
   id: string;
-  icon: 'command' | 'file' | 'folder';
+  icon: 'command' | 'skill' | 'file' | 'folder';
   label: string;
   /** Argument syntax of a command. */
   detail?: string;
   /** Right-hand description. */
   hint?: string;
+  /** Small label after the description, e.g. where a skill comes from. */
+  badge?: string;
 }
 
 interface SuggestionMenuProps {
@@ -20,7 +22,7 @@ interface SuggestionMenuProps {
   onPick: (index: number) => void;
 }
 
-const ICONS = { command: SquareSlash, file: File, folder: Folder } as const;
+const ICONS = { command: SquareSlash, skill: Sparkles, file: File, folder: Folder } as const;
 
 /**
  * List over the message field for `/` commands and `@` files. Focus stays in the field: it
@@ -66,7 +68,14 @@ export function SuggestionMenu({ id, label, items, active, onHover, onPick }: Su
               <span className="flex-none font-mono text-xs text-muted">{item.detail}</span>
             )}
             {item.hint !== undefined && (
-              <span className="ml-auto min-w-0 truncate pl-3 text-xs text-subtle">{item.hint}</span>
+              <span className="ml-auto min-w-0 truncate pl-3 text-xs text-subtle" title={item.hint}>
+                {item.hint}
+              </span>
+            )}
+            {item.badge !== undefined && (
+              <span className="flex-none rounded border border-border-strong px-1.5 text-[11px] text-muted">
+                {item.badge}
+              </span>
             )}
           </li>
         );

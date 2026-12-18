@@ -15,6 +15,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param provider provider of the model
  * @param model model whose context window is the budget
  * @param memoryEnabled whether the long-term memory is in the system prompt
+ * @param toolsSupported whether the model can call tools
  */
 public record ContextUsageCriteria(
     SessionId sessionId,
@@ -22,5 +23,6 @@ public record ContextUsageCriteria(
     PromptMode mode,
     LlmProvider provider,
     String model,
-    boolean memoryEnabled) {
+    boolean memoryEnabled,
+    boolean toolsSupported) {
 }

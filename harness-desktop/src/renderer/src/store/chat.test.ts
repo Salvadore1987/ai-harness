@@ -5,6 +5,7 @@ import type {
   HistoryMessage,
   NotificationMap,
   NotificationMethod,
+  ProjectInitResult,
   SessionState,
 } from '@shared/protocol';
 import type { AssistantEntry } from '../lib/chat';
@@ -25,6 +26,9 @@ class FakeHarness {
   /** Resolves `turn.send` only when the test calls it. */
   releaseSend: (() => void) | null = null;
   holdSend = false;
+  inits = 0;
+  /** Answer of `project.init`; by default an agent turn with the next id. */
+  initResult: ProjectInitResult | null = null;
   private nextTurn = 1;
 
   emit<M extends NotificationMethod>(method: M, params: NotificationMap[M]): void {
@@ -41,8 +45,8 @@ class FakeHarness {
       return () => set.delete(callback);
     },
     turn: {
-      send: async ({ text }: { text: string }) => {
-        this.sent.push(text);
+      send: async ({ text, skill }: { text: string; skill?: string }) => {
+        this.sent.push(skill === undefined ? text : `${skill}: ${text}`);
         const turnId = `t${String(this.nextTurn++)}`;
         if (this.holdSend) {
           await new Promise<void>((resolve) => {
@@ -54,6 +58,14 @@ class FakeHarness {
       cancel: ({ turnId }: { turnId: string }) => {
         this.cancelled.push(turnId);
         return Promise.resolve({ cancelled: true });
+      },
+    },
+    project: {
+      init: () => {
+        this.inits++;
+        return Promise.resolve(
+          this.initResult ?? { ...INIT, turnId: `t${String(this.nextTurn++)}` },
+        );
       },
     },
     session: {
@@ -82,6 +94,12 @@ class FakeHarness {
   };
 }
 
+const INIT: ProjectInitResult = {
+  turnId: null,
+  outcome: 'agent_turn',
+  path: '/project/INIT.md',
+};
+
 function failure(code: number, message: string): HarnessFailure {
   return { code, message, harnessCode: String(code) };
 }
@@ -97,6 +115,7 @@ function sessionState(sessionId: string): SessionState {
     thinkingEnabled: true,
     thinkingSupported: true,
     toolsSupported: true,
+    memoryEnabled: true,
   };
 }
 
@@ -180,6 +199,39 @@ describe('chat store', () => {
     expect(entry.blocks.map((block) => block.type)).toEqual(['thinking', 'text', 'tool', 'text']);
     expect(chat.getState().activeKey).toBeNull();
     expect(workspace.refreshes()).toBe(1);
+  });
+
+  it('shows a memory change of the model inside the running turn, or as a note after it', async () => {
+    // Arrange
+    const fact = {
+      id: '0193cccc-0001',
+      shortId: '0193cccc',
+      scope: 'global' as const,
+      project: null,
+      text: 'Тесты по AAA',
+      createdAt: '2026-12-18T10:00:00Z',
+      updatedAt: '2026-12-18T10:00:00Z',
+    };
+    await chat.getState().send('Запомни: тесты по AAA');
+
+    // Act
+    harness.emit('turn.content', { turnId: 't1', text: 'Запомнил.' });
+    harness.emit('memory.changed', { entry: fact, action: 'saved' });
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 1,
+      completionTokens: 1,
+      durationMs: 1,
+    });
+    harness.emit('memory.changed', { entry: fact, action: 'forgotten' });
+
+    // Assert
+    expect(assistant(chat).blocks.at(-1)).toEqual({ type: 'memory', action: 'saved', entry: fact });
+    expect(chat.getState().entries.at(-1)).toMatchObject({
+      kind: 'info',
+      title: 'Забыто: Тесты по AAA',
+    });
   });
 
   it('accepts notifications that overtake the turn.send response', async () => {
@@ -295,6 +347,86 @@ describe('chat store', () => {
 
     // Assert
     expect(harness.sent).toEqual(['again?', 'again?']);
+  });
+
+  it('sends a skill call with its arguments and shows it as a command', async () => {
+    // Arrange
+    const arguments_ = '  src/main ';
+
+    // Act
+    await chat.getState().send(arguments_, 'review');
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 0,
+      completionTokens: 0,
+      durationMs: 1,
+    });
+    await chat.getState().send('', 'commit-message');
+
+    // Assert
+    expect(harness.sent).toEqual(['review: src/main', 'commit-message: ']);
+    const shown = chat
+      .getState()
+      .entries.filter((entry) => entry.kind === 'user')
+      .map((entry) => entry.text);
+    expect(shown).toEqual(['/review src/main', '/commit-message']);
+  });
+
+  it('retries a skill call as the same call', async () => {
+    // Arrange
+    await chat.getState().send('src', 'review');
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 0,
+      completionTokens: 0,
+      durationMs: 1,
+    });
+
+    // Act
+    await chat.getState().retry(assistant(chat).key);
+
+    // Assert
+    expect(harness.sent).toEqual(['review: src', 'review: src']);
+  });
+
+  it('shows the /init agent turn as an answer and retries it as /init', async () => {
+    // Arrange
+    await chat.getState().initProject();
+    harness.emit('turn.content', { turnId: 't1', text: 'INIT.md записан' });
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 0,
+      completionTokens: 0,
+      durationMs: 1,
+    });
+
+    // Act
+    await chat.getState().retry(assistant(chat).key);
+
+    // Assert
+    expect(harness.inits).toBe(2);
+    expect(harness.sent).toEqual([]);
+    const first = chat.getState().entries.slice(0, 2);
+    expect(first.map((entry) => entry.kind)).toEqual(['user', 'assistant']);
+    expect(first[0]).toMatchObject({ text: '/init', request: { kind: 'init' } });
+    expect(assistant(chat, 0)).toMatchObject({ turnId: 't1', phase: 'completed' });
+  });
+
+  it('notes /init without a turn when the model has no tools', async () => {
+    // Arrange
+    harness.initResult = { ...INIT, outcome: 'template_created' };
+
+    // Act
+    await chat.getState().initProject();
+
+    // Assert
+    const entries = chat.getState().entries;
+    expect(entries.map((entry) => entry.kind)).toEqual(['user', 'info']);
+    expect(entries[1]).toMatchObject({ title: 'Создан шаблон /project/INIT.md', tone: 'info' });
+    expect(chat.getState().activeKey).toBeNull();
   });
 
   it('loads the history of a resumed session and resets on a new one', async () => {

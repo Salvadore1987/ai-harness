@@ -1,12 +1,36 @@
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ANSWER, NOTE_DONE, NOTE_PATH, THOUGHT } from './fake-ollama';
+import type { Page } from '@playwright/test';
+import {
+  ANSWER,
+  INIT_DONE,
+  INIT_RULE,
+  NOTE_DONE,
+  NOTE_PATH,
+  THOUGHT,
+  type FakeOllama,
+} from './fake-ollama';
 import { expect, harnessBuilt, HARNESS_BIN, test } from './app';
 
 test.skip(
   !harnessBuilt,
   `Native harness not built at ${HARNESS_BIN}: ./gradlew :harness-bootstrap:nativeCompile`,
 );
+
+/** Sends a message and waits until the composer takes the next one. */
+async function send(page: Page, text: string): Promise<void> {
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill(text);
+  await message.press('Enter');
+  await expect(page.getByRole('button', { name: 'Отправить' })).toBeVisible();
+}
+
+/** System message of the latest request to the model. */
+function systemPrompt(ollama: FakeOllama): string {
+  const first = ollama.chats.at(-1)?.messages?.[0];
+  return first?.role === 'system' ? (first.content ?? '') : '';
+}
 
 test('opens the project and streams an answer with thinking', async ({ launch, ollama }) => {
   // Arrange
@@ -49,7 +73,40 @@ test('starts a project session in agent mode and writes a file', async ({ launch
   await expect(panel.getByRole('button', { name: 'Открыть в Finder' })).toBeEnabled();
 });
 
-test('starts a chat without a project: an answer in chat mode, no files', async ({
+test('exports the session to Markdown and to PDF', async ({ launch, project }) => {
+  // Arrange
+  const { app, page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill('Привет');
+  await message.press('Enter');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const saveAs = (path: string) =>
+    app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: file });
+    }, path);
+  const dialog = page.getByRole('dialog', { name: 'Экспорт сессии' });
+
+  // Act
+  await saveAs(join(project, 'session'));
+  await page.getByRole('button', { name: 'Экспорт сессии' }).click();
+  await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
+  await expect(dialog.getByRole('status')).toContainText('session.md');
+  await saveAs(join(project, 'session.pdf'));
+  await dialog.getByRole('radio', { name: /PDF/ }).check();
+  await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
+  await expect(dialog.getByRole('status')).toContainText('session.pdf');
+
+  // Assert
+  const markdown = await readFile(join(project, 'session.md'), 'utf-8');
+  expect(markdown).toContain(ANSWER);
+  const pdf = await readFile(join(project, 'session.pdf'));
+  expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  expect(pdf.length).toBeGreaterThan(1000);
+  expect(app.windows()).toHaveLength(1);
+});
+
+test('starts a chat without a project: an answer in chat mode, only memory tools', async ({
   launch,
   ollama,
   harnessHome,
@@ -66,7 +123,8 @@ test('starts a chat without a project: an answer in chat mode, no files', async 
   await message.fill('@READ');
 
   // Assert
-  expect(ollama.chats.at(-1)?.tools ?? []).toEqual([]);
+  const tools = (ollama.chats.at(-1)?.tools ?? []).map((tool) => tool.function.name).sort();
+  expect(tools).toEqual(['memory_forget', 'memory_save']);
   expect((await stat(join(harnessHome, 'chats'))).isDirectory()).toBe(true);
   await expect(page.getByRole('listbox', { name: 'Файлы проекта' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);
@@ -115,6 +173,166 @@ test('lists chats and project sessions in their sections and keeps them after a 
     projectSessions.getByRole('button', { name: 'Вопрос в чате', exact: true }),
   ).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled();
+});
+
+test('keeps memory facts in the settings and switches memory off for the session', async ({
+  launch,
+  harnessHome,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const header = page.getByRole('main');
+
+  // Act
+  await message.fill('/remember Тесты пишем по AAA');
+  await message.press('Enter');
+  await expect(page.getByText(/^Запомнено \[\w+\]: Тесты пишем по AAA$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Настройки' });
+  await dialog.getByRole('tab', { name: 'Память' }).click();
+  const project = dialog.getByRole('region', { name: 'Память: project' });
+  await project.getByRole('textbox', { name: 'Новый факт: project' }).fill('Порт 8080');
+  await project.getByRole('button', { name: 'Добавить: project' }).click();
+  await expect(project.getByText('Порт 8080')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await header.getByRole('switch', { name: 'Память' }).click();
+
+  // Assert
+  await expect(dialog).toHaveCount(0);
+  await expect(header.getByRole('switch', { name: 'Память' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  const stored = await readFile(join(harnessHome, 'memory.jsonl'), 'utf-8');
+  expect(stored).toContain('Тесты пишем по AAA');
+  expect(stored).toContain('Порт 8080');
+});
+
+test('shows the project rules in the context and calls a project skill from the / menu', async ({
+  launch,
+  ollama,
+  project,
+}) => {
+  // Arrange
+  await mkdir(join(project, '.harness', 'skills', 'review'), { recursive: true });
+  await writeFile(join(project, 'INIT.md'), '# Правила\n\nОтвечай кратко.\n');
+  await writeFile(
+    join(project, '.harness', 'skills', 'review', 'SKILL.md'),
+    '---\nname: review\ndescription: Ревью изменений проекта\n---\nПроверь стиль кода по чек-листу.\n',
+  );
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+
+  // Act
+  await message.fill('/rev');
+  const menu = page.getByRole('listbox', { name: 'Команды и skills' });
+  await menu.getByRole('option', { name: /\/review.*Ревью изменений проекта/ }).click();
+  await message.pressSequentially('src/main');
+  await message.press('Enter');
+
+  // Assert
+  await expect(panel.getByRole('list', { name: 'Файлы правил' })).toContainText('Проект');
+  await expect(
+    panel.getByRole('button', { name: `Открыть ${join(project, 'INIT.md')}` }),
+  ).toBeVisible();
+  await expect(page.getByText('/review src/main')).toBeVisible();
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const request = ollama.chats.at(-1)?.messages ?? [];
+  expect(request[0]?.content).toContain('Отвечай кратко.');
+  expect(request.at(-1)?.content).toContain('Проверь стиль кода по чек-листу.');
+  expect(request.at(-1)?.content).toContain('src/main');
+});
+
+test('a remembered fact reaches new sessions, a project fact stays out of chats', async ({
+  launch,
+  ollama,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  await send(page, '/remember Пользователя зовут Тестер');
+  await expect(page.getByText(/^Запомнено \[\w+\]: Пользователя зовут Тестер$/)).toBeVisible();
+  await send(page, '/remember --project Сборка: make e2e');
+  await expect(page.getByText(/^Запомнено \[\w+\]: Сборка: make e2e$/)).toBeVisible();
+
+  // Act
+  await page.getByRole('button', { name: 'Новый чат' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Новый чат');
+  await send(page, 'Привет из чата');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const chat = systemPrompt(ollama);
+  await page.getByRole('button', { name: 'Новая сессия в project' }).click();
+  await expect(page.getByText(ANSWER)).toHaveCount(0);
+  await send(page, 'Привет из проекта');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const project = systemPrompt(ollama);
+
+  // Assert
+  expect(chat).toContain('Пользователя зовут Тестер');
+  expect(chat).not.toContain('make e2e');
+  expect(project).toContain('Пользователя зовут Тестер');
+  expect(project).toContain('Сборка: make e2e');
+});
+
+test('keeps the memory switch of a session after a restart and resume', async ({
+  launch,
+  ollama,
+}) => {
+  // Arrange
+  const first = await launch();
+  await send(first.page, 'Первый вопрос');
+  await expect(first.page.getByText(ANSWER)).toBeVisible();
+  const memorySwitch = (page: Page) =>
+    page.getByRole('main').getByRole('switch', { name: 'Память' });
+  await memorySwitch(first.page).click();
+  await expect(memorySwitch(first.page)).toHaveAttribute('aria-checked', 'false');
+  await first.app.close();
+
+  // Act
+  const { page } = await launch();
+  await page
+    .getByRole('group', { name: 'Сессии project' })
+    .getByRole('button', { name: 'Первый вопрос', exact: true })
+    .click({ timeout: 30_000 });
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  await send(page, 'Второй вопрос');
+  await expect(page.getByText(ANSWER)).toHaveCount(2);
+
+  // Assert
+  await expect(memorySwitch(page)).toHaveAttribute('aria-checked', 'false');
+  const tools = (ollama.chats.at(-1)?.tools ?? []).map((tool) => tool.function.name);
+  expect(tools).not.toContain('memory_save');
+  expect(systemPrompt(ollama)).not.toContain('memory_save');
+});
+
+test('/init writes INIT.md and its rule reaches the next request', async ({
+  launch,
+  ollama,
+  project,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+
+  // Act
+  await send(page, '/init');
+  await expect(page.getByText(INIT_DONE)).toBeVisible();
+  await send(page, 'Привет');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+
+  // Assert
+  expect(await readFile(join(project, 'INIT.md'), 'utf-8')).toContain(INIT_RULE);
+  await expect(panel.getByRole('list', { name: 'Файлы правил' })).toContainText('Проект');
+  expect(systemPrompt(ollama)).toContain(INIT_RULE);
+  await expect(
+    page
+      .getByRole('article')
+      .first()
+      .getByRole('button', { name: /write_file/ }),
+  ).toBeVisible();
 });
 
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {

@@ -129,4 +129,25 @@ class RpcMemoryMethodsTest {
   private JsonNode add(String params) {
     return context.result("memory.add", params);
   }
+
+  @Test
+  void skillsList_WithAndWithoutCwd_ListsProjectSkillsOnlyForTheProject() {
+    // Arrange
+    Path normalized = project.toAbsolutePath().normalize();
+    context.skills.global("review", "Review a change", "Шаги")
+        .project(normalized, "deploy", "Deploy the service", "Шаги");
+
+    // Act
+    JsonNode own = context.result("skills.list", "{\"cwd\":" + context.json(project) + "}");
+    JsonNode global = context.result("skills.list", null);
+
+    // Assert
+    JsonNode deploy = own.path("skills").get(0);
+    assertThat(deploy.path("name").asString()).isEqualTo("deploy");
+    assertThat(deploy.path("source").asString()).isEqualTo("project");
+    assertThat(deploy.path("path").asString())
+        .isEqualTo(normalized.resolve(".harness/skills/deploy").toString());
+    assertThat(own.path("skills").findValuesAsString("name")).containsExactly("deploy", "review");
+    assertThat(global.path("skills").findValuesAsString("source")).containsExactly("global");
+  }
 }

@@ -1,5 +1,6 @@
 package dev.localllm.harness.infrastructure.in.cli;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,7 +22,7 @@ public class SlashCommandDispatcher {
   public static final List<String> COMMANDS = List.of("/help", "/exit", "/clear", "/sessions",
       "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/model",
       "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init", "/memory", "/remember",
-      "/forget");
+      "/forget", "/skills", "/skill");
 
   private static final String HELP = """
       /help                 список команд
@@ -52,10 +53,13 @@ public class SlashCommandDispatcher {
       /remember [--project] <текст>
                             запомнить факт: общий или, с --project, для этого проекта
       /forget <id>          забыть запись памяти по id из /memory
+      /skills               skills: общие и этого проекта
+      /<skill> [аргументы]  вызвать skill; /skill <имя> [аргументы] — если имя занято командой
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
       Многострочный ввод: \\ в конце строки или Alt+Enter. Ctrl+C прерывает генерацию.""";
 
   private final Map<String, BiConsumer<SessionState, String>> handlers;
+  private final SkillSlashCommands skillCommands;
   private final CliErrorReporter errorReporter;
   private final Terminal terminal;
 
@@ -68,6 +72,7 @@ public class SlashCommandDispatcher {
    * @param agentCommands agent-related commands
    * @param projectCommands commands about the project rules
    * @param memoryCommands commands of the long-term memory
+   * @param skillCommands commands of the skills
    * @param errorReporter prints failures
    * @param terminal terminal to print to
    */
@@ -78,6 +83,7 @@ public class SlashCommandDispatcher {
       AgentSlashCommands agentCommands,
       ProjectSlashCommands projectCommands,
       MemorySlashCommands memoryCommands,
+      SkillSlashCommands skillCommands,
       CliErrorReporter errorReporter,
       Terminal terminal) {
     this.handlers = Map.ofEntries(
@@ -104,7 +110,10 @@ public class SlashCommandDispatcher {
         Map.entry("/init", projectCommands::init),
         Map.entry("/memory", memoryCommands::memory),
         Map.entry("/remember", memoryCommands::remember),
-        Map.entry("/forget", memoryCommands::forget));
+        Map.entry("/forget", memoryCommands::forget),
+        Map.entry("/skills", (session, argument) -> skillCommands.skills(session)),
+        Map.entry("/skill", skillCommands::skill));
+    this.skillCommands = skillCommands;
     this.errorReporter = errorReporter;
     this.terminal = terminal;
   }
@@ -124,17 +133,33 @@ public class SlashCommandDispatcher {
       return SlashOutcome.EXIT;
     }
     BiConsumer<SessionState, String> handler = handlers.get(name);
-    if (handler == null) {
-      println("Неизвестная команда " + parts[0] + ". Список команд: /help");
-      return SlashOutcome.CONTINUE;
-    }
     try {
-      handler.accept(session, argument);
+      if (handler != null) {
+        handler.accept(session, argument);
+      } else if (!skillCommands.call(session, name, argument)) {
+        println("Неизвестная команда " + parts[0] + ". Список команд: /help, skills: /skills");
+      }
     } catch (RuntimeException e) {
       errorReporter.report(e);
     }
     return SlashOutcome.CONTINUE;
   }
+  /**
+   * Completions of the first word: the built-in commands and the skills of the session.
+   *
+   * @param session CLI state
+   * @return {@code /<name>} of every command and skill
+   */
+  public List<String> completions(SessionState session) {
+    List<String> completions = new ArrayList<>(COMMANDS);
+    for (String skill : skillCommands.completions(session)) {
+      if (!completions.contains(skill)) {
+        completions.add(skill);
+      }
+    }
+    return completions;
+  }
+
 
   private void println(String text) {
     terminal.writer().println(text);

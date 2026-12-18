@@ -11,6 +11,18 @@ import {
 } from './prefs';
 
 describe('normalizePrefs', () => {
+  it('keeps the memory switch and turns it on for settings written before it existed', () => {
+    // Act
+    const off = normalizePrefs({ memoryEnabled: false });
+    const old = normalizePrefs({ version: 1, projects: [] });
+    const broken = normalizePrefs({ memoryEnabled: 'no' });
+
+    // Assert
+    expect(off.memoryEnabled).toBe(false);
+    expect(old.memoryEnabled).toBe(true);
+    expect(broken.memoryEnabled).toBe(true);
+  });
+
   it('returns defaults for anything that is not an object', () => {
     // Arrange
     const inputs = [undefined, null, 'x', 42, []];

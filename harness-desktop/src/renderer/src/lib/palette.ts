@@ -1,15 +1,17 @@
 export interface PaletteEntry {
   id: string;
-  group: 'Команды' | 'Проекты' | 'Сессии';
+  group: 'Команды' | 'Skills' | 'Проекты' | 'Сессии';
   label: string;
-  /** Right-hand hint: a shortcut, a slash command or a date. */
+  /** Right-hand hint: a shortcut, a slash command, a date or where a skill comes from. */
   hint?: string;
+  /** Second line under the label, e.g. the description of a skill. */
+  detail?: string;
   /** Extra words that match but are not shown, e.g. the slash command name. */
   keywords?: string;
   run: () => void;
 }
 
-const GROUP_ORDER: readonly PaletteEntry['group'][] = ['Команды', 'Проекты', 'Сессии'];
+const GROUP_ORDER: readonly PaletteEntry['group'][] = ['Команды', 'Skills', 'Проекты', 'Сессии'];
 
 /**
  * Entries whose label or keywords contain every word of the query, case- and `ё`-insensitive.
@@ -22,7 +24,7 @@ export function filterPalette(entries: readonly PaletteEntry[], query: string): 
     .map((entry, index) => ({
       entry,
       index,
-      text: normalize(`${entry.label} ${entry.keywords ?? ''}`),
+      text: normalize(`${entry.label} ${entry.detail ?? ''} ${entry.keywords ?? ''}`),
     }))
     .filter(({ text }) => words.every((word) => text.includes(word)));
   const head = words.join(' ');

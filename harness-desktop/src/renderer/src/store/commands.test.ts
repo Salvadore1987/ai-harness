@@ -2,9 +2,19 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { HarnessApi, HarnessFailure } from '@shared/api';
 import { defaultPrefs } from '@shared/prefs';
-import type { Compaction, ContextUsage, SessionState, SessionSummary } from '@shared/protocol';
+import type {
+  Compaction,
+  ContextUsage,
+  MemoryEntry,
+  SessionState,
+  SessionSummary,
+  SkillSummary,
+} from '@shared/protocol';
 import type { InfoEntry } from '../lib/chat';
 import type { ChatStore } from './chat';
+import type { ExportStore } from './export';
+import type { MemoryStore } from './memory';
+import type { SkillsStore } from './skills';
 import { createCommandRunner, type CommandRunner } from './commands';
 import type { WorkspaceStore } from './workspace';
 
@@ -18,6 +28,7 @@ const SESSION: SessionState = {
   thinkingEnabled: false,
   thinkingSupported: true,
   toolsSupported: true,
+  memoryEnabled: true,
 };
 
 function summary(sessionId: string, title: string): SessionSummary {
@@ -33,6 +44,21 @@ function summary(sessionId: string, title: string): SessionSummary {
 
 const HF_MODEL = 'hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ2_M';
 
+function entry(
+  id: string,
+  shortId: string,
+  scope: MemoryEntry['scope'],
+  project: string | null,
+  text: string,
+): MemoryEntry {
+  const at = '2026-12-18T10:00:00Z';
+  return { id, shortId, scope, project, text, createdAt: at, updatedAt: at };
+}
+
+function skill(name: string, description: string, source: SkillSummary['source']): SkillSummary {
+  return { name, description, source, path: `/work/app/.harness/skills/${name}` };
+}
+
 function failure(code: number, message: string): HarnessFailure {
   return { code, message, harnessCode: String(code) };
 }
@@ -43,7 +69,13 @@ class Fixture {
   readonly infos: Omit<InfoEntry, 'kind' | 'key'>[] = [];
   readonly compactions: Compaction[] = [];
   compaction: Compaction = { compacted: false, summarized: false, tokensBefore: 0, tokensAfter: 0 };
-  usage: ContextUsage = { usedTokens: 8000, budgetTokens: 32000, percent: 25 };
+  usage: ContextUsage = {
+    usedTokens: 8000,
+    budgetTokens: 32000,
+    percent: 25,
+    sections: [],
+    instructions: [],
+  };
 
   readonly workspace = createStore(() => ({
     session: SESSION,
@@ -87,6 +119,18 @@ class Fixture {
       this.actions.push('new');
       return Promise.resolve();
     },
+    newProjectSession: (path: string) => {
+      this.actions.push(`new ${path}`);
+      this.workspace.setState({ session: { ...SESSION, sessionId: '0193ffff-0009', cwd: path } });
+      return Promise.resolve();
+    },
+    setMemory: (enabled: boolean) => {
+      this.actions.push(`memory ${String(enabled)}`);
+      return Promise.resolve();
+    },
+    setSettingsOpen: (open: boolean, tab?: string) => {
+      this.actions.push(`settings ${String(open)} ${tab ?? ''}`);
+    },
   }));
 
   readonly chat = createStore(() => ({
@@ -100,11 +144,76 @@ class Fixture {
       this.actions.push(`save ${path ?? ''}`);
       return Promise.resolve();
     },
+    send: (text: string, skill?: string) => {
+      this.actions.push(`send ${skill ?? '-'} ${text}`);
+      return Promise.resolve();
+    },
+    initProject: () => {
+      this.actions.push(`init ${this.workspace.getState().session.cwd}`);
+      return Promise.resolve();
+    },
+    notify: (notice: { text: string }) => {
+      this.actions.push(`notify ${notice.text}`);
+    },
+    activeKey: null as string | null,
+  }));
+
+  /** What `skills.list` finds on disk; the store keeps what it listed last. */
+  onDisk: SkillSummary[] = [skill('review', 'Ревью изменений', 'project')];
+
+  readonly skills = createStore(() => ({
+    skills: [] as SkillSummary[],
+    error: null as string | null,
+    refresh: () => {
+      this.actions.push('skills');
+      this.skills.setState({ skills: this.onDisk });
+      return Promise.resolve();
+    },
+  }));
+
+  readonly exporter = createStore(() => ({
+    openCurrent: () => {
+      this.actions.push('export');
+      return this.exportable;
+    },
+  }));
+
+  exportable = true;
+  memoryError: string | null = null;
+  readonly memoryEntries: MemoryEntry[] = [
+    entry('0193cccc-0001', '0193cccc', 'global', null, 'Отвечай по-русски'),
+    entry('0193dddd-0002', '0193dddd', 'project', '/work/app', 'Сборка: ./gradlew build'),
+  ];
+
+  readonly memory = createStore(() => ({
+    error: null as string | null,
+    add: (text: string, project: string | null) => {
+      this.actions.push(`remember ${project ?? 'global'} ${text}`);
+      return Promise.resolve(entry('0193eeee-0003', '0193eeee', 'global', project, text));
+    },
+    remove: (id: string) => {
+      this.actions.push(`forget ${id}`);
+      if (this.memoryError !== null) {
+        this.memory.setState({ error: this.memoryError });
+        return Promise.resolve(null);
+      }
+      const known = this.memoryEntries.find((item) => item.shortId.startsWith(id)) ?? null;
+      return Promise.resolve({ id: known?.id ?? id, entry: known });
+    },
+    dismissError: () => {
+      this.memory.setState({ error: null });
+    },
   }));
 
   readonly api = {
     session: { compact: () => Promise.resolve(this.compaction) },
     context: { usage: () => Promise.resolve(this.usage) },
+    memory: {
+      list: ({ cwd }: { cwd?: string }) => {
+        this.actions.push(`list ${cwd ?? ''}`);
+        return Promise.resolve({ entries: this.memoryEntries });
+      },
+    },
     tools: {
       list: () =>
         Promise.resolve({
@@ -143,6 +252,9 @@ class Fixture {
       this.api as unknown as HarnessApi,
       this.workspace as unknown as WorkspaceStore,
       this.chat as unknown as ChatStore,
+      this.exporter as unknown as ExportStore,
+      this.memory as unknown as MemoryStore,
+      this.skills as unknown as SkillsStore,
     );
   }
 }
@@ -165,7 +277,11 @@ describe('slash command runner', () => {
 
     // Assert
     expect(fixture.infos).toEqual([
-      { title: 'Неизвестная команда /frobnicate', lines: ['Список команд — /help'], tone: 'error' },
+      {
+        title: 'Неизвестная команда /frobnicate',
+        lines: ['Список команд — /help, skills — /skills'],
+        tone: 'error',
+      },
     ]);
   });
 
@@ -304,6 +420,102 @@ describe('slash command runner', () => {
     expect(fixture.actions).toEqual(['save notes/answer.md']);
   });
 
+  it('/export opens the export dialog of the open session', async () => {
+    // Arrange
+    const input = { name: '/export', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.actions).toEqual(['export']);
+    expect(fixture.infos).toEqual([]);
+  });
+
+  it('/export without a stored turn explains that there is nothing to export', async () => {
+    // Arrange
+    fixture.exportable = false;
+
+    // Act
+    await runner.run({ name: '/export', argument: '' });
+
+    // Assert
+    expect(fixture.infos.map((info) => info.title)).toEqual([
+      'Экспортировать нечего: в сессии ещё нет сообщений',
+    ]);
+  });
+
+  it('/memory lists what the session sees and switches the session', async () => {
+    // Act
+    await runner.run({ name: '/memory', argument: '' });
+    await runner.run({ name: '/memory', argument: 'OFF' });
+    await runner.run({ name: '/memory', argument: 'export' });
+    await runner.run({ name: '/memory', argument: 'maybe' });
+
+    // Assert
+    expect(fixture.actions).toEqual(['list /work/app', 'memory false', 'settings true memory']);
+    expect(fixture.infos).toEqual([
+      {
+        title: 'Память (2), в этой сессии включена',
+        lines: [
+          '[0193cccc] общая   Отвечай по-русски',
+          '[0193dddd] проект  Сборка: ./gradlew build',
+        ],
+        tone: 'info',
+      },
+      { title: 'Память в этой сессии выключена', lines: [], tone: 'info' },
+      {
+        title: 'Ожидается /memory, /memory on, /memory off или /memory export',
+        lines: [],
+        tone: 'error',
+      },
+    ]);
+  });
+
+  it('/remember saves a global fact or, with --project, one for the project', async () => {
+    // Act
+    await runner.run({ name: '/remember', argument: 'Тесты по AAA' });
+    await runner.run({ name: '/remember', argument: '--project Порт 8080' });
+    await runner.run({ name: '/remember', argument: '--project' });
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'remember global Тесты по AAA',
+      'remember /work/app Порт 8080',
+    ]);
+    expect(fixture.infos.map((info) => [info.title, info.tone])).toEqual([
+      ['Запомнено [0193eeee]: Тесты по AAA', 'info'],
+      ['Запомнено [0193eeee]: Порт 8080', 'info'],
+      ['Что запомнить? /remember [--project] <текст>', 'error'],
+    ]);
+  });
+
+  it('/remember --project in a chat is refused', async () => {
+    // Arrange
+    fixture.workspace.setState({ session: { ...SESSION, cwd: '/home/.harness/chats' } });
+
+    // Act
+    await runner.run({ name: '/remember', argument: '--project Порт 8080' });
+
+    // Assert
+    expect(fixture.actions).toEqual([]);
+    expect(fixture.infos[0]?.title).toBe('В чате нет проекта');
+  });
+
+  it('/forget names the forgotten fact and reports a refusal', async () => {
+    // Act
+    await runner.run({ name: '/forget', argument: '0193dd' });
+    fixture.memoryError = 'Запись памяти nope не найдена';
+    await runner.run({ name: '/forget', argument: 'nope' });
+
+    // Assert
+    expect(fixture.infos).toEqual([
+      { title: 'Забыто: Сборка: ./gradlew build', lines: [], tone: 'info' },
+      { title: 'Запись памяти nope не найдена', lines: [], tone: 'error' },
+    ]);
+    expect(fixture.memory.getState().error).toBeNull();
+  });
+
   it('shows a harness error as the command output', async () => {
     // Arrange
     const input = { name: '/stop', argument: 'nope' };
@@ -359,5 +571,117 @@ describe('slash command runner', () => {
     const lines = fixture.infos[0]?.lines ?? [];
     expect(lines[0]).toMatch(/^● qwen3\.5:27b {21} 27B/u);
     expect(lines[2]).toMatch(/^○ Qwen3\.8-27B-.*….*GGUF:IQ2_M 27B/u);
+  });
+
+  it('calls a skill by its name, listing the skills again for one added on disk', async () => {
+    // Arrange
+    const input = { name: '/review', argument: 'src/main' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.actions).toEqual(['skills', 'send review src/main']);
+    expect(fixture.infos).toEqual([]);
+  });
+
+  it('/skill calls a skill whose name a built-in command takes', async () => {
+    // Arrange
+    fixture.onDisk = [skill('init', 'Свой init', 'global')];
+    const input = { name: '/skill', argument: 'init  --fast' };
+    const empty = { name: '/skill', argument: '' };
+
+    // Act
+    await runner.run(input);
+    await runner.run(empty);
+
+    // Assert
+    expect(fixture.actions).toEqual(['send init --fast']);
+    expect(fixture.infos.map((info) => info.tone)).toEqual(['error']);
+  });
+
+  it('/skills lists name, source and the first sentence of the description', async () => {
+    // Arrange
+    fixture.onDisk = [
+      skill('commit-message', 'Пишет сообщение коммита. Формат Conventional Commits.', 'global'),
+      skill('review', 'Ревью изменений', 'project'),
+    ];
+    const input = { name: '/skills', argument: '' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.infos).toEqual([
+      {
+        title: 'Skills (2)',
+        lines: [
+          `${'/commit-message'.padEnd(24)} общий   Пишет сообщение коммита.`,
+          `${'/review'.padEnd(24)} проект  Ревью изменений`,
+        ],
+        tone: 'info',
+      },
+    ]);
+  });
+
+  it('/init runs in a project and is refused in a chat', async () => {
+    // Arrange
+    const input = { name: '/init', argument: '' };
+
+    // Act
+    await runner.run(input);
+    fixture.workspace.setState({ session: { ...SESSION, cwd: '/home/.harness/chats' } });
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.actions).toEqual(['init /work/app']);
+    expect(fixture.infos.map((info) => [info.title, info.tone])).toEqual([
+      ['/init — только в проекте', 'error'],
+    ]);
+  });
+
+  it('/init status lists the rules files with their size', async () => {
+    // Arrange
+    fixture.usage = {
+      ...fixture.usage,
+      instructions: [
+        { scope: 'global', path: '/home/.harness/INIT.md', chars: 1200, truncated: false },
+        { scope: 'project', path: '/work/app/INIT.md', chars: 9000, truncated: true },
+      ],
+    };
+    const input = { name: '/init', argument: 'status' };
+
+    // Act
+    await runner.run(input);
+
+    // Assert
+    expect(fixture.infos).toEqual([
+      {
+        title: 'Правила (2)',
+        lines: [
+          'общие   /home/.harness/INIT.md — 1\u00a0200 симв.',
+          'проект  /work/app/INIT.md — 9\u00a0000 симв., обрезан по лимиту',
+        ],
+        tone: 'info',
+      },
+    ]);
+    expect(fixture.workspace.getState().contextUsage).toBe(fixture.usage);
+  });
+
+  it('initProject opens a session of another project first, and waits for a running turn', async () => {
+    // Arrange
+    const project = '/work/other';
+
+    // Act
+    await runner.initProject(project);
+    fixture.chat.setState({ activeKey: 'turn-1' });
+    await runner.initProject('/work/app');
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'new /work/other',
+      'init /work/other',
+      'notify Дождитесь конца хода',
+    ]);
   });
 });

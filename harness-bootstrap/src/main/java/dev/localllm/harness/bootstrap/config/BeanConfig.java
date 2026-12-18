@@ -14,8 +14,10 @@ import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
 import dev.localllm.harness.application.port.in.DeleteMemoryUseCase;
 import dev.localllm.harness.application.port.in.DeleteSessionUseCase;
+import dev.localllm.harness.application.port.in.ExpandSkillQuery;
 import dev.localllm.harness.application.port.in.ExportMemoryUseCase;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
+import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
 import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
 import dev.localllm.harness.application.port.in.InitProjectUseCase;
@@ -25,12 +27,15 @@ import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.ListRunningModelsQuery;
 import dev.localllm.harness.application.port.in.ListSessionsQuery;
+import dev.localllm.harness.application.port.in.ListSkillsQuery;
 import dev.localllm.harness.application.port.in.ListToolsQuery;
+import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.LocateProjectRulesQuery;
 import dev.localllm.harness.application.port.in.PurgeSessionsUseCase;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
+import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.StopModelUseCase;
@@ -53,6 +58,7 @@ import dev.localllm.harness.application.port.out.RunningModelsPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.SessionSettingsPort;
 import dev.localllm.harness.application.port.out.SessionTranscriptPort;
+import dev.localllm.harness.application.port.out.SkillCatalogPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TranscriptRendererPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -64,8 +70,10 @@ import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.DeleteMemoryService;
 import dev.localllm.harness.application.service.DeleteSessionService;
+import dev.localllm.harness.application.service.ExpandSkillQueryService;
 import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
+import dev.localllm.harness.application.service.ForgetModelMemoryService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
 import dev.localllm.harness.application.service.InitProjectService;
@@ -75,14 +83,18 @@ import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
+import dev.localllm.harness.application.service.ListSkillsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
+import dev.localllm.harness.application.service.LoadSkillQueryService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
+import dev.localllm.harness.application.service.SaveModelMemoryService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
+import dev.localllm.harness.application.service.SkillCatalog;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
@@ -90,7 +102,9 @@ import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
+import dev.localllm.harness.application.service.TurnTools;
 import dev.localllm.harness.application.service.UpdateMemoryService;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 
@@ -133,8 +147,8 @@ public class BeanConfig {
    */
   @Bean
   public PromptPolicy promptPolicy(HarnessProperties properties) {
-    return new PromptPolicy(
-        properties.instructions().maxChars(), properties.memory().maxChars());
+    return new PromptPolicy(properties.instructions().maxChars(),
+        properties.memory().maxChars(), properties.skills().maxChars());
   }
 
   /**
@@ -143,13 +157,64 @@ public class BeanConfig {
    *
    * @param instructionsPort reads the rules files
    * @param memoryCatalog selects the memory of the session
+   * @param skillCatalog lists the skills of the session
    * @param policy limits of the sections
    * @return the builder
    */
   @Bean
   public SystemPromptBuilder systemPromptBuilder(InstructionsPort instructionsPort,
-      MemoryCatalog memoryCatalog, PromptPolicy policy) {
-    return new SystemPromptBuilder(instructionsPort, memoryCatalog, policy);
+      MemoryCatalog memoryCatalog, SkillCatalog skillCatalog, PromptPolicy policy) {
+    return new SystemPromptBuilder(instructionsPort, memoryCatalog, skillCatalog, policy);
+  }
+
+  /**
+   * Skills of a session: global, and in a project also those of the project.
+   *
+   * @param skillCatalogPort skill folders
+   * @param projectDirectoryPort tells the project of a working directory
+   * @return the catalog
+   */
+  @Bean
+  public SkillCatalog skillCatalog(SkillCatalogPort skillCatalogPort,
+      ProjectDirectoryPort projectDirectoryPort) {
+    return new SkillCatalog(skillCatalogPort, projectDirectoryPort);
+  }
+
+  /**
+   * Lists the skills of a session.
+   *
+   * @param skillCatalog skills of a session
+   * @param mapper converts the skills
+   * @return the query
+   */
+  @Bean
+  public ListSkillsQuery listSkillsQuery(SkillCatalog skillCatalog, TurnApplicationMapper mapper) {
+    return new ListSkillsQueryService(skillCatalog, mapper);
+  }
+
+  /**
+   * Loads a skill for the {@code skill} tool.
+   *
+   * @param skillCatalog skills of a session
+   * @param mapper converts the skill
+   * @return the query
+   */
+  @Bean
+  public LoadSkillQuery loadSkillQuery(SkillCatalog skillCatalog, TurnApplicationMapper mapper) {
+    return new LoadSkillQueryService(skillCatalog, mapper);
+  }
+
+  /**
+   * Builds the message of {@code /<skill>}.
+   *
+   * @param skillCatalog skills of a session
+   * @param mapper builds the result
+   * @return the query
+   */
+  @Bean
+  public ExpandSkillQuery expandSkillQuery(SkillCatalog skillCatalog,
+      TurnApplicationMapper mapper) {
+    return new ExpandSkillQueryService(skillCatalog, mapper);
   }
 
   /**
@@ -246,6 +311,49 @@ public class BeanConfig {
   }
 
   /**
+   * Chooses the tools of a turn.
+   *
+   * @param toolExecutorPort tool registry
+   * @param skillCatalog tells whether a session sees skills
+   * @return the selection
+   */
+  @Bean
+  public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog) {
+    return new TurnTools(toolExecutorPort, skillCatalog);
+  }
+
+  /**
+   * Loop of a turn with tool calls, shared by agent turns and chat turns with memory tools.
+   *
+   * @param conversationPort conversation history storage
+   * @param sessionRegistrar stores the session metadata on the first turn
+   * @param chatModelPort language model
+   * @param toolExecutorPort tool registry
+   * @param turnOutputPort terminal presentation
+   * @param compactor automatic compaction
+   * @param systemPromptBuilder system message of every request
+   * @param cancellation cancellation state checked between steps
+   * @param policy loop limits
+   * @param mapper result mapper
+   * @return the loop
+   */
+  @Bean
+  public ToolLoop toolLoop(
+      ConversationPort conversationPort,
+      SessionRegistrar sessionRegistrar,
+      ChatModelPort chatModelPort,
+      ToolExecutorPort toolExecutorPort,
+      TurnOutputPort turnOutputPort,
+      ConversationCompactor compactor,
+      SystemPromptBuilder systemPromptBuilder,
+      TurnCancellation cancellation,
+      AgentPolicy policy,
+      TurnApplicationMapper mapper) {
+    return new ToolLoop(conversationPort, sessionRegistrar, chatModelPort, toolExecutorPort,
+        turnOutputPort, compactor, systemPromptBuilder, cancellation, policy, mapper);
+  }
+
+  /**
    * Chat turn use case.
    *
    * @param conversationPort conversation history storage
@@ -254,6 +362,8 @@ public class BeanConfig {
    * @param turnOutputPort terminal presentation
    * @param compactor automatic compaction
    * @param systemPromptBuilder rules in front of the history
+   * @param toolLoop runs chat turns with the memory tools
+   * @param turnTools selects the memory tools
    * @param mapper result mapper
    * @return the use case
    */
@@ -265,41 +375,54 @@ public class BeanConfig {
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
       SystemPromptBuilder systemPromptBuilder,
+      ToolLoop toolLoop,
+      TurnTools turnTools,
       TurnApplicationMapper mapper) {
     return new SendMessageService(conversationPort, sessionRegistrar, chatModelPort,
-        turnOutputPort, compactor, systemPromptBuilder, mapper);
+        turnOutputPort, compactor, systemPromptBuilder, toolLoop, turnTools, mapper);
   }
 
   /**
    * Agent turn use case.
    *
-   * @param conversationPort conversation history storage
-   * @param sessionRegistrar stores the session metadata on the first turn
-   * @param chatModelPort language model
-   * @param toolExecutorPort tool registry
-   * @param turnOutputPort terminal presentation
-   * @param compactor automatic compaction
-   * @param systemPromptBuilder system message of every request
-   * @param cancellation cancellation state checked between steps
-   * @param policy agent loop limits
+   * @param toolLoop runs the turn
+   * @param turnTools selects the tools
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public RunAgentTurnUseCase runAgentTurnUseCase(
-      ConversationPort conversationPort,
-      SessionRegistrar sessionRegistrar,
-      ChatModelPort chatModelPort,
-      ToolExecutorPort toolExecutorPort,
-      TurnOutputPort turnOutputPort,
-      ConversationCompactor compactor,
-      SystemPromptBuilder systemPromptBuilder,
-      TurnCancellation cancellation,
-      AgentPolicy policy,
+      ToolLoop toolLoop, TurnTools turnTools, TurnApplicationMapper mapper) {
+    return new AgentLoopService(toolLoop, turnTools, mapper);
+  }
+
+  /**
+   * The model saves a memory entry; the user sees the change.
+   *
+   * @param addMemoryUseCase saves the entry
+   * @param turnOutputPort presentation of the turn
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public SaveModelMemoryUseCase saveModelMemoryUseCase(AddMemoryUseCase addMemoryUseCase,
+      TurnOutputPort turnOutputPort, TurnApplicationMapper mapper) {
+    return new SaveModelMemoryService(addMemoryUseCase, turnOutputPort, mapper);
+  }
+
+  /**
+   * The model removes a memory entry; the user sees the change.
+   *
+   * @param deleteMemoryUseCase removes the entry
+   * @param turnOutputPort presentation of the turn
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ForgetModelMemoryUseCase forgetModelMemoryUseCase(
+      DeleteMemoryUseCase deleteMemoryUseCase, TurnOutputPort turnOutputPort,
       TurnApplicationMapper mapper) {
-    return new AgentLoopService(conversationPort, sessionRegistrar, chatModelPort,
-        toolExecutorPort, turnOutputPort, compactor, systemPromptBuilder, cancellation, policy,
-        mapper);
+    return new ForgetModelMemoryService(deleteMemoryUseCase, turnOutputPort, mapper);
   }
 
   /**

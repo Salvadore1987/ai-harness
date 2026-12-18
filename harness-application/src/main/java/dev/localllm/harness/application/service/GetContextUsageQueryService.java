@@ -10,6 +10,7 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.PromptContext;
+import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSection;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
@@ -50,8 +51,10 @@ public class GetContextUsageQueryService implements GetContextUsageQuery {
 
   @Override
   public ContextUsageResult execute(ContextUsageCriteria criteria) {
-    PromptContext context = new PromptContext(
-        criteria.mode(), criteria.workingDirectory(), criteria.memoryEnabled());
+    boolean toolsSupported = criteria.mode() == PromptMode.AGENT || criteria.toolsSupported();
+    PromptContext context = new PromptContext(criteria.mode(), criteria.workingDirectory(),
+        criteria.memoryEnabled(),
+        TurnTools.offersMemoryTools(criteria.memoryEnabled(), toolsSupported), toolsSupported);
     SystemPrompt prompt = systemPromptBuilder.build(context);
     List<ChatMessage> messages = systemPromptBuilder.requestMessages(
         context, conversationPort.history(criteria.sessionId()));

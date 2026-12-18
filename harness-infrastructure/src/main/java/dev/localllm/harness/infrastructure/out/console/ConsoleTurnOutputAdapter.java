@@ -14,13 +14,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
+import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.MemoryChangeAction;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
-import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisplay;
+import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.out.tools.EditDiff;
 
 /**
@@ -39,6 +43,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   private static final double CHARS_PER_TOKEN = 3.5;
   private static final String THINKING_PREFIX = "✻ ";
+  private static final String MEMORY_PREFIX = "◆ ";
   private static final AttributedStyle THINKING_STYLE = AttributedStyle.DEFAULT.italic();
   private static final AttributedStyle WARNING_STYLE =
       AttributedStyle.DEFAULT.foreground(AttributedStyle.YELLOW);
@@ -276,5 +281,26 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     IDLE,
     THINKING,
     ANSWERING
+  }
+
+  /**
+   * Prints the change between the tool call and its result, like {@code /remember} and
+   * {@code /forget} do.
+   */
+  @Override
+  public synchronized void onMemoryChanged(MemoryChangeResult change) {
+    MemoryEntryResult entry = change.entry();
+    String scope = entry.scope() == MemoryScope.GLOBAL ? "общая" : "проекта";
+    String message = (change.action() == MemoryChangeAction.SAVED
+        ? "Запомнено (" + scope + "): " : "Забыто: ")
+        + entry.shortId() + "  " + entry.text().replace("\n", " ");
+    if (isInteractive()) {
+      endLine();
+      println(styled(MEMORY_PREFIX + message, TOOL_STYLE));
+      writer().flush();
+    } else {
+      diagnostics.println(MEMORY_PREFIX + message);
+      diagnostics.flush();
+    }
   }
 }

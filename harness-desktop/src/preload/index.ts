@@ -51,6 +51,7 @@ const api: HarnessApi = {
     purge: method('session.purge'),
     delete: method('session.delete'),
     compact: method('session.compact'),
+    export: method('session.export'),
   },
   turn: { send: method('turn.send'), cancel: method('turn.cancel') },
   provider: { list: method('provider.list'), switch: method('provider.switch') },
@@ -61,9 +62,19 @@ const api: HarnessApi = {
     stop: method('model.stop'),
   },
   thinking: { toggle: method('thinking.toggle') },
+  memory: {
+    list: method('memory.list'),
+    add: method('memory.add'),
+    update: method('memory.update'),
+    delete: method('memory.delete'),
+    toggle: method('memory.toggle'),
+    export: method('memory.export'),
+  },
   mode: { set: method('mode.set') },
   tools: { list: method('tools.list') },
   context: { usage: method('context.usage') },
+  project: { init: method('project.init') },
+  skills: { list: method('skills.list') },
   answer: { save: method('answer.save') },
 
   on<M extends NotificationMethod>(name: M, callback: (params: NotificationMap[M]) => void) {
@@ -111,6 +122,19 @@ const api: HarnessApi = {
     list: (request) => ipcRenderer.invoke(IpcChannel.LIST_FILES, request) as Promise<FileEntry[]>,
     read: (request) => ipcRenderer.invoke(IpcChannel.READ_FILE, request) as Promise<FilePreview>,
     reveal: (request) => ipcRenderer.invoke(IpcChannel.REVEAL_FILE, request) as Promise<boolean>,
+  },
+
+  export: {
+    markdown: (request) =>
+      ipcRenderer.invoke(IpcChannel.EXPORT_MARKDOWN, request) as Promise<string | null>,
+    pdf: (request) => ipcRenderer.invoke(IpcChannel.EXPORT_PDF, request) as Promise<string | null>,
+  },
+
+  harnessFiles: {
+    openRules: (target) =>
+      ipcRenderer.invoke(IpcChannel.OPEN_RULES, target) as Promise<string | null>,
+    openSkills: (target) =>
+      ipcRenderer.invoke(IpcChannel.OPEN_SKILLS, target) as Promise<string | null>,
   },
 
   clipboard: {

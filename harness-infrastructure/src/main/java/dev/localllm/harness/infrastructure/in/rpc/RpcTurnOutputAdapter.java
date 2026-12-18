@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
@@ -109,5 +110,10 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   @Override
   public void onCompaction(CompactionResult result) {
     notifier.notify("session.compacted", mapper.toCompaction(result));
+  }
+
+  @Override
+  public void onMemoryChanged(MemoryChangeResult change) {
+    notifier.notify("memory.changed", mapper.toMemoryChanged(change));
   }
 }

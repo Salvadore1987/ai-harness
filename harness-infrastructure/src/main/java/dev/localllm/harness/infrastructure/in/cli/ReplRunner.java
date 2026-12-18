@@ -137,9 +137,10 @@ public class ReplRunner {
     return reader;
   }
 
-  private static Completer completer(SessionState session) {
+  private Completer completer(SessionState session) {
     return new AggregateCompleter(
-        new SlashCommandCompleter(), new FileMentionCompleter(session.getWorkingDirectory()));
+        new SlashCommandCompleter(() -> dispatcher.completions(session)),
+        new FileMentionCompleter(session.getWorkingDirectory()));
   }
 
   private void printBanner(SessionState session) {

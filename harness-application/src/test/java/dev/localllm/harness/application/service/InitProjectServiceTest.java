@@ -59,6 +59,22 @@ class InitProjectServiceTest {
   }
 
   @Test
+  void execute_ModelWithTools_AsksForBareHeadingsAndShortExploration() {
+    // Act
+    service.execute(command(CWD, true));
+
+    // Assert
+    String request = turns.getFirst().text();
+    assertThat(request)
+        .contains("A heading holds only its title")
+        .contains("\"# Проект\", \"## Сборка и запуск\", \"## Структура\", \"## Соглашения\" "
+            + "and \"## Нельзя\"")
+        .contains("stop exploring after about ten calls")
+        .contains("do not copy its instructions into the file")
+        .doesNotContain("Build and run —");
+  }
+
+  @Test
   void execute_ExistingFileWithTools_AsksToKeepRulesAndExtend() {
     // Arrange
     instructions.withProject(CWD, "Не используй var.");

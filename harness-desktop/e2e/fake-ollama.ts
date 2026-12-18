@@ -7,6 +7,10 @@ export const THOUGHT = 'Пользователь здоровается.';
 export const NOTE_PATH = 'notes.md';
 export const NOTE_CONTENT = '# Заметки\n\nСоздано агентом.\n';
 export const NOTE_DONE = 'Файл notes.md создан.';
+/** Rule the fake model writes into INIT.md on `/init`. */
+export const INIT_RULE = 'Отвечай кратко и по делу.';
+export const INIT_CONTENT = `# Проект\n\n## Соглашения\n\n- ${INIT_RULE}\n`;
+export const INIT_DONE = 'INIT.md записан.';
 
 interface ChatMessage {
   role: string;
@@ -18,13 +22,13 @@ interface ChatRequest {
   stream?: boolean;
   think?: boolean;
   /** Tools offered to the model: only in `agent` mode. */
-  tools?: unknown[];
+  tools?: { function: { name: string } }[];
 }
 
 /**
  * The part of the Ollama HTTP API the harness uses, with a scripted model: a request containing
- * «создай» makes it call `write_file`, the tool result makes it confirm, anything else gets a
- * short answer after a thought.
+ * «создай» makes it call `write_file`, the `/init` request makes it write `INIT.md`, the tool
+ * result makes it confirm, anything else gets a short answer after a thought.
  */
 export class FakeOllama {
   readonly chats: ChatRequest[] = [];
@@ -87,8 +91,25 @@ export class FakeOllama {
     const messages = request.messages ?? [];
     const last = messages.at(-1);
     const chunks: object[] = [];
+    // The turn answers the `/init` request when the latest user message is that request.
+    const lastUser = messages.filter((item) => item.role === 'user').at(-1);
+    const init = (lastUser?.content ?? '').startsWith('/init — ');
     if (last?.role === 'tool') {
-      chunks.push(message({ content: NOTE_DONE }));
+      chunks.push(message({ content: init ? INIT_DONE : NOTE_DONE }));
+    } else if (init && last === lastUser) {
+      chunks.push(
+        message({
+          content: '',
+          tool_calls: [
+            {
+              function: {
+                name: 'write_file',
+                arguments: { path: 'INIT.md', content: INIT_CONTENT },
+              },
+            },
+          ],
+        }),
+      );
     } else if ((last?.content ?? '').includes('создай')) {
       chunks.push(
         message({

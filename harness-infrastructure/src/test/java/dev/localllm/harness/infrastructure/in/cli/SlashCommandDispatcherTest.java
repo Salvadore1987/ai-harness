@@ -1,6 +1,7 @@
 package dev.localllm.harness.infrastructure.in.cli;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -812,11 +813,23 @@ class SlashCommandDispatcherTest {
 
   @Test
   void dispatch_Context_PrintsUsage() {
+    // Arrange
+    session.setMemoryEnabled(false);
+
     // Act
     dispatcher.dispatch("/context", session);
 
     // Assert
     assertThat(context.terminal.plainText()).contains("Контекст: ~0 из 65536 токенов (0 %)");
+  }
+
+  @Test
+  void dispatch_ContextWithMemoryAndToolModel_CountsMemoryHint() {
+    // Act
+    dispatcher.dispatch("/context", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).containsPattern("память ~\\d+ · история ~0");
   }
 
   @Test
@@ -944,5 +957,86 @@ class SlashCommandDispatcherTest {
         "qwen3.5:27b", title, Instant.parse("2026-10-29T10:00:00Z"), 4);
     context.catalog.register(info);
     return info;
+  }
+
+  @Test
+  void dispatch_Skills_ListsSkillsWithSource() {
+    // Arrange
+    context.skills.global("review", "Review a change", "Шаги")
+        .project(CliTestContext.CWD, "deploy", "Deploy the service", "Шаги");
+
+    // Act
+    dispatcher.dispatch("/skills", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .containsPattern("deploy +проект +Deploy the service")
+        .containsPattern("review +общий +Review a change")
+        .contains("Вызов: /<имя> [аргументы]");
+  }
+
+  @Test
+  void dispatch_SkillsWithoutAny_ExplainsWhereToPutThem() {
+    // Act
+    dispatcher.dispatch("/skills", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Skills нет", "~/.harness/skills/");
+  }
+
+  @Test
+  void dispatch_SkillName_SendsCallWithInstructions() {
+    // Arrange
+    context.skills.global("review", "Review a change", "Проверь тесты");
+    context.chatModel.respondWith(new ChatChunk.Content("Готово"));
+
+    // Act
+    dispatcher.dispatch("/review последний коммит", session);
+
+    // Assert
+    ChatRequest request = context.chatModel.requests().getFirst();
+    assertThat(request.messages().getLast().content())
+        .startsWith("/review последний коммит\n\nFollow the skill \"review\"")
+        .endsWith("Проверь тесты");
+  }
+
+  @Test
+  void dispatch_SkillCommandWithBuiltinName_CallsTheSkill() {
+    // Arrange
+    context.skills.global("init", "Custom init", "Свои шаги");
+    context.chatModel.respondWith(new ChatChunk.Content("Готово"));
+
+    // Act
+    dispatcher.dispatch("/skill init", session);
+
+    // Assert
+    assertThat(context.chatModel.requests().getFirst().messages().getLast().content())
+        .startsWith("/init\n\n").endsWith("Свои шаги");
+  }
+
+  @Test
+  void dispatch_UnknownSkill_ReportsAndSendsNothing() {
+    // Act
+    dispatcher.dispatch("/skill deploy", session);
+    dispatcher.dispatch("/deploy", session);
+
+    // Assert
+    assertThat(context.chatModel.requests()).isEmpty();
+    assertThat(context.terminal.plainText())
+        .contains("Такого skill нет. Список: /skills")
+        .contains("Неизвестная команда /deploy");
+  }
+
+  @Test
+  void completions_WithSkills_AddsThemAfterCommands() {
+    // Arrange
+    context.skills.global("review", "Review a change", "Шаги")
+        .global("memory", "Clashes with a command", "Шаги");
+
+    // Act
+    List<String> completions = dispatcher.completions(session);
+
+    // Assert
+    assertThat(completions).endsWith("/review").containsOnlyOnce("/memory");
   }
 }

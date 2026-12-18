@@ -54,6 +54,18 @@ class RpcSessionMethodsTest {
   }
 
   @Test
+  void start_AfterMemoryOff_KeepsItOffForLaterSessionsWithoutTheFlag() {
+    // Arrange
+    context.result("session.start", "{\"cwd\":" + context.json(project) + ",\"memory\":false}");
+
+    // Act
+    JsonNode state = context.result("session.start", "{\"cwd\":" + context.json(project) + "}");
+
+    // Assert
+    assertThat(state.path("memoryEnabled").asBoolean()).isFalse();
+  }
+
+  @Test
   void memoryToggle_StoredSession_SwitchesAndStoresIt() {
     // Arrange
     SessionInfo stored = register("stored", "2026-10-29T10:00:00Z", "qwen3.5:27b");
@@ -336,7 +348,9 @@ class RpcSessionMethodsTest {
     assertThat(compaction.path("compacted").asBoolean()).isFalse();
     assertThat(compaction.has("tokensBefore")).isTrue();
     assertThat(usage.path("budgetTokens").asInt()).isPositive();
-    assertThat(usage.path("usedTokens").asInt()).isZero();
+    assertThat(usage.path("sections").findValuesAsString("kind"))
+        .containsExactly("memory", "history");
+    assertThat(usage.path("sections").get(1).path("tokens").asInt()).isZero();
   }
 
   @Test

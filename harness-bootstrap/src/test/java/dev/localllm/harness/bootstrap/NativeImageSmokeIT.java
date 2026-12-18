@@ -146,6 +146,60 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void printMode_ChatTurnWithMemorySave_StoresTheFactAndReportsIt() throws IOException {
+    // Arrange
+    ollama.stubFor(post("/api/chat").inScenario("memory")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("saved")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"memory_save\",\"arguments\":"
+            + "{\"text\":\"Тесты по AAA\"}}}]", "\"done\":false")
+            + String.format(CHUNK, "\"content\":\"\"", DONE))));
+
+    // Act
+    Result result = run(List.of("-p", "запомни: тесты по AAA"), "");
+
+    // Assert
+    assertThat(result.exitCode()).isZero();
+    assertThat(result.stdout()).contains("готово");
+    assertThat(result.stderr()).contains("Запомнено (общая):", "Тесты по AAA");
+    assertThat(Files.readString(home.resolve("memory.jsonl"), StandardCharsets.UTF_8))
+        .contains("Тесты по AAA");
+  }
+
+  @Test
+  void chatTurnWithSkill_ListsLoadsAndShowsTheSkill() throws IOException {
+    // Arrange
+    Path folder = home.resolve("skills").resolve("review");
+    Files.createDirectories(folder);
+    Files.writeString(folder.resolve("SKILL.md"), """
+        ---
+        name: review
+        description: Review a change
+        ---
+        Проверь тесты
+        """, StandardCharsets.UTF_8);
+    ollama.stubFor(post("/api/chat").inScenario("skill")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("loaded")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"skill\",\"arguments\":{\"name\":\"review\"}}}]",
+            "\"done\":false") + String.format(CHUNK, "\"content\":\"\"", DONE))));
+
+    // Act
+    Result turn = run(List.of("-p", "посмотри изменение"), "");
+    Result repl = run(List.of(), "/skills\n/exit\n");
+
+    // Assert
+    assertThat(turn.exitCode()).isZero();
+    assertThat(turn.stdout()).contains("готово");
+    ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
+        .withRequestBody(matchingJsonPath("$.messages[0].content",
+            containing("- review: Review a change")))
+        .withRequestBody(matchingJsonPath("$.messages[3].content",
+            containing("Проверь тесты"))));
+    assertThat(repl.stdout()).contains("review", "общий", "Review a change");
+  }
+
+  @Test
   void printMode_AgentTurnWithBuiltinAndMcpTools_SendsToolResultsBack() {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("agent")
@@ -228,7 +282,7 @@ class NativeImageSmokeIT {
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
       stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"1\"}}\n"
+          + "\"params\":{\"protocolVersion\":\"2\"}}\n"
           + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session.start\","
           + "\"params\":{\"cwd\":\"" + cwd.toString().replace("\\", "\\\\") + "\"}}\n")
           .getBytes(StandardCharsets.UTF_8));

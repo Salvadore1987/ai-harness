@@ -2,6 +2,7 @@
 //   normal       answers initialize, echo, shutdown; sends a notification after initialize
 //   crash        writes to stderr and exits with code 3 before answering
 //   bad-protocol answers initialize with -32003
+//   old-protocol answers initialize as a harness of protocol 1
 //   hang         answers initialize but ignores shutdown and stdin end (needs SIGTERM)
 import { createInterface } from 'node:readline';
 
@@ -34,7 +35,7 @@ lines.on('line', (line) => {
       send({
         id: request.id,
         result: {
-          protocolVersion: '1',
+          protocolVersion: mode === 'old-protocol' ? '1' : '2',
           harnessVersion: 'fake',
           providers: [{ provider: 'ollama', available: true, active: true, defaultModel: 'm' }],
           state: {
@@ -47,6 +48,7 @@ lines.on('line', (line) => {
             thinkingEnabled: false,
             thinkingSupported: false,
             toolsSupported: true,
+            memoryEnabled: true,
           },
           args: process.argv.slice(2),
         },

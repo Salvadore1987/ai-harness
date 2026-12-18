@@ -31,6 +31,7 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -50,7 +51,9 @@ import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
+import dev.localllm.harness.application.service.TurnTools;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
@@ -205,20 +208,21 @@ class AgentLiveIT {
     ContextMeter meter = new ContextMeter(
         new FixedContextBudgetPort(OllamaTestProperties.NUM_CTX),
         new ContextPolicy(0.8, 0.25, 3.5));
-    return new AgentLoopService(conversation,
+    SpringAiToolExecutorAdapter tools = new SpringAiToolExecutorAdapter(
+        List.of(MethodToolCallbackProvider.builder().toolObjects(new FileTools(),
+            new ShellTools(properties), new HttpTools(properties)).build()),
+        mcpConnector, Mappers.getMapper(ToolSpecSpringAiMapper.class), properties);
+    TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
+    ToolLoop loop = new ToolLoop(conversation,
         new SessionRegistrar(new FakeSessionCatalogPort(), new InMemorySessionSettingsPort(),
             Clock.systemUTC()),
-        chatModel,
-        new SpringAiToolExecutorAdapter(
-            List.of(MethodToolCallbackProvider.builder().toolObjects(new FileTools(),
-                new ShellTools(properties), new HttpTools(properties)).build()),
-            mcpConnector, Mappers.getMapper(ToolSpecSpringAiMapper.class), properties),
-        output, new ConversationCompactor(conversation, chatModel, meter),
+        chatModel, tools, output, new ConversationCompactor(conversation, chatModel, meter),
         new SystemPromptBuilder(new FakeInstructionsPort(),
             new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
-            new PromptPolicy(8000, 4000)),
-        new TurnCancellation(), new AgentPolicy(10, 2),
-        Mappers.getMapper(TurnApplicationMapper.class));
+            new InMemorySkillCatalogPort().catalog(), new PromptPolicy(8000, 4000, 4000)),
+        new TurnCancellation(), new AgentPolicy(10, 2), mapper);
+    return new AgentLoopService(
+        loop, new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {

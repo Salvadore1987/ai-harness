@@ -30,6 +30,7 @@ import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
@@ -44,6 +45,7 @@ import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.DeleteMemoryService;
 import dev.localllm.harness.application.service.DeleteSessionService;
+import dev.localllm.harness.application.service.ExpandSkillQueryService;
 import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
@@ -54,6 +56,7 @@ import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
+import dev.localllm.harness.application.service.ListSkillsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.MemoryCatalog;
@@ -69,7 +72,9 @@ import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
+import dev.localllm.harness.application.service.TurnTools;
 import dev.localllm.harness.application.service.UpdateMemoryService;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
@@ -86,6 +91,7 @@ import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProjectErrorHandle
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProtocolErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcSessionErrorHandler;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcSkillErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcEnvelopeMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcNotificationMapper;
@@ -115,6 +121,7 @@ import dev.localllm.harness.infrastructure.in.rpc.method.SessionPurgeMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionResumeMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionStartMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ShutdownMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SkillsListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ThinkingToggleMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ToolsListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.TurnCancelMethod;
@@ -131,7 +138,7 @@ final class RpcTestContext {
 
   static final String INITIALIZE =
       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"1\",\"client\":\"test\"}}";
+          + "\"params\":{\"protocolVersion\":\"2\",\"client\":\"test\"}}";
   static final String SHUTDOWN = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"shutdown\"}";
   static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.25, 4.0);
   static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-29T16:30:51Z"), ZoneOffset.UTC);
@@ -144,7 +151,7 @@ final class RpcTestContext {
   final RpcErrorReporter errorReporter = new RpcErrorReporter(
       List.of(new RpcProtocolErrorHandler(), new RpcLlmErrorHandler(), new RpcModelErrorHandler(),
           new RpcSessionErrorHandler(), new RpcAgentErrorHandler(), new RpcProviderErrorHandler(),
-          new RpcProjectErrorHandler(), new RpcMemoryErrorHandler(),
+          new RpcProjectErrorHandler(), new RpcMemoryErrorHandler(), new RpcSkillErrorHandler(),
           new RpcFallbackErrorHandler()),
       envelopes);
   final FakeProviderCatalogPort providers;
@@ -179,14 +186,19 @@ final class RpcTestContext {
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
   final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final SystemPromptBuilder promptBuilder =
-      new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000));
+      new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+          new PromptPolicy(8000, 4000, 4000));
   private final TurnCancellation cancellation = new TurnCancellation();
   private final SessionRegistrar registrar = 
       new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
-  private final AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel,
-      tools, turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
+  private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools,
+      turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
+  private final TurnTools turnTools = new TurnTools(tools, skills.catalog());
+  private final AgentLoopService agent =
+      new AgentLoopService(toolLoop, turnTools, applicationMapper);
   private final LocateProjectRulesQueryService locateRules =
       new LocateProjectRulesQueryService(instructions);
   private final InitProjectService initProject =
@@ -215,8 +227,9 @@ final class RpcTestContext {
     if (current == null) {
       current = new RpcTurns(connection,
           new SendMessageService(conversation, registrar, chatModel, turnOutput, compactor,
-              promptBuilder, applicationMapper),
+              promptBuilder, toolLoop, turnTools, applicationMapper),
           agent, initProject,
+          new ExpandSkillQueryService(skills.catalog(), applicationMapper),
           new CancelTurnService(chatModel, cancellation),
           new FileMentionExpander(), turnOutput, notifier, notificationMapper, errorReporter,
           mapper);
@@ -288,6 +301,8 @@ final class RpcTestContext {
                 applicationMapper),
             connection, mapper),
         new MemoryListMethod(new ListMemoryQueryService(memoryCatalog, applicationMapper), mapper),
+        new SkillsListMethod(new ListSkillsQueryService(skills.catalog(), applicationMapper),
+            mapper),
         new MemoryAddMethod(
             new AddMemoryService(memoryCatalog, memory, CLOCK, applicationMapper), connection,
             mapper),
