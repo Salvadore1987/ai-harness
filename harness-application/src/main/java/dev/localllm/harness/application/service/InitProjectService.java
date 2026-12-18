@@ -28,16 +28,23 @@ public class InitProjectService implements InitProjectUseCase {
 
   private static final String REQUEST = REQUEST_PREFIX + """
       study this project and write its rules file %s for your future sessions here.
-      Explore before writing: list the top-level directories, read the build files \
-      (build.gradle.kts, pom.xml, package.json, Makefile and the like), the README and the docs, \
-      and look at a few typical source and test files. Do not change any other file.
-      Write concise Markdown in the language of the project documentation, under these headings:
-      # Project — what it is and its main parts
-      ## Build and run — exact commands to build, run, test and check the code
-      ## Structure — modules and directories and what they hold
-      ## Conventions — code style, naming, architecture and test rules seen in the code
-      ## Do not — things the code or the docs say to avoid
-      Keep it under about 150 lines and write facts you saw, not guesses.
+      Explore briefly before writing: list the top-level directories, read the build files \
+      (build.gradle.kts, pom.xml, package.json, Makefile and the like), the README and the index \
+      of the docs, and one or two typical source and test files. Call several tools in one step \
+      and stop exploring after about ten calls: the file is a summary, not a survey of every \
+      module. Do not change any other file.
+      Write concise Markdown in the language of the project documentation, with exactly these \
+      sections in this order. A heading holds only its title, translated into that language; \
+      what a section is for is not part of the heading:
+      1. Project, level 1 heading: what it is and its main parts.
+      2. Build and run: exact commands to build, run, test and check the code.
+      3. Structure: modules and directories and what they hold.
+      4. Conventions: code style, naming, architecture and test rules seen in the code.
+      5. Do not: things the code or the docs say to avoid.
+      Sections 2 to 5 have level 2 headings. For documentation in Russian the headings are \
+      "# Проект", "## Сборка и запуск", "## Структура", "## Соглашения" and "## Нельзя".
+      Keep it under about 150 lines and write facts you saw, not guesses. This request is only \
+      about writing the file: do not copy its instructions into the file.
       %s
       When done, answer with a short summary of what you wrote.""";
   private static final String CREATE = "The file does not exist yet: create it with write_file.";
