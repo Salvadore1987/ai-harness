@@ -43,10 +43,20 @@ export interface MemoryBlock {
 
 export type AssistantBlock = TextBlock | ToolBlock | MemoryBlock;
 
+/** What a user entry asked the harness for, so that the answer can be asked again. */
+export type TurnRequest =
+  /** `turn.send`; with a skill, `text` holds the arguments of the call. */
+  | { kind: 'message'; text: string; skill: string | null }
+  /** `project.init`. */
+  | { kind: 'init' };
+
 export interface UserEntry {
   kind: 'user';
   key: string;
+  /** As shown in the feed: the message, or the command (`/init`, `/<skill> …`). */
   text: string;
+  /** Absent for a plain message of `text`, as the history restores it. */
+  request?: TurnRequest;
 }
 
 export interface AssistantEntry {
@@ -233,13 +243,13 @@ export function answerText(entry: AssistantEntry): string {
     .join('\n\n');
 }
 
-/** The request an assistant entry answers: the nearest user entry before it. */
-export function requestOf(entries: readonly ChatEntry[], key: string): string | null {
+/** The request an assistant entry answers: that of the nearest user entry before it. */
+export function requestOf(entries: readonly ChatEntry[], key: string): TurnRequest | null {
   const index = entries.findIndex((entry) => entry.key === key);
   for (let i = index - 1; i >= 0; i--) {
     const entry = entries[i];
     if (entry?.kind === 'user') {
-      return entry.text;
+      return entry.request ?? { kind: 'message', text: entry.text, skill: null };
     }
   }
   return null;

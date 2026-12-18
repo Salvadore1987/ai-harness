@@ -31,8 +31,9 @@ import {
   type NotificationMap,
 } from '../shared/protocol';
 import { resolveBinary } from './binary';
-import { chatsDirectory, ensureChatsDirectory } from './chats';
+import { chatsDirectory, ensureChatsDirectory, harnessHome } from './chats';
 import { exportFile, type ExportDeps } from './export';
+import { openRules, openSkills, type HarnessFileDeps } from './harness-files';
 import { HarnessProcess } from './harness-process';
 import { loginShellEnv } from './login-env';
 import { PrefsFile } from './prefs-file';
@@ -317,6 +318,17 @@ function registerIpc(): void {
   ipcMain.handle(IpcChannel.EXPORT_MARKDOWN, exportHandler('markdown'));
   ipcMain.handle(IpcChannel.EXPORT_PDF, exportHandler('pdf'));
   registerPrintIpc();
+  const harnessFiles: HarnessFileDeps = {
+    home: async () => harnessHome(await harnessEnvReady, app.getPath('home')),
+    isProject: async (path) => (await projectRoot(path)) !== null,
+    openPath: (path) => shell.openPath(path),
+  };
+  ipcMain.handle(IpcChannel.OPEN_RULES, (event, target: unknown): Promise<string | null> =>
+    fromMainWindow(event) ? openRules(harnessFiles, target) : Promise.resolve(null),
+  );
+  ipcMain.handle(IpcChannel.OPEN_SKILLS, (event, target: unknown): Promise<string | null> =>
+    fromMainWindow(event) ? openSkills(harnessFiles, target) : Promise.resolve(null),
+  );
   ipcMain.handle(IpcChannel.CLIPBOARD_WRITE, async (event, text: unknown): Promise<void> => {
     if (fromMainWindow(event) && typeof text === 'string') {
       await clipboard.writeText(text);

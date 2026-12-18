@@ -2,11 +2,12 @@ import { AlertCircle, Download, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { answerText, type AssistantEntry } from '../../lib/chat';
 import { relativeTime } from '../../lib/time';
-import { formatDuration } from '../../lib/tools';
+import { formatDuration, SKILL_TOOL } from '../../lib/tools';
 import { chat, useWorkspace } from '../../store';
 import { CopyButton } from './CopyButton';
 import { Markdown } from './Markdown';
 import { MemoryNotice } from './MemoryNotice';
+import { SkillNotice } from './SkillNotice';
 import { ThinkingBlock } from './ThinkingBlock';
 import { ToolCard } from './ToolCard';
 
@@ -49,6 +50,9 @@ export function AssistantMessage({ entry, turnRunning, canSave }: AssistantMessa
         }
         if (block.type === 'memory') {
           return <MemoryNotice key={index} block={block} />;
+        }
+        if (block.type === 'tool' && block.name === SKILL_TOOL) {
+          return <SkillNotice key={block.callId === '' ? index : block.callId} block={block} />;
         }
         if (block.type === 'tool') {
           return <ToolCard key={block.callId === '' ? index : block.callId} block={block} />;

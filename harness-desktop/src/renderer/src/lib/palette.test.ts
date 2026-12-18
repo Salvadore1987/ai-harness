@@ -55,4 +55,23 @@ describe('filterPalette', () => {
     // Assert
     expect(result.map((item) => item.id)).toEqual(['y', 'x']);
   });
+
+  it('puts skills after the commands and finds them by their description', () => {
+    // Arrange
+    const withSkills = [
+      ...entries,
+      {
+        ...entry('k1', 'Skills', '/commit-message', 'skill'),
+        detail: 'Пишет сообщение коммита',
+      },
+    ];
+
+    // Act
+    const all = filterPalette(withSkills, '');
+    const byDescription = filterPalette(withSkills, 'сообщение коммита');
+
+    // Assert
+    expect(all.map((item) => item.id)).toEqual(['c1', 'c2', 'k1', 'p1', 's1', 's2']);
+    expect(byDescription.map((item) => item.id)).toEqual(['k1']);
+  });
 });

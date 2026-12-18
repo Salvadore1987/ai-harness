@@ -73,6 +73,8 @@ export interface HarnessApi {
   mode: { set: Call<'mode.set'> };
   tools: { list: Call<'tools.list'> };
   context: { usage: Call<'context.usage'> };
+  project: { init: Call<'project.init'> };
+  skills: { list: Call<'skills.list'> };
   answer: { save: Call<'answer.save'> };
 
   // Failed requests reject with a HarnessFailure.
@@ -150,10 +152,36 @@ export interface HarnessApi {
     pdf(request: ExportFileRequest): Promise<string | null>;
   };
 
+  /**
+   * Rules and skills of the harness in the system apps: main works the path out itself from
+   * `HARNESS_HOME` or a project in the settings, so the renderer cannot open anything else.
+   */
+  harnessFiles: {
+    /**
+     * Opens `INIT.md` in the default editor, a missing file is not created.
+     *
+     * @returns the opened path, or `null` when the file is missing or the project unknown
+     */
+    openRules(target: HarnessFileTarget): Promise<string | null>;
+    /**
+     * Shows the skills folder (`skills/` of `HARNESS_HOME` or `.harness/skills` of the project)
+     * in Finder, creating it when missing.
+     *
+     * @returns the folder, or `null` when the project is unknown or the folder cannot be made
+     */
+    openSkills(target: HarnessFileTarget): Promise<string | null>;
+  };
+
   /** System clipboard: the renderer has no clipboard permission of its own. */
   clipboard: {
     writeText(text: string): Promise<void>;
   };
+}
+
+/** Whose rules or skills: the global ones, or those of a project in the settings. */
+export interface HarnessFileTarget {
+  /** Absolute path of the project; `null` for `HARNESS_HOME`. */
+  project: string | null;
 }
 
 export interface SaveFileOptions {
@@ -238,6 +266,8 @@ export const IpcChannel = {
   CLIPBOARD_WRITE: 'clipboard:write-text',
   EXPORT_MARKDOWN: 'export:markdown',
   EXPORT_PDF: 'export:pdf',
+  OPEN_RULES: 'harness-files:open-rules',
+  OPEN_SKILLS: 'harness-files:open-skills',
 } as const;
 
 /** Result of `harness:request`: errors travel as data, Electron IPC drops custom error fields. */

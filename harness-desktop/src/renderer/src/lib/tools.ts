@@ -29,6 +29,15 @@ export function toolTitle(name: string): string {
   return split === -1 ? rest : `${rest.slice(0, split)} · ${rest.slice(split + 2)}`;
 }
 
+/** Name of the tool that loads a skill (`LoadSkillQuery.TOOL_NAME`); shown as a notice. */
+export const SKILL_TOOL = 'skill';
+
+/** Skill a `skill` call loads, from its arguments; `''` when they cannot be read. */
+export function skillName(argumentsJson: string): string {
+  const name = parseArguments(argumentsJson)?.['name'];
+  return typeof name === 'string' ? name.trim() : '';
+}
+
 /** Arguments that say what a call is about, in order of preference. */
 const MAIN_ARGUMENTS = ['path', 'command', 'pattern', 'url', 'query', 'file', 'directory', 'dir'];
 const MAX_ARGUMENT = 120;

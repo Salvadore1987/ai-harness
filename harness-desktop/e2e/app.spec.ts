@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ANSWER, NOTE_DONE, NOTE_PATH, THOUGHT } from './fake-ollama';
 import { expect, harnessBuilt, HARNESS_BIN, test } from './app';
@@ -184,6 +184,43 @@ test('keeps memory facts in the settings and switches memory off for the session
   const stored = await readFile(join(harnessHome, 'memory.jsonl'), 'utf-8');
   expect(stored).toContain('Тесты пишем по AAA');
   expect(stored).toContain('Порт 8080');
+});
+
+test('shows the project rules in the context and calls a project skill from the / menu', async ({
+  launch,
+  ollama,
+  project,
+}) => {
+  // Arrange
+  await mkdir(join(project, '.harness', 'skills', 'review'), { recursive: true });
+  await writeFile(join(project, 'INIT.md'), '# Правила\n\nОтвечай кратко.\n');
+  await writeFile(
+    join(project, '.harness', 'skills', 'review', 'SKILL.md'),
+    '---\nname: review\ndescription: Ревью изменений проекта\n---\nПроверь стиль кода по чек-листу.\n',
+  );
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+
+  // Act
+  await message.fill('/rev');
+  const menu = page.getByRole('listbox', { name: 'Команды и skills' });
+  await menu.getByRole('option', { name: /\/review.*Ревью изменений проекта/ }).click();
+  await message.pressSequentially('src/main');
+  await message.press('Enter');
+
+  // Assert
+  await expect(panel.getByRole('list', { name: 'Файлы правил' })).toContainText('Проект');
+  await expect(
+    panel.getByRole('button', { name: `Открыть ${join(project, 'INIT.md')}` }),
+  ).toBeVisible();
+  await expect(page.getByText('/review src/main')).toBeVisible();
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const request = ollama.chats.at(-1)?.messages ?? [];
+  expect(request[0]?.content).toContain('Отвечай кратко.');
+  expect(request.at(-1)?.content).toContain('Проверь стиль кода по чек-листу.');
+  expect(request.at(-1)?.content).toContain('src/main');
 });
 
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {

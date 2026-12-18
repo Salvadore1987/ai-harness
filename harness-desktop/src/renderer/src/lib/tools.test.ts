@@ -5,6 +5,7 @@ import {
   formatArguments,
   formatDuration,
   mainArgument,
+  skillName,
   toolKind,
   toolTitle,
 } from './tools';
@@ -58,6 +59,19 @@ describe('tool presentation', () => {
     expect(formatted).toBe('{\n  "path": "a"\n}');
     expect(formatArguments('{}')).toBe('');
     expect(formatArguments('raw')).toBe('raw');
+  });
+});
+
+describe('skillName', () => {
+  it('reads the skill a skill call loads', () => {
+    // Arrange
+    const calls = ['{"name":" review "}', '{"name":3}', 'не JSON'];
+
+    // Act
+    const names = calls.map(skillName);
+
+    // Assert
+    expect(names).toEqual(['review', '', '']);
   });
 });
 

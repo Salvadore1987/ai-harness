@@ -1,4 +1,12 @@
-import { ChevronRight, FolderMinus, Plus, Search, Settings, SquarePen } from 'lucide-react';
+import {
+  ChevronRight,
+  FileText,
+  FolderMinus,
+  Plus,
+  Search,
+  Settings,
+  SquarePen,
+} from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import type { Project } from '@shared/prefs';
 import {
@@ -7,7 +15,7 @@ import {
   type DraftPlacement,
   type SessionItem,
 } from '../lib/sessions';
-import { exporter, useWorkspace, workspace } from '../store';
+import { commands, exporter, useWorkspace, workspace } from '../store';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
@@ -212,6 +220,15 @@ function ProjectGroup({
         <RowMenu
           label={`Действия с проектом ${project.name}`}
           items={[
+            ...(connected
+              ? [
+                  {
+                    label: 'Инициализировать (INIT.md)',
+                    icon: <FileText size={14} />,
+                    onSelect: () => void commands.initProject(project.path),
+                  },
+                ]
+              : []),
             {
               label: 'Убрать из списка',
               icon: <FolderMinus size={14} />,

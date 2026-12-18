@@ -73,6 +73,8 @@ const api: HarnessApi = {
   mode: { set: method('mode.set') },
   tools: { list: method('tools.list') },
   context: { usage: method('context.usage') },
+  project: { init: method('project.init') },
+  skills: { list: method('skills.list') },
   answer: { save: method('answer.save') },
 
   on<M extends NotificationMethod>(name: M, callback: (params: NotificationMap[M]) => void) {
@@ -126,6 +128,13 @@ const api: HarnessApi = {
     markdown: (request) =>
       ipcRenderer.invoke(IpcChannel.EXPORT_MARKDOWN, request) as Promise<string | null>,
     pdf: (request) => ipcRenderer.invoke(IpcChannel.EXPORT_PDF, request) as Promise<string | null>,
+  },
+
+  harnessFiles: {
+    openRules: (target) =>
+      ipcRenderer.invoke(IpcChannel.OPEN_RULES, target) as Promise<string | null>,
+    openSkills: (target) =>
+      ipcRenderer.invoke(IpcChannel.OPEN_SKILLS, target) as Promise<string | null>,
   },
 
   clipboard: {

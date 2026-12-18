@@ -118,7 +118,7 @@ export interface WorkspaceState {
 
 export type WorkspaceStore = StoreApi<WorkspaceState>;
 
-export type SettingsTab = 'general' | 'memory';
+export type SettingsTab = 'general' | 'memory' | 'skills';
 
 type ContextState = Pick<WorkspaceState, 'prefs' | 'chatsDirectory'>;
 

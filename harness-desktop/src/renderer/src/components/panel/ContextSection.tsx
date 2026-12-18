@@ -3,10 +3,15 @@ import { useState } from 'react';
 import { commands, useChat, useWorkspace } from '../../store';
 import { MemorySwitch } from '../MemorySwitch';
 import { SectionTitle } from '../RightPanel';
+import { RulesList } from './RulesList';
+import { SectionsBreakdown } from './SectionsBreakdown';
 
 const numbers = new Intl.NumberFormat('ru-RU');
 
-/** «Контекст»: tokens in use against the budget and a manual compaction. */
+/**
+ * «Контекст»: tokens in use against the budget and how they split, a manual compaction, the
+ * rules files and the memory switch.
+ */
 export function ContextSection() {
   const usage = useWorkspace((state) => state.contextUsage);
   const busy = useWorkspace((state) => state.busy);
@@ -47,6 +52,7 @@ export function ContextSection() {
         </span>
         {usage !== null && <span>{Math.round(percent)}%</span>}
       </div>
+      {usage !== null && <SectionsBreakdown sections={usage.sections} />}
       <button
         type="button"
         onClick={() => void compact()}
@@ -61,6 +67,7 @@ export function ContextSection() {
         )}
         Сжать историю
       </button>
+      {usage !== null && <RulesList files={usage.instructions} />}
       <div className="mx-1 flex flex-col gap-1 pt-1">
         <MemorySwitch />
         <span className="text-[12px] text-muted">

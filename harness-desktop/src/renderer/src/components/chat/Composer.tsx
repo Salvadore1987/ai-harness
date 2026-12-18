@@ -1,5 +1,6 @@
 import { ArrowUp, Brain, Plus, ShieldExclamationPoint, Square } from 'lucide-react';
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -7,12 +8,18 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react';
-import type { Mode, Provider } from '@shared/protocol';
+import type { Mode, Provider, SkillSummary } from '@shared/protocol';
 import { useFolderEntries } from '../../hooks/useFolderEntries';
 import { shortModelName } from '../../lib/models';
 import { completeMention, insertMentions, matchEntries, mentionAt } from '../../lib/mention';
-import { matchCommands, parseSlash, slashPrefix, type SlashCommand } from '../../lib/slash';
-import { chat, commands, useChat, useWorkspace, workspace } from '../../store';
+import {
+  matchCommands,
+  matchSkills,
+  parseSlash,
+  slashPrefix,
+  type SlashCommand,
+} from '../../lib/slash';
+import { chat, commands, skills, useChat, useSkills, useWorkspace, workspace } from '../../store';
 import { isChatSession } from '../../store/workspace';
 import { ContextRing } from './ContextRing';
 import { Selector, type SelectorOption } from './Selector';
@@ -20,9 +27,19 @@ import { SuggestionMenu, type Suggestion } from './SuggestionMenu';
 
 const MAX_FILE_SUGGESTIONS = 60;
 
+/** A line of the `/` menu: a built-in command or a skill of the session. */
+type SlashItem =
+  { type: 'command'; command: SlashCommand } | { type: 'skill'; skill: SkillSummary };
+
+const SOURCE_LABEL: Readonly<Record<SkillSummary['source'], string>> = {
+  global: 'общий',
+  project: 'проект',
+};
+
 /**
  * Message field with the toolbar. Enter sends, Shift+Enter breaks the line, Esc stops a running
- * turn; `/` opens the commands, `@` completes project files, `+` attaches files. Below the field:
+ * turn; `/` opens the commands and the skills, `@` completes project files, `+` attaches files.
+ * Below the field:
  * mode, thinking, provider, model and the context ring. A chat has no project: no files, no mode.
  */
 export function Composer() {
@@ -52,20 +69,45 @@ export function Composer() {
     mention === null ? null : `${session?.cwd ?? ''}|${String(mention.start)}|${mention.parent}`;
   const folderEntries = useFolderEntries(session?.cwd ?? null, mention?.parent ?? null, listingKey);
 
-  const commandItems = slash === null ? [] : matchCommands(slash);
+  const sessionSkills = useSkills((state) => state.skills);
+  const slashOpen = slash !== null;
+  useEffect(() => {
+    // A skill folder added on disk shows up the next time the menu opens.
+    if (slashOpen) {
+      void skills.getState().refresh();
+    }
+  }, [slashOpen]);
+  const commandItems: SlashItem[] =
+    slash === null
+      ? []
+      : [
+          ...matchCommands(slash).map((command) => ({ type: 'command' as const, command })),
+          ...matchSkills(slash, sessionSkills).map((skill) => ({ type: 'skill' as const, skill })),
+        ];
   const fileItems =
     mention === null || folderEntries === null
       ? []
       : matchEntries(folderEntries, mention.prefix).slice(0, MAX_FILE_SUGGESTIONS);
   const suggestions: Suggestion[] =
     slash !== null
-      ? commandItems.map((item) => ({
-          id: item.name,
-          icon: 'command',
-          label: item.name,
-          detail: item.args,
-          hint: item.description,
-        }))
+      ? commandItems.map((item) =>
+          item.type === 'command'
+            ? {
+                id: item.command.name,
+                icon: 'command',
+                label: item.command.name,
+                detail: item.command.args,
+                hint: item.command.description,
+              }
+            : {
+                id: `skill:${item.skill.name}`,
+                icon: 'skill',
+                label: `/${item.skill.name}`,
+                detail: '[аргументы]',
+                hint: item.skill.description,
+                badge: SOURCE_LABEL[item.skill.source],
+              },
+        )
       : fileItems.map((entry) => ({
           id: entry.name,
           icon: entry.directory ? 'folder' : 'file',
@@ -119,8 +161,12 @@ export function Composer() {
   const pick = (index: number) => {
     if (slash !== null) {
       const item = commandItems[index];
-      if (item !== undefined) {
-        pickCommand(item);
+      if (item?.type === 'command') {
+        pickCommand(item.command);
+      } else if (item !== undefined) {
+        // Arguments are optional: Enter on `/<skill> ` calls it without them.
+        const next = `/${item.skill.name} `;
+        edit(next, next.length);
       }
       return;
     }
@@ -149,7 +195,11 @@ export function Composer() {
       const typedInFull =
         event.key === 'Enter' &&
         slash !== null &&
-        commandItems.some((item) => item.name === slash && !item.argumentRequired);
+        commandItems.some((item) =>
+          item.type === 'command'
+            ? item.command.name === slash && !item.command.argumentRequired
+            : `/${item.skill.name}` === slash,
+        );
       if (!typedInFull && (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey))) {
         event.preventDefault();
         pick(active);
@@ -221,7 +271,7 @@ export function Composer() {
         {menuOpen && (
           <SuggestionMenu
             id={menuId}
-            label={slash !== null ? 'Команды' : 'Файлы проекта'}
+            label={slash !== null ? 'Команды и skills' : 'Файлы проекта'}
             items={suggestions}
             active={active}
             onHover={(index) => setHighlight({ key: menuKey, index })}

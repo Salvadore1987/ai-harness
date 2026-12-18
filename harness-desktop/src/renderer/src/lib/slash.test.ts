@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { SLASH_COMMANDS, matchCommands, parseSlash, slashPrefix } from './slash';
+import type { SkillSummary } from '@shared/protocol';
+import {
+  SLASH_COMMANDS,
+  matchCommands,
+  matchSkills,
+  parseSlash,
+  skillCall,
+  slashPrefix,
+} from './slash';
+
+function skill(name: string, source: SkillSummary['source'] = 'global'): SkillSummary {
+  return { name, description: `Skill ${name}`, source, path: `/skills/${name}` };
+}
+
+const SKILLS = [skill('commit-message'), skill('init'), skill('review', 'project')];
 
 describe('slash commands', () => {
-  it('mirror the REPL commands without /exit', () => {
+  it('mirror the REPL commands without /exit and the skill calls', () => {
     // Arrange
     const repl = [
       '/help',
@@ -22,6 +36,9 @@ describe('slash commands', () => {
       '/think',
       '/mode',
       '/tools',
+      '/init',
+      '/skills',
+      '/skill',
       '/memory',
       '/remember',
       '/forget',
@@ -53,7 +70,7 @@ describe('slash commands', () => {
     const names = matchCommands(prefix).map((item) => item.name);
 
     // Assert
-    expect(names).toEqual(['/sessions', '/save', '/stop']);
+    expect(names).toEqual(['/sessions', '/save', '/stop', '/skills', '/skill']);
   });
 
   it('parses the name and the trimmed argument', () => {
@@ -67,6 +84,57 @@ describe('slash commands', () => {
     expect(parsed).toEqual([
       { name: '/model', argument: 'qwen3.5:27b' },
       { name: '/think', argument: '' },
+      null,
+    ]);
+  });
+
+  it('completes skills whose command no built-in takes', () => {
+    // Arrange
+    const prefixes = ['/', '/r', '/IN', '/x'];
+
+    // Act
+    const names = prefixes.map((prefix) => matchSkills(prefix, SKILLS).map((item) => item.name));
+
+    // Assert
+    expect(names).toEqual([['commit-message', 'review'], ['review'], [], []]);
+  });
+
+  it('calls a skill by its name, unless a built-in command has that name', () => {
+    // Arrange
+    const inputs = [
+      { name: '/review', argument: 'src/main' },
+      { name: '/commit-message', argument: '' },
+      { name: '/init', argument: '' },
+      { name: '/unknown', argument: 'x' },
+    ];
+
+    // Act
+    const calls = inputs.map((input) => skillCall(input, SKILLS));
+
+    // Assert
+    expect(calls).toEqual([
+      { skill: 'review', text: 'src/main' },
+      { skill: 'commit-message', text: '' },
+      null,
+      null,
+    ]);
+  });
+
+  it('/skill names the skill explicitly, even one the harness has to look up', () => {
+    // Arrange
+    const inputs = [
+      { name: '/skill', argument: 'init  only docs' },
+      { name: '/skill', argument: 'Fresh' },
+      { name: '/skill', argument: '' },
+    ];
+
+    // Act
+    const calls = inputs.map((input) => skillCall(input, SKILLS));
+
+    // Assert
+    expect(calls).toEqual([
+      { skill: 'init', text: 'only docs' },
+      { skill: 'fresh', text: '' },
       null,
     ]);
   });

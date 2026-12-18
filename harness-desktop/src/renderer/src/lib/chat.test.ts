@@ -11,8 +11,22 @@ import {
   settleTools,
   splitEditOutput,
   type AssistantEntry,
+  type ChatEntry,
   type ToolOutcome,
 } from './chat';
+
+function assistantEntry(key: string): AssistantEntry {
+  return {
+    kind: 'assistant',
+    key,
+    turnId: null,
+    blocks: [],
+    phase: 'completed',
+    error: null,
+    finishedAt: null,
+    durationMs: null,
+  };
+}
 
 const OK: ToolOutcome = { ok: true, output: 'done', truncated: false, durationMs: 5, diff: null };
 
@@ -201,7 +215,28 @@ describe('answer helpers', () => {
     const request = requestOf(entries, key);
 
     // Assert
-    expect(request).toBe('second');
+    expect(request).toEqual({ kind: 'message', text: 'second', skill: null });
+  });
+
+  it('requestOf keeps the skill or the /init a command entry asked for', () => {
+    // Arrange
+    const commands: ChatEntry[] = [
+      {
+        kind: 'user',
+        key: 'u1',
+        text: '/review src',
+        request: { kind: 'message', text: 'src', skill: 'review' },
+      },
+      assistantEntry('a1'),
+      { kind: 'user', key: 'u2', text: '/init', request: { kind: 'init' } },
+      assistantEntry('a2'),
+    ];
+
+    // Act
+    const requests = [requestOf(commands, 'a1'), requestOf(commands, 'a2')];
+
+    // Assert
+    expect(requests).toEqual([{ kind: 'message', text: 'src', skill: 'review' }, { kind: 'init' }]);
   });
 
   it('lastAssistantKey is the latest answer', () => {

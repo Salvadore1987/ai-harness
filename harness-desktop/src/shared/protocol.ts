@@ -139,10 +139,54 @@ export interface SessionExport {
   path: string | null;
 }
 
+/** Part of the request in `context.usage`, in the order of the system prompt. */
+export type ContextSectionKind = 'base' | 'instructions' | 'skills' | 'memory' | 'history';
+
+export interface ContextSection {
+  kind: ContextSectionKind;
+  /** Estimated tokens. */
+  tokens: number;
+}
+
+/** An `INIT.md` file in the system prompt. */
+export interface InstructionFile {
+  /** `global` — `~/.harness/INIT.md`, `project` — `INIT.md` of the session folder. */
+  scope: 'global' | 'project';
+  path: string;
+  /** Length of the file text. */
+  chars: number;
+  /** The text was cut to fit `harness.instructions.max-chars`. */
+  truncated: boolean;
+}
+
 export interface ContextUsage {
   usedTokens: number;
   budgetTokens: number;
   percent: number;
+  sections: ContextSection[];
+  instructions: InstructionFile[];
+}
+
+/** How `project.init` went: an agent turn, a template, or an existing file left as it was. */
+export type InitOutcome = 'agent_turn' | 'template_created' | 'file_kept';
+
+export interface ProjectInitResult {
+  /** The agent turn writing `INIT.md`; `null` when the model has no tools and no turn runs. */
+  turnId: string | null;
+  outcome: InitOutcome;
+  /** Absolute path of the project `INIT.md`. */
+  path: string;
+}
+
+/** A skill: `<folder>/SKILL.md` in `~/.harness/skills` or `.harness/skills` of the project. */
+export interface SkillSummary {
+  /** Name, also the command `/<name>`. */
+  name: string;
+  description: string;
+  /** A project skill replaces a global one with its name. */
+  source: 'global' | 'project';
+  /** Folder of the skill. */
+  path: string;
 }
 
 /** Requests GUI → harness: method name → params and result. */
@@ -160,7 +204,8 @@ export interface RequestMap {
   'session.delete': { params: { sessionId: string }; result: { sessionId: string } };
   'session.compact': { params: undefined; result: Compaction };
   'session.export': { params: SessionExportParams; result: SessionExport };
-  'turn.send': { params: { text: string }; result: { turnId: string } };
+  /** With `skill`, the text holds the arguments of the call and may be empty. */
+  'turn.send': { params: { text: string; skill?: string }; result: { turnId: string } };
   'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
   'provider.list': { params: undefined; result: { providers: ProviderSummary[] } };
   'provider.switch': { params: { provider: Provider }; result: SessionState };
@@ -183,6 +228,10 @@ export interface RequestMap {
   /** Switch of the open session, stored in its JSONL; refused during a turn. */
   'memory.toggle': { params: { enabled: boolean }; result: { enabled: boolean } };
   'memory.export': { params: { cwd?: string; path?: string }; result: MemoryExport };
+  /** Writes `INIT.md` of the project of the current session; refused in a chat. */
+  'project.init': { params: undefined; result: ProjectInitResult };
+  /** Skills a folder sees; without `cwd` — the global ones only. */
+  'skills.list': { params: { cwd?: string }; result: { skills: SkillSummary[] } };
   'answer.save': {
     params: { path: string; skipCurrentTurn?: boolean };
     result: { file: string; characters: number };
@@ -225,6 +274,8 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'memory.delete',
   'memory.toggle',
   'memory.export',
+  'project.init',
+  'skills.list',
   'answer.save',
 ];
 
@@ -302,8 +353,10 @@ export const RpcErrorCode = {
   SESSION_IN_USE: 300006,
   MEMORY_TEXT_INVALID: 200005,
   MEMORY_REFERENCE_AMBIGUOUS: 200006,
+  INIT_REQUIRES_PROJECT: 200003,
   MEMORY_REQUIRES_PROJECT: 200004,
   MEMORY_ENTRY_NOT_FOUND: 300007,
+  SKILL_NOT_FOUND: 300008,
   PROVIDER_UNREACHABLE: 500001,
   LLM_RESPONSE_ERROR: 500002,
   PROVIDER_UNAVAILABLE: 500003,

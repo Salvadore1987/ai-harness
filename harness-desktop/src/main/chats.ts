@@ -8,12 +8,15 @@ import { join, resolve } from 'node:path';
  * the working folder main starts the harness in.
  */
 export function chatsDirectory(env: NodeJS.ProcessEnv, home: string): string {
+  return join(harnessHome(env, home), 'chats');
+}
+
+/** `HARNESS_HOME` as the harness reads it: `~/.harness` when unset, relative to `home`. */
+export function harnessHome(env: NodeJS.ProcessEnv, home: string): string {
   const configured = env['HARNESS_HOME'];
-  const harnessHome =
-    configured !== undefined && configured.trim() !== ''
-      ? resolve(home, configured.trim())
-      : join(home, '.harness');
-  return join(harnessHome, 'chats');
+  return configured !== undefined && configured.trim() !== ''
+    ? resolve(home, configured.trim())
+    : join(home, '.harness');
 }
 
 /** Creates the folder of the chats if it is missing; returns its path. */

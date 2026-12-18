@@ -5,6 +5,7 @@ import type { Provider } from '@shared/protocol';
 import { useWorkspace, workspace } from '../store';
 import type { SettingsTab } from '../store/workspace';
 import { MemorySettings } from './settings/MemorySettings';
+import { SkillsSettings } from './settings/SkillsSettings';
 
 const SOURCES: Readonly<Record<BinarySource, string>> = {
   settings: 'из настроек',
@@ -16,11 +17,15 @@ const SOURCES: Readonly<Record<BinarySource, string>> = {
 const TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'Общие' },
   { id: 'memory', label: 'Память' },
+  { id: 'skills', label: 'Skills' },
 ];
 
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
 
-/** Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme) and «Память». */
+/**
+ * Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme), «Память» and
+ * «Skills».
+ */
 export function SettingsDialog() {
   const open = useWorkspace((state) => state.settingsOpen);
   if (!open) {
@@ -118,7 +123,7 @@ function SettingsForm() {
               type="button"
               role="tab"
               aria-selected={tab === item.id}
-              autoFocus={tab === 'memory' && item.id === 'memory'}
+              autoFocus={tab !== 'general' && item.id === tab}
               onClick={() => workspace.getState().setSettingsOpen(true, item.id)}
               className={`-mb-px border-b-2 px-3 py-1.5 text-[13px] ${tab === item.id ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'}`}
             >
@@ -129,6 +134,8 @@ function SettingsForm() {
 
         {tab === 'memory' ? (
           <MemorySettings />
+        ) : tab === 'skills' ? (
+          <SkillsSettings />
         ) : (
           <>
             <div className="flex flex-col gap-1.5">
