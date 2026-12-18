@@ -1,0 +1,127 @@
+# План: настраиваемые API-провайдеры (Claude, GPT, Gemini, Grok, Kimi и др.)
+
+Архитектурные решения — [ADR-001](adr/ADR-001-architecture.md), native image —
+[ADR-002](adr/ADR-002-native-image.md), модули провайдеров —
+[ADR-005](adr/ADR-005-llm-adapter-modules.md), провайдеры в runtime —
+[ADR-006](adr/ADR-006-runtime-llm-providers.md), протокол desktop —
+[ADR-007](adr/ADR-007-desktop-stdio-json-rpc.md). Общие правила и Definition of Done — как в
+[implementation-plan.md](implementation-plan.md). Выполненные задачи отмечаются ✅.
+
+Этот план идёт **перед** [claude-code-plan.md](claude-code-plan.md): Claude Code CLI
+подключается как ещё один вид провайдера на модели, которую вводит этот план.
+
+## Цель
+
+Пользователь сам добавляет провайдеров LLM в приложении — в desktop (Настройки → Провайдеры)
+и в CLI (`harness providers add`): выбирает шаблон (Claude, OpenAI, Gemini, Grok, Kimi,
+DeepSeek, Mistral, OpenRouter, Groq или «свой OpenAI-совместимый»), вводит API-ключ, при
+необходимости адрес и модель по умолчанию, проверяет подключение и сразу переключается на него
+без перезапуска. Ключ хранится внутри приложения в зашифрованном виде, не в `config.yml` и не в
+переменных окружения. Можно завести несколько провайдеров одного вида (например, два ключа
+OpenAI — личный и рабочий).
+
+## Решения
+
+| Вопрос | Решение | Почему |
+|---|---|---|
+| Вид и экземпляр | Разделить **вид** провайдера (`ProviderKind { OLLAMA, ANTHROPIC, OPENAI_COMPATIBLE }`, фиксируется при сборке — это код) и **экземпляр** (`ProviderId`, например `openai`, `grok-work` — данные, которые пользователь создаёт в runtime) | Native image фиксирует код, но не данные (ADR-002): новый экземпляр не требует пересборки, а новый протокол — требует, и это честно |
+| Замена `LlmProvider` | `LlmProvider` уходит; в Command/Query, `ChatRequest`, `SessionInfo`, `ProviderState` идёт `ProviderId`; вид берётся из конфигурации экземпляра | Сессия и thinking-блоки привязаны к конкретному экземпляру (ключ и адрес), а не к протоколу |
+| Старые сессии | В JSONL `"provider":"OLLAMA"` / `"ANTHROPIC"` читаются как `ollama` / `anthropic` | Сессии пользователей не ломаются |
+| SPI | `LlmProviderAdapters` остаётся контрактом экземпляра; модуль провайдера даёт фабрику `LlmProviderFactory { kind(); create(ProviderDefinition, Secret) }`. `LlmProviderRegistry` держит экземпляры и пересобирает их при изменении конфигурации | Экземпляры появляются в runtime, бины Spring — нет: фабрика — бин, экземпляр — обычный объект |
+| Протокол для GPT, Gemini, Grok, Kimi и др. | Один модуль `harness-adapter:openai` — **OpenAI-совместимый Chat Completions** (`POST {baseUrl}/chat/completions`, SSE, native tool calling) | Его поддерживают OpenAI, xAI, Moonshot, DeepSeek, Mistral, OpenRouter, Groq, Google (OpenAI-совместимый endpoint Gemini), vLLM, LM Studio: один адаптер закрывает почти всех |
+| Клиент OpenAI-совместимых API | Официальный `com.openai:openai-java` с `baseUrl` экземпляра; spike в native image — шаг 2. Запасной вариант, если spike провалится, — свой клиент на `java.net.http` + Jackson | Тот же генератор и стек (OkHttp, Jackson 2), что у `anthropic-java` из ADR-006, — новых транзитивных зависимостей почти нет |
+| Claude | Остаётся на нативном Messages API (`harness-adapter:anthropic`), но тоже как экземпляры из конфигурации | Adaptive thinking, подписи thinking-блоков и `effort` через OpenAI-совместимый слой не передать |
+| Reasoning | `reasoning_content` в дельтах (DeepSeek, Kimi, Grok и др.) показывается как thinking; `reasoning_effort` отправляется, если модель отмечена в шаблоне как reasoning. Reasoning не возвращается провайдеру в истории | Нестандартные поля — через `_additionalProperties()` SDK; возврат reasoning в Chat Completions не нужен |
+| Список моделей | `GET {baseUrl}/models`; если endpoint не отвечает — список `models` из конфигурации экземпляра | У части провайдеров `/models` нет или он неполный |
+| Окно контекста | Поле модели из `/models`, если провайдер его отдаёт (`context_length`, `context_window`, `max_input_tokens`) → значение модели в конфигурации экземпляра → `fallbackContextLength` экземпляра | OpenAI-совместимый `/models` окно не стандартизирует |
+| Шаблоны (presets) | Каталог в коде модуля `openai` и `anthropic`: вид, адрес, модель по умолчанию, ссылка на страницу ключей, особенности (reasoning, `max_completion_tokens` вместо `max_tokens`) | Пользователь вводит только ключ; адрес и модель можно поменять |
+| Где хранится конфигурация | `~/.harness/providers.json` — всё, кроме секретов: id, название, вид, шаблон, адрес, модель по умолчанию, модели и их окна, дополнительные заголовки | Читается и CLI, и desktop (через backend); не смешивается с `config.yml`, который пишет пользователь |
+| Где хранится ключ | Хранилище секретов `~/.harness/vault.json`: каждый ключ зашифрован AES-256-GCM. Мастер-ключ — в системном хранилище: macOS Keychain (`/usr/bin/security`), Windows Credential Manager и Linux Secret Service — позже. Без системного хранилища — файл `~/.harness/vault.key` с правами `0600` и предупреждением в `/providers` и в UI | Ключ нужен Java-backend и в CLI без desktop, поэтому Electron `safeStorage` не подходит; системное хранилище защищает мастер-ключ, а сами ключи остаются в одном переносимом файле |
+| Утечки ключа | Ключ не попадает в `toString`, логи, сообщения об ошибках, ответы RPC (только `hasKey` и последние 4 символа), аргументы командной строки (`ps`). В CLI ключ вводится скрытым вводом или через `--api-key-stdin` | Ключ — секрет; NDJSON-лог desktop и `harness.log` его не видят |
+| Переменные окружения | `ANTHROPIC_API_KEY`, `HARNESS_OLLAMA_BASE_URL` продолжают работать: из них строятся встроенные экземпляры `anthropic` и `ollama` с источником `env` (только чтение). Сохранённый экземпляр с тем же id имеет приоритет | Совместимость с текущими настройками и CI |
+| Удаление экземпляра | Сессии экземпляра остаются и открываются на чтение; продолжить их можно после того, как экземпляр снова добавлен. Активный экземпляр удалить нельзя | Сессии не теряются из-за ошибочного удаления |
+| Изменение без перезапуска | Сохранение, удаление и смена ключа пересобирают экземпляр в реестре; идущий ход дорабатывает на старом экземпляре | Desktop работает с одним долгоживущим backend (ADR-007) |
+
+## Вне рамок
+
+OpenAI Responses API и встроенные инструменты OpenAI (web search, code interpreter); нативный
+Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenAI с их
+аутентификацией; OAuth-вход к провайдерам; синхронизация ключей между машинами; перенос
+истории между провайдерами; мультимодальный ввод; учёт стоимости.
+
+## Задачи
+
+1. **ADR-011 «Настраиваемые провайдеры и хранение ключей».** Решения из таблицы выше:
+   вид и экземпляр, фабрики, `providers.json`, хранилище секретов и угрозы, от которых оно
+   защищает и от которых нет (процесс пользователя с доступом к Keychain), OpenAI-совместимый
+   протокол. Обновить ссылки в ADR-006 («частично заменено ADR-011»).
+2. **Spike `openai-java` в native image.** Подключить SDK в `libs.versions.toml`; временный
+   раннер в native-образе против WireMock: `models().list()`, SSE-стрим с текстом,
+   `tool_calls` по частям и нестандартным `reasoning_content`, ошибки 401/404/429, свой
+   `baseUrl` и дополнительные заголовки. Проверить, что AES-GCM (`javax.crypto`) и запуск
+   `/usr/bin/security` работают в native. Замерить размер образа и старт. Раннер удалить; итог
+   записать в ADR-011. Если SDK не проходит — переключиться на запасной клиент.
+3. **Ядро: `ProviderId` вместо `LlmProvider`.** Чистый рефакторинг без нового поведения:
+   `model/ProviderId` (value object, slug `[a-z0-9-]{1,32}`), `model/ProviderKind`;
+   `LlmProvider` заменяется в `ChatRequest`, `SessionInfo`, `ProviderState`, `ProviderInfo` и
+   во всех Command/Query; `ProviderInfo` получает `kind` и `displayName`. Встроенные
+   экземпляры `ollama` и `anthropic` строятся как сейчас. JSONL читает старые значения
+   `OLLAMA`/`ANTHROPIC`. CLI `--provider` и `/provider` принимают id. Тесты сервисов на фейках
+   (AAA), миграционный тест чтения старой сессии.
+4. **Ядро: конфигурация провайдеров.** `model/ProviderDefinition` (id, название, вид,
+   шаблон, адрес, модель по умолчанию, модели с окнами, заголовки, источник `stored`/`env`),
+   `model/Secret` (обёртка без `toString`), `model/ProviderPreset`. Порты
+   `ProviderDefinitionPort` (чтение и запись определений), `SecretStorePort` (get/put/delete по
+   id), `ProviderPresetPort`. Use case'ы с Command/Query и MapStruct-мапперами:
+   `ListProviderDefinitionsQuery`, `SaveProviderCommand` (создание и изменение, ключ
+   необязателен при изменении), `DeleteProviderCommand`, `TestProviderCommand` (список моделей
+   и короткий запрос), `ListProviderPresetsQuery`. Исключения `ProviderAlreadyExistsException`,
+   `ProviderNotFoundException`, `ActiveProviderDeletionException`,
+   `ProviderConnectionException` (диапазон `500xxx`). Unit-тесты на фейках.
+5. **Инфраструктура: хранение.** `out/provider/JsonProviderDefinitionAdapter`
+   (`~/.harness/providers.json`, атомарная запись через временный файл, права `0600`),
+   `out/secret/VaultSecretStoreAdapter` (AES-256-GCM, случайный nonce на запись, id провайдера
+   как AAD), `out/secret/MacKeychainMasterKey` (`security add-generic-password` /
+   `find-generic-password -w`, сервис `dev.localllm.harness`), `FileMasterKey` как запасной
+   вариант. Тесты: шифрование и расшифровка, подмена файла (ошибка GCM-тега), права файла,
+   отсутствие ключа в логах. Native hints для DTO файлов.
+6. **Фабрики и динамический реестр.** SPI `LlmProviderFactory` в
+   `harness-application/port/out`. `harness-adapter:ollama` и `harness-adapter:anthropic`
+   переходят с одного бина-фасада на фабрику: настройки экземпляра приходят из
+   `ProviderDefinition`, а не из `@ConfigurationProperties` (общие значения по умолчанию —
+   остаются в свойствах модуля). `LlmProviderRegistry` собирает экземпляры из
+   `providers.json` и встроенных `env`-экземпляров, пересобирает экземпляр при изменении и
+   закрывает старый клиент после завершения его хода. ArchUnit: модули адаптеров по-прежнему
+   видят только ядро. Live-тесты Ollama и Anthropic зелёные без изменений.
+7. **Модуль `harness-adapter:openai`.** `OpenAiCompatibleFactory`, чат со стримингом и native
+   tool calling (сборка `tool_calls` по индексам, валидация JSON аргументов, как в
+   `ToolInputValidator` Anthropic), `reasoning_content` → thinking, `reasoning_effort`,
+   `max_completion_tokens`/`max_tokens` по шаблону, отмена хода, перевод ошибок (401 → «неверный
+   ключ», 404 модели → `ModelNotFoundException`, 429 → понятное сообщение с повтором позже),
+   каталог моделей и окно контекста по правилу из таблицы. Мапперы MapStruct. WireMock IT на
+   SSE-записях; live IT с тегом `live-openai` (запускается при наличии ключа).
+8. **Шаблоны провайдеров.** Каталог: Claude (Anthropic API), OpenAI, Google Gemini
+   (OpenAI-совместимый endpoint), xAI Grok, Moonshot Kimi, DeepSeek, Mistral, OpenRouter,
+   Groq, «Свой OpenAI-совместимый» (адрес обязателен). Для каждого — адрес, модель по
+   умолчанию, отметка reasoning, известные окна, ссылка на страницу ключей. Адреса и модели
+   сверить с документацией провайдеров на момент шага. Ручная проверка с реальными ключами для
+   тех провайдеров, ключи от которых есть у владельца проекта; остальные — WireMock.
+9. **CLI.** Подкоманды `harness providers list|add|edit|remove|test` (picocli): `add` спрашивает
+   шаблон, ключ — скрытым вводом JLine, или `--api-key-stdin`; ключ в аргументах не
+   принимается. REPL: `/providers` (таблица: id, вид, модель, ключ `••••1234`, источник,
+   доступность), `/provider <id>`; автодополнение id. Обработчики ошибок в `in/cli/handlers/`.
+10. **RPC.** Методы `provider.definitions.list`, `provider.presets.list`, `provider.save`,
+    `provider.delete`, `provider.test`; уведомление `provider.changed`. DTO в `in/rpc/dto/`
+    (ключ только во входном `provider.save`, в ответах — `hasKey`, `keyHint`), мапперы
+    MapStruct, обработчики в `in/rpc/handlers/`. NDJSON-лог desktop маскирует параметр ключа.
+    `protocol.ts` обновлён; IT `ServeStdioIT` на полный цикл добавления провайдера.
+11. **Desktop: вкладка «Провайдеры».** В `SettingsDialog` — вкладка со списком экземпляров
+    (статус, модель, источник), «Добавить»: выбор шаблона → форма (название, ключ с маской,
+    адрес, модель по умолчанию, дополнительные поля в «Расширенных») → «Проверить
+    подключение» → «Сохранить». Изменение, удаление через `ConfirmDialog`, `env`-экземпляры
+    только для чтения. Выбор провайдера в «Общих» и `ProviderStatus` показывают экземпляры.
+    Unit-тесты store и e2e-сценарий добавления провайдера против WireMock.
+12. **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства
+    (`docs/manuals`); строка M8 в `implementation-plan.md`. Definition of Done: `clean check`,
+    live, native smoke, ручной сценарий в CLI и desktop: добавить OpenAI-совместимый провайдер,
+    проверить, поговорить с инструментами, перезапустить приложение, продолжить сессию.

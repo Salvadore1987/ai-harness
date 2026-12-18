@@ -1,0 +1,128 @@
+# План: Claude Code CLI как движок агента с инструментами harness (вариант B)
+
+Архитектурные решения — [ADR-001](adr/ADR-001-architecture.md), native image —
+[ADR-002](adr/ADR-002-native-image.md), модули провайдеров —
+[ADR-005](adr/ADR-005-llm-adapter-modules.md), провайдеры в runtime —
+[ADR-006](adr/ADR-006-runtime-llm-providers.md), протокол desktop —
+[ADR-007](adr/ADR-007-desktop-stdio-json-rpc.md). Общие правила и Definition of Done — как в
+[implementation-plan.md](implementation-plan.md). Выполненные задачи отмечаются ✅.
+
+**Зависит от** [custom-providers-plan.md](custom-providers-plan.md) (шаги 3–6: `ProviderId`,
+`ProviderKind`, фабрики провайдеров, `providers.json`). Claude Code — ещё один вид провайдера
+(`ProviderKind.CLAUDE_CODE`), который добавляется в настройках как любой другой.
+
+## Цель
+
+Пользователь выбирает провайдера вида «Claude Code» и работает с ним в CLI и desktop так же,
+как с Ollama или Claude API: те же инструменты harness (файлы, shell, HTTP, память, skills,
+сохранение ответов, MCP-серверы пользователя), тот же системный промпт (INIT.md, память,
+skills), та же лента событий. Модель и агентный цикл выполняет установленный `claude`
+(Claude Code CLI). Встроенные инструменты Claude Code отключены, а инструменты harness он
+вызывает через MCP-сервер, который поднимает сам harness.
+
+## Как это работает
+
+```text
+harness (JVM / native)                               claude -p (дочерний процесс)
+┌──────────────────────────────────────┐  stdin   ┌──────────────────────────────┐
+│ ClaudeCodeEngine ── user message ────┼─────────►│ агентный цикл Claude Code    │
+│        ▲                             │  stdout  │  --tools ""  (встроенных нет)│
+│        └── stream-json события ──────┼◄─────────│                              │
+│                                      │          │                              │
+│ HarnessMcpServer (127.0.0.1:<порт>)  │  HTTP    │  mcp__harness__read_file …   │
+│   Bearer <токен на запуск> ◄─────────┼──────────┤                              │
+│   └─► ToolExecutorPort + TurnOutput  │          └──────────────────────────────┘
+└──────────────────────────────────────┘
+```
+
+Команда запуска (флаги сверены с документацией Claude Code, кроме отмеченных в шаге 2):
+
+```text
+claude -p --input-format stream-json --output-format stream-json --verbose
+  --include-partial-messages --tools "" --strict-mcp-config --mcp-config <json>
+  --allowedTools "mcp__harness__*" --permission-mode dontAsk
+  --system-prompt-file <файл> --model <модель> [--effort <уровень>] [--resume <session_id>]
+```
+
+## Решения
+
+| Вопрос | Решение | Почему |
+|---|---|---|
+| Место в архитектуре | Новый вид провайдера `CLAUDE_CODE` в модуле `harness-adapter:claudecode`. Кроме чата, вид объявляет способность `drivesAgentLoop`: агентный ход целиком отдаётся новому порту ядра `AgentEnginePort`, а не `ToolLoop` | `LlmProviderAdapters.stream` — один вызов модели, а Claude Code делает весь ход сам: tool_use наружу не отдаёт, инструменты вызывает через MCP |
+| Инструменты | Встроенные инструменты Claude Code выключены (`--tools ""`), MCP-серверы из `~/.claude.json` и `.mcp.json` не загружаются (`--strict-mcp-config`). Единственный сервер — `harness`, он отдаёт `ToolExecutorPort.available()` (встроенные инструменты harness и инструменты MCP-серверов пользователя) | Те же инструменты, что с Ollama и Claude API; поведение одно во всех провайдерах |
+| Транспорт MCP | Streamable HTTP внутри процесса harness на `127.0.0.1`, случайный порт, случайный Bearer-токен на каждый запуск `claude` | Инструменты исполняются в процессе harness: сессия, рабочий каталог, память и лента событий доступны напрямую. stdio-сервер был бы отдельным процессом без контекста сессии |
+| Реализация MCP-сервера | Выбирается в spike (шаг 2): MCP Java SDK (`io.modelcontextprotocol.sdk`, уже есть через Spring AI MCP client) поверх лёгкого HTTP-сервера vs Spring AI MCP server на встроенном веб-сервере. Критерии: работа в native image, размер образа, время старта | Harness сейчас не веб-приложение; встроенный Tomcat может заметно увеличить образ |
+| Разрешения | `--permission-mode dontAsk` + `--allowedTools "mcp__harness__*"`: Claude Code вызывает только инструменты harness и ни о чём не спрашивает | Сейчас harness выполняет инструменты без подтверждения при любом провайдере; модель разрешений Claude Code не нужна. Если в harness появятся подтверждения — подключить `--permission-prompt-tool` |
+| Режим CHAT | Без MCP-сервера, `--tools ""`, `--max-turns 1` | Чат без инструментов, как у других провайдеров |
+| Системный промпт | `--system-prompt-file` с промптом `SystemPromptBuilder` harness (INIT.md, память, skills, правила проекта) | Одинаковый контекст во всех провайдерах; CLAUDE.md и skills самого Claude Code не подмешиваются |
+| Изоляция от настроек Claude Code | Режим «API-ключ»: `--bare` (без CLAUDE.md, хуков, skills, плагинов, авто-обнаружения MCP). Режим «подписка»: `--bare` не работает с OAuth-входом, поэтому изоляция флагами `--strict-mcp-config`, `--tools ""`, `--system-prompt-file`, `--setting-sources` (что именно отключает `--setting-sources` — проверяет spike) | Документация: bare-режим не читает OAuth-вход подписки |
+| Авторизация | Настройка экземпляра `auth`: `subscription` (вход через `claude /login`, переменная `ANTHROPIC_API_KEY` удаляется из окружения дочернего процесса) или `api-key` (ключ из хранилища секретов harness передаётся в `ANTHROPIC_API_KEY` процесса) | В окружении `ANTHROPIC_API_KEY` важнее входа по подписке; без явного выбора легко платить не тем способом |
+| Лицензия | Подписку можно использовать только при личном использовании своего неизменённого `claude`. Для распространения harness другим людям — только режим `api-key`. Это пишется в ADR, `usage.md` и подсказке в UI | Условия Anthropic (legal-and-compliance): сторонние продукты не предлагают вход Claude.ai и не ходят через подписки пользователей |
+| Жизненный цикл процесса | Один долгоживущий процесс `claude` на сессию harness (`--input-format stream-json`): следующее сообщение — после события `result`. После перезапуска harness или смены модели — новый процесс с `--resume <session_id>` | Не тратить время на старт и подключение MCP каждый ход |
+| Отмена хода | `SIGINT` процессу (`kill -INT <pid>`): Claude Code завершает ход и сохраняет сессию. `Process.destroy()` (SIGTERM) — только при закрытии сессии | Документация: SIGINT прерывает ход без потери сессии, SIGTERM — нет. В Java нет API для SIGINT, нужен `kill` |
+| История | Историю модели ведёт Claude Code (`~/.claude/projects/...`); harness хранит в своей JSONL ленту событий для отображения и экспорта, а `session_id` Claude Code — в `ProviderState` | Ход Claude Code нельзя восстановить из истории harness |
+| Компакция и контекст | `/compact` для этого вида — ошибка «контекстом управляет Claude Code» (или проброс `/compact`, если spike подтвердит, что stream-json его принимает). `/context` — по `usage` и `modelUsage` из `result`; окно модели — из конфигурации экземпляра | Claude Code сам сжимает контекст |
+| Модели | Фиксированный список алиасов (`opus`, `sonnet`, `haiku`, `opus[1m]`, `sonnet[1m]`) плюс полные id, которые пользователь вписал в конфигурацию; `--effort` из настроек | У CLI нет API списка моделей |
+| Ошибки | Сначала `is_error` у `result` (ошибка API приходит с `subtype: "success"`), затем `subtype` (`error_max_turns`, `error_during_execution`, …); `system/api_retry` → сообщение «повтор N из M»; `mcp_servers` из события `init` проверяется: сервер `harness` не подключился → ход не начинается | Иначе ошибки авторизации и лимитов выглядят как пустой ответ |
+| Поиск `claude` | Путь из конфигурации экземпляра или `PATH` login-shell (как `login-env.ts` в desktop); проверка версии `claude --version` при добавлении провайдера | Desktop запускается не из терминала и не видит `PATH` shell |
+
+## Вне рамок
+
+Встроенные инструменты Claude Code (Bash, Edit, Task, WebSearch), его subagents, хуки, плагины
+и skills; Agent SDK вместо CLI; подтверждение вызовов инструментов пользователем; перенос сессии
+между Claude Code и другими провайдерами; запуск через Bedrock/Vertex/Foundry; учёт стоимости
+кроме вывода `total_cost_usd` в `/context`.
+
+## Задачи
+
+1. **ADR-012 «Claude Code CLI как движок агента».** Решения из таблицы, схема процессов, модель
+   угроз локального MCP-сервера (только `127.0.0.1`, токен на запуск, сервер живёт только пока
+   жив процесс `claude`), лицензионное ограничение режима подписки.
+2. **Spike.** Временный раннер, ничего в основном коде:
+   - запустить `claude` с командой выше против временного MCP-сервера и снять реальные события
+     stream-json в fixtures: `system/init`, `stream_event` (текст и thinking), `assistant` с
+     `tool_use` для MCP-инструмента, `user` с `tool_result`, `result`; несколько ходов в одном
+     процессе; `SIGINT` посреди хода; `--resume`;
+   - проверить то, чего нет в документации: нужен ли `--verbose`, точный формат сообщения в
+     stdin, как приходят thinking-дельты, отключает ли `--setting-sources` CLAUDE.md в режиме
+     подписки, принимает ли stream-json `/compact`, работает ли `--allowedTools` с `*`;
+   - выбрать реализацию MCP-сервера (см. таблицу) и проверить её в native image: размер
+     образа, старт `--version`, запуск дочернего процесса и `kill -INT`.
+   Итог — в ADR-012, fixtures — в тестовые ресурсы модуля.
+3. **Ядро: движок агента.** `ProviderKind.CLAUDE_CODE`; `ProviderCapabilities.drivesAgentLoop`;
+   порт `AgentEnginePort` (`runTurn(AgentEngineRequest, ToolGateway, TurnOutputPort)` →
+   `TurnResult`, `cancel`, `close(sessionId)`); `ToolGateway` — узкий интерфейс над
+   `ToolExecutorPort`, который также отправляет `onToolCall`/`onToolResult` в ленту.
+   `AgentLoopService` и `SendMessageService` при `drivesAgentLoop` отдают ход движку, иначе
+   работают как сейчас. `ProviderState` хранит `session_id` движка. Исключения
+   `AgentEngineUnavailableException`, `AgentEngineFailedException`. Unit-тесты на фейке движка.
+4. **MCP-сервер harness.** `infrastructure/out/mcpserver/HarnessMcpServer`: Streamable HTTP на
+   `127.0.0.1:0`, проверка Bearer-токена, список инструментов из `ToolExecutorPort.available()`
+   (имена и JSON Schema через MapStruct из `ToolSpec`), вызов → `ToolGateway` в контексте
+   сессии и рабочего каталога хода. Сервер поднимается на запуск движка и закрывается с ним.
+   Тесты MCP-клиентом Spring AI: список, вызов, ошибка инструмента, неверный токен → 401,
+   обращение не с loopback невозможно.
+5. **Модуль `harness-adapter:claudecode`: процесс и протокол.** `ClaudeCodeProcess` (сборка
+   команды, окружение по режиму авторизации, временный файл системного промпта с правами
+   `0600`, чтение stdout отдельным потоком, stderr в `harness.log`), `StreamJsonReader` и DTO
+   событий (Jackson, MapStruct в модель ядра), `ClaudeCodeEngine` (реализация
+   `AgentEnginePort`: один процесс на сессию, очередь ходов, `result` → `TurnResult`, `SIGINT`
+   на отмену, `--resume` после перезапуска). Тесты на fixtures из шага 2 и на поддельном
+   исполняемом файле `claude` (скрипт, который проигрывает fixtures).
+6. **Фабрика и настройки экземпляра.** `ClaudeCodeFactory` для реестра из
+   custom-providers-plan: определение экземпляра — путь к `claude`, `auth`
+   (`subscription`/`api-key`), модель по умолчанию, `effort`, `maxTurns`, окна моделей.
+   Доступность: `claude --version` выполняется, для `api-key` ключ есть в хранилище. Каталог
+   моделей из таблицы решений. Шаблон «Claude Code» в каталоге шаблонов.
+7. **CLI и RPC.** `/provider claude-code` и `harness providers add --preset claude-code`;
+   `/compact` и `/ps` для этого вида — понятные сообщения; `/context` показывает данные
+   `result`. RPC без новых методов: тот же `turn.*` поток событий; `provider.test` для
+   этого вида запускает пробный ход. Обработчики ошибок в `handlers/`.
+8. **Desktop.** Шаблон «Claude Code» в форме добавления провайдера: путь к `claude` с кнопкой
+   «Найти», выбор авторизации с подсказкой про лицензию, проверка версии. В ленте хода вызовы
+   инструментов отображаются как у других провайдеров. e2e на поддельном `claude`.
+9. **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства;
+   строка M9 в `implementation-plan.md`. Live IT с тегом `live-claude-code` (нужен
+   установленный и авторизованный `claude`). Definition of Done: `clean check`, live,
+   native smoke; ручной сценарий в CLI и desktop: агентный ход с `read_file` и `run_shell`,
+   отмена посреди хода, перезапуск harness и продолжение сессии, сохранение ответа в память.
