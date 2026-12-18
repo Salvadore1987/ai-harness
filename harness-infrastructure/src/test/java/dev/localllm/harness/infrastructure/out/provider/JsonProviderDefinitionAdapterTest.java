@@ -10,16 +10,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mapstruct.factory.Mappers;
 import tools.jackson.databind.json.JsonMapper;
 
-import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
-import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderModel;
-import dev.localllm.harness.application.model.ProviderSource;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.out.file.PrivateFiles;
 import dev.localllm.harness.infrastructure.out.provider.mapper.ProvidersFileMapper;
@@ -38,14 +37,14 @@ class JsonProviderDefinitionAdapterTest {
   @Test
   void findAll_SavedProviders_RestoresThemInOrderWithEveryField() {
     // Arrange
-    ProviderDefinition claude = claude("Claude (работа)");
-    ProviderDefinition gpu = gpuBox();
+    ProviderSettings claude = claude(null);
+    ProviderSettings gpu = gpuBox();
     JsonProviderDefinitionAdapter adapter = adapter();
     adapter.save(claude);
     adapter.save(gpu);
 
     // Act
-    List<ProviderDefinition> stored = adapter().findAll();
+    List<ProviderSettings> stored = adapter().findAll();
 
     // Assert
     assertThat(stored).containsExactly(claude, gpu);
@@ -56,14 +55,14 @@ class JsonProviderDefinitionAdapterTest {
   void save_SameId_ReplacesTheProviderInItsPlace() {
     // Arrange
     JsonProviderDefinitionAdapter adapter = adapter();
-    adapter.save(claude("Claude"));
+    adapter.save(claude(null));
     adapter.save(gpuBox());
 
     // Act
     adapter.save(claude("Claude (работа)"));
 
     // Assert
-    assertThat(adapter.findAll()).extracting(ProviderDefinition::displayName)
+    assertThat(adapter.findAll()).extracting(ProviderSettings::displayName)
         .containsExactly("Claude (работа)", "GPU box");
   }
 
@@ -71,7 +70,7 @@ class JsonProviderDefinitionAdapterTest {
   void delete_StoredAndUnknownIds_RemovesOnlyTheStoredOne() {
     // Arrange
     JsonProviderDefinitionAdapter adapter = adapter();
-    adapter.save(claude("Claude"));
+    adapter.save(claude(null));
     adapter.save(gpuBox());
 
     // Act
@@ -79,14 +78,14 @@ class JsonProviderDefinitionAdapterTest {
     adapter.delete(new ProviderId("missing"));
 
     // Assert
-    assertThat(adapter.findAll()).extracting(ProviderDefinition::provider)
+    assertThat(adapter.findAll()).extracting(ProviderSettings::provider)
         .containsExactly(GPU_BOX);
   }
 
   @Test
   void save_AnyProvider_WritesOwnerOnlyFileWithoutTemporaryFiles() throws IOException {
     // Act
-    adapter().save(claude("Claude"));
+    adapter().save(claude(null));
 
     // Assert
     Path file = home.resolve("providers.json");
@@ -95,7 +94,10 @@ class JsonProviderDefinitionAdapterTest {
       assertThat(files.map(path -> path.getFileName().toString()))
           .containsExactlyInAnyOrder("providers.json", "providers.json.lock");
     }
-    assertThat(Files.readString(file)).contains("\"version\" : 1").doesNotContain("source");
+    assertThat(Files.readString(file)).contains("\"version\" : 1")
+        .contains("\"preset\" : \"anthropic\"")
+        .doesNotContain("displayName").doesNotContain("baseUrl").doesNotContain("defaultModel")
+        .doesNotContain("models").doesNotContain("headers");
   }
 
   @Test
@@ -105,27 +107,26 @@ class JsonProviderDefinitionAdapterTest {
   }
 
   @Test
-  void findAll_EntryOfUnknownKind_SkipsItButKeepsItInTheFile() throws IOException {
+  void findAll_InvalidEntry_SkipsItButKeepsItInTheFile() throws IOException {
     // Arrange
     Files.writeString(home.resolve("providers.json"), """
         {"version": 1, "providers": [
-          {"id": "openai", "displayName": "OpenAI", "kind": "OPENAI_COMPATIBLE",
-           "preset": "openai", "baseUrl": "https://api.openai.com/v1", "defaultModel": "gpt-5"},
-          {"id": "Bad Id", "kind": "OLLAMA"}
+          {"id": "Bad Id", "preset": "openai", "baseUrl": "https://api.openai.com/v1"},
+          {"id": "no-preset"}
         ]}
         """, StandardCharsets.UTF_8);
     JsonProviderDefinitionAdapter adapter = adapter();
 
     // Act
-    List<ProviderDefinition> before = adapter.findAll();
+    List<ProviderSettings> before = adapter.findAll();
     adapter.save(gpuBox());
 
     // Assert
     assertThat(before).isEmpty();
-    assertThat(adapter.findAll()).extracting(ProviderDefinition::provider)
+    assertThat(adapter.findAll()).extracting(ProviderSettings::provider)
         .containsExactly(GPU_BOX);
     assertThat(Files.readString(home.resolve("providers.json")))
-        .contains("OPENAI_COMPATIBLE").contains("Bad Id");
+        .contains("Bad Id").contains("no-preset");
   }
 
   @Test
@@ -148,20 +149,19 @@ class JsonProviderDefinitionAdapterTest {
         JsonMapper.builder().build(), Mappers.getMapper(ProvidersFileMapper.class));
   }
 
-  private static ProviderDefinition claude(String displayName) {
-    return new ProviderDefinition(CLAUDE_WORK, displayName, ProviderKind.ANTHROPIC, "anthropic",
-        URI.create("https://api.anthropic.com"), "claude-opus-5-5", List.of(), Map.of(), null,
-        ProviderSource.STORED);
+  private static ProviderSettings claude(@Nullable String displayName) {
+    return new ProviderSettings(CLAUDE_WORK, "anthropic", displayName, null, null, List.of(),
+        Map.of(), null);
   }
 
-  private static ProviderDefinition gpuBox() {
+  private static ProviderSettings gpuBox() {
     Map<String, String> headers = new LinkedHashMap<>();
     headers.put("X-Team", "ml");
     headers.put("Accept-Language", "ru");
-    return new ProviderDefinition(GPU_BOX, "GPU box", ProviderKind.OLLAMA, "ollama-remote",
+    return new ProviderSettings(GPU_BOX, "ollama-remote", "GPU box",
         URI.create("http://gpu-box.lan:11434"), "qwen3.5:122b",
         List.of(new ProviderModel("qwen3.5:122b", 262_144, true),
             new ProviderModel("qwen3.5:27b", null, false)),
-        headers, 32_768, ProviderSource.STORED);
+        headers, 32_768);
   }
 }

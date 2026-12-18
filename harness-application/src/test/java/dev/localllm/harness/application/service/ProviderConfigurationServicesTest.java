@@ -24,6 +24,7 @@ import dev.localllm.harness.application.dto.query.ListProviderPresetsCriteria;
 import dev.localllm.harness.application.dto.result.DeletedProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
 import dev.localllm.harness.application.dto.result.ProviderModelResult;
+import dev.localllm.harness.application.dto.result.ProviderOverridesResult;
 import dev.localllm.harness.application.dto.result.ProviderPresetResult;
 import dev.localllm.harness.application.dto.result.ProviderTestResult;
 import dev.localllm.harness.application.exception.ActiveProviderDeletionException;
@@ -43,6 +44,8 @@ import dev.localllm.harness.application.mapper.ProviderConfigurationMapper;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderModel;
+import dev.localllm.harness.application.model.ProviderPreset;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.model.ProviderSource;
 import dev.localllm.harness.application.model.ProviderTestOutcome;
 import dev.localllm.harness.application.model.Secret;
@@ -92,10 +95,13 @@ class ProviderConfigurationServicesTest {
     // Assert
     assertThat(result).isEqualTo(new ProviderDefinitionResult(CLAUDE_WORK, "Claude API",
         ProviderKind.ANTHROPIC, "anthropic", URI.create("https://api.anthropic.com"),
-        "claude-opus-5-5", List.of(), Map.of(), null, ProviderSource.STORED, true, "wxyz"));
+        "claude-opus-5-5", List.of(new ProviderModelResult("claude-opus-5-5", 1_000_000, true)),
+        Map.of(), null, ProviderSource.STORED, true, "wxyz",
+        new ProviderOverridesResult(null, null, null, List.of())));
     assertThat(secrets.find(CLAUDE_WORK)).hasValueSatisfying(
         secret -> assertThat(secret.reveal()).isEqualTo(WORK_KEY));
-    assertThat(stored.find(CLAUDE_WORK)).isPresent();
+    assertThat(stored.find(CLAUDE_WORK)).hasValue(new ProviderSettings(CLAUDE_WORK, "anthropic",
+        null, null, null, List.of(), Map.of(), null));
   }
 
   @Test
@@ -121,6 +127,76 @@ class ProviderConfigurationServicesTest {
     assertThat(result.fallbackContextLength()).isEqualTo(32_768);
     assertThat(result.hasKey()).isFalse();
     assertThat(result.keyHint()).isEmpty();
+    assertThat(result.overrides()).isEqualTo(new ProviderOverridesResult("GPU box", GPU_URL,
+        "qwen3.5:122b", List.of(new ProviderModelResult("qwen3.5:122b", 262_144, true))));
+  }
+
+  @Test
+  void save_ValuesEqualToThePreset_KeepsThemFollowingThePreset() {
+    // Arrange
+    ProviderDraft draft = new ProviderDraft(CLAUDE_WORK, "anthropic", "Claude API",
+        URI.create("https://api.anthropic.com"), "claude-opus-5-5",
+        List.of(new ProviderModel("claude-opus-5-5", 1_000_000, true)), Map.of(), null,
+        Secret.of(WORK_KEY));
+
+    // Act
+    save.execute(new SaveProviderCommand(Mode.CREATE, draft));
+
+    // Assert
+    assertThat(stored.find(CLAUDE_WORK)).hasValue(new ProviderSettings(CLAUDE_WORK, "anthropic",
+        null, null, null, List.of(), Map.of(), null));
+  }
+
+  @Test
+  void save_OwnWindowOfAPresetModel_ReplacesThePresetWindow() {
+    // Arrange
+    ProviderDraft draft = new ProviderDraft(CLAUDE_WORK, "anthropic", null, null, null,
+        List.of(new ProviderModel("claude-opus-5-5", 200_000, true),
+            new ProviderModel("claude-haiku-5-5", 200_000, false)),
+        Map.of(), null, Secret.of(WORK_KEY));
+
+    // Act
+    ProviderDefinitionResult result = save.execute(new SaveProviderCommand(Mode.CREATE, draft));
+
+    // Assert
+    assertThat(result.models()).containsExactly(
+        new ProviderModelResult("claude-opus-5-5", 200_000, true),
+        new ProviderModelResult("claude-haiku-5-5", 200_000, false));
+  }
+
+  @Test
+  void list_PresetChangedAfterTheProviderWasAdded_ProviderFollowsThePreset() {
+    // Arrange
+    save.execute(new SaveProviderCommand(Mode.CREATE, claudeDraft(WORK_KEY)));
+    ProviderPreset newer = new ProviderPreset("anthropic", "Claude API", ProviderKind.ANTHROPIC,
+        URI.create("https://api.anthropic.com"), "claude-opus-6", true, null, false, List.of());
+    ListProviderDefinitionsQueryService newerList = new ListProviderDefinitionsQueryService(
+        new ProviderConfigurations(stored, environment, secrets,
+            new FakeProviderPresetPort(newer), mapper));
+
+    // Act
+    List<ProviderDefinitionResult> result =
+        newerList.execute(new ListProviderDefinitionsCriteria(ProviderKind.ANTHROPIC));
+
+    // Assert
+    assertThat(result).filteredOn(provider -> provider.provider().equals(CLAUDE_WORK))
+        .singleElement()
+        .extracting(ProviderDefinitionResult::defaultModel).isEqualTo("claude-opus-6");
+  }
+
+  @Test
+  void list_StoredProviderOfAnUnknownPreset_IsLeftOut() {
+    // Arrange
+    stored.save(new ProviderSettings(GPU_BOX, "removed-preset", null, GPU_URL, "qwen",
+        List.of(), Map.of(), null));
+
+    // Act
+    List<ProviderDefinitionResult> result =
+        list.execute(new ListProviderDefinitionsCriteria(null));
+
+    // Assert
+    assertThat(result).extracting(ProviderDefinitionResult::provider)
+        .containsExactly(ProviderId.OLLAMA, ProviderId.ANTHROPIC);
   }
 
   @Test

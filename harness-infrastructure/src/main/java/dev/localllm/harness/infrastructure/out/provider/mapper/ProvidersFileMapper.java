@@ -1,40 +1,44 @@
 package dev.localllm.harness.infrastructure.out.provider.mapper;
 
 import java.net.URI;
+import java.util.List;
+import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.infrastructure.out.provider.dto.StoredProvider;
 
 /**
- * Converts provider configurations to the entries of {@code providers.json} and back.
+ * Converts the settings of stored providers to the entries of {@code providers.json} and back.
  */
-@Mapper
+@Mapper(imports = {List.class, Map.class})
 public interface ProvidersFileMapper {
 
   /**
    * Builds the entry of a provider.
    *
-   * @param definition stored provider
+   * @param settings stored provider
    * @return its entry
    */
   @Mapping(target = "id", source = "provider")
-  StoredProvider toStored(ProviderDefinition definition);
+  StoredProvider toStored(ProviderSettings settings);
 
   /**
-   * Restores a provider from its entry.
+   * Restores a provider from its entry; missing models and headers read as none.
    *
    * @param stored the entry
-   * @return the provider, with source {@code STORED}
+   * @return the settings
    * @throws IllegalArgumentException if a value is invalid, such as an id that is not a slug
    * @throws NullPointerException if a required value is missing
    */
   @Mapping(target = "provider", source = "id")
-  @Mapping(target = "source", constant = "STORED")
-  ProviderDefinition toDefinition(StoredProvider stored);
+  @Mapping(target = "models", source = "models", defaultExpression = "java(List.of())")
+  @Mapping(target = "headers", source = "headers", defaultExpression = "java(Map.of())")
+  ProviderSettings toSettings(StoredProvider stored);
 
   /**
    * Writes an id.
@@ -59,20 +63,20 @@ public interface ProvidersFileMapper {
   /**
    * Writes an address.
    *
-   * @param uri address
-   * @return its text
+   * @param uri address, {@code null} if not set
+   * @return its text, or {@code null}
    */
-  default String toText(URI uri) {
-    return uri.toString();
+  default @Nullable String toText(@Nullable URI uri) {
+    return uri == null ? null : uri.toString();
   }
 
   /**
    * Reads an address.
    *
-   * @param value address text
-   * @return address
+   * @param value address text, {@code null} if not set
+   * @return address, or {@code null}
    */
-  default URI toUri(String value) {
-    return URI.create(value);
+  default @Nullable URI toUri(@Nullable String value) {
+    return value == null ? null : URI.create(value);
   }
 }

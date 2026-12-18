@@ -9,8 +9,9 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Configuration of one provider: everything needed to talk to it except its API key, which is
- * kept apart as a {@link Secret}.
+ * Configuration of one provider in effect: everything needed to talk to it except its API key,
+ * which is kept apart as a {@link Secret}. For a stored provider it is its {@link ProviderSettings}
+ * completed with the values of its preset.
  *
  * @param provider id of the provider, such as {@code openai} or {@code grok-work}
  * @param displayName name of the provider for people
@@ -19,11 +20,13 @@ import org.jspecify.annotations.Nullable;
  *     built from the environment
  * @param baseUrl address of the API
  * @param defaultModel model a new session of this provider starts with
- * @param models models with their context windows, completing what the API reports
+ * @param models models of the preset and of the provider with their context windows, completing
+ *     what the API reports
  * @param headers additional HTTP headers sent with every request
  * @param fallbackContextLength context window of a model nothing else tells about;
  *     {@code null} to use the default of the protocol
  * @param source where the configuration comes from
+ * @param settings what the user set; {@code null} for a provider built from the environment
  */
 public record ProviderDefinition(
     ProviderId provider,
@@ -35,7 +38,8 @@ public record ProviderDefinition(
     List<ProviderModel> models,
     Map<String, String> headers,
     @Nullable Integer fallbackContextLength,
-    ProviderSource source) {
+    ProviderSource source,
+    @Nullable ProviderSettings settings) {
 
   /**
    * Trims the names and makes the collections immutable; the headers keep their order.
@@ -50,6 +54,7 @@ public record ProviderDefinition(
    * @param headers additional headers
    * @param fallbackContextLength context window of an unknown model
    * @param source origin of the configuration
+   * @param settings values set by the user
    */
   public ProviderDefinition {
     displayName = displayName.strip();

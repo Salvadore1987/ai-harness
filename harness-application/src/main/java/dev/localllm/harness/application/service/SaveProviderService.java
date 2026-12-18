@@ -1,6 +1,5 @@
 package dev.localllm.harness.application.service;
 
-import java.util.Objects;
 import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
@@ -12,14 +11,16 @@ import dev.localllm.harness.application.exception.InvalidProviderDefinitionExcep
 import dev.localllm.harness.application.exception.InvalidProviderDefinitionException.Problem;
 import dev.localllm.harness.application.exception.ProviderAlreadyExistsException;
 import dev.localllm.harness.application.model.ProviderDefinition;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.model.Secret;
 import dev.localllm.harness.application.port.in.SaveProviderUseCase;
 import dev.localllm.harness.application.port.out.ProviderDefinitionPort;
 import dev.localllm.harness.application.port.out.SecretStorePort;
 
 /**
- * Stores a new or changed provider; a change without a key keeps the stored one, and a stored
- * provider may take the id of an environment one, which it then replaces.
+ * Stores a new or changed provider as the values that differ from its preset; a change without a
+ * key keeps the stored one, and a stored provider may take the id of an environment one, which it
+ * then replaces.
  */
 public class SaveProviderService implements SaveProviderUseCase {
 
@@ -44,8 +45,9 @@ public class SaveProviderService implements SaveProviderUseCase {
   @Override
   public ProviderDefinitionResult execute(SaveProviderCommand command) {
     ProviderDraft draft = command.draft();
-    ProviderDefinition definition = configurations.define(draft);
-    Optional<ProviderDefinition> stored = definitionPort.find(draft.provider());
+    ProviderSettings settings = configurations.settings(draft);
+    ProviderDefinition definition = configurations.resolve(settings);
+    Optional<ProviderSettings> stored = definitionPort.find(draft.provider());
     @Nullable Secret key = switch (command.mode()) {
       case CREATE -> {
         if (stored.isPresent()) {
@@ -54,9 +56,9 @@ public class SaveProviderService implements SaveProviderUseCase {
         yield draft.apiKey();
       }
       case UPDATE -> {
-        ProviderDefinition current =
+        ProviderSettings current =
             stored.orElseThrow(() -> configurations.notStored(draft.provider()));
-        if (!Objects.equals(current.preset(), definition.preset())) {
+        if (!current.preset().equals(settings.preset())) {
           throw new InvalidProviderDefinitionException(Problem.PRESET_CHANGED,
               "provider " + draft.provider() + " was created from preset " + current.preset());
         }
@@ -69,7 +71,7 @@ public class SaveProviderService implements SaveProviderUseCase {
     if (draft.apiKey() != null) {
       secretStorePort.put(draft.provider(), draft.apiKey());
     }
-    definitionPort.save(definition);
+    definitionPort.save(settings);
     return configurations.describe(definition);
   }
 }

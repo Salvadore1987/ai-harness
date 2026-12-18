@@ -21,12 +21,12 @@ public final class FakeEnvironmentProvidersPort implements EnvironmentProvidersP
   /** Local Ollama of the environment, without a key. */
   public static final ProviderDefinition OLLAMA = new ProviderDefinition(ProviderId.OLLAMA,
       "Ollama", ProviderKind.OLLAMA, null, URI.create("http://localhost:11434"), "qwen3.5:27b",
-      List.of(), Map.of(), null, ProviderSource.ENVIRONMENT);
+      List.of(), Map.of(), null, ProviderSource.ENVIRONMENT, null);
 
   /** Claude API of the environment. */
   public static final ProviderDefinition ANTHROPIC = new ProviderDefinition(ProviderId.ANTHROPIC,
       "Claude API", ProviderKind.ANTHROPIC, null, URI.create("https://api.anthropic.com"),
-      "claude-opus-5-5", List.of(), Map.of(), null, ProviderSource.ENVIRONMENT);
+      "claude-opus-5-5", List.of(), Map.of(), null, ProviderSource.ENVIRONMENT, null);
 
   private final List<ProviderDefinition> definitions;
   private final Map<ProviderId, Secret> secrets = new HashMap<>();

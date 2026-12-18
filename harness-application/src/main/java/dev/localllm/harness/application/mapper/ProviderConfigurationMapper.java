@@ -8,12 +8,13 @@ import org.mapstruct.Mapping;
 import dev.localllm.harness.application.dto.command.ProviderDraft;
 import dev.localllm.harness.application.dto.result.DeletedProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
+import dev.localllm.harness.application.dto.result.ProviderOverridesResult;
 import dev.localllm.harness.application.dto.result.ProviderPresetResult;
 import dev.localllm.harness.application.dto.result.ProviderTestResult;
 import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderPreset;
-import dev.localllm.harness.application.model.ProviderSource;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.model.ProviderTestOutcome;
 
 /**
@@ -24,29 +25,35 @@ import dev.localllm.harness.application.model.ProviderTestOutcome;
 public interface ProviderConfigurationMapper {
 
   /**
-   * Builds the configuration of a provider from what the user entered; empty fields take the
-   * values of the preset. The API key is not part of it.
+   * Takes the values the user entered for a stored provider; the API key is not part of them.
    *
    * @param draft configuration as entered
-   * @param preset preset the provider is created from
-   * @param source where the configuration is kept
-   * @return the configuration, not yet checked
+   * @return the settings, not yet checked
    */
-  @Mapping(target = "provider", source = "draft.provider")
-  @Mapping(target = "displayName", source = "draft.displayName",
+  ProviderSettings toSettings(ProviderDraft draft);
+
+  /**
+   * Completes the settings of a stored provider with the values of its preset.
+   *
+   * @param settings values set by the user
+   * @param preset preset of the provider
+   * @return the provider in effect, not yet checked
+   */
+  @Mapping(target = "provider", source = "settings.provider")
+  @Mapping(target = "displayName", source = "settings.displayName",
       defaultExpression = "java(preset.displayName())")
   @Mapping(target = "kind", source = "preset.kind")
   @Mapping(target = "preset", source = "preset.id")
-  @Mapping(target = "baseUrl", source = "draft.baseUrl",
+  @Mapping(target = "baseUrl", source = "settings.baseUrl",
       defaultExpression = "java(preset.baseUrl())")
-  @Mapping(target = "defaultModel", source = "draft.defaultModel",
+  @Mapping(target = "defaultModel", source = "settings.defaultModel",
       defaultExpression = "java(preset.defaultModel())")
-  @Mapping(target = "models", source = "draft.models")
-  @Mapping(target = "headers", source = "draft.headers")
-  @Mapping(target = "fallbackContextLength", source = "draft.fallbackContextLength")
-  @Mapping(target = "source", source = "source")
-  ProviderDefinition toDefinition(
-      ProviderDraft draft, ProviderPreset preset, ProviderSource source);
+  @Mapping(target = "models", expression = "java(preset.modelsWith(settings.models()))")
+  @Mapping(target = "headers", source = "settings.headers")
+  @Mapping(target = "fallbackContextLength", source = "settings.fallbackContextLength")
+  @Mapping(target = "source", constant = "STORED")
+  @Mapping(target = "settings", source = "settings")
+  ProviderDefinition toDefinition(ProviderSettings settings, ProviderPreset preset);
 
   /**
    * Describes a configuration without its key.
@@ -68,8 +75,17 @@ public interface ProviderConfigurationMapper {
   @Mapping(target = "source", source = "definition.source")
   @Mapping(target = "hasKey", source = "hasKey")
   @Mapping(target = "keyHint", source = "keyHint")
+  @Mapping(target = "overrides", source = "definition.settings")
   ProviderDefinitionResult toDefinitionResult(
       ProviderDefinition definition, boolean hasKey, String keyHint);
+
+  /**
+   * Describes the values the user set.
+   *
+   * @param settings stored settings
+   * @return the own values
+   */
+  ProviderOverridesResult toOverridesResult(ProviderSettings settings);
 
   /**
    * Describes the presets.

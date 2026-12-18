@@ -2,6 +2,7 @@ package dev.localllm.harness.infrastructure.out.provider.dto;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,6 +11,7 @@ import org.jspecify.annotations.Nullable;
  * @param version format version, {@value #CURRENT_VERSION}
  * @param providers stored providers in the order they were added
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record ProvidersFile(int version, @Nullable List<StoredProvider> providers) {
 
   /** Version this harness writes. */

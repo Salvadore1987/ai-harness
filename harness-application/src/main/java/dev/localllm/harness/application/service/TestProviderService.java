@@ -41,7 +41,7 @@ public class TestProviderService implements TestProviderUseCase {
   @Override
   public ProviderTestResult execute(TestProviderCommand command) {
     ProviderDraft draft = command.draft();
-    ProviderDefinition definition = configurations.define(draft);
+    ProviderDefinition definition = configurations.resolve(configurations.settings(draft));
     @Nullable Secret key = draft.apiKey() != null ? draft.apiKey() : configuredKey(definition);
     configurations.requireKey(definition, key);
     ProviderTestOutcome outcome = connectionPort.test(definition, key);

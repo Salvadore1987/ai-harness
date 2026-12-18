@@ -1,7 +1,11 @@
 package dev.localllm.harness.application.model;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
@@ -46,5 +50,35 @@ public record ProviderPreset(
    */
   public ProviderPreset {
     models = List.copyOf(models);
+  }
+
+  /**
+   * Lists the models of the preset completed with those of a provider: a provider model replaces
+   * the preset model of the same name, the others follow in their order.
+   *
+   * @param own models set for the provider
+   * @return preset models first, then the provider's own
+   */
+  public List<ProviderModel> modelsWith(List<ProviderModel> own) {
+    Map<String, ProviderModel> byName = new LinkedHashMap<>();
+    models.forEach(model -> byName.put(model.name(), model));
+    own.forEach(model -> byName.put(model.name(), model));
+    return List.copyOf(new ArrayList<>(byName.values()));
+  }
+
+  /**
+   * Keeps only the values of a provider that differ from this preset, so that the others follow
+   * the preset from now on.
+   *
+   * @param settings values set for a provider of this preset
+   * @return the same settings without the values equal to those of the preset
+   */
+  public ProviderSettings ownValuesOf(ProviderSettings settings) {
+    return new ProviderSettings(settings.provider(), settings.preset(),
+        Objects.equals(settings.displayName(), displayName) ? null : settings.displayName(),
+        Objects.equals(settings.baseUrl(), baseUrl) ? null : settings.baseUrl(),
+        Objects.equals(settings.defaultModel(), defaultModel) ? null : settings.defaultModel(),
+        settings.models().stream().filter(model -> !models.contains(model)).toList(),
+        settings.headers(), settings.fallbackContextLength());
   }
 }

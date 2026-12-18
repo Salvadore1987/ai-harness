@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.port.out.ProviderDefinitionPort;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.out.file.PrivateFiles;
@@ -23,11 +23,12 @@ import dev.localllm.harness.infrastructure.out.provider.dto.StoredProvider;
 import dev.localllm.harness.infrastructure.out.provider.mapper.ProvidersFileMapper;
 
 /**
- * Stored providers in {@code <HARNESS_HOME>/providers.json}, readable by the user only.
+ * Stored providers in {@code <HARNESS_HOME>/providers.json}, readable by the user only: the
+ * preset of each and the values the user set, never the values of the preset.
  *
  * <p>A change rewrites the file atomically under a lock shared with the other harness processes.
- * An entry that cannot be read, for example of a protocol a newer harness added, is skipped with
- * a warning but kept in the file. A file that is not JSON reads as empty and is never
+ * An entry that cannot be read, for example one edited by hand into an invalid id, is skipped
+ * with a warning but kept in the file. A file that is not JSON reads as empty and is never
  * overwritten: a change then fails instead of losing the providers.
  */
 @Component
@@ -55,7 +56,7 @@ public class JsonProviderDefinitionAdapter implements ProviderDefinitionPort {
   }
 
   @Override
-  public List<ProviderDefinition> findAll() {
+  public List<ProviderSettings> findAll() {
     List<StoredProvider> entries;
     synchronized (monitor) {
       try {
@@ -65,18 +66,18 @@ public class JsonProviderDefinitionAdapter implements ProviderDefinitionPort {
         return List.of();
       }
     }
-    List<ProviderDefinition> definitions = new ArrayList<>(entries.size());
+    List<ProviderSettings> settings = new ArrayList<>(entries.size());
     for (StoredProvider entry : entries) {
-      toDefinition(entry).ifPresent(definitions::add);
+      toSettings(entry).ifPresent(settings::add);
     }
-    return definitions;
+    return settings;
   }
 
   @Override
-  public void save(ProviderDefinition definition) {
-    StoredProvider stored = mapper.toStored(definition);
+  public void save(ProviderSettings settings) {
+    StoredProvider stored = mapper.toStored(settings);
     change(entries -> {
-      int index = indexOf(entries, definition.provider());
+      int index = indexOf(entries, settings.provider());
       if (index < 0) {
         entries.add(stored);
       } else {
@@ -122,9 +123,9 @@ public class JsonProviderDefinitionAdapter implements ProviderDefinitionPort {
     return content.providers() == null ? List.of() : content.providers();
   }
 
-  private Optional<ProviderDefinition> toDefinition(StoredProvider entry) {
+  private Optional<ProviderSettings> toSettings(StoredProvider entry) {
     try {
-      return Optional.of(mapper.toDefinition(entry));
+      return Optional.of(mapper.toSettings(entry));
     } catch (IllegalArgumentException | NullPointerException e) {
       log.warn("Skipping provider {} in {}: {}", entry.id(), file,
           e.getMessage() == null ? "a required field is missing" : e.getMessage());

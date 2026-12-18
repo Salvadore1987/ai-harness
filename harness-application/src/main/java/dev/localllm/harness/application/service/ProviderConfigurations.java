@@ -25,6 +25,7 @@ import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderModel;
 import dev.localllm.harness.application.model.ProviderPreset;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.model.ProviderSource;
 import dev.localllm.harness.application.model.Secret;
 import dev.localllm.harness.application.port.out.EnvironmentProvidersPort;
@@ -76,14 +77,16 @@ public class ProviderConfigurations {
 
   /**
    * Lists the providers in effect: the stored ones and those of the environment whose id no
-   * stored provider takes.
+   * stored provider takes. A stored provider whose preset this harness does not have, or whose
+   * values no longer make a complete configuration, is left out.
    *
    * @return configurations ordered by kind, then by id
    */
   public List<ProviderDefinition> all() {
     Map<ProviderId, ProviderDefinition> byId = new LinkedHashMap<>();
     environmentPort.findAll().forEach(definition -> byId.put(definition.provider(), definition));
-    definitionPort.findAll().forEach(definition -> byId.put(definition.provider(), definition));
+    definitionPort.findAll().forEach(settings -> resolvable(settings)
+        .ifPresent(definition -> byId.put(definition.provider(), definition)));
     return byId.values().stream().sorted(BY_KIND_THEN_ID).toList();
   }
 
@@ -91,12 +94,17 @@ public class ProviderConfigurations {
    * Looks up the provider in effect with an id.
    *
    * @param provider id of the provider
-   * @return the stored provider, else the environment one, else empty
+   * @return the stored provider, else the environment one; empty if there is none or the stored
+   *     one cannot be completed from its preset
    */
   public Optional<ProviderDefinition> find(ProviderId provider) {
-    return definitionPort.find(provider).or(() -> environmentPort.findAll().stream()
+    Optional<ProviderSettings> stored = definitionPort.find(provider);
+    if (stored.isPresent()) {
+      return resolvable(stored.get());
+    }
+    return environmentPort.findAll().stream()
         .filter(definition -> definition.provider().equals(provider))
-        .findFirst());
+        .findFirst();
   }
 
   /**
@@ -148,27 +156,53 @@ public class ProviderConfigurations {
   }
 
   /**
-   * Builds and checks the configuration of a stored provider from what the user entered.
+   * Takes and checks the values the user entered for a stored provider.
    *
-   * <p>A field left {@code null} takes the value of the preset; a blank one is an error, so the
-   * transport passes an empty input as {@code null}.
+   * <p>A field left {@code null} follows the preset; a blank one is an error, so the transport
+   * passes an empty input as {@code null}. A value equal to that of the preset is not kept, so it
+   * follows the preset from now on.
    *
    * @param draft configuration as entered
-   * @return the configuration with the empty fields taken from the preset
+   * @return the values that differ from the preset
    * @throws InvalidProviderDefinitionException if the preset is unknown or a field is wrong
    */
-  public ProviderDefinition define(ProviderDraft draft) {
-    ProviderPreset preset = preset(draft.preset());
-    if (draft.baseUrl() == null && preset.baseUrl() == null) {
+  public ProviderSettings settings(ProviderDraft draft) {
+    ProviderSettings settings = mapper.toSettings(draft);
+    ProviderPreset preset = preset(settings.preset());
+    check(resolve(settings, preset));
+    checkModels(settings.models());
+    return preset.ownValuesOf(settings);
+  }
+
+  /**
+   * Completes stored settings with the values of their preset.
+   *
+   * @param settings values set by the user
+   * @return the provider in effect
+   * @throws InvalidProviderDefinitionException if the preset is unknown or a required value is
+   *     neither set nor given by the preset
+   */
+  public ProviderDefinition resolve(ProviderSettings settings) {
+    return resolve(settings, preset(settings.preset()));
+  }
+
+  private Optional<ProviderDefinition> resolvable(ProviderSettings settings) {
+    try {
+      return Optional.of(resolve(settings));
+    } catch (InvalidProviderDefinitionException e) {
+      return Optional.empty();
+    }
+  }
+
+  private ProviderDefinition resolve(ProviderSettings settings, ProviderPreset preset) {
+    if (settings.baseUrl() == null && preset.baseUrl() == null) {
       throw new InvalidProviderDefinitionException(Problem.BASE_URL, "the address is required");
     }
-    if (draft.defaultModel() == null && preset.defaultModel() == null) {
+    if (settings.defaultModel() == null && preset.defaultModel() == null) {
       throw new InvalidProviderDefinitionException(
           Problem.DEFAULT_MODEL, "the default model is required");
     }
-    ProviderDefinition definition = mapper.toDefinition(draft, preset, ProviderSource.STORED);
-    check(definition);
-    return definition;
+    return mapper.toDefinition(settings, preset);
   }
 
   /**
@@ -205,7 +239,6 @@ public class ProviderConfigurations {
           Problem.DEFAULT_MODEL, "the default model is blank");
     }
     checkBaseUrl(definition.baseUrl());
-    checkModels(definition.models());
     checkHeaders(definition.headers());
     Integer fallback = definition.fallbackContextLength();
     if (fallback != null && fallback <= 0) {

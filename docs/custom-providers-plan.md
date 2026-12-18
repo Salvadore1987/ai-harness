@@ -36,7 +36,7 @@ OpenAI — личный и рабочий).
 | Список моделей | `GET {baseUrl}/models`; если endpoint не отвечает — список `models` из конфигурации экземпляра | У части провайдеров `/models` нет или он неполный |
 | Окно контекста | Поле модели из `/models`, если провайдер его отдаёт (`context_length`, `context_window`, `max_input_tokens`) → значение модели в конфигурации экземпляра → `fallbackContextLength` экземпляра | OpenAI-совместимый `/models` окно не стандартизирует |
 | Шаблоны (presets) | Каталог в коде модуля `openai` и `anthropic`: вид, адрес, модель по умолчанию, ссылка на страницу ключей, особенности (reasoning, `max_completion_tokens` вместо `max_tokens`) | Пользователь вводит только ключ; адрес и модель можно поменять |
-| Где хранится конфигурация | `~/.harness/providers.json` — всё, кроме секретов: id, название, вид, шаблон, адрес, модель по умолчанию, модели и их окна, дополнительные заголовки | Читается и CLI, и desktop (через backend); не смешивается с `config.yml`, который пишет пользователь |
+| Где хранится конфигурация | `~/.harness/providers.json` — всё, кроме секретов: id, шаблон и только изменённые пользователем значения (название, адрес, модель по умолчанию, модели и их окна, дополнительные заголовки); остальное и вид берутся из шаблона при чтении | Читается и CLI, и desktop (через backend); не смешивается с `config.yml`, который пишет пользователь |
 | Где хранится ключ | Хранилище секретов `~/.harness/vault.json`: каждый ключ зашифрован AES-256-GCM. Мастер-ключ — в системном хранилище: macOS Keychain (`/usr/bin/security`), Windows Credential Manager и Linux Secret Service — позже. Без системного хранилища — файл `~/.harness/vault.key` с правами `0600` и предупреждением в `/providers` и в UI | Ключ нужен Java-backend и в CLI без desktop, поэтому Electron `safeStorage` не подходит; системное хранилище защищает мастер-ключ, а сами ключи остаются в одном переносимом файле |
 | Утечки ключа | Ключ не попадает в `toString`, логи, сообщения об ошибках, ответы RPC (только `hasKey` и последние 4 символа), аргументы командной строки (`ps`). В CLI ключ вводится скрытым вводом или через `--api-key-stdin` | Ключ — секрет; NDJSON-лог desktop и `harness.log` его не видят |
 | Переменные окружения | `ANTHROPIC_API_KEY`, `HARNESS_OLLAMA_BASE_URL` продолжают работать: из них строятся встроенные экземпляры `anthropic` и `ollama` с источником `env` (только чтение). Сохранённый экземпляр с тем же id имеет приоритет | Совместимость с текущими настройками и CI |
@@ -141,6 +141,15 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    `Reason`: недоступен, ключ отклонён, нет модели, прочая ошибка). Сервисы в Spring не
    подключены — у портов пока нет адаптеров (шаги 5–6). Тестов 763 (+44:
    `ProviderConfigurationServicesTest`, `SecretTest`); `clean check` зелёный.
+   *Поправка после шага 5* (по ADR-011, раздел 5): хранятся не полные определения, а
+   `ProviderSettings` — id, шаблон и только значения, отличные от шаблона (`ProviderDefinitionPort`
+   работает с ними). `ProviderConfigurations.settings()` проверяет черновик и отбрасывает
+   значения, равные шаблонным (`ProviderPreset.ownValuesOf`); `resolve()` дополняет настройки
+   шаблоном, модели шаблона объединяются со своими (своя модель с тем же именем заменяет
+   шаблонную). `ProviderDefinition` получил `settings` (у `env`-экземпляров `null`), а
+   `ProviderDefinitionResult` — `overrides`: форма изменения начинается с них, чтобы сохранение
+   без правок не копировало значения шаблона. Сохранённый экземпляр с неизвестным шаблоном в
+   списке пропускается.
 5. ✅ **Инфраструктура: хранение.** `out/provider/JsonProviderDefinitionAdapter`
    (`~/.harness/providers.json`, атомарная запись через временный файл, права `0600`),
    `out/secret/VaultSecretStoreAdapter` (AES-256-GCM, случайный nonce на запись, id провайдера
@@ -171,6 +180,9 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    этого в тесты модуля подключён Log4j2 и `CapturedLogs`); проверка с настоящим Keychain
    включается `HARNESS_KEYCHAIN_TEST=true` и прошла. Тестов 789 (+26); `clean check` и native
    smoke (11) зелёные.
+   *Поправка:* `providers.json` хранит `ProviderSettings` — без вида, пустые значения не
+   пишутся, неизвестные поля игнорируются; запись без id или шаблона пропускается, но остаётся
+   в файле. Тестов 793; `clean check` зелёный.
 6. **Фабрики и динамический реестр.** SPI `LlmProviderFactory` в
    `harness-application/port/out`. `harness-adapter:ollama` и `harness-adapter:anthropic`
    переходят с одного бина-фасада на фабрику: настройки экземпляра приходят из

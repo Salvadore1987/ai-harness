@@ -3,8 +3,8 @@ package dev.localllm.harness.application.fixture;
 import java.util.ArrayList;
 import java.util.List;
 
-import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.port.out.ProviderDefinitionPort;
 
 /**
@@ -12,21 +12,21 @@ import dev.localllm.harness.application.port.out.ProviderDefinitionPort;
  */
 public final class InMemoryProviderDefinitionPort implements ProviderDefinitionPort {
 
-  private final List<ProviderDefinition> definitions = new ArrayList<>();
+  private final List<ProviderSettings> stored = new ArrayList<>();
 
   @Override
-  public List<ProviderDefinition> findAll() {
-    return List.copyOf(definitions);
+  public List<ProviderSettings> findAll() {
+    return List.copyOf(stored);
   }
 
   @Override
-  public void save(ProviderDefinition definition) {
-    definitions.removeIf(stored -> stored.provider().equals(definition.provider()));
-    definitions.add(definition);
+  public void save(ProviderSettings settings) {
+    stored.removeIf(existing -> existing.provider().equals(settings.provider()));
+    stored.add(settings);
   }
 
   @Override
   public void delete(ProviderId provider) {
-    definitions.removeIf(stored -> stored.provider().equals(provider));
+    stored.removeIf(existing -> existing.provider().equals(provider));
   }
 }

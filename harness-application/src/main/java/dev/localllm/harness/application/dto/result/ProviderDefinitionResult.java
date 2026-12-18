@@ -20,12 +20,13 @@ import dev.localllm.harness.application.model.ProviderSource;
  * @param preset preset it was created from; {@code null} for an environment provider
  * @param baseUrl address of the API
  * @param defaultModel model of a new session
- * @param models known models
+ * @param models known models, of the preset and of the provider
  * @param headers additional HTTP headers
  * @param fallbackContextLength context window of an unknown model; {@code null} for the default
  * @param source where the configuration comes from
  * @param hasKey whether an API key is configured
  * @param keyHint last four characters of the key; empty if there is no key or it is short
+ * @param overrides values the user set; {@code null} for an environment provider
  */
 public record ProviderDefinitionResult(
     ProviderId provider,
@@ -39,5 +40,6 @@ public record ProviderDefinitionResult(
     @Nullable Integer fallbackContextLength,
     ProviderSource source,
     boolean hasKey,
-    String keyHint) {
+    String keyHint,
+    @Nullable ProviderOverridesResult overrides) {
 }
