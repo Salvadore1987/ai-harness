@@ -6,6 +6,7 @@ picocli = "4.7.7"
 jline = "3.30.17"
 mapstruct = "1.6.3"
 anthropic-java = "3.2.0"
+openai-java = "5.8.0"
 java-uuid-generator = "5.2.0"
 jspecify = "1.0.1"
 errorprone-core = "2.51.0"
@@ -42,6 +43,7 @@ jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml" }
 mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }
 anthropic-java = { module = "com.anthropic:anthropic-java", version.ref = "anthropic-java" }
+openai-java = { module = "com.openai:openai-java", version.ref = "openai-java" }
 mapstruct-processor = { module = "org.mapstruct:mapstruct-processor", version.ref = "mapstruct" }
 java-uuid-generator = { module = "com.fasterxml.uuid:java-uuid-generator", version.ref = "java-uuid-generator" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }

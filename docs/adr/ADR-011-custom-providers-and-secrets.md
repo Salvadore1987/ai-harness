@@ -1,6 +1,6 @@
 # ADR-011. Настраиваемые провайдеры и хранение ключей
 
-- **Статус:** принято; раздел «Клиент OpenAI-совместимых API» уточняется по итогам spike
+- **Статус:** принято; раздел «Клиент OpenAI-совместимых API» дополнен итогами spike
   (шаг 2 [custom-providers-plan.md](../custom-providers-plan.md))
 - **Дата:** 2026-12-18
 - **Контекст:** ADR-002, ADR-005, ADR-006 (частично заменяет), ADR-007,
@@ -97,10 +97,39 @@ Claude остаётся на нативном Messages API (`harness-adapter:ant
 зависимостей, а стек остаётся внутри модуля (ADR-005). Нестандартные поля провайдеров
 читаются через `_additionalProperties()`.
 
-Перед реализацией spike проверяет SDK в native image против WireMock: список моделей,
-SSE-стрим с текстом, `tool_calls` по частям и `reasoning_content`, ошибки 401/404/429, свой
-`baseUrl` и заголовки; размер образа и время старта. Если SDK не проходит — модуль пишет свой
-клиент на `java.net.http` и Jackson. Итог spike дописывается сюда.
+**Итог spike** (`openai-java` 5.8.0, GraalVM 25, macOS arm64). Временный раннер в бинарнике
+harness против mock-сервера OpenAI-совместимого API:
+
+| Проверка | JVM | native |
+|---|---|---|
+| `models().list()`; `context_length` и `context_window` читаются из `_allProperties()` | ✅ | ✅ |
+| Стрим: `reasoning_content` из `delta._allProperties()`, текст, два `tool_calls` вперемешку по индексам; `ChatCompletionAccumulator` собирает аргументы, `usage` и `finish_reason` | ✅ | ✅ |
+| Запрос: `max_completion_tokens`, `reasoning_effort`, `stream_options.include_usage`, `tools` с JSON Schema из `FunctionParameters`, свой заголовок, `baseUrl` с путём `/v1` | ✅ | ✅ |
+| 401 → `UnauthorizedException`, 404 → `NotFoundException`, 429 → `RateLimitException` (с `maxRetries(0)`); `code()` из тела ошибки | ✅ | ✅ |
+| Отмена: `StreamResponse.close()` из другого потока останавливает чтение за 1–3 мс | ✅ | ✅ |
+| AES-256-GCM с AAD, чужой AAD → `AEADBadTagException` | ✅ | ✅ |
+| `/usr/bin/security add/find/delete-generic-password` через `ProcessBuilder` | ✅ | ✅ |
+
+Что выяснилось:
+
+- **Метаданные SDK неполные и огромные.** `openai-java-core` несёт `reflect-config.json` на
+  18 410 записей (5,4 МБ), но в нём нет приватных `putAdditionalProperty` моделей, через
+  которые Jackson пишет неизвестные поля: в native первый же `models().list()` падает с
+  `MissingReflectionRegistrationError`. С этим файлом образ растёт с 219,4 до 333,7 МБ.
+- **Решение.** Сборка исключает файл SDK (`--exclude-config '.*openai-java-core-.*\.jar'
+  'META-INF/native-image/reflect-config\.json'`), а модуль `harness-adapter:openai` несёт свой
+  `reachability-metadata.json`, собранный tracing-агентом GraalVM на WireMock-тестах модуля
+  (в spike — 128 записей `com.openai`). Native smoke-тест проходит чат с инструментами, чтобы
+  пропущенная запись была заметна сразу. С этим образ — 228,4 МБ (+9 МБ), старт `--version`
+  не изменился (0,06–0,08 с против 0,06 с).
+- **API 5.x.** Почти все поля моделей — `Optional` (`choices()`, `delta()`, `message()`,
+  `function()`, `usage().promptTokens()`), кроме значений по умолчанию. Мапперы модуля
+  проверяют наличие явно; отсутствующее поле — ошибка ответа провайдера, а не NPE.
+- **Kotlin.** BOM `openai-java` поднимает Kotlin всего приложения с 2.3.21 до 2.4.21 и
+  Jackson 2 — до 2.21.8; `anthropic-java` на JVM и в native работал с ними в spike. Live-тесты
+  Claude прогоняются снова в шаге 7, когда модуль подключается к бинарнику.
+
+Запасной клиент на `java.net.http` не понадобился.
 
 ### 5. Шаблоны
 

@@ -59,12 +59,19 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    *Итог:* [ADR-011](adr/ADR-011-custom-providers-and-secrets.md) принят; раздел о клиенте
    OpenAI-совместимых API дополняется по итогам spike (шаг 2). В статусе ADR-006 — ссылка на
    ADR-011.
-2. **Spike `openai-java` в native image.** Подключить SDK в `libs.versions.toml`; временный
+2. ✅ **Spike `openai-java` в native image.** Подключить SDK в `libs.versions.toml`; временный
    раннер в native-образе против WireMock: `models().list()`, SSE-стрим с текстом,
    `tool_calls` по частям и нестандартным `reasoning_content`, ошибки 401/404/429, свой
    `baseUrl` и дополнительные заголовки. Проверить, что AES-GCM (`javax.crypto`) и запуск
    `/usr/bin/security` работают в native. Замерить размер образа и старт. Раннер удалить; итог
    записать в ADR-011. Если SDK не проходит — переключиться на запасной клиент.
+   *Итог:* `openai-java` 5.8.0 в каталоге версий (в модули подключится в шаге 7). Все проверки
+   зелёные на JVM и в native, включая AES-GCM и Keychain через `/usr/bin/security`. Свой
+   `reflect-config.json` SDK неполон (native падает на `putAdditionalProperty`) и раздувает образ
+   на 114 МБ, поэтому шаг 7: исключить его через `--exclude-config` и положить в модуль
+   `reachability-metadata.json` от tracing-агента на WireMock-тестах; так образ +9 МБ, старт не
+   изменился. Kotlin всего приложения — 2.4.21. Подробности —
+   [ADR-011](adr/ADR-011-custom-providers-and-secrets.md), раздел 4.
 3. **Ядро: `ProviderId` вместо `LlmProvider`.** Чистый рефакторинг без нового поведения:
    `model/ProviderId` (value object, slug `[a-z0-9-]{1,32}`), `model/ProviderKind`;
    `LlmProvider` заменяется в `ChatRequest`, `SessionInfo`, `ProviderState`, `ProviderInfo` и
@@ -97,7 +104,9 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    `providers.json` и встроенных `env`-экземпляров, пересобирает экземпляр при изменении и
    закрывает старый клиент после завершения его хода. ArchUnit: модули адаптеров по-прежнему
    видят только ядро. Live-тесты Ollama и Anthropic зелёные без изменений.
-7. **Модуль `harness-adapter:openai`.** `OpenAiCompatibleFactory`, чат со стримингом и native
+7. **Модуль `harness-adapter:openai`.** Подключение `openai-java` и native-метаданные по итогу
+   шага 2 (`--exclude-config` для файла SDK, свой `reachability-metadata.json`, native smoke с
+   инструментами); `OpenAiCompatibleFactory`, чат со стримингом и native
    tool calling (сборка `tool_calls` по индексам, валидация JSON аргументов, как в
    `ToolInputValidator` Anthropic), `reasoning_content` → thinking, `reasoning_effort`,
    `max_completion_tokens`/`max_tokens` по шаблону, отмена хода, перевод ошибок (401 → «неверный
