@@ -15,6 +15,7 @@ import dev.localllm.harness.application.dto.command.CancelTurnCommand;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
 import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
+import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
@@ -31,11 +32,13 @@ import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
 import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
+import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.query.SessionHistoryCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
+import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -47,6 +50,7 @@ import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.dto.result.ToolCallResult;
 import dev.localllm.harness.application.dto.result.ToolSummaryResult;
+import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.PromptMode;
@@ -62,6 +66,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProjectInitResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.PurgeResult;
@@ -601,6 +606,60 @@ public interface RpcMapper {
    * @return protocol record
    */
   SavedAnswerDto toSavedAnswerDto(SavedAnswerResult saved);
+
+  /**
+   * Builds the command that writes the project rules.
+   *
+   * @param state conversation of the client
+   * @return init command
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "provider", source = "provider")
+  @Mapping(target = "model", source = "model")
+  @Mapping(target = "thinkingEnabled", source = "thinkingEnabled")
+  @Mapping(target = "toolsSupported", source = "toolsSupported")
+  InitProjectCommand toInitProjectCommand(SessionState state);
+
+  /**
+   * Asks for the rules file of the project of the conversation.
+   *
+   * @param state conversation of the client
+   * @return criteria with its working directory
+   */
+  LocateProjectRulesCriteria toLocateProjectRulesCriteria(SessionState state);
+
+  /**
+   * Describes the agent turn started by {@code project.init}.
+   *
+   * @param turnId id of the turn
+   * @param file project rules file
+   * @return protocol record
+   */
+  @Mapping(target = "turnId", source = "turnId")
+  @Mapping(target = "outcome", constant = "agent_turn")
+  @Mapping(target = "path", source = "file")
+  ProjectInitResult toProjectInitResult(String turnId, Path file);
+
+  /**
+   * Describes {@code project.init} done without a turn.
+   *
+   * @param result outcome of the use case
+   * @return protocol record
+   */
+  @Mapping(target = "turnId", ignore = true)
+  @Mapping(target = "path", source = "file")
+  ProjectInitResult toProjectInitResult(InitProjectResult result);
+
+  /**
+   * Names an init outcome on the wire.
+   *
+   * @param outcome outcome
+   * @return lowercase name
+   */
+  default String toWireName(InitOutcome outcome) {
+    return outcome.name().toLowerCase(Locale.ROOT);
+  }
 
   /**
    * Converts an exported session.

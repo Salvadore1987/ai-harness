@@ -1,6 +1,7 @@
 package dev.localllm.harness.infrastructure.out.instructions;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,11 +51,31 @@ public class FileInstructionsAdapter implements InstructionsPort {
   public List<InstructionSource> load(Path workingDirectory) {
     List<InstructionSource> sources = new ArrayList<>(2);
     read(InstructionScope.GLOBAL, globalFile).ifPresent(sources::add);
-    Path directory = normalize(workingDirectory);
-    if (!directory.equals(home) && !directory.equals(chatsDirectory)) {
-      read(InstructionScope.PROJECT, directory.resolve(FILE_NAME)).ifPresent(sources::add);
-    }
+    projectFile(workingDirectory)
+        .flatMap(file -> read(InstructionScope.PROJECT, file))
+        .ifPresent(sources::add);
     return sources;
+  }
+
+  @Override
+  public Optional<Path> projectFile(Path workingDirectory) {
+    Path directory = normalize(workingDirectory);
+    return directory.equals(home) || directory.equals(chatsDirectory)
+        ? Optional.empty() : Optional.of(directory.resolve(FILE_NAME));
+  }
+
+  @Override
+  public boolean exists(Path file) {
+    return Files.isRegularFile(file);
+  }
+
+  @Override
+  public void write(Path file, String text) {
+    try {
+      Files.writeString(file, text, StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      throw new UncheckedIOException("Cannot write " + file + ": " + e.getMessage(), e);
+    }
   }
 
   private static Optional<InstructionSource> read(InstructionScope scope, Path file) {

@@ -22,6 +22,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ModelStopParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSwitchParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.PrefixParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProjectInitResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSwitchParams;
@@ -115,6 +116,7 @@ public class NativeHintsConfig {
         RunningModelListResult.class, SavedAnswerDto.class, SessionDirectoryParams.class,
         SessionDeleteParams.class, SessionDeleteResult.class, SessionExportParams.class,
         SessionExportResult.class,
+        ProjectInitResult.class,
         SessionHistoryParams.class, SessionHistoryResult.class, SessionListResult.class,
         SessionResumeParams.class, SessionStartParams.class, SessionSummaryDto.class,
         StoppedModelDto.class, ThinkingResult.class, ThinkingToggleParams.class, ToolCallDto.class,

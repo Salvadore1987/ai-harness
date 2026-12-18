@@ -20,7 +20,9 @@ import dev.localllm.harness.adapter.ollama.OllamaChatAdapter;
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties.ToolCallModeType;
 import dev.localllm.harness.adapter.ollama.fixture.OllamaTestProperties;
 import dev.localllm.harness.adapter.ollama.fixture.OllamaTestSupport;
+import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
+import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -30,8 +32,9 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -39,12 +42,15 @@ import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.InitProjectService;
+import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
+import dev.localllm.harness.infrastructure.out.instructions.FileInstructionsAdapter;
 import dev.localllm.harness.infrastructure.out.mcp.McpConnector;
 import dev.localllm.harness.infrastructure.out.mcp.McpStartupReporter;
 import dev.localllm.harness.infrastructure.out.mcp.McpTestSupport;
@@ -153,6 +159,32 @@ class AgentLiveIT {
     assertThat(output.toolCalls()).extracting(ToolCall::name).contains("mcp__echo__echo");
     assertThat(output.toolResults())
         .anyMatch(toolResult -> toolResult.output().equals("echo: привет\n\ndone"));
+  }
+
+  @Test
+  void init_SmallProject_WritesInitMdWithBuildCommands() throws IOException {
+    // Arrange
+    writeCalc();
+    Files.writeString(cwd.resolve("build.gradle.kts"), "plugins { java }\n");
+    Files.writeString(cwd.resolve("README.md"), "# Calc\n\nСборка: ./gradlew build\n");
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    FileInstructionsAdapter instructions =
+        new FileInstructionsAdapter(TestProperties.create(cwd.resolve("home"), false));
+    InitProjectService service = new InitProjectService(instructions,
+        new LocateProjectRulesQueryService(instructions),
+        service(OllamaTestSupport.chatAdapter(BASE_URL), output),
+        Mappers.getMapper(TurnApplicationMapper.class));
+
+    // Act
+    InitProjectResult result = service.execute(new InitProjectCommand(SessionId.newId(), cwd,
+        LlmProvider.OLLAMA, OllamaTestSupport.MODEL, false, true));
+
+    // Assert
+    TurnResult turn = result.turn();
+    assertThat(turn).isNotNull();
+    report("init", turn, output);
+    assertThat(result.outcome()).isEqualTo(InitOutcome.AGENT_TURN);
+    assertThat(Files.readString(cwd.resolve("INIT.md"))).contains("gradlew");
   }
 
   private AgentLoopService service(OllamaChatAdapter chatAdapter,

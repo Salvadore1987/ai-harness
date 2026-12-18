@@ -11,17 +11,19 @@ import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
-import dev.localllm.harness.application.port.in.GetContextUsageQuery;
+import dev.localllm.harness.application.port.in.DeleteSessionUseCase;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
+import dev.localllm.harness.application.port.in.GetContextUsageQuery;
 import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
+import dev.localllm.harness.application.port.in.InitProjectUseCase;
 import dev.localllm.harness.application.port.in.ListInstructionsQuery;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.ListRunningModelsQuery;
 import dev.localllm.harness.application.port.in.ListSessionsQuery;
-import dev.localllm.harness.application.port.in.DeleteSessionUseCase;
-import dev.localllm.harness.application.port.in.PurgeSessionsUseCase;
 import dev.localllm.harness.application.port.in.ListToolsQuery;
+import dev.localllm.harness.application.port.in.LocateProjectRulesQuery;
+import dev.localllm.harness.application.port.in.PurgeSessionsUseCase;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
@@ -49,17 +51,19 @@ import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
-import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.DeleteSessionService;
 import dev.localllm.harness.application.service.ExportSessionService;
+import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
+import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.ListInstructionsQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
-import dev.localllm.harness.application.service.DeleteSessionService;
-import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
+import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
+import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
 import dev.localllm.harness.application.service.SendMessageService;
@@ -67,8 +71,8 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
-import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.SwitchProviderService;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
@@ -139,6 +143,34 @@ public class BeanConfig {
   public ListInstructionsQuery listInstructionsQuery(
       SystemPromptBuilder systemPromptBuilder, TurnApplicationMapper mapper) {
     return new ListInstructionsQueryService(systemPromptBuilder, mapper);
+  }
+
+  /**
+   * Finds the rules file of a project before {@code /init}.
+   *
+   * @param instructionsPort knows where rules files are
+   * @return the query
+   */
+  @Bean
+  public LocateProjectRulesQuery locateProjectRulesQuery(InstructionsPort instructionsPort) {
+    return new LocateProjectRulesQueryService(instructionsPort);
+  }
+
+  /**
+   * Writes the project rules: an agent turn, or a template for a model without tools.
+   *
+   * @param instructionsPort checks and writes the rules file
+   * @param locateProjectRulesQuery finds the rules file of the project
+   * @param runAgentTurnUseCase runs the turn that studies the project
+   * @param mapper builds the agent command and the result
+   * @return the use case
+   */
+  @Bean
+  public InitProjectUseCase initProjectUseCase(InstructionsPort instructionsPort,
+      LocateProjectRulesQuery locateProjectRulesQuery, RunAgentTurnUseCase runAgentTurnUseCase,
+      TurnApplicationMapper mapper) {
+    return new InitProjectService(instructionsPort, locateProjectRulesQuery, runAgentTurnUseCase,
+        mapper);
   }
 
   /**

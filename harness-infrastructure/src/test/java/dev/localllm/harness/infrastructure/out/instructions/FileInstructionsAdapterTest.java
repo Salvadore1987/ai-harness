@@ -82,6 +82,35 @@ class FileInstructionsAdapterTest {
     assertThat(sources).isEmpty();
   }
 
+  @Test
+  void projectFile_ProjectHomeAndChats_OnlyProjectHasOne() {
+    // Arrange
+    Path home = root.resolve("home");
+    FileInstructionsAdapter adapter = adapter(home);
+
+    // Act & Assert
+    assertThat(adapter.projectFile(root.resolve("project/./")))
+        .contains(root.resolve("project/INIT.md"));
+    assertThat(adapter.projectFile(home)).isEmpty();
+    assertThat(adapter.projectFile(home.resolve("chats"))).isEmpty();
+  }
+
+  @Test
+  void write_NewFile_CreatesItAsUtf8() throws IOException {
+    // Arrange
+    Path project = Files.createDirectories(root.resolve("project"));
+    Path file = project.resolve("INIT.md");
+    FileInstructionsAdapter adapter = adapter(root.resolve("home"));
+
+    // Act
+    adapter.write(file, "# Проект\n");
+
+    // Assert
+    assertThat(adapter.exists(file)).isTrue();
+    assertThat(Files.readString(file, StandardCharsets.UTF_8)).isEqualTo("# Проект\n");
+    assertThat(adapter.exists(project)).isFalse();
+  }
+
   private static FileInstructionsAdapter adapter(Path home) {
     return new FileInstructionsAdapter(TestProperties.create(home, false));
   }

@@ -8,6 +8,7 @@ import dev.localllm.harness.application.dto.command.CompactSessionCommand;
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
+import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.command.SaveAnswerCommand;
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
@@ -61,6 +62,20 @@ public interface ReplCliMapper {
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
   RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text);
+
+  /**
+   * Builds the command that writes the project rules.
+   *
+   * @param session CLI state
+   * @return init command
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "provider", source = "provider")
+  @Mapping(target = "model", source = "model")
+  @Mapping(target = "thinkingEnabled", source = "thinkingEnabled")
+  @Mapping(target = "toolsSupported", source = "toolsSupported")
+  InitProjectCommand toInitProjectCommand(SessionState session);
 
   /**
    * Builds the command that cancels the running turn.

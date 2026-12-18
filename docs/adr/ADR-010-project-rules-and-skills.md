@@ -89,8 +89,14 @@
   разделами и сообщает, что их нужно заполнить. Существующий файл в этом случае не меняется.
 - В чате (сессия без проекта) — `InitRequiresProjectException` (код `200003`).
   `/init --global` печатает путь глобального `INIT.md` для ручной правки.
-- RPC: `project.init {}` → `{turnId}`; дальше идут обычные уведомления хода, desktop
-  показывает его как ответ в ленте.
+- Ход — обычный ход сессии: запрос начинается с `/init — ` и остаётся в истории, как и
+  ответ модели. Новая сессия получает такой же заголовок.
+- Файл проекта находит `LocateProjectRulesQuery`; он же отказывает в чате до начала хода.
+- RPC: `project.init {}` → `{turnId, outcome, path}`. С инструментами `outcome` =
+  `agent_turn`, ход стартует после ответа, дальше идут обычные уведомления хода, desktop
+  показывает его как ответ в ленте. Без инструментов шаблон создаётся сразу: `turnId` =
+  `null`, `outcome` — `template_created` или `file_kept`. Пока идёт другой ход, вызов
+  отклоняется (`200002`).
 
 ### 4. Skills
 
@@ -158,7 +164,8 @@ description: Пишет ADR в формате проекта. Используй
 - `AgentLoopService` больше не собирает промпт сам; `SendMessageService` впервые отправляет
   системное сообщение в режиме `chat`.
 - Новые порты `InstructionsPort`, `SkillCatalogPort`, сценарии `InitProjectUseCase`,
-  `ListSkillsQuery`, `LoadSkillQuery`, инструмент `SkillTools`, RPC `project.init`,
+  `LocateProjectRulesQuery`, `ListSkillsQuery`, `LoadSkillQuery`, инструмент `SkillTools`,
+  RPC `project.init`,
   `skills.list`, поле `turn.send.skill`.
 - Зависимость `jackson-dataformat-yaml`; в `NativeHintsConfig` — `SkillTools`, DTO и
   проверка разбора YAML в смоук-тесте native.

@@ -39,14 +39,16 @@ import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.DeleteSessionService;
-import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.ExportSessionService;
+import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
+import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
+import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
@@ -55,8 +57,8 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
-import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.SwitchProviderService;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.TestProperties;
@@ -70,6 +72,7 @@ import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcFallbackErrorHandl
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcLlmErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcModelErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProtocolErrorHandler;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProjectErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcSessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcEnvelopeMapper;
@@ -83,6 +86,7 @@ import dev.localllm.harness.infrastructure.in.rpc.method.ModelListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ModelRunningMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ModelStopMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ModelSwitchMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ProjectInitMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ProviderListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ProviderSwitchMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.SessionCompactMethod;
@@ -99,8 +103,8 @@ import dev.localllm.harness.infrastructure.in.rpc.method.ToolsListMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.TurnCancelMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.TurnSendMethod;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
-import dev.localllm.harness.infrastructure.out.mcp.McpStartupReporter;
 import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
+import dev.localllm.harness.infrastructure.out.mcp.McpStartupReporter;
 
 /**
  * RPC adapter wired to the real application services over in-memory port fakes.
@@ -122,7 +126,7 @@ final class RpcTestContext {
   final RpcErrorReporter errorReporter = new RpcErrorReporter(
       List.of(new RpcProtocolErrorHandler(), new RpcLlmErrorHandler(), new RpcModelErrorHandler(),
           new RpcSessionErrorHandler(), new RpcAgentErrorHandler(), new RpcProviderErrorHandler(),
-          new RpcFallbackErrorHandler()),
+          new RpcProjectErrorHandler(), new RpcFallbackErrorHandler()),
       envelopes);
   final FakeProviderCatalogPort providers;
   final FakeModelCatalogPort models =
@@ -156,6 +160,13 @@ final class RpcTestContext {
       new SystemPromptBuilder(instructions, new PromptPolicy(8000));
   private final TurnCancellation cancellation = new TurnCancellation();
   private final SessionRegistrar registrar = new SessionRegistrar(catalog, Clock.systemUTC());
+  private final AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel,
+      tools, turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
+      applicationMapper);
+  private final LocateProjectRulesQueryService locateRules =
+      new LocateProjectRulesQueryService(instructions);
+  private final InitProjectService initProject =
+      new InitProjectService(instructions, locateRules, agent, applicationMapper);
   private @Nullable RpcTurns turns;
   private @Nullable RpcDispatcher dispatcher;
   private int nextId = 100;
@@ -181,8 +192,7 @@ final class RpcTestContext {
       current = new RpcTurns(connection,
           new SendMessageService(conversation, registrar, chatModel, turnOutput, compactor,
               promptBuilder, applicationMapper),
-          new AgentLoopService(conversation, registrar, chatModel, tools, turnOutput, compactor,
-              promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper),
+          agent, initProject,
           new CancelTurnService(chatModel, cancellation),
           new FileMentionExpander(), turnOutput, notifier, notificationMapper, errorReporter,
           mapper);
@@ -212,6 +222,7 @@ final class RpcTestContext {
             new RpcMcpStatusListener(notifier, notificationMapper)),
         new ShutdownMethod(turns()),
         new TurnSendMethod(turns(), mapper),
+        new ProjectInitMethod(connection, turns(), locateRules, initProject, mapper),
         new TurnCancelMethod(turns(), mapper),
         new SessionStartMethod(start, switchProvider, settings, connection, mapper),
         new SessionResumeMethod(new ResumeSessionService(catalog, providers, applicationMapper),

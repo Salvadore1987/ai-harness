@@ -7,13 +7,17 @@ import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import dev.localllm.harness.application.dto.command.InitProjectCommand;
+import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
+import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
-import dev.localllm.harness.application.dto.result.HistoryMessageResult;
-import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
+import dev.localllm.harness.application.dto.result.HistoryMessageResult;
+import dev.localllm.harness.application.dto.result.InitProjectResult;
+import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -31,6 +35,7 @@ import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.ModelCapability;
@@ -213,6 +218,43 @@ public interface TurnApplicationMapper {
   @Mapping(target = "file", source = "file")
   @Mapping(target = "characters", source = "characters")
   SavedAnswerResult toSavedAnswerResult(Path file, int characters);
+
+  /**
+   * Builds the agent turn that studies the project.
+   *
+   * @param command init request with the session and the model
+   * @param text request to the model
+   * @return agent turn command
+   */
+  @Mapping(target = "sessionId", source = "command.sessionId")
+  @Mapping(target = "workingDirectory", source = "command.workingDirectory")
+  @Mapping(target = "provider", source = "command.provider")
+  @Mapping(target = "model", source = "command.model")
+  @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
+  @Mapping(target = "text", source = "text")
+  RunAgentTurnCommand toRunAgentTurnCommand(InitProjectCommand command, String text);
+
+  /**
+   * Asks for the rules file of the project being initialized.
+   *
+   * @param command init request
+   * @return criteria with the project directory
+   */
+  LocateProjectRulesCriteria toLocateProjectRulesCriteria(InitProjectCommand command);
+
+  /**
+   * Describes the outcome of {@code /init}.
+   *
+   * @param outcome what was done
+   * @param file project rules file
+   * @param turn agent turn, {@code null} if none ran
+   * @return init result
+   */
+  @Mapping(target = "outcome", source = "outcome")
+  @Mapping(target = "file", source = "file")
+  @Mapping(target = "turn", source = "turn")
+  InitProjectResult toInitProjectResult(
+      InitOutcome outcome, Path file, @Nullable TurnResult turn);
 
   /**
    * Describes an exported session.

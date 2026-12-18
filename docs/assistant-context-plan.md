@@ -84,7 +84,7 @@ SystemPromptBuilder (application)
 | Модель без инструментов | `/init` создаёт шаблон `INIT.md` с разделами для ручного заполнения и сообщает об этом | Команда работает с любой моделью |
 | `/init` в чате | Ошибка «`/init` — только в проекте»; глобальный `INIT.md` правится вручную (`/init --global` открывает путь) | У чатов нет проекта |
 | `/init` в режиме `chat` проекта | Ход выполняется в `agent` независимо от текущего режима, режим сессии не меняется | Без инструментов изучить проект нельзя |
-| Протокол | `project.init {}` → `{turnId}`, поток — обычные уведомления хода | Desktop показывает ход как обычный ответ |
+| Протокол | `project.init {}` → `{turnId, outcome, path}`, поток — обычные уведомления хода; без инструментов `turnId = null` | Desktop показывает ход как обычный ответ |
 | Видимость | `context.usage`: `instructions: {scope, path, chars, truncated}[]` и `sections: {kind, tokens}[]`; `/init status` и `/context` в CLI | Пользователь видит, какие правила действуют и сколько окна они занимают |
 
 ### Skills
@@ -122,7 +122,7 @@ SystemPromptBuilder (application)
 | `memory.list` / `add` / `update` / `delete` | `{cwd?}` → `{entries}`; `{text, scope}` → `MemoryEntry`; `{id, text}` → `MemoryEntry`; `{id}` → `{id}` |
 | `memory.toggle` | `{enabled}` → `{enabled}` |
 | `memory.export` | `{cwd?, path?}` → `{markdown, path \| null}` |
-| `project.init` | `{}` → `{turnId}` |
+| `project.init` | `{}` → `{turnId \| null, outcome, path}` |
 | `skills.list` | `{cwd?}` → `{skills}` |
 | `turn.send` | + `skill?: string` |
 | уведомление `memory.changed` | `{entry, action: 'saved' \| 'forgotten'}` |
@@ -167,14 +167,16 @@ frontmatter, кроме `name` и `description` (читаются, но игно
    - ✅ Тесты: порядок разделов, обрезка, чат без проектного `INIT.md`, правка файла
      видна со следующего хода, адаптер файлов, CLI и RPC.
 
-3. [ ] **Команда `/init` (Java, CLI, RPC).**
-   - [ ] `InitProjectUseCase`, `InitProjectCommand`, `InitProjectService`: ход агента со
+3. ✅ **Команда `/init` (Java, CLI, RPC).**
+   - ✅ `InitProjectUseCase`, `InitProjectCommand`, `InitProjectService`: ход агента со
      встроенным промптом (создать или дополнить `INIT.md`) независимо от режима сессии;
-     шаблон для модели без инструментов; ошибка в чате.
-   - [ ] CLI: `/init`, `/init --global` (путь глобального файла), автодополнение;
-     RPC `project.init`.
-   - [ ] Тесты: фейковая модель пишет `INIT.md`; шаблон без инструментов; существующий файл
-     дополняется; live-тест с Ollama (`@Tag("live")`).
+     шаблон для модели без инструментов; ошибка в чате (`200003`). Файл проекта находит
+     `LocateProjectRulesQuery`, чтобы RPC отказывал в чате до начала хода.
+   - ✅ CLI: `/init`, `/init --global` (путь глобального файла), автодополнение имени команды;
+     RPC `project.init` → `{turnId | null, outcome, path}`.
+   - ✅ Тесты: фейковая модель получает запрос на `INIT.md`; шаблон без инструментов;
+     существующий файл дополняется и не перезаписывается шаблоном; отказ в чате; CLI и RPC;
+     live-тест с Ollama (`@Tag("live")`).
 
 4. [ ] **Хранилище памяти и ручное управление (Java, CLI, RPC).**
    - [ ] Application: `MemoryEntry`, `MemoryScope`, `MemoryPort`; `AddMemoryUseCase`,

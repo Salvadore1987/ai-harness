@@ -31,16 +31,18 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
-import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.ListInstructionsQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
+import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
@@ -49,8 +51,8 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
-import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.SwitchProviderService;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.TestProperties;
@@ -64,6 +66,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.LlmErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ModelErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
+import dev.localllm.harness.infrastructure.in.cli.handlers.ProjectErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
@@ -105,7 +108,7 @@ final class CliTestContext {
   final CliErrorReporter reporter = new CliErrorReporter(
       List.of(new LlmErrorHandler(), new ModelErrorHandler(), new SessionErrorHandler(),
           new ToolErrorHandler(), new AnswerErrorHandler(), new ProviderErrorHandler(),
-          new ExportErrorHandler(), new FallbackErrorHandler()),
+          new ExportErrorHandler(), new ProjectErrorHandler(), new FallbackErrorHandler()),
       terminal.terminal());
   final HarnessProperties properties =
       TestProperties.create(Path.of("build/harness-home"), false);
@@ -141,8 +144,8 @@ final class CliTestContext {
 
   ProjectSlashCommands projectCommands() {
     return new ProjectSlashCommands(
-        new ListInstructionsQueryService(promptBuilder, applicationMapper), mapper,
-        terminal.terminal());
+        new ListInstructionsQueryService(promptBuilder, applicationMapper), turnExecutor(),
+        mapper, properties, terminal.terminal());
   }
 
   ProviderSlashCommands providerCommands() {
@@ -197,11 +200,15 @@ final class CliTestContext {
   }
 
   TurnExecutor turnExecutor() {
+    AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel, tools,
+        output, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
+        applicationMapper);
     return new TurnExecutor(
         new SendMessageService(conversation, registrar, chatModel, output, compactor,
             promptBuilder, applicationMapper),
-        new AgentLoopService(conversation, registrar, chatModel, tools, output, compactor,
-            promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper),
+        agent,
+        new InitProjectService(instructions, new LocateProjectRulesQueryService(instructions),
+            agent, applicationMapper),
         new CancelTurnService(chatModel, cancellation),
         mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }

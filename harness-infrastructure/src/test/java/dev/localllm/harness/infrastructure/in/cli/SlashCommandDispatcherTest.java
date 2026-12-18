@@ -8,9 +8,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.model.ChatChunk;
+import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.Role;
@@ -157,12 +159,76 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
-  void dispatch_InitWithoutStatus_PrintsUsage() {
+  void dispatch_InitWithUnknownArgument_PrintsUsage() {
+    // Act
+    dispatcher.dispatch("/init all", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Формат: /init [status | --global]");
+    assertThat(context.chatModel.requests()).isEmpty();
+  }
+
+  @Test
+  void dispatch_InitInChatMode_RunsAgentTurnThatWritesRules() {
+    // Arrange
+    context.chatModel.respondWith(new ChatChunk.Content("Записал INIT.md"));
+
     // Act
     dispatcher.dispatch("/init", session);
 
     // Assert
-    assertThat(context.terminal.plainText()).contains("Формат: /init status");
+    ChatRequest request = context.chatModel.requests().getFirst();
+    assertThat(request.tools()).isNotEmpty();
+    assertThat(request.messages().getLast().content())
+        .startsWith("/init — study this project and write its rules file /work/project/INIT.md");
+    assertThat(session.getMode()).isEqualTo(SessionMode.CHAT);
+    assertThat(context.output.content()).containsExactly("Записал INIT.md");
+    assertThat(context.terminal.plainText()).contains("Правила проекта: /work/project/INIT.md");
+  }
+
+  @Test
+  void dispatch_InitWithModelWithoutTools_CreatesTemplate() {
+    // Arrange
+    dispatcher.dispatch("/model codellama:7b-instruct", session);
+
+    // Act
+    dispatcher.dispatch("/init", session);
+
+    // Assert
+    assertThat(context.chatModel.requests()).isEmpty();
+    assertThat(context.instructions.written().get(CliTestContext.CWD.resolve("INIT.md")))
+        .startsWith("# Проект");
+    assertThat(context.terminal.plainText())
+        .contains("создан шаблон /work/project/INIT.md");
+  }
+
+  @Test
+  void dispatch_InitInChat_ExplainsThatRulesNeedAProject() {
+    // Arrange
+    SessionState chat = new SessionState(FakeModelCatalogPort.QWEN.name(), true,
+        FakeInstructionsPort.CHATS);
+    chat.startNew(SessionId.newId());
+
+    // Act
+    dispatcher.dispatch("/init", chat);
+
+    // Assert
+    assertThat(context.chatModel.requests()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("/init работает в папке проекта");
+  }
+
+  @Test
+  void dispatch_InitGlobal_PrintsGlobalFileWithSize() {
+    // Arrange
+    context.instructions.withGlobal("Отвечай кратко.");
+
+    // Act
+    dispatcher.dispatch("/init --global", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .containsPattern("Общие правила для всех сессий и чатов: /\\S+/build/harness-home/INIT.md")
+        .contains("15 симв.");
   }
 
   @Test
