@@ -1,12 +1,36 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ANSWER, NOTE_DONE, NOTE_PATH, THOUGHT } from './fake-ollama';
+import type { Page } from '@playwright/test';
+import {
+  ANSWER,
+  INIT_DONE,
+  INIT_RULE,
+  NOTE_DONE,
+  NOTE_PATH,
+  THOUGHT,
+  type FakeOllama,
+} from './fake-ollama';
 import { expect, harnessBuilt, HARNESS_BIN, test } from './app';
 
 test.skip(
   !harnessBuilt,
   `Native harness not built at ${HARNESS_BIN}: ./gradlew :harness-bootstrap:nativeCompile`,
 );
+
+/** Sends a message and waits until the composer takes the next one. */
+async function send(page: Page, text: string): Promise<void> {
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill(text);
+  await message.press('Enter');
+  await expect(page.getByRole('button', { name: 'Отправить' })).toBeVisible();
+}
+
+/** System message of the latest request to the model. */
+function systemPrompt(ollama: FakeOllama): string {
+  const first = ollama.chats.at(-1)?.messages?.[0];
+  return first?.role === 'system' ? (first.content ?? '') : '';
+}
 
 test('opens the project and streams an answer with thinking', async ({ launch, ollama }) => {
   // Arrange
@@ -221,6 +245,94 @@ test('shows the project rules in the context and calls a project skill from the 
   expect(request[0]?.content).toContain('Отвечай кратко.');
   expect(request.at(-1)?.content).toContain('Проверь стиль кода по чек-листу.');
   expect(request.at(-1)?.content).toContain('src/main');
+});
+
+test('a remembered fact reaches new sessions, a project fact stays out of chats', async ({
+  launch,
+  ollama,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  await send(page, '/remember Пользователя зовут Тестер');
+  await expect(page.getByText(/^Запомнено \[\w+\]: Пользователя зовут Тестер$/)).toBeVisible();
+  await send(page, '/remember --project Сборка: make e2e');
+  await expect(page.getByText(/^Запомнено \[\w+\]: Сборка: make e2e$/)).toBeVisible();
+
+  // Act
+  await page.getByRole('button', { name: 'Новый чат' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Новый чат');
+  await send(page, 'Привет из чата');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const chat = systemPrompt(ollama);
+  await page.getByRole('button', { name: 'Новая сессия в project' }).click();
+  await expect(page.getByText(ANSWER)).toHaveCount(0);
+  await send(page, 'Привет из проекта');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const project = systemPrompt(ollama);
+
+  // Assert
+  expect(chat).toContain('Пользователя зовут Тестер');
+  expect(chat).not.toContain('make e2e');
+  expect(project).toContain('Пользователя зовут Тестер');
+  expect(project).toContain('Сборка: make e2e');
+});
+
+test('keeps the memory switch of a session after a restart and resume', async ({
+  launch,
+  ollama,
+}) => {
+  // Arrange
+  const first = await launch();
+  await send(first.page, 'Первый вопрос');
+  await expect(first.page.getByText(ANSWER)).toBeVisible();
+  const memorySwitch = (page: Page) =>
+    page.getByRole('main').getByRole('switch', { name: 'Память' });
+  await memorySwitch(first.page).click();
+  await expect(memorySwitch(first.page)).toHaveAttribute('aria-checked', 'false');
+  await first.app.close();
+
+  // Act
+  const { page } = await launch();
+  await page
+    .getByRole('group', { name: 'Сессии project' })
+    .getByRole('button', { name: 'Первый вопрос', exact: true })
+    .click({ timeout: 30_000 });
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  await send(page, 'Второй вопрос');
+  await expect(page.getByText(ANSWER)).toHaveCount(2);
+
+  // Assert
+  await expect(memorySwitch(page)).toHaveAttribute('aria-checked', 'false');
+  const tools = (ollama.chats.at(-1)?.tools ?? []).map((tool) => tool.function.name);
+  expect(tools).not.toContain('memory_save');
+  expect(systemPrompt(ollama)).not.toContain('memory_save');
+});
+
+test('/init writes INIT.md and its rule reaches the next request', async ({
+  launch,
+  ollama,
+  project,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+
+  // Act
+  await send(page, '/init');
+  await expect(page.getByText(INIT_DONE)).toBeVisible();
+  await send(page, 'Привет');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+
+  // Assert
+  expect(await readFile(join(project, 'INIT.md'), 'utf-8')).toContain(INIT_RULE);
+  await expect(panel.getByRole('list', { name: 'Файлы правил' })).toContainText('Проект');
+  expect(systemPrompt(ollama)).toContain(INIT_RULE);
+  await expect(
+    page
+      .getByRole('article')
+      .first()
+      .getByRole('button', { name: /write_file/ }),
+  ).toBeVisible();
 });
 
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {
