@@ -11,9 +11,12 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.NullValueCheckStrategy;
 
+import dev.localllm.harness.application.dto.command.AddMemoryCommand;
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
+import dev.localllm.harness.application.dto.command.DeleteMemoryCommand;
 import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
+import dev.localllm.harness.application.dto.command.ExportMemoryCommand;
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
 import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
@@ -26,7 +29,9 @@ import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
+import dev.localllm.harness.application.dto.command.UpdateMemoryCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
+import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
 import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
@@ -36,9 +41,11 @@ import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.query.SessionHistoryCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
+import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -53,6 +60,7 @@ import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
@@ -64,6 +72,10 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryDeleteResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryEntryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryExportResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProjectInitResult;
@@ -606,6 +618,136 @@ public interface RpcMapper {
    * @return protocol record
    */
   SavedAnswerDto toSavedAnswerDto(SavedAnswerResult saved);
+
+  /**
+   * Asks for the memory of a session, or the whole memory.
+   *
+   * @param workingDirectory directory of the session; {@code null} for the whole memory
+   * @return criteria
+   */
+  default ListMemoryCriteria toListMemoryCriteria(@Nullable Path workingDirectory) {
+    return new ListMemoryCriteria(workingDirectory);
+  }
+
+  /**
+   * Builds the command that saves a fact.
+   *
+   * @param scope who sees it
+   * @param workingDirectory directory of the session
+   * @param text the fact
+   * @return add command
+   */
+  @Mapping(target = "scope", source = "scope")
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "text", source = "text")
+  AddMemoryCommand toAddMemoryCommand(MemoryScope scope, Path workingDirectory, String text);
+
+  /**
+   * Builds the command that changes an entry.
+   *
+   * @param reference full or short id
+   * @param text new text
+   * @return update command
+   */
+  @Mapping(target = "reference", source = "reference")
+  @Mapping(target = "text", source = "text")
+  UpdateMemoryCommand toUpdateMemoryCommand(String reference, String text);
+
+  /**
+   * Builds the command that removes an entry.
+   *
+   * @param reference full or short id
+   * @return delete command
+   */
+  @Mapping(target = "reference", source = "reference")
+  DeleteMemoryCommand toDeleteMemoryCommand(String reference);
+
+  /**
+   * Builds the command that exports the memory.
+   *
+   * @param workingDirectory directory of a session; {@code null} for the whole memory
+   * @param baseDirectory directory a relative path is resolved against
+   * @param path file to write; {@code null} for none
+   * @return export command
+   */
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "baseDirectory", source = "baseDirectory")
+  @Mapping(target = "path", source = "path")
+  ExportMemoryCommand toExportMemoryCommand(
+      @Nullable Path workingDirectory, Path baseDirectory, @Nullable String path);
+
+  /**
+   * Converts a memory entry.
+   *
+   * @param entry entry
+   * @return protocol record
+   */
+  MemoryEntryDto toMemoryEntryDto(MemoryEntryResult entry);
+
+  /**
+   * Converts the listed memory.
+   *
+   * @param entries entries
+   * @return protocol record
+   */
+  default MemoryListResult toMemoryListResult(List<MemoryEntryResult> entries) {
+    return new MemoryListResult(toMemoryEntryDtos(entries));
+  }
+
+  /**
+   * Converts memory entries.
+   *
+   * @param entries entries
+   * @return protocol records in the same order
+   */
+  List<MemoryEntryDto> toMemoryEntryDtos(List<MemoryEntryResult> entries);
+
+  /**
+   * Describes a removed entry.
+   *
+   * @param entry removed entry
+   * @return protocol record with its full id
+   */
+  MemoryDeleteResult toMemoryDeleteResult(MemoryEntryResult entry);
+
+  /**
+   * Converts exported memory.
+   *
+   * @param exported exported memory
+   * @return protocol record
+   */
+  @Mapping(target = "path", source = "file")
+  MemoryExportResult toMemoryExportResult(ExportedMemoryResult exported);
+
+  /**
+   * Names a memory scope on the wire.
+   *
+   * @param scope scope
+   * @return lowercase name
+   */
+  default String toWireName(MemoryScope scope) {
+    return scope.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Reads a memory scope; absent means global.
+   *
+   * @param name {@code global} or {@code project}
+   * @return scope
+   * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} for another name
+   */
+  default MemoryScope toMemoryScope(@Nullable String name) {
+    if (name == null || name.isBlank()) {
+      return MemoryScope.GLOBAL;
+    }
+    for (MemoryScope scope : MemoryScope.values()) {
+      if (toWireName(scope).equalsIgnoreCase(name.strip())) {
+        return scope;
+      }
+    }
+    throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
+        "Неизвестная область памяти " + name + ". Доступны: global, project", null);
+  }
 
   /**
    * Builds the command that writes the project rules.

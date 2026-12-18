@@ -3,12 +3,15 @@ package dev.localllm.harness.infrastructure.in.cli.mapper;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import dev.localllm.harness.application.dto.command.AddMemoryCommand;
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
+import dev.localllm.harness.application.dto.command.DeleteMemoryCommand;
+import dev.localllm.harness.application.dto.command.ExportMemoryCommand;
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
+import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
-import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.command.SaveAnswerCommand;
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
@@ -19,12 +22,14 @@ import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
 import dev.localllm.harness.application.dto.query.ListInstructionsCriteria;
+import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
 import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
@@ -76,6 +81,48 @@ public interface ReplCliMapper {
   @Mapping(target = "thinkingEnabled", source = "thinkingEnabled")
   @Mapping(target = "toolsSupported", source = "toolsSupported")
   InitProjectCommand toInitProjectCommand(SessionState session);
+
+  /**
+   * Asks for the memory the session sees.
+   *
+   * @param session CLI state with the working directory
+   * @return criteria
+   */
+  ListMemoryCriteria toListMemoryCriteria(SessionState session);
+
+  /**
+   * Builds the command that saves a fact.
+   *
+   * @param session CLI state with the working directory
+   * @param scope who sees the fact
+   * @param text the fact
+   * @return add command
+   */
+  @Mapping(target = "workingDirectory", source = "session.workingDirectory")
+  @Mapping(target = "scope", source = "scope")
+  @Mapping(target = "text", source = "text")
+  AddMemoryCommand toAddMemoryCommand(SessionState session, MemoryScope scope, String text);
+
+  /**
+   * Builds the command that removes a memory entry.
+   *
+   * @param reference full or short id
+   * @return delete command
+   */
+  @Mapping(target = "reference", source = "reference")
+  DeleteMemoryCommand toDeleteMemoryCommand(String reference);
+
+  /**
+   * Builds the command that exports the memory of the session.
+   *
+   * @param session CLI state with the working directory
+   * @param path target file, empty for a generated name
+   * @return export command
+   */
+  @Mapping(target = "workingDirectory", source = "session.workingDirectory")
+  @Mapping(target = "baseDirectory", source = "session.workingDirectory")
+  @Mapping(target = "path", source = "path")
+  ExportMemoryCommand toExportMemoryCommand(SessionState session, String path);
 
   /**
    * Builds the command that cancels the running turn.

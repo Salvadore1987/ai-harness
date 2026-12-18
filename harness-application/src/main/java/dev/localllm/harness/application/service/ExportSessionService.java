@@ -2,14 +2,9 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
-
-import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
@@ -35,9 +30,6 @@ import dev.localllm.harness.application.port.out.TranscriptRendererPort;
  * directory, the file is named {@code session-<date>-<time>.md} in local time.
  */
 public class ExportSessionService implements ExportSessionUseCase {
-
-  private static final DateTimeFormatter FILE_TIMESTAMP =
-      DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT).withZone(ZoneId.systemDefault());
 
   private final SessionCatalogPort sessionCatalogPort;
   private final SessionTranscriptPort sessionTranscriptPort;
@@ -82,7 +74,8 @@ public class ExportSessionService implements ExportSessionUseCase {
     }
     String markdown = transcriptRendererPort.render(
         new SessionTranscript(session, entries, clock.instant()));
-    Path file = target(session.workingDirectory(), command.path());
+    Path file = ExportFiles.target(answerFilePort, session.workingDirectory(), command.path(),
+        "session", clock.instant());
     if (file != null) {
       answerFilePort.write(file, markdown);
     }
@@ -125,14 +118,4 @@ public class ExportSessionService implements ExportSessionUseCase {
         new ChatMessage(Role.ASSISTANT, message.content())));
   }
 
-  private @Nullable Path target(Path workingDirectory, @Nullable String path) {
-    if (path == null) {
-      return null;
-    }
-    Path requested = workingDirectory.resolve(path.strip()).toAbsolutePath().normalize();
-    if (path.isBlank() || answerFilePort.isDirectory(requested)) {
-      return requested.resolve("session-" + FILE_TIMESTAMP.format(clock.instant()) + ".md");
-    }
-    return requested;
-  }
 }

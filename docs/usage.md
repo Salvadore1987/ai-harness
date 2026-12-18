@@ -210,6 +210,11 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 
 `/init status` показывает, какие файлы действуют, `/context` — сколько контекста они занимают.
 
+Короткие факты между сессиями хранит долговременная память
+([README](../README.md#долговременная-память)): `/remember <текст>` — общий факт,
+`/remember --project <текст>` — для этого проекта, `/memory` — список, `/forget <id>` —
+удалить, `/memory export [файл]` — выгрузить в Markdown.
+
 ## 9. Если что-то не работает
 
 | Симптом | Что проверить |

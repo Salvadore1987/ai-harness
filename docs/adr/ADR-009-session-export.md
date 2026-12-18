@@ -93,10 +93,12 @@ hints и проверки; ответы на русском языке, с та�
 
 ### 3. Экспорт памяти
 
-`ExportMemoryQuery` + `MarkdownMemoryAdapter`: разделы «Общая» и по одному на проект, в
-каждом — записи с датой изменения. Точки входа: `/memory export [файл]` и
+`ExportMemoryUseCase` + `MarkdownMemoryAdapter`: разделы «Общая» и по одному на проект, в
+каждом — записи с коротким `id` и датой изменения. Пустая память тоже экспортируется:
+документ сообщает «Записей нет». Точки входа: `/memory export [файл]` и
 `memory.export {cwd?, path?}`. Без `cwd` экспортируется вся память, с `cwd` — общая и память
-этого проекта.
+этого проекта. Относительный путь считается от `cwd`, а без него — от папки соединения.
+Файл без имени называется `memory-<yyyyMMdd>-<HHmmss>.md`.
 
 ### 4. PDF делает desktop
 
@@ -131,7 +133,7 @@ session.pdf`), это описано в `docs/usage.md`.
 
 - Закрыта сквозная задача `/export` из implementation-plan.md; `/record` и `--output` из
   ADR-004 остаются отдельной задачей.
-- Новые сценарии `ExportSessionUseCase` и `ExportMemoryQuery`, порт
+- Новые сценарии `ExportSessionUseCase` и `ExportMemoryUseCase`, порт
   `TranscriptRendererPort`, адаптеры Markdown, RPC `session.export` и `memory.export`.
 - Desktop: печатная страница, IPC `export:markdown` и `export:pdf`, диалог экспорта.
 - Вид PDF зависит от версии Chromium в Electron: при обновлении Electron проверяется e2e

@@ -80,6 +80,15 @@ public record HarnessProperties(
   }
 
   /**
+   * File of the long-term memory shared by every session.
+   *
+   * @return path of {@code memory.jsonl}
+   */
+  public Path memoryFile() {
+    return home.resolve("memory.jsonl");
+  }
+
+  /**
    * Thinking mode defaults.
    *
    * @param enabled whether thinking is requested from models that support it

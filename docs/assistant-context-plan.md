@@ -119,7 +119,7 @@ SystemPromptBuilder (application)
 | `SessionState` | + `memoryEnabled` |
 | `context.usage` | + `sections: {kind, tokens}[]`, `instructions: {scope, path, chars, truncated}[]` |
 | `session.export` | `{sessionId?, path?, includeThinking?, includeTools?, includeMemory?}` → `{markdown, path \| null}` |
-| `memory.list` / `add` / `update` / `delete` | `{cwd?}` → `{entries}`; `{text, scope}` → `MemoryEntry`; `{id, text}` → `MemoryEntry`; `{id}` → `{id}` |
+| `memory.list` / `add` / `update` / `delete` | `{cwd?}` → `{entries}`; `{text, scope?, cwd?}` → `MemoryEntry`; `{id, text}` → `MemoryEntry`; `{id}` → `{id}`. `MemoryEntry`: `{id, shortId, scope, project \| null, text, createdAt, updatedAt}` |
 | `memory.toggle` | `{enabled}` → `{enabled}` |
 | `memory.export` | `{cwd?, path?}` → `{markdown, path \| null}` |
 | `project.init` | `{}` → `{turnId \| null, outcome, path}` |
@@ -178,15 +178,19 @@ frontmatter, кроме `name` и `description` (читаются, но игно
      существующий файл дополняется и не перезаписывается шаблоном; отказ в чате; CLI и RPC;
      live-тест с Ollama (`@Tag("live")`).
 
-4. [ ] **Хранилище памяти и ручное управление (Java, CLI, RPC).**
-   - [ ] Application: `MemoryEntry`, `MemoryScope`, `MemoryPort`; `AddMemoryUseCase`,
-     `UpdateMemoryUseCase`, `DeleteMemoryUseCase`, `ListMemoryQuery`, `ExportMemoryQuery`.
-   - [ ] Infrastructure: `JsonlMemoryAdapter` (надгробия, переписывание, блокировка записи),
-     `MarkdownMemoryAdapter`.
-   - [ ] CLI: `/memory`, `/memory export [файл]`, `/remember [--project] <текст>`,
-     `/forget <id|префикс>`; RPC `memory.list|add|update|delete|export`; обработчики ошибок —
-     в `handlers/`; `NativeHintsConfig`.
-   - [ ] Тесты: адаптер (temp dir, надгробия, битая строка), сервисы, RPC.
+4. ✅ **Хранилище памяти и ручное управление (Java, CLI, RPC).**
+   - ✅ Application: `MemoryEntry`, `MemoryId`, `MemoryScope`, `MemoryPort`,
+     `ProjectDirectoryPort`; `AddMemoryUseCase`, `UpdateMemoryUseCase`,
+     `DeleteMemoryUseCase`, `ListMemoryQuery`, `ExportMemoryUseCase` (пишет файл, поэтому
+     сценарий, а не запрос); общие правила — `MemoryCatalog`.
+   - ✅ Infrastructure: `JsonlMemoryAdapter` (надгробия, переписывание, блокировка через
+     `memory.jsonl.lock`), `MarkdownMemoryAdapter`, `ProjectDirectoryAdapter`.
+   - ✅ CLI: `/memory`, `/memory export [файл]`, `/remember [--project] <текст>`,
+     `/forget <id>` (полный или короткий — последние 8 символов); RPC
+     `memory.list|add|update|delete|export`; обработчики ошибок — в `handlers/`;
+     `NativeHintsConfig`.
+   - ✅ Тесты: адаптер (temp dir, надгробия, битая строка, переписывание, два экземпляра),
+     Markdown, сервисы, CLI, RPC.
 
 5. [ ] **Память в промпте и переключатели (Java, CLI, RPC).**
    - [ ] Раздел «Память» в `SystemPromptBuilder`, `harness.memory.max-chars`.

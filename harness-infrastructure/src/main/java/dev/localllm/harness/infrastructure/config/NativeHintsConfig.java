@@ -16,6 +16,15 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.LogParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryAddParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryDeleteParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryDeleteResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryEntryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryExportParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryExportResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryListParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryUpdateParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModeSetParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelStopParams;
@@ -36,9 +45,9 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SavedAnswerDto;
-import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDirectoryParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDirectoryParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionExportParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionExportResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryParams;
@@ -66,6 +75,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolCallParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolResultParams;
 import dev.localllm.harness.infrastructure.out.mcp.dto.McpServersFile;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
+import dev.localllm.harness.infrastructure.out.memory.dto.JsonlMemoryLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlToolCall;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
@@ -106,6 +116,10 @@ public class NativeHintsConfig {
     /** Read and written by Jackson. */
     private static final Class<?>[] JSON_TYPES = {
         JsonlLine.class, JsonlToolCall.class, JsonlProviderState.class, McpServersFile.class,
+        JsonlMemoryLine.class, MemoryAddParams.class, MemoryDeleteParams.class,
+        MemoryDeleteResult.class, MemoryEntryDto.class, MemoryExportParams.class,
+        MemoryExportResult.class, MemoryListParams.class, MemoryListResult.class,
+        MemoryUpdateParams.class,
         RpcRequest.class, RpcSuccess.class, RpcFailure.class, RpcError.class, RpcErrorData.class,
         InitializeParams.class, InitializeResult.class, ProviderSummaryDto.class,
         SessionStateDto.class, ShutdownResult.class,

@@ -12,6 +12,7 @@ import picocli.CommandLine;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -19,6 +20,7 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
@@ -28,21 +30,26 @@ import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.DeleteMemoryService;
+import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.ListInstructionsQueryService;
+import dev.localllm.harness.application.service.ListMemoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
+import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
@@ -64,6 +71,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ExportErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.LlmErrorHandler;
+import dev.localllm.harness.infrastructure.in.cli.handlers.MemoryErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ModelErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ProjectErrorHandler;
@@ -73,6 +81,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
+import dev.localllm.harness.infrastructure.out.export.MarkdownMemoryAdapter;
 import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
 
 /**
@@ -89,6 +98,9 @@ final class CliTestContext {
   final FakeChatModelPort chatModel = new FakeChatModelPort();
   final InMemoryConversationPort conversation = new InMemoryConversationPort();
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
+  final InMemoryMemoryPort memory = new InMemoryMemoryPort();
+  private final MemoryCatalog memoryCatalog =
+      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   final InMemorySessionTranscriptPort transcripts =
       new InMemorySessionTranscriptPort(conversation);
@@ -108,7 +120,8 @@ final class CliTestContext {
   final CliErrorReporter reporter = new CliErrorReporter(
       List.of(new LlmErrorHandler(), new ModelErrorHandler(), new SessionErrorHandler(),
           new ToolErrorHandler(), new AnswerErrorHandler(), new ProviderErrorHandler(),
-          new ExportErrorHandler(), new ProjectErrorHandler(), new FallbackErrorHandler()),
+          new ExportErrorHandler(), new ProjectErrorHandler(), new MemoryErrorHandler(),
+          new FallbackErrorHandler()),
       terminal.terminal());
   final HarnessProperties properties =
       TestProperties.create(Path.of("build/harness-home"), false);
@@ -139,7 +152,17 @@ final class CliTestContext {
 
   SlashCommandDispatcher dispatcher() {
     return new SlashCommandDispatcher(sessionCommands(), modelCommands(), providerCommands(),
-        agentCommands(), projectCommands(), reporter, terminal.terminal());
+        agentCommands(), projectCommands(), memoryCommands(), reporter, terminal.terminal());
+  }
+
+  MemorySlashCommands memoryCommands() {
+    return new MemorySlashCommands(
+        new ListMemoryQueryService(memoryCatalog, applicationMapper),
+        new AddMemoryService(memoryCatalog, memory, CLOCK, applicationMapper),
+        new DeleteMemoryService(memoryCatalog, memory, applicationMapper),
+        new ExportMemoryService(memoryCatalog, new MarkdownMemoryAdapter(), answerFiles, CLOCK,
+            applicationMapper),
+        mapper, terminal.terminal());
   }
 
   ProjectSlashCommands projectCommands() {

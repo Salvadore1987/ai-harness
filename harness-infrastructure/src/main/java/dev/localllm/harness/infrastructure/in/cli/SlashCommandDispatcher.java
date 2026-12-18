@@ -20,7 +20,8 @@ public class SlashCommandDispatcher {
   /** Names of the supported commands, used for completion. */
   public static final List<String> COMMANDS = List.of("/help", "/exit", "/clear", "/sessions",
       "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/model",
-      "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init");
+      "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init", "/memory", "/remember",
+      "/forget");
 
   private static final String HELP = """
       /help                 список команд
@@ -45,6 +46,11 @@ public class SlashCommandDispatcher {
       /init                 модель изучает проект и пишет его правила в INIT.md
       /init status          какие правила INIT.md действуют: ~/.harness/INIT.md и проекта
       /init --global        где лежат общие правила для всех сессий
+      /memory               долговременная память: общая и этого проекта
+      /memory export [файл] память в markdown
+      /remember [--project] <текст>
+                            запомнить факт: общий или, с --project, для этого проекта
+      /forget <id>          забыть запись памяти по id из /memory
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
       Многострочный ввод: \\ в конце строки или Alt+Enter. Ctrl+C прерывает генерацию.""";
 
@@ -60,6 +66,7 @@ public class SlashCommandDispatcher {
    * @param providerCommands provider-related commands
    * @param agentCommands agent-related commands
    * @param projectCommands commands about the project rules
+   * @param memoryCommands commands of the long-term memory
    * @param errorReporter prints failures
    * @param terminal terminal to print to
    */
@@ -69,6 +76,7 @@ public class SlashCommandDispatcher {
       ProviderSlashCommands providerCommands,
       AgentSlashCommands agentCommands,
       ProjectSlashCommands projectCommands,
+      MemorySlashCommands memoryCommands,
       CliErrorReporter errorReporter,
       Terminal terminal) {
     this.handlers = Map.ofEntries(
@@ -92,7 +100,10 @@ public class SlashCommandDispatcher {
         Map.entry("/think", modelCommands::think),
         Map.entry("/mode", agentCommands::mode),
         Map.entry("/tools", (session, argument) -> agentCommands.tools(argument)),
-        Map.entry("/init", projectCommands::init));
+        Map.entry("/init", projectCommands::init),
+        Map.entry("/memory", memoryCommands::memory),
+        Map.entry("/remember", memoryCommands::remember),
+        Map.entry("/forget", memoryCommands::forget));
     this.errorReporter = errorReporter;
     this.terminal = terminal;
   }

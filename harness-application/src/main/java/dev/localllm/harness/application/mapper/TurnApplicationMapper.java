@@ -14,10 +14,12 @@ import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.InstructionFileResult;
+import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -38,6 +40,7 @@ import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.model.PromptSectionKind;
@@ -218,6 +221,35 @@ public interface TurnApplicationMapper {
   @Mapping(target = "file", source = "file")
   @Mapping(target = "characters", source = "characters")
   SavedAnswerResult toSavedAnswerResult(Path file, int characters);
+
+  /**
+   * Describes a memory entry.
+   *
+   * @param entry stored entry
+   * @return entry result
+   */
+  @Mapping(target = "id", expression = "java(entry.id().toString())")
+  @Mapping(target = "shortId", expression = "java(entry.id().shortId())")
+  MemoryEntryResult toMemoryEntryResult(MemoryEntry entry);
+
+  /**
+   * Describes memory entries.
+   *
+   * @param entries stored entries
+   * @return entry results in the same order
+   */
+  List<MemoryEntryResult> toMemoryEntryResults(List<MemoryEntry> entries);
+
+  /**
+   * Describes exported memory.
+   *
+   * @param markdown the document
+   * @param file written file, {@code null} if none was requested
+   * @return export result
+   */
+  @Mapping(target = "markdown", source = "markdown")
+  @Mapping(target = "file", source = "file")
+  ExportedMemoryResult toExportedMemoryResult(String markdown, @Nullable Path file);
 
   /**
    * Builds the agent turn that studies the project.

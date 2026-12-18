@@ -15,6 +15,8 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -229,6 +231,105 @@ class SlashCommandDispatcherTest {
     assertThat(context.terminal.plainText())
         .containsPattern("Общие правила для всех сессий и чатов: /\\S+/build/harness-home/INIT.md")
         .contains("15 симв.");
+  }
+
+  @Test
+  void dispatch_RememberAndMemory_SavesGlobalFactAndListsIt() {
+    // Act
+    dispatcher.dispatch("/remember Отвечай по-русски", session);
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    MemoryEntry entry = context.memory.findAll().getFirst();
+    assertThat(entry.scope()).isEqualTo(MemoryScope.GLOBAL);
+    assertThat(context.terminal.plainText())
+        .contains("Запомнено (общая): " + entry.id().shortId() + "  Отвечай по-русски")
+        .contains("  " + entry.id().shortId() + "  общая    Отвечай по-русски");
+  }
+
+  @Test
+  void dispatch_RememberProject_SavesFactOfThisProject() {
+    // Act
+    dispatcher.dispatch("/remember --project Тесты: ./gradlew test", session);
+
+    // Assert
+    assertThat(context.memory.findAll()).singleElement().satisfies(entry -> {
+      assertThat(entry.scope()).isEqualTo(MemoryScope.PROJECT);
+      assertThat(entry.project()).isEqualTo(CliTestContext.CWD);
+      assertThat(entry.text()).isEqualTo("Тесты: ./gradlew test");
+    });
+  }
+
+  @Test
+  void dispatch_RememberProjectInChat_ExplainsAndSavesNothing() {
+    // Arrange
+    SessionState chat = new SessionState(FakeModelCatalogPort.QWEN.name(), true,
+        FakeInstructionsPort.CHATS);
+    chat.startNew(SessionId.newId());
+
+    // Act
+    dispatcher.dispatch("/remember --project факт", chat);
+
+    // Assert
+    assertThat(context.memory.findAll()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("В чате нет проекта");
+  }
+
+  @Test
+  void dispatch_RememberWithoutText_PrintsUsage() {
+    // Act
+    dispatcher.dispatch("/remember --project", session);
+
+    // Assert
+    assertThat(context.memory.findAll()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("Формат: /remember [--project] <текст>");
+  }
+
+  @Test
+  void dispatch_ForgetByShortId_RemovesEntry() {
+    // Arrange
+    dispatcher.dispatch("/remember факт", session);
+    String shortId = context.memory.findAll().getFirst().id().shortId();
+
+    // Act
+    dispatcher.dispatch("/forget " + shortId, session);
+
+    // Assert
+    assertThat(context.memory.findAll()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("Забыто: " + shortId + "  факт");
+  }
+
+  @Test
+  void dispatch_ForgetUnknownId_ReportsIt() {
+    // Act
+    dispatcher.dispatch("/forget 12345678", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Такой записи в памяти нет");
+  }
+
+  @Test
+  void dispatch_MemoryWhenEmpty_SaysHowToRemember() {
+    // Act
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Память пуста");
+  }
+
+  @Test
+  void dispatch_MemoryExport_WritesMarkdownIntoProject() {
+    // Arrange
+    dispatcher.dispatch("/remember Отвечай по-русски", session);
+
+    // Act
+    dispatcher.dispatch("/memory export notes/memory.md", session);
+
+    // Assert
+    assertThat(context.answerFiles.files().get(CliTestContext.CWD.resolve("notes/memory.md")))
+        .startsWith("# Память").contains("- Отвечай по-русски");
+    assertThat(context.terminal.plainText())
+        .contains("Память экспортирована в /work/project/notes/memory.md");
   }
 
   @Test

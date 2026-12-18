@@ -9,14 +9,18 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.port.in.AddMemoryUseCase;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
+import dev.localllm.harness.application.port.in.DeleteMemoryUseCase;
 import dev.localllm.harness.application.port.in.DeleteSessionUseCase;
+import dev.localllm.harness.application.port.in.ExportMemoryUseCase;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
 import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
 import dev.localllm.harness.application.port.in.InitProjectUseCase;
 import dev.localllm.harness.application.port.in.ListInstructionsQuery;
+import dev.localllm.harness.application.port.in.ListMemoryQuery;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.ListRunningModelsQuery;
@@ -33,12 +37,16 @@ import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
+import dev.localllm.harness.application.port.in.UpdateMemoryUseCase;
 import dev.localllm.harness.application.port.out.AnswerFilePort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
 import dev.localllm.harness.application.port.out.ConversationPort;
 import dev.localllm.harness.application.port.out.InstructionsPort;
+import dev.localllm.harness.application.port.out.MemoryPort;
+import dev.localllm.harness.application.port.out.MemoryRendererPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
+import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.RunningModelsPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
@@ -46,23 +54,28 @@ import dev.localllm.harness.application.port.out.SessionTranscriptPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TranscriptRendererPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
+import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.DeleteMemoryService;
 import dev.localllm.harness.application.service.DeleteSessionService;
+import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
 import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.ListInstructionsQueryService;
+import dev.localllm.harness.application.service.ListMemoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
+import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
@@ -75,6 +88,7 @@ import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
+import dev.localllm.harness.application.service.UpdateMemoryService;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 
 /**
@@ -460,6 +474,94 @@ public class BeanConfig {
   public SaveAnswerUseCase saveAnswerUseCase(ConversationPort conversationPort,
       AnswerFilePort answerFilePort, Clock clock, TurnApplicationMapper mapper) {
     return new SaveAnswerService(conversationPort, answerFilePort, clock, mapper);
+  }
+
+  /**
+   * Rules of the long-term memory shared by its use cases.
+   *
+   * @param memoryPort storage of the entries
+   * @param projectDirectoryPort tells a project from a chat
+   * @return the catalog
+   */
+  @Bean
+  public MemoryCatalog memoryCatalog(MemoryPort memoryPort,
+      ProjectDirectoryPort projectDirectoryPort) {
+    return new MemoryCatalog(memoryPort, projectDirectoryPort);
+  }
+
+  /**
+   * Saves a fact to the long-term memory.
+   *
+   * @param memoryCatalog checks the text and finds the project
+   * @param memoryPort stores the entry
+   * @param clock time of saving
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public AddMemoryUseCase addMemoryUseCase(MemoryCatalog memoryCatalog, MemoryPort memoryPort,
+      Clock clock, TurnApplicationMapper mapper) {
+    return new AddMemoryService(memoryCatalog, memoryPort, clock, mapper);
+  }
+
+  /**
+   * Changes the text of a memory entry.
+   *
+   * @param memoryCatalog finds the entry and checks the text
+   * @param memoryPort stores the change
+   * @param clock time of the change
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public UpdateMemoryUseCase updateMemoryUseCase(MemoryCatalog memoryCatalog,
+      MemoryPort memoryPort, Clock clock, TurnApplicationMapper mapper) {
+    return new UpdateMemoryService(memoryCatalog, memoryPort, clock, mapper);
+  }
+
+  /**
+   * Removes a memory entry.
+   *
+   * @param memoryCatalog finds the entry
+   * @param memoryPort removes it
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public DeleteMemoryUseCase deleteMemoryUseCase(MemoryCatalog memoryCatalog,
+      MemoryPort memoryPort, TurnApplicationMapper mapper) {
+    return new DeleteMemoryService(memoryCatalog, memoryPort, mapper);
+  }
+
+  /**
+   * Lists the memory of a session, or the whole memory.
+   *
+   * @param memoryCatalog selects the entries
+   * @param mapper result mapper
+   * @return the query
+   */
+  @Bean
+  public ListMemoryQuery listMemoryQuery(MemoryCatalog memoryCatalog,
+      TurnApplicationMapper mapper) {
+    return new ListMemoryQueryService(memoryCatalog, mapper);
+  }
+
+  /**
+   * Exports the memory to Markdown.
+   *
+   * @param memoryCatalog selects the entries
+   * @param memoryRendererPort renders the document
+   * @param answerFilePort writes the file
+   * @param clock source of the export time and generated file names
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ExportMemoryUseCase exportMemoryUseCase(MemoryCatalog memoryCatalog,
+      MemoryRendererPort memoryRendererPort, AnswerFilePort answerFilePort, Clock clock,
+      TurnApplicationMapper mapper) {
+    return new ExportMemoryService(memoryCatalog, memoryRendererPort, answerFilePort, clock,
+        mapper);
   }
 
   /**

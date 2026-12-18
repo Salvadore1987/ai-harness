@@ -57,6 +57,8 @@
   атомарно (временный файл + `ATOMIC_MOVE`).
 - Запись под файловой блокировкой: CLI и `harness serve` могут работать одновременно.
 - Битая строка пропускается с предупреждением в лог, остальные записи читаются.
+- Блокировка — на соседнем файле `memory.jsonl.lock`: основной файл при переписывании
+  заменяется, и блокировка на нём потерялась бы. Переписывание начинается от 32 строк.
 - Порт — `MemoryPort` (application), адаптер — `JsonlMemoryAdapter` (`out/memory`), DTO
   строки — отдельный record, маппинг — MapStruct.
 
@@ -65,11 +67,12 @@
 | Кто | Как |
 |---|---|
 | Модель | Инструменты `memory_save(text, scope)` и `memory_forget(id)` |
-| Пользователь в CLI | `/remember [--project] <текст>`, `/forget <id\|префикс>`, `/memory` (список), `/memory export [файл]` |
+| Пользователь в CLI | `/remember [--project] <текст>`, `/forget <id>`, `/memory` (список), `/memory export [файл]` |
 | Пользователь в GUI | Настройки → «Память»: список, добавить, править, удалить, экспорт |
 
 Каждый путь вызывает свой сценарий (`AddMemoryUseCase`, `UpdateMemoryUseCase`,
-`DeleteMemoryUseCase`, `ListMemoryQuery`, `ExportMemoryQuery`) с `Command`/`Query`-записью.
+`DeleteMemoryUseCase`, `ListMemoryQuery`, `ExportMemoryUseCase`) с `Command`/`Query`-записью.
+Экспорт — сценарий, а не запрос: он пишет файл.
 Инструменты и CLI строят команду через маппер, как `AnswerTools` в ADR-004.
 
 Когда модель меняет память во время хода, RPC-клиент получает уведомление
@@ -119,9 +122,31 @@ ADR-004 (п. 2) оставлял `chat` без инструментов, что�
 
 ### 7. Ошибки
 
-`MemoryEntryNotFoundException` (код `300007`) — для `/forget`, `memory.update`,
-`memory.delete` и `memory_forget` с неизвестным `id`. Обработчики — в `in/cli/handlers` и
-`in/rpc/handlers`; модель получает текст ошибки как результат инструмента.
+| Исключение | Код | Когда |
+|---|---|---|
+| `MemoryEntryNotFoundException` | `300007` | `/forget`, `memory.update`, `memory.delete`, `memory_forget` с неизвестным `id` |
+| `MemoryRequiresProjectException` | `200004` | проектная запись в чате |
+| `InvalidMemoryTextException` | `200005` | пустой текст или длиннее 1000 символов |
+| `AmbiguousMemoryReferenceException` | `200006` | короткий `id` подходит к нескольким записям |
+
+Обработчики — в `in/cli/handlers` и `in/rpc/handlers`; модель получает текст ошибки как
+результат инструмента.
+
+### 8. Идентификатор записи для человека и модели
+
+Полный `id` — UUIDv7, его неудобно набирать. Короткая форма — последние 8 символов: в
+UUIDv7 они случайны, а начало — метка времени, общая у записей, сохранённых подряд. Везде,
+где принимается `id` (`/forget`, `memory.update`, `memory.delete`, `memory_forget`),
+подходят и полный `id`, и короткий, без учёта регистра. Префиксы полного `id` не
+принимаются: у близких по времени записей они совпадают.
+
+### 9. Что такое проект
+
+`ProjectDirectoryPort` (адаптер `ProjectDirectoryAdapter`) отличает проект от чата по папке:
+`<HARNESS_HOME>` и `<HARNESS_HOME>/chats` — не проекты, как и для `INIT.md` (ADR-010).
+Проектная запись хранит нормализованный абсолютный путь проекта. Общие правила памяти
+(видимость, разбор `id`, проверка текста) собраны в `MemoryCatalog`, которым пользуются все
+сценарии памяти.
 
 ## Рассмотренные альтернативы
 
