@@ -103,7 +103,7 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    пропущены без ключа), native smoke (11) зелёные. На native-бинарнике: `--provider OLLAMA`
    и `HARNESS_PROVIDER=Anthropic` принимаются, `--provider grok-work` — «такой провайдер не
    настроен», `--provider 'bad id'` — ошибка формата.
-4. **Ядро: конфигурация провайдеров.** `model/ProviderDefinition` (id, название, вид,
+4. ✅ **Ядро: конфигурация провайдеров.** `model/ProviderDefinition` (id, название, вид,
    шаблон, адрес, модель по умолчанию, модели с окнами, заголовки, источник `stored`/`env`),
    `model/Secret` (обёртка без `toString`), `model/ProviderPreset`. Порты
    `ProviderDefinitionPort` (чтение и запись определений), `SecretStorePort` (get/put/delete по
@@ -113,6 +113,34 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    и короткий запрос), `ListProviderPresetsQuery`. Исключения `ProviderAlreadyExistsException`,
    `ProviderNotFoundException`, `ActiveProviderDeletionException`,
    `ProviderConnectionException` (диапазон `500xxx`). Unit-тесты на фейках.
+   *Итог и отличия от плана:* модели `ProviderDefinition` (id, название, вид, шаблон, адрес
+   `URI`, модель по умолчанию, `ProviderModel` с окном и отметкой reasoning, заголовки в порядке
+   ввода, `fallbackContextLength`, источник `ProviderSource { STORED, ENVIRONMENT }`),
+   `ProviderPreset` (адрес и модель могут отсутствовать — тогда их вводит пользователь;
+   `keyRequired`, страница ключей, `maxCompletionTokens`, известные модели), `Secret` (не record:
+   `toString` скрывает значение, `hint()` — последние 4 символа, только если ключ не короче 8) и
+   `ProviderTestOutcome`. Порты: `ProviderDefinitionPort` (только сохранённые), `SecretStorePort`,
+   `ProviderPresetPort`, а также новые `EnvironmentProvidersPort` (встроенные `env`-экземпляры и их
+   ключи — реализуется в шаге 6) и `ProviderConnectionPort` (проверка ещё не сохранённой
+   конфигурации, тоже шаг 6). Use case'ы: `ListProviderDefinitionsQuery`,
+   `ListProviderPresetsQuery` (оба с фильтром по виду), `SaveProviderUseCase`
+   (`SaveProviderCommand` с режимом `CREATE`/`UPDATE` и `ProviderDraft`), `DeleteProviderUseCase`,
+   `TestProviderUseCase`; общие правила — `ProviderConfigurations`, маппер —
+   `ProviderConfigurationMapper` (MapStruct; пустые поля черновика берутся из шаблона через
+   `defaultExpression`). Правила: сохранённый экземпляр заменяет `env`-экземпляр с тем же id, а
+   после его удаления `env`-экземпляр возвращается (`environmentRestored`); при изменении шаблон
+   менять нельзя, без нового ключа остаётся сохранённый; ключ записывается до конфигурации;
+   проверка без ключа берёт настроенный ключ того же id, только если совпадают вид и хост — ключ
+   не уходит на чужой сервер. Пустые поля транспорт передаёт как `null`, пробельные значения ядро
+   отвергает. Коды по диапазонам стандарта, а не все `500xxx`:
+   `InvalidProviderDefinitionException` `200007` (с `Problem`: неизвестный или сменённый шаблон,
+   название, адрес не http(s), модель, модели, заголовки, окно, нет ключа),
+   `ProviderAlreadyExistsException` `200008`, новое `ReadOnlyProviderException` `200009`
+   (изменение или удаление `env`-экземпляра), `ProviderNotFoundException` `300010`,
+   `ActiveProviderDeletionException` `300011`, `ProviderConnectionException` `500004` (с
+   `Reason`: недоступен, ключ отклонён, нет модели, прочая ошибка). Сервисы в Spring не
+   подключены — у портов пока нет адаптеров (шаги 5–6). Тестов 763 (+44:
+   `ProviderConfigurationServicesTest`, `SecretTest`); `clean check` зелёный.
 5. **Инфраструктура: хранение.** `out/provider/JsonProviderDefinitionAdapter`
    (`~/.harness/providers.json`, атомарная запись через временный файл, права `0600`),
    `out/secret/VaultSecretStoreAdapter` (AES-256-GCM, случайный nonce на запись, id провайдера
