@@ -1,5 +1,6 @@
 package dev.localllm.harness.application.service;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -10,9 +11,12 @@ import org.mapstruct.factory.Mappers;
 import dev.localllm.harness.application.dto.command.CompactSessionCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
@@ -20,9 +24,13 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.PromptMode;
+import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -33,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ContextServicesTest {
 
+  private static final Path CWD = Path.of("/work/project");
   private static final LlmProvider PROVIDER = LlmProvider.OLLAMA;
   private static final String MODEL = "qwen3.5:27b";
   private static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.01, 4.0);
@@ -222,15 +231,54 @@ class ContextServicesTest {
   void contextUsage_ForSession_MeasuresItsHistory() {
     // Arrange
     seed("a".repeat(396));
-    GetContextUsageQueryService service =
-        new GetContextUsageQueryService(conversation, meter, mapper);
+    GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
+        new SystemPromptBuilder(new FakeInstructionsPort(), new PromptPolicy(8000)), mapper);
 
     // Act
-    ContextUsageResult result =
-        service.execute(new ContextUsageCriteria(sessionId, PROVIDER, MODEL));
+    ContextUsageResult result = service.execute(
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL));
 
     // Assert
-    assertThat(result).isEqualTo(new ContextUsageResult(103, 1000, 10));
+    assertThat(result).isEqualTo(new ContextUsageResult(103, 1000, 10,
+        List.of(new ContextSectionResult(PromptSectionKind.HISTORY, 103)), List.of()));
+  }
+
+  @Test
+  void contextUsage_AgentWithEmptyHistory_HasNoHistoryTokens() {
+    // Arrange
+    GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
+        new SystemPromptBuilder(new FakeInstructionsPort(), new PromptPolicy(8000)), mapper);
+
+    // Act
+    ContextUsageResult result = service.execute(
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL));
+
+    // Assert
+    assertThat(result.sections()).last()
+        .isEqualTo(new ContextSectionResult(PromptSectionKind.HISTORY, 0));
+    assertThat(result.sections().getFirst().tokens()).isEqualTo(result.usedTokens());
+  }
+
+  @Test
+  void contextUsage_AgentWithRules_SplitsTokensBetweenSections() {
+    // Arrange
+    seed("a".repeat(396));
+    FakeInstructionsPort instructions = new FakeInstructionsPort().withProject(CWD, "r".repeat(40));
+    GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
+        new SystemPromptBuilder(instructions, new PromptPolicy(8000)), mapper);
+
+    // Act
+    ContextUsageResult result = service.execute(
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL));
+
+    // Assert
+    assertThat(result.sections()).extracting(ContextSectionResult::kind).containsExactly(
+        PromptSectionKind.BASE, PromptSectionKind.INSTRUCTIONS, PromptSectionKind.HISTORY);
+    assertThat(result.sections()).allSatisfy(section -> assertThat(section.tokens()).isPositive());
+    assertThat(result.sections().stream().mapToInt(ContextSectionResult::tokens).sum())
+        .isEqualTo(result.usedTokens());
+    assertThat(result.instructions()).containsExactly(new InstructionFileResult(
+        InstructionScope.PROJECT, CWD.resolve("INIT.md"), 40, false));
   }
 
   private void seed(String... contents) {

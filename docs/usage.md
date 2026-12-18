@@ -197,6 +197,17 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 
 Подключение MCP-серверов описано в [README](../README.md#mcp).
 
+Постоянные правила для модели — файлы `INIT.md`: `~/.harness/INIT.md` для всех сессий и
+`INIT.md` в папке проекта для его сессий ([README](../README.md#правила-initmd)). Пример:
+
+```markdown
+- Отвечай по-русски и кратко.
+- Сборка: ./gradlew build; тесты пиши по AAA.
+- Не используй var.
+```
+
+`/init status` показывает, какие файлы действуют, `/context` — сколько контекста они занимают.
+
 ## 9. Если что-то не работает
 
 | Симптом | Что проверить |

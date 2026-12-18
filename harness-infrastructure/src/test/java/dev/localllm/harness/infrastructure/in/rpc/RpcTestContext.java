@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
@@ -30,6 +31,7 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
@@ -53,6 +55,7 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
@@ -148,6 +151,9 @@ final class RpcTestContext {
   private final ContextMeter meter = new ContextMeter(new FixedContextBudgetPort(65536), POLICY);
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
+  final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  private final SystemPromptBuilder promptBuilder =
+      new SystemPromptBuilder(instructions, new PromptPolicy(8000));
   private final TurnCancellation cancellation = new TurnCancellation();
   private final SessionRegistrar registrar = new SessionRegistrar(catalog, Clock.systemUTC());
   private @Nullable RpcTurns turns;
@@ -174,9 +180,9 @@ final class RpcTestContext {
     if (current == null) {
       current = new RpcTurns(connection,
           new SendMessageService(conversation, registrar, chatModel, turnOutput, compactor,
-              applicationMapper),
+              promptBuilder, applicationMapper),
           new AgentLoopService(conversation, registrar, chatModel, tools, turnOutput, compactor,
-              cancellation, new AgentPolicy(25, 2), applicationMapper),
+              promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper),
           new CancelTurnService(chatModel, cancellation),
           new FileMentionExpander(), turnOutput, notifier, notificationMapper, errorReporter,
           mapper);
@@ -235,7 +241,7 @@ final class RpcTestContext {
         new ModeSetMethod(settings, connection, mapper),
         new ToolsListMethod(new ListToolsQueryService(tools, applicationMapper), mapper),
         new ContextUsageMethod(
-            new GetContextUsageQueryService(conversation, meter, applicationMapper),
+            new GetContextUsageQueryService(conversation, meter, promptBuilder, applicationMapper),
             connection, mapper),
         new AnswerSaveMethod(
             new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),

@@ -10,6 +10,7 @@ import org.mapstruct.factory.Mappers;
 import picocli.CommandLine;
 
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
@@ -24,6 +25,7 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.service.AgentLoopService;
@@ -33,6 +35,7 @@ import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.ListInstructionsQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
@@ -46,6 +49,7 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
@@ -111,6 +115,9 @@ final class CliTestContext {
   private final ContextMeter meter = new ContextMeter(budget, POLICY);
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
+  final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  private final SystemPromptBuilder promptBuilder =
+      new SystemPromptBuilder(instructions, new PromptPolicy(8000));
   private final SessionRegistrar registrar = new SessionRegistrar(catalog, Clock.systemUTC());
 
   /** Ollama is available, Anthropic has no API key. */
@@ -129,7 +136,13 @@ final class CliTestContext {
 
   SlashCommandDispatcher dispatcher() {
     return new SlashCommandDispatcher(sessionCommands(), modelCommands(), providerCommands(),
-        agentCommands(), reporter, terminal.terminal());
+        agentCommands(), projectCommands(), reporter, terminal.terminal());
+  }
+
+  ProjectSlashCommands projectCommands() {
+    return new ProjectSlashCommands(
+        new ListInstructionsQueryService(promptBuilder, applicationMapper), mapper,
+        terminal.terminal());
   }
 
   ProviderSlashCommands providerCommands() {
@@ -147,7 +160,7 @@ final class CliTestContext {
         new ListSessionsQueryService(catalog, applicationMapper),
         new PurgeSessionsService(catalog, applicationMapper),
         new CompactSessionService(compactor, applicationMapper),
-        new GetContextUsageQueryService(conversation, meter, applicationMapper),
+        new GetContextUsageQueryService(conversation, meter, promptBuilder, applicationMapper),
         new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
         new ExportSessionService(catalog, transcripts, new MarkdownTranscriptAdapter(),
             answerFiles, CLOCK, applicationMapper),
@@ -186,9 +199,9 @@ final class CliTestContext {
   TurnExecutor turnExecutor() {
     return new TurnExecutor(
         new SendMessageService(conversation, registrar, chatModel, output, compactor,
-            applicationMapper),
+            promptBuilder, applicationMapper),
         new AgentLoopService(conversation, registrar, chatModel, tools, output, compactor,
-            cancellation, new AgentPolicy(25, 2), applicationMapper),
+            promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper),
         new CancelTurnService(chatModel, cancellation),
         mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }

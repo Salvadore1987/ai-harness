@@ -35,7 +35,7 @@
 
 | # | Раздел | Источник | Лимит |
 |---|---|---|---|
-| 1 | Базовый промпт | `agent` — текущий `SYSTEM_PROMPT` + `cwd`; `chat` — короткий | — |
+| 1 | Базовый промпт | `agent` — текущий `SYSTEM_PROMPT` + `cwd`; в `chat` базы нет | — |
 | 2 | Правила | `InstructionsPort`: глобальный, затем проектный `INIT.md` | `harness.instructions.max-chars` = 8000 |
 | 3 | Skills | `SkillCatalogPort`: «имя — описание» | `harness.skills.max-chars` = 4000 |
 | 4 | Память | `MemoryPort` (ADR-008) | `harness.memory.max-chars` = 4000 |
@@ -47,7 +47,13 @@
   которую пишет модель.
 - Превышение лимита — обрезка с пометкой для модели и флаг `truncated` для пользователя.
 - `context.usage` показывает размер каждого раздела.
-- Пустой раздел не выводится: без `INIT.md`, skills и памяти промпт такой же, как сейчас.
+- Пустой раздел не выводится: без `INIT.md`, skills и памяти промпт такой же, как сейчас. В
+  `chat` без правил запрос — это история без изменений, со сводкой компакции как отдельным
+  системным сообщением.
+- Режим хода сборщику передаётся как `PromptMode` (`CHAT`, `AGENT`): режим сессии
+  (`SessionMode`) живёт во входных адаптерах, а application о нём не знает.
+- Автоматическая компакция по-прежнему меряет только историю: правила занимают не больше
+  `harness.instructions.max-chars`, порог 80 % оставляет для них запас.
 
 ### 2. `INIT.md`
 
@@ -62,8 +68,14 @@
   переносятся вручную или через `/init`.
 - Порт `InstructionsPort`, адаптер `FileInstructionsAdapter`; файл читается каждый ход (это
   дешевле запроса к модели на порядки).
-- Действующие файлы видны пользователю: `SessionState.instructions: {path, chars,
-  truncated}[]`, `/init status` в CLI, вкладка «Контекст» в GUI.
+- Проектного файла нет у `<HARNESS_HOME>` и у папки чатов `<HARNESS_HOME>/chats`: harness не
+  отличает чат от проекта ([desktop-chats-plan.md](../desktop-chats-plan.md)) и узнаёт чат по
+  папке.
+- Действующие файлы видны пользователю: `context.usage` возвращает
+  `instructions: {scope, path, chars, truncated}[]` и `sections: {kind, tokens}[]`
+  (`base`, `instructions`, `history`), `/init status` и `/context` в CLI, вкладка «Контекст» в
+  GUI. В `SessionState` правил нет: его возвращают десятки методов, а файл может измениться
+  между ними; вкладка «Контекст» и так обновляет `context.usage` после каждого хода.
 
 ### 3. Команда `/init`
 

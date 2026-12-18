@@ -365,6 +365,25 @@ class RpcSessionMethodsTest {
     assertThat(error.path("message").asString()).startsWith("Экспортировать нечего");
   }
 
+  @Test
+  void contextUsage_WithProjectRules_ReportsSectionsAndRulesFiles() {
+    // Arrange
+    context.instructions.withProject(project, "Тесты: ./gradlew test");
+    start();
+
+    // Act
+    JsonNode usage = context.result("context.usage", null);
+
+    // Assert
+    assertThat(usage.path("sections").findValuesAsString("kind"))
+        .contains("instructions", "history");
+    JsonNode file = usage.path("instructions").get(0);
+    assertThat(file.path("scope").asString()).isEqualTo("project");
+    assertThat(file.path("path").asString()).isEqualTo(project.resolve("INIT.md").toString());
+    assertThat(file.path("chars").asInt()).isEqualTo(21);
+    assertThat(file.path("truncated").asBoolean()).isFalse();
+  }
+
   private JsonNode start() {
     return context.result("session.start", "{\"cwd\":" + context.json(project) + "}");
   }

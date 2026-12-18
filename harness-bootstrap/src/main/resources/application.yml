@@ -47,6 +47,9 @@ harness:
   agent:
     max-iterations: ${HARNESS_AGENT_MAX_ITERATIONS:25}
     max-parse-failures: ${HARNESS_AGENT_MAX_PARSE_FAILURES:2}
+  instructions:
+    # Characters of ~/.harness/INIT.md and the project INIT.md together in the system prompt.
+    max-chars: ${HARNESS_INSTRUCTIONS_MAX_CHARS:8000}
   tools:
     max-output-chars: ${HARNESS_TOOLS_MAX_OUTPUT_CHARS:8000}
     shell: ${HARNESS_TOOLS_SHELL:/bin/zsh}

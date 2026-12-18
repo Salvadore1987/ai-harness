@@ -132,6 +132,55 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
+  void dispatch_InitStatusWithRules_ListsFilesWithSizes() {
+    // Arrange
+    context.instructions.withGlobal("Отвечай кратко.")
+        .withProject(CliTestContext.CWD, "Тесты: ./gradlew test");
+
+    // Act
+    dispatcher.dispatch("/init status", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .contains("Правила INIT.md в каждом ходе:")
+        .contains("общие    /harness/INIT.md  15 симв.")
+        .contains("проекта  /work/project/INIT.md  21 симв.");
+  }
+
+  @Test
+  void dispatch_InitStatusWithoutRules_SaysWhereToCreateThem() {
+    // Act
+    dispatcher.dispatch("/init status", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Правил нет: создайте ~/.harness/INIT.md");
+  }
+
+  @Test
+  void dispatch_InitWithoutStatus_PrintsUsage() {
+    // Act
+    dispatcher.dispatch("/init", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Формат: /init status");
+  }
+
+  @Test
+  void dispatch_ContextWithRules_ShowsTokensBySection() {
+    // Arrange
+    context.instructions.withProject(CliTestContext.CWD, "r".repeat(400));
+
+    // Act
+    dispatcher.dispatch("/context", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .containsPattern("Контекст: ~\\d+ из 65536 токенов")
+        .contains("правила INIT.md ~")
+        .contains("история ~");
+  }
+
+  @Test
   void dispatch_ModelWithoutArgument_ListsModelsMarkingTheCurrentOne() {
     // Act
     dispatcher.dispatch("/model", session);

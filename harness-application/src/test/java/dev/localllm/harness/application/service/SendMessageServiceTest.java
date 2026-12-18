@@ -14,6 +14,7 @@ import dev.localllm.harness.application.dto.command.SendMessageCommand;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
@@ -24,6 +25,7 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -47,6 +49,7 @@ class SendMessageServiceTest {
   private final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   private final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
+  private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private SendMessageService service;
 
   @BeforeEach
@@ -55,6 +58,7 @@ class SendMessageServiceTest {
     service = new SendMessageService(conversation,
         new SessionRegistrar(catalog, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel, output,
         new ConversationCompactor(conversation, chatModel, meter),
+        new SystemPromptBuilder(instructions, new PromptPolicy(8000)),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 
@@ -248,6 +252,23 @@ class SendMessageServiceTest {
     // Assert
     assertThat(output.compactions()).isEmpty();
     assertThat(conversation.history(sessionId)).hasSize(2);
+  }
+
+  @Test
+  void execute_WithProjectRules_SendsThemAsSystemMessageWithoutStoringThem() {
+    // Arrange
+    instructions.withProject(CWD, "Отвечай кратко.");
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(command("Hi", false));
+
+    // Assert
+    List<ChatMessage> sent = chatModel.requests().getFirst().messages();
+    assertThat(sent).extracting(ChatMessage::role).containsExactly(Role.SYSTEM, Role.USER);
+    assertThat(sent.getFirst().content()).contains("Отвечай кратко.");
+    assertThat(conversation.history(sessionId)).extracting(ChatMessage::role)
+        .containsExactly(Role.USER, Role.ASSISTANT);
   }
 
   private SendMessageCommand command(String text, boolean thinking) {

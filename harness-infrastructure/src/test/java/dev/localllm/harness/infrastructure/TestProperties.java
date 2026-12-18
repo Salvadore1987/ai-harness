@@ -33,6 +33,7 @@ public final class TestProperties {
         new HarnessProperties.Agent(25, 2),
         new HarnessProperties.Tools(MAX_OUTPUT_CHARS, "/bin/zsh", Duration.ofSeconds(120),
             Duration.ofSeconds(30)),
-        new HarnessProperties.Mcp(Map.of()));
+        new HarnessProperties.Mcp(Map.of()),
+        new HarnessProperties.Instructions(8000));
   }
 }

@@ -1,6 +1,7 @@
 package dev.localllm.harness.application.mapper;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
@@ -9,6 +10,8 @@ import org.mapstruct.Mapping;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
+import dev.localllm.harness.application.dto.result.InstructionFileResult;
+import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
@@ -28,9 +31,11 @@ import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.RunningModelInfo;
 import dev.localllm.harness.application.model.SessionId;
@@ -159,9 +164,36 @@ public interface TurnApplicationMapper {
    * Converts a context measurement into its result.
    *
    * @param usage measured usage
+   * @param sections tokens of the request parts
+   * @param instructions rules files in the system prompt
    * @return usage result
    */
-  ContextUsageResult toContextUsageResult(ContextUsage usage);
+  @Mapping(target = "usedTokens", source = "usage.usedTokens")
+  @Mapping(target = "budgetTokens", source = "usage.budgetTokens")
+  @Mapping(target = "percent", source = "usage.percent")
+  @Mapping(target = "sections", source = "sections")
+  @Mapping(target = "instructions", source = "instructions")
+  ContextUsageResult toContextUsageResult(ContextUsage usage,
+      List<ContextSectionResult> sections, List<InstructionFileResult> instructions);
+
+  /**
+   * Describes the estimated tokens of one part of the request.
+   *
+   * @param kind part of the request
+   * @param tokens estimated tokens
+   * @return section result
+   */
+  @Mapping(target = "kind", source = "kind")
+  @Mapping(target = "tokens", source = "tokens")
+  ContextSectionResult toContextSectionResult(PromptSectionKind kind, Integer tokens);
+
+  /**
+   * Converts the rules files of the system prompt.
+   *
+   * @param files rules files
+   * @return file results
+   */
+  List<InstructionFileResult> toInstructionFileResults(List<InstructionFile> files);
 
   /**
    * Converts a tool description into its summary.

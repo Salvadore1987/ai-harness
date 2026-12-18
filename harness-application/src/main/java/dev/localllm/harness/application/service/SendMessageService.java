@@ -1,6 +1,5 @@
 package dev.localllm.harness.application.service;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
@@ -10,6 +9,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.application.port.out.ChatModelPort;
@@ -31,6 +31,7 @@ public class SendMessageService implements SendMessageUseCase {
   private final ChatModelPort chatModelPort;
   private final TurnOutputPort turnOutputPort;
   private final ConversationCompactor compactor;
+  private final SystemPromptBuilder systemPromptBuilder;
   private final TurnApplicationMapper mapper;
 
   /**
@@ -41,6 +42,7 @@ public class SendMessageService implements SendMessageUseCase {
    * @param chatModelPort language model
    * @param turnOutputPort presentation of the streamed turn
    * @param compactor compacts the history when it gets too long
+   * @param systemPromptBuilder puts the rules of the {@code INIT.md} files in front of the history
    * @param mapper converts outcomes into results
    */
   public SendMessageService(
@@ -49,19 +51,22 @@ public class SendMessageService implements SendMessageUseCase {
       ChatModelPort chatModelPort,
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
+      SystemPromptBuilder systemPromptBuilder,
       TurnApplicationMapper mapper) {
     this.conversationPort = conversationPort;
     this.sessionRegistrar = sessionRegistrar;
     this.chatModelPort = chatModelPort;
     this.turnOutputPort = turnOutputPort;
     this.compactor = compactor;
+    this.systemPromptBuilder = systemPromptBuilder;
     this.mapper = mapper;
   }
 
   @Override
   public TurnResult execute(SendMessageCommand command) {
     ChatMessage userMessage = new ChatMessage(Role.USER, command.text());
-    List<ChatMessage> messages = new ArrayList<>(conversationPort.history(command.sessionId()));
+    List<ChatMessage> messages = systemPromptBuilder.requestMessages(PromptMode.CHAT,
+        command.workingDirectory(), conversationPort.history(command.sessionId()));
     messages.add(userMessage);
     ChatRequest request = new ChatRequest(
         command.provider(), command.model(), messages, command.thinkingEnabled());

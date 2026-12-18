@@ -17,6 +17,7 @@ import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
+import dev.localllm.harness.application.dto.query.ListInstructionsCriteria;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
 import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
@@ -219,6 +220,14 @@ public interface ReplCliMapper {
    * @return usage criteria
    */
   ContextUsageCriteria toContextUsageCriteria(SessionState session);
+
+  /**
+   * Builds the query of the rules files of the working directory.
+   *
+   * @param session CLI state with the working directory
+   * @return criteria
+   */
+  ListInstructionsCriteria toListInstructionsCriteria(SessionState session);
 
   /**
    * Builds the tool list criteria.

@@ -85,7 +85,7 @@ SystemPromptBuilder (application)
 | `/init` в чате | Ошибка «`/init` — только в проекте»; глобальный `INIT.md` правится вручную (`/init --global` открывает путь) | У чатов нет проекта |
 | `/init` в режиме `chat` проекта | Ход выполняется в `agent` независимо от текущего режима, режим сессии не меняется | Без инструментов изучить проект нельзя |
 | Протокол | `project.init {}` → `{turnId}`, поток — обычные уведомления хода | Desktop показывает ход как обычный ответ |
-| Видимость | `SessionState.instructions: {path, chars, truncated}[]`; `/init status` в CLI | Пользователь видит, какие правила действуют |
+| Видимость | `context.usage`: `instructions: {scope, path, chars, truncated}[]` и `sections: {kind, tokens}[]`; `/init status` и `/context` в CLI | Пользователь видит, какие правила действуют и сколько окна они занимают |
 
 ### Skills
 
@@ -116,7 +116,8 @@ SystemPromptBuilder (application)
 | Метод / уведомление | Параметры → результат |
 |---|---|
 | `session.start` | + `memory?: boolean` |
-| `SessionState` | + `memoryEnabled`, `instructions: {path, chars, truncated}[]` |
+| `SessionState` | + `memoryEnabled` |
+| `context.usage` | + `sections: {kind, tokens}[]`, `instructions: {scope, path, chars, truncated}[]` |
 | `session.export` | `{sessionId?, path?, includeThinking?, includeTools?, includeMemory?}` → `{markdown, path \| null}` |
 | `memory.list` / `add` / `update` / `delete` | `{cwd?}` → `{entries}`; `{text, scope}` → `MemoryEntry`; `{id, text}` → `MemoryEntry`; `{id}` → `{id}` |
 | `memory.toggle` | `{enabled}` → `{enabled}` |
@@ -155,14 +156,16 @@ frontmatter, кроме `name` и `description` (читаются, но игно
    - ✅ Тесты: сервис (AAA, фейки `SessionTranscriptPort` и рендера), golden-файл рендера (инструменты,
      компакция, размышления), RPC.
 
-2. [ ] **Сборщик промпта и `INIT.md` (Java, CLI, RPC).**
-   - [ ] `SystemPromptBuilder` вместо сборки в `AgentLoopService`; системное сообщение и в
-     `SendMessageService` (`chat`); разделы — с лимитами.
-   - [ ] `InstructionsPort` + `FileInstructionsAdapter`: глобальный и проектный `INIT.md`,
-     `harness.instructions.max-chars`.
-   - [ ] `SessionState.instructions`, разбивка по разделам в `context.usage`; `/init status`.
-   - [ ] Тесты: порядок разделов, обрезка, чат без проектного `INIT.md`, правка файла
-     видна со следующего хода.
+2. ✅ **Сборщик промпта и `INIT.md` (Java, CLI, RPC).**
+   - ✅ `SystemPromptBuilder` вместо сборки в `AgentLoopService`; системное сообщение и в
+     `SendMessageService` (`chat`); разделы — с лимитами. Режим хода — `PromptMode`.
+   - ✅ `InstructionsPort` + `FileInstructionsAdapter`: глобальный и проектный `INIT.md`,
+     `harness.instructions.max-chars` (`HARNESS_INSTRUCTIONS_MAX_CHARS`); у папки чатов и
+     `HARNESS_HOME` проектного файла нет.
+   - ✅ Разбивка по разделам и файлы правил в `context.usage` (вместо `SessionState`, см.
+     ADR-010); `/init status`, разбивка в `/context`.
+   - ✅ Тесты: порядок разделов, обрезка, чат без проектного `INIT.md`, правка файла
+     видна со следующего хода, адаптер файлов, CLI и RPC.
 
 3. [ ] **Команда `/init` (Java, CLI, RPC).**
    - [ ] `InitProjectUseCase`, `InitProjectCommand`, `InitProjectService`: ход агента со

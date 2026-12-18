@@ -8,11 +8,13 @@ import org.springframework.context.annotation.Configuration;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
 import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
+import dev.localllm.harness.application.port.in.ListInstructionsQuery;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.ListRunningModelsQuery;
@@ -33,6 +35,7 @@ import dev.localllm.harness.application.port.out.AnswerFilePort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
 import dev.localllm.harness.application.port.out.ConversationPort;
+import dev.localllm.harness.application.port.out.InstructionsPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.RunningModelsPort;
@@ -49,6 +52,7 @@ import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
+import dev.localllm.harness.application.service.ListInstructionsQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
@@ -63,6 +67,7 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
@@ -97,6 +102,43 @@ public class BeanConfig {
   @Bean
   public ContextMeter contextMeter(ContextBudgetPort contextBudgetPort, ContextPolicy policy) {
     return new ContextMeter(contextBudgetPort, policy);
+  }
+
+  /**
+   * Limits of the system prompt sections.
+   *
+   * @param properties harness settings
+   * @return the policy
+   */
+  @Bean
+  public PromptPolicy promptPolicy(HarnessProperties properties) {
+    return new PromptPolicy(properties.instructions().maxChars());
+  }
+
+  /**
+   * System prompt of every turn: base prompt and the rules of the {@code INIT.md} files.
+   *
+   * @param instructionsPort reads the rules files
+   * @param policy limits of the sections
+   * @return the builder
+   */
+  @Bean
+  public SystemPromptBuilder systemPromptBuilder(
+      InstructionsPort instructionsPort, PromptPolicy policy) {
+    return new SystemPromptBuilder(instructionsPort, policy);
+  }
+
+  /**
+   * Query of the rules files that apply in a directory.
+   *
+   * @param systemPromptBuilder reads and limits the rules
+   * @param mapper result mapper
+   * @return the query
+   */
+  @Bean
+  public ListInstructionsQuery listInstructionsQuery(
+      SystemPromptBuilder systemPromptBuilder, TurnApplicationMapper mapper) {
+    return new ListInstructionsQueryService(systemPromptBuilder, mapper);
   }
 
   /**
@@ -157,6 +199,7 @@ public class BeanConfig {
    * @param chatModelPort language model
    * @param turnOutputPort terminal presentation
    * @param compactor automatic compaction
+   * @param systemPromptBuilder rules in front of the history
    * @param mapper result mapper
    * @return the use case
    */
@@ -167,9 +210,10 @@ public class BeanConfig {
       ChatModelPort chatModelPort,
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
+      SystemPromptBuilder systemPromptBuilder,
       TurnApplicationMapper mapper) {
     return new SendMessageService(conversationPort, sessionRegistrar, chatModelPort,
-        turnOutputPort, compactor, mapper);
+        turnOutputPort, compactor, systemPromptBuilder, mapper);
   }
 
   /**
@@ -181,6 +225,7 @@ public class BeanConfig {
    * @param toolExecutorPort tool registry
    * @param turnOutputPort terminal presentation
    * @param compactor automatic compaction
+   * @param systemPromptBuilder system message of every request
    * @param cancellation cancellation state checked between steps
    * @param policy agent loop limits
    * @param mapper result mapper
@@ -194,11 +239,13 @@ public class BeanConfig {
       ToolExecutorPort toolExecutorPort,
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
+      SystemPromptBuilder systemPromptBuilder,
       TurnCancellation cancellation,
       AgentPolicy policy,
       TurnApplicationMapper mapper) {
     return new AgentLoopService(conversationPort, sessionRegistrar, chatModelPort,
-        toolExecutorPort, turnOutputPort, compactor, cancellation, policy, mapper);
+        toolExecutorPort, turnOutputPort, compactor, systemPromptBuilder, cancellation, policy,
+        mapper);
   }
 
   /**
@@ -407,13 +454,16 @@ public class BeanConfig {
    *
    * @param conversationPort conversation history storage
    * @param contextMeter token estimates
+   * @param systemPromptBuilder system prompt of the next turn
    * @param mapper result mapper
    * @return the query
    */
   @Bean
-  public GetContextUsageQuery getContextUsageQuery(
-      ConversationPort conversationPort, ContextMeter contextMeter, TurnApplicationMapper mapper) {
-    return new GetContextUsageQueryService(conversationPort, contextMeter, mapper);
+  public GetContextUsageQuery getContextUsageQuery(ConversationPort conversationPort,
+      ContextMeter contextMeter, SystemPromptBuilder systemPromptBuilder,
+      TurnApplicationMapper mapper) {
+    return new GetContextUsageQueryService(
+        conversationPort, contextMeter, systemPromptBuilder, mapper);
   }
 
   /**

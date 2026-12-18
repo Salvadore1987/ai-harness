@@ -47,7 +47,10 @@ import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.dto.result.ToolCallResult;
 import dev.localllm.harness.application.dto.result.ToolSummaryResult;
+import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.PromptMode;
+import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolSource;
@@ -251,6 +254,14 @@ public interface RpcMapper {
    * @return criteria
    */
   ContextUsageCriteria toContextUsageCriteria(SessionState state);
+
+  /**
+   * Converts the session mode into the mode of the system prompt.
+   *
+   * @param mode session mode
+   * @return prompt mode of the same name
+   */
+  PromptMode toPromptMode(SessionMode mode);
 
   /**
    * Builds the command that saves the last answer of the current session.
@@ -650,6 +661,26 @@ public interface RpcMapper {
    */
   default String toWireName(Role role) {
     return role.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Wire name of a part of the request.
+   *
+   * @param kind part of the request
+   * @return {@code base}, {@code instructions} or {@code history}
+   */
+  default String toWireName(PromptSectionKind kind) {
+    return kind.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Wire name of a rules file scope.
+   *
+   * @param scope where the file applies
+   * @return {@code global} or {@code project}
+   */
+  default String toWireName(InstructionScope scope) {
+    return scope.name().toLowerCase(Locale.ROOT);
   }
 
   /**

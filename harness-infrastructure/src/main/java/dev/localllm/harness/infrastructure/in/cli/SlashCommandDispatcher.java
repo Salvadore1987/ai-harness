@@ -20,7 +20,7 @@ public class SlashCommandDispatcher {
   /** Names of the supported commands, used for completion. */
   public static final List<String> COMMANDS = List.of("/help", "/exit", "/clear", "/sessions",
       "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/model",
-      "/list", "/ps", "/stop", "/think", "/mode", "/tools");
+      "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init");
 
   private static final String HELP = """
       /help                 список команд
@@ -42,6 +42,7 @@ public class SlashCommandDispatcher {
       /think [on|off]       режим размышлений; без аргумента — текущее состояние
       /mode [chat|agent]    режим: chat — ответ без инструментов, agent — модель читает файлы
       /tools [префикс]      инструменты агента
+      /init status          какие правила INIT.md действуют: ~/.harness/INIT.md и проекта
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
       Многострочный ввод: \\ в конце строки или Alt+Enter. Ctrl+C прерывает генерацию.""";
 
@@ -56,6 +57,7 @@ public class SlashCommandDispatcher {
    * @param modelCommands model-related commands
    * @param providerCommands provider-related commands
    * @param agentCommands agent-related commands
+   * @param projectCommands commands about the project rules
    * @param errorReporter prints failures
    * @param terminal terminal to print to
    */
@@ -64,6 +66,7 @@ public class SlashCommandDispatcher {
       ModelSlashCommands modelCommands,
       ProviderSlashCommands providerCommands,
       AgentSlashCommands agentCommands,
+      ProjectSlashCommands projectCommands,
       CliErrorReporter errorReporter,
       Terminal terminal) {
     this.handlers = Map.ofEntries(
@@ -86,7 +89,8 @@ public class SlashCommandDispatcher {
         Map.entry("/stop", modelCommands::stop),
         Map.entry("/think", modelCommands::think),
         Map.entry("/mode", agentCommands::mode),
-        Map.entry("/tools", (session, argument) -> agentCommands.tools(argument)));
+        Map.entry("/tools", (session, argument) -> agentCommands.tools(argument)),
+        Map.entry("/init", projectCommands::init));
     this.errorReporter = errorReporter;
     this.terminal = terminal;
   }

@@ -93,6 +93,7 @@ public class NativeHintsConfig {
         HarnessProperties.Agent.class,
         HarnessProperties.Tools.class,
         HarnessProperties.Mcp.class,
+        HarnessProperties.Instructions.class,
     };
 
     /** Spring AI calls the {@code @Tool} methods and creates their result converter. */

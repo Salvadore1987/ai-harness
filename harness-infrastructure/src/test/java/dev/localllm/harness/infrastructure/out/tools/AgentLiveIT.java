@@ -22,6 +22,7 @@ import dev.localllm.harness.adapter.ollama.fixture.OllamaTestProperties;
 import dev.localllm.harness.adapter.ollama.fixture.OllamaTestSupport;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
@@ -29,6 +30,7 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -38,6 +40,7 @@ import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.SessionRegistrar;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
@@ -174,6 +177,7 @@ class AgentLiveIT {
                 new ShellTools(properties), new HttpTools(properties)).build()),
             mcpConnector, Mappers.getMapper(ToolSpecSpringAiMapper.class), properties),
         output, new ConversationCompactor(conversation, chatModel, meter),
+        new SystemPromptBuilder(new FakeInstructionsPort(), new PromptPolicy(8000)),
         new TurnCancellation(), new AgentPolicy(10, 2),
         Mappers.getMapper(TurnApplicationMapper.class));
   }

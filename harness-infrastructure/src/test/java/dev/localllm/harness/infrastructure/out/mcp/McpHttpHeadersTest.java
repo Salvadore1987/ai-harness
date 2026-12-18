@@ -65,7 +65,7 @@ class McpHttpHeadersTest {
         TestProperties.create(Path.of("build/harness-home"), false);
     HarnessProperties properties = new HarnessProperties(defaults.provider(), defaults.model(),
         defaults.home(), defaults.thinking(), defaults.context(), defaults.agent(),
-        defaults.tools(), new HarnessProperties.Mcp(headers));
+        defaults.tools(), new HarnessProperties.Mcp(headers), defaults.instructions());
     HttpClientStreamableHttpTransport.Builder builder =
         HttpClientStreamableHttpTransport.builder(server.baseUrl())
             .endpoint("/mcp")

@@ -17,6 +17,7 @@ import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.AgentLimitExceededException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
@@ -30,6 +31,7 @@ import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.ProviderState;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -57,6 +59,7 @@ class AgentLoopServiceTest {
   private final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   private final TurnCancellation cancellation = new TurnCancellation();
+  private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private AgentLoopService service;
 
   @BeforeEach
@@ -64,8 +67,25 @@ class AgentLoopServiceTest {
     ContextMeter meter = new ContextMeter(budget, CONTEXT);
     service = new AgentLoopService(conversation,
         new SessionRegistrar(catalog, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel, tools,
-        output, new ConversationCompactor(conversation, chatModel, meter), cancellation, AGENT,
+        output, new ConversationCompactor(conversation, chatModel, meter),
+        new SystemPromptBuilder(instructions, new PromptPolicy(8000)), cancellation, AGENT,
         mapper);
+  }
+
+  @Test
+  void execute_WithRules_AddsThemAfterTheBasePrompt() {
+    // Arrange
+    instructions.withGlobal("Пиши тесты по AAA.");
+    chatModel.thenAnswer(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(command("Hi"));
+
+    // Assert
+    String system = chatModel.requests().getFirst().messages().getFirst().content();
+    assertThat(system).startsWith("You are a coding assistant")
+        .contains("Working directory: " + CWD + "\n\n# Rules from INIT.md")
+        .endsWith("Пиши тесты по AAA.");
   }
 
   @Test

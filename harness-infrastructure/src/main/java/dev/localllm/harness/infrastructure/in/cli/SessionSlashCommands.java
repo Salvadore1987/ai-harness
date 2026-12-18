@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.PurgedSessionsResult;
 import dev.localllm.harness.application.dto.result.SavedAnswerResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
@@ -185,6 +187,10 @@ public class SessionSlashCommands {
         getContextUsageQuery.execute(mapper.toContextUsageCriteria(session));
     println(String.format(Locale.ROOT, "Контекст: ~%d из %d токенов (%d %%)",
         usage.usedTokens(), usage.budgetTokens(), usage.percent()));
+    println("  " + usage.sections().stream()
+        .filter(section -> section.tokens() > 0 || section.kind() == PromptSectionKind.HISTORY)
+        .map(section -> sectionName(section.kind()) + " ~" + section.tokens())
+        .collect(Collectors.joining(" · ")));
   }
 
   /**
@@ -223,6 +229,14 @@ public class SessionSlashCommands {
         session, String.join(" ", words), includeThinking, includeTools));
     println(String.format(Locale.ROOT, "Сессия экспортирована в %s (%d симв.)",
         result.file(), result.markdown().length()));
+  }
+
+  private static String sectionName(PromptSectionKind kind) {
+    return switch (kind) {
+      case BASE -> "системный промпт";
+      case INSTRUCTIONS -> "правила INIT.md";
+      case HISTORY -> "история";
+    };
   }
 
   private void println(String text) {

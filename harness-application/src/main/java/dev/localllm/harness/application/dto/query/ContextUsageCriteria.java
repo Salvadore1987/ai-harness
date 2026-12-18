@@ -1,14 +1,24 @@
 package dev.localllm.harness.application.dto.query;
 
+import java.nio.file.Path;
+
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
  * Identifies the context window to measure.
  *
  * @param sessionId session whose history is measured
+ * @param workingDirectory directory of the session, which decides the rules files
+ * @param mode mode of the next turn, which decides the base prompt
  * @param provider provider of the model
  * @param model model whose context window is the budget
  */
-public record ContextUsageCriteria(SessionId sessionId, LlmProvider provider, String model) {
+public record ContextUsageCriteria(
+    SessionId sessionId,
+    Path workingDirectory,
+    PromptMode mode,
+    LlmProvider provider,
+    String model) {
 }
