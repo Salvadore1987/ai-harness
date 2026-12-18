@@ -2,6 +2,8 @@ package dev.localllm.harness.application.dto.result;
 
 import java.time.Instant;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.SessionId;
 
@@ -14,6 +16,8 @@ import dev.localllm.harness.application.model.SessionId;
  * @param model model of the first turn
  * @param createdAt time of the first turn
  * @param messageCount number of stored messages
+ * @param memoryEnabled stored memory switch; filled only when the session is resumed, and
+ *     {@code null} for a session that never stored it, which then gets the global default
  */
 public record SessionSummaryResult(
     SessionId sessionId,
@@ -21,5 +25,6 @@ public record SessionSummaryResult(
     LlmProvider provider,
     String model,
     Instant createdAt,
-    int messageCount) {
+    int messageCount,
+    @Nullable Boolean memoryEnabled) {
 }

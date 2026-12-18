@@ -1,15 +1,27 @@
 package dev.localllm.harness.application.mapper;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import dev.localllm.harness.application.dto.command.InitProjectCommand;
+import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
+import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
+import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
-import dev.localllm.harness.application.dto.result.HistoryMessageResult;
+import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
+import dev.localllm.harness.application.dto.result.ExportedSessionResult;
+import dev.localllm.harness.application.dto.result.HistoryMessageResult;
+import dev.localllm.harness.application.dto.result.InitProjectResult;
+import dev.localllm.harness.application.dto.result.InstructionFileResult;
+import dev.localllm.harness.application.dto.result.MemoryEntryResult;
+import dev.localllm.harness.application.dto.result.MemoryToggleResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -27,9 +39,13 @@ import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.InitOutcome;
+import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.RunningModelInfo;
 import dev.localllm.harness.application.model.SessionId;
@@ -142,9 +158,28 @@ public interface TurnApplicationMapper {
    * Converts stored session metadata into its summary.
    *
    * @param session session metadata
+   * @return session summary without the memory switch
+   */
+  @Mapping(target = "memoryEnabled", ignore = true)
+  SessionSummaryResult toSessionSummary(SessionInfo session);
+
+  /**
+   * Describes a resumed session with its stored memory switch.
+   *
+   * @param session session metadata
+   * @param memoryEnabled stored switch, {@code null} if never stored
    * @return session summary
    */
-  SessionSummaryResult toSessionSummary(SessionInfo session);
+  @Mapping(target = "memoryEnabled", source = "memoryEnabled")
+  SessionSummaryResult toResumedSession(SessionInfo session, @Nullable Boolean memoryEnabled);
+
+  /**
+   * Describes the memory switch after a change.
+   *
+   * @param command accepted change
+   * @return toggle result
+   */
+  MemoryToggleResult toMemoryToggleResult(ToggleMemoryCommand command);
 
   /**
    * Converts a compaction outcome into its result.
@@ -158,9 +193,36 @@ public interface TurnApplicationMapper {
    * Converts a context measurement into its result.
    *
    * @param usage measured usage
+   * @param sections tokens of the request parts
+   * @param instructions rules files in the system prompt
    * @return usage result
    */
-  ContextUsageResult toContextUsageResult(ContextUsage usage);
+  @Mapping(target = "usedTokens", source = "usage.usedTokens")
+  @Mapping(target = "budgetTokens", source = "usage.budgetTokens")
+  @Mapping(target = "percent", source = "usage.percent")
+  @Mapping(target = "sections", source = "sections")
+  @Mapping(target = "instructions", source = "instructions")
+  ContextUsageResult toContextUsageResult(ContextUsage usage,
+      List<ContextSectionResult> sections, List<InstructionFileResult> instructions);
+
+  /**
+   * Describes the estimated tokens of one part of the request.
+   *
+   * @param kind part of the request
+   * @param tokens estimated tokens
+   * @return section result
+   */
+  @Mapping(target = "kind", source = "kind")
+  @Mapping(target = "tokens", source = "tokens")
+  ContextSectionResult toContextSectionResult(PromptSectionKind kind, Integer tokens);
+
+  /**
+   * Converts the rules files of the system prompt.
+   *
+   * @param files rules files
+   * @return file results
+   */
+  List<InstructionFileResult> toInstructionFileResults(List<InstructionFile> files);
 
   /**
    * Converts a tool description into its summary.
@@ -180,6 +242,83 @@ public interface TurnApplicationMapper {
   @Mapping(target = "file", source = "file")
   @Mapping(target = "characters", source = "characters")
   SavedAnswerResult toSavedAnswerResult(Path file, int characters);
+
+  /**
+   * Describes a memory entry.
+   *
+   * @param entry stored entry
+   * @return entry result
+   */
+  @Mapping(target = "id", expression = "java(entry.id().toString())")
+  @Mapping(target = "shortId", expression = "java(entry.id().shortId())")
+  MemoryEntryResult toMemoryEntryResult(MemoryEntry entry);
+
+  /**
+   * Describes memory entries.
+   *
+   * @param entries stored entries
+   * @return entry results in the same order
+   */
+  List<MemoryEntryResult> toMemoryEntryResults(List<MemoryEntry> entries);
+
+  /**
+   * Describes exported memory.
+   *
+   * @param markdown the document
+   * @param file written file, {@code null} if none was requested
+   * @return export result
+   */
+  @Mapping(target = "markdown", source = "markdown")
+  @Mapping(target = "file", source = "file")
+  ExportedMemoryResult toExportedMemoryResult(String markdown, @Nullable Path file);
+
+  /**
+   * Builds the agent turn that studies the project.
+   *
+   * @param command init request with the session and the model
+   * @param text request to the model
+   * @return agent turn command
+   */
+  @Mapping(target = "sessionId", source = "command.sessionId")
+  @Mapping(target = "workingDirectory", source = "command.workingDirectory")
+  @Mapping(target = "provider", source = "command.provider")
+  @Mapping(target = "model", source = "command.model")
+  @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
+  @Mapping(target = "text", source = "text")
+  RunAgentTurnCommand toRunAgentTurnCommand(InitProjectCommand command, String text);
+
+  /**
+   * Asks for the rules file of the project being initialized.
+   *
+   * @param command init request
+   * @return criteria with the project directory
+   */
+  LocateProjectRulesCriteria toLocateProjectRulesCriteria(InitProjectCommand command);
+
+  /**
+   * Describes the outcome of {@code /init}.
+   *
+   * @param outcome what was done
+   * @param file project rules file
+   * @param turn agent turn, {@code null} if none ran
+   * @return init result
+   */
+  @Mapping(target = "outcome", source = "outcome")
+  @Mapping(target = "file", source = "file")
+  @Mapping(target = "turn", source = "turn")
+  InitProjectResult toInitProjectResult(
+      InitOutcome outcome, Path file, @Nullable TurnResult turn);
+
+  /**
+   * Describes an exported session.
+   *
+   * @param markdown exported document
+   * @param file absolute path of the written file; {@code null} if none was written
+   * @return exported session result
+   */
+  @Mapping(target = "markdown", source = "markdown")
+  @Mapping(target = "file", source = "file")
+  ExportedSessionResult toExportedSessionResult(String markdown, @Nullable Path file);
 
   /**
    * Describes deleted sessions.

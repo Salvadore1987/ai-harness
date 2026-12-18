@@ -159,10 +159,11 @@ class HarnessApplicationIT {
     }
     assertThat(sessions).singleElement().satisfies(file ->
         assertThat(Files.readAllLines(file, StandardCharsets.UTF_8))
-            .hasSize(3)
+            .hasSize(4)
             .satisfies(lines -> {
               assertThat(lines.get(0)).contains("\"type\":\"meta\"", "\"title\":\"say hi\"");
-              assertThat(lines.get(2)).contains("\"role\":\"ASSISTANT\"", "\"content\":\"hi\"");
+              assertThat(lines.get(1)).contains("\"type\":\"settings\"", "\"memoryEnabled\":true");
+              assertThat(lines.get(3)).contains("\"role\":\"ASSISTANT\"", "\"content\":\"hi\"");
             }));
   }
 }

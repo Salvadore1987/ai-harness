@@ -58,6 +58,16 @@ public class ContextMeter {
   }
 
   /**
+   * Estimates the tokens of a text without the per-message overhead.
+   *
+   * @param text text to estimate
+   * @return estimated tokens
+   */
+  public int estimateTokens(String text) {
+    return (int) Math.ceil(text.length() / policy.charsPerToken());
+  }
+
+  /**
    * Tokens the most recent messages may take and still be kept verbatim by a compaction.
    *
    * @param provider provider of the model

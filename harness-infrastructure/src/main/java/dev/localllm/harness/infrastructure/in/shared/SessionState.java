@@ -27,6 +27,8 @@ public final class SessionState {
   private boolean thinkingSupported = true;
   private boolean toolsSupported = true;
   private SessionMode mode = SessionMode.CHAT;
+  private boolean memoryDefault = true;
+  private boolean memoryEnabled = true;
 
   /**
    * Creates the state before the first session is opened.
@@ -54,6 +56,8 @@ public final class SessionState {
     copy.thinkingSupported = thinkingSupported;
     copy.toolsSupported = toolsSupported;
     copy.mode = mode;
+    copy.memoryDefault = memoryDefault;
+    copy.memoryEnabled = memoryEnabled;
     return copy;
   }
 
@@ -88,7 +92,8 @@ public final class SessionState {
   }
 
   /**
-   * Switches to a stored session and its provider; the model is applied by the caller.
+   * Switches to a stored session, its provider and its memory switch (the global value when it
+   * was never stored); the model is applied by the caller.
    *
    * @param resumed the session to continue
    */
@@ -96,16 +101,19 @@ public final class SessionState {
     this.sessionId = resumed.sessionId();
     this.title = resumed.title();
     this.provider = resumed.provider();
+    Boolean storedMemory = resumed.memoryEnabled();
+    this.memoryEnabled = storedMemory == null ? memoryDefault : storedMemory;
   }
 
   /**
-   * Switches to a new, empty session.
+   * Switches to a new, empty session with the global memory switch.
    *
    * @param newSessionId identifier of the new session
    */
   public void startNew(SessionId newSessionId) {
     this.sessionId = newSessionId;
     this.title = null;
+    this.memoryEnabled = memoryDefault;
   }
 
   /**
@@ -171,6 +179,34 @@ public final class SessionState {
    */
   public boolean isToolsSupported() {
     return toolsSupported;
+  }
+
+  /**
+   * Sets whether new sessions use the long-term memory, and switches the current one.
+   *
+   * @param enabled global value: {@code harness.memory.enabled} without {@code --no-memory}
+   */
+  public void setMemoryDefault(boolean enabled) {
+    this.memoryDefault = enabled;
+    this.memoryEnabled = enabled;
+  }
+
+  /**
+   * Tells whether this session uses the long-term memory.
+   *
+   * @return the switch of the session
+   */
+  public boolean isMemoryEnabled() {
+    return memoryEnabled;
+  }
+
+  /**
+   * Switches the long-term memory of this session.
+   *
+   * @param memoryEnabled whether the session uses it
+   */
+  public void setMemoryEnabled(boolean memoryEnabled) {
+    this.memoryEnabled = memoryEnabled;
   }
 
   /**

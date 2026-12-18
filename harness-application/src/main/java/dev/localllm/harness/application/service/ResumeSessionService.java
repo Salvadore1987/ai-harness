@@ -14,6 +14,7 @@ import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
+import dev.localllm.harness.application.port.out.SessionSettingsPort;
 
 /**
  * Finds the session to continue: the latest of the directory, a full identifier from any
@@ -24,6 +25,7 @@ public class ResumeSessionService implements ResumeSessionUseCase {
 
   private final SessionCatalogPort sessionCatalogPort;
   private final ProviderCatalogPort providerCatalogPort;
+  private final SessionSettingsPort sessionSettingsPort;
   private final TurnApplicationMapper mapper;
 
   /**
@@ -31,12 +33,15 @@ public class ResumeSessionService implements ResumeSessionUseCase {
    *
    * @param sessionCatalogPort stored session metadata
    * @param providerCatalogPort providers and their availability
+   * @param sessionSettingsPort stored switches of the session
    * @param mapper converts metadata into the result
    */
   public ResumeSessionService(SessionCatalogPort sessionCatalogPort,
-      ProviderCatalogPort providerCatalogPort, TurnApplicationMapper mapper) {
+      ProviderCatalogPort providerCatalogPort, SessionSettingsPort sessionSettingsPort,
+      TurnApplicationMapper mapper) {
     this.sessionCatalogPort = sessionCatalogPort;
     this.providerCatalogPort = providerCatalogPort;
+    this.sessionSettingsPort = sessionSettingsPort;
     this.mapper = mapper;
   }
 
@@ -50,7 +55,8 @@ public class ResumeSessionService implements ResumeSessionUseCase {
     if (!available) {
       throw new ProviderUnavailableException(session.provider());
     }
-    return mapper.toSessionSummary(session);
+    return mapper.toResumedSession(session,
+        sessionSettingsPort.memoryEnabled(session.sessionId()).orElse(null));
   }
 
   private Optional<SessionInfo> resolve(ResumeSessionCommand command, String reference) {

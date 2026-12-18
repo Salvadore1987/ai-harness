@@ -1,7 +1,6 @@
 package dev.localllm.harness.application.service;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -17,6 +16,8 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.PromptContext;
+import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
@@ -40,22 +41,12 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * wrote a tool call that could not be read; such a call is stored as
  * {@link ToolCall#PARSE_ERROR} and answered with {@code TOOL_ERROR}.
  * Cancellation stops the running stream at once and the loop before the next tool call; calls
- * that were skipped get a "cancelled" result. The system prompt is not stored: it is rebuilt
- * from the working directory on every request and stays the same between turns, so the prompt
- * prefix can be reused by the model server.
+ * that were skipped get a "cancelled" result. The system prompt is not stored:
+ * {@link SystemPromptBuilder} rebuilds it on every request, and it stays the same between turns
+ * while the rules do not change, so the prompt prefix can be reused by the model server.
  */
 public class AgentLoopService implements RunAgentTurnUseCase {
 
-  private static final String SYSTEM_PROMPT = """
-      You are a coding assistant working in a terminal on the user's machine.
-      Use the tools to read and change files, run commands and fetch web pages instead of \
-      guessing. Prefer edit_file over write_file for changes to existing files. Relative paths \
-      are resolved against the working directory. When the user asks to save a text you have \
-      already written in this conversation, call save_answer: it copies the stored text \
-      exactly. Never retype such a text with write_file. Answer without \
-      a tool call as soon as you have enough information. Answer in the language of the user.
-      Working directory:\s""";
-  private static final String SUMMARY_HEADER = "\n\nSummary of the earlier conversation:\n";
   private static final String CANCELLED_OUTPUT = "Cancelled by the user before execution";
   private static final String TOOL_ERROR_PREFIX = "TOOL_ERROR: ";
   private static final String TOOL_ERROR_SUFFIX = ". Repeat the call in the correct format.";
@@ -66,6 +57,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
   private final ToolExecutorPort toolExecutorPort;
   private final TurnOutputPort turnOutputPort;
   private final ConversationCompactor compactor;
+  private final SystemPromptBuilder systemPromptBuilder;
   private final TurnCancellation cancellation;
   private final AgentPolicy policy;
   private final TurnApplicationMapper mapper;
@@ -79,6 +71,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
    * @param toolExecutorPort tools the model may call
    * @param turnOutputPort presentation of the streamed turn and the tool calls
    * @param compactor compacts the history when it gets too long
+   * @param systemPromptBuilder builds the system message of every request
    * @param cancellation cancellation request set by {@link CancelTurnService}
    * @param policy limits of the loop
    * @param mapper converts outcomes into results
@@ -90,6 +83,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
       ToolExecutorPort toolExecutorPort,
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
+      SystemPromptBuilder systemPromptBuilder,
       TurnCancellation cancellation,
       AgentPolicy policy,
       TurnApplicationMapper mapper) {
@@ -99,6 +93,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
     this.toolExecutorPort = toolExecutorPort;
     this.turnOutputPort = turnOutputPort;
     this.compactor = compactor;
+    this.systemPromptBuilder = systemPromptBuilder;
     this.cancellation = cancellation;
     this.policy = policy;
     this.mapper = mapper;
@@ -147,7 +142,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
     progress.add(completion);
     if (firstStep) {
       sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
-          command.provider(), command.model(), command.text());
+          command.provider(), command.model(), command.text(), command.memoryEnabled());
       conversationPort.append(command.sessionId(), progress.userMessage);
     }
     List<ToolCall> calls = completion.status() == TurnStatus.COMPLETED
@@ -161,18 +156,9 @@ public class AgentLoopService implements RunAgentTurnUseCase {
   }
 
   private List<ChatMessage> requestMessages(RunAgentTurnCommand command) {
-    List<ChatMessage> history = conversationPort.history(command.sessionId());
-    String systemPrompt = SYSTEM_PROMPT + command.workingDirectory();
-    List<ChatMessage> messages = new ArrayList<>(history.size() + 2);
-    if (!history.isEmpty() && history.getFirst().role() == Role.SYSTEM) {
-      messages.add(new ChatMessage(
-          Role.SYSTEM, systemPrompt + SUMMARY_HEADER + history.getFirst().content()));
-      messages.addAll(history.subList(1, history.size()));
-    } else {
-      messages.add(new ChatMessage(Role.SYSTEM, systemPrompt));
-      messages.addAll(history);
-    }
-    return messages;
+    return systemPromptBuilder.requestMessages(
+        new PromptContext(PromptMode.AGENT, command.workingDirectory(), command.memoryEnabled()),
+        conversationPort.history(command.sessionId()));
   }
 
   private static List<ToolCall> requestedCalls(ChatCompletion completion) {

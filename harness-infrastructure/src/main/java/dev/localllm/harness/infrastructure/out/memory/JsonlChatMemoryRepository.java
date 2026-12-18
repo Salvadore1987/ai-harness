@@ -175,9 +175,45 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
     append(conversationId, List.of(lineMapper.toThinkingLine(thinking, Instant.now(clock))));
   }
 
+  /**
+   * Appends the memory switch of a session.
+   *
+   * @param conversationId session identifier
+   * @param memoryEnabled whether the session uses the long-term memory
+   */
+  public synchronized void appendSettings(String conversationId, boolean memoryEnabled) {
+    append(conversationId, List.of(lineMapper.toSettingsLine(memoryEnabled, Instant.now(clock))));
+  }
+
+  /**
+   * Returns the last stored memory switch of a session.
+   *
+   * @param conversationId session identifier
+   * @return the switch, or empty if it was never stored
+   */
+  public synchronized Optional<Boolean> latestMemoryEnabled(String conversationId) {
+    List<JsonlLine> settings = lines(conversationId, JsonlLine.SETTINGS);
+    return settings.isEmpty()
+        ? Optional.empty() : Optional.ofNullable(settings.getLast().memoryEnabled());
+  }
+
+  /**
+   * Reads every line of a session file in the order it was written.
+   *
+   * @param conversationId session identifier
+   * @return parsed lines, empty for an unknown session
+   */
+  public synchronized List<JsonlLine> readLines(String conversationId) {
+    return readAll(conversationId);
+  }
+
   private void rewrite(String conversationId, List<Message> messages) {
     Instant now = Instant.now(clock);
     List<JsonlLine> all = new ArrayList<>(lines(conversationId, JsonlLine.META));
+    List<JsonlLine> settings = lines(conversationId, JsonlLine.SETTINGS);
+    if (!settings.isEmpty()) {
+      all.add(settings.getLast());
+    }
     messages.forEach(message -> all.add(lineMapper.toMessageLine(message, now)));
     write(conversationId, all);
   }

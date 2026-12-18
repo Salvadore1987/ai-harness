@@ -19,8 +19,9 @@ public class SlashCommandDispatcher {
 
   /** Names of the supported commands, used for completion. */
   public static final List<String> COMMANDS = List.of("/help", "/exit", "/clear", "/sessions",
-      "/purge", "/resume", "/compact", "/context", "/save", "/provider", "/model", "/list", "/ps",
-      "/stop", "/think", "/mode", "/tools");
+      "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/model",
+      "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init", "/memory", "/remember",
+      "/forget");
 
   private static final String HELP = """
       /help                 список команд
@@ -32,6 +33,8 @@ public class SlashCommandDispatcher {
       /compact              сжать историю: старая часть заменяется сводкой
       /context              сколько контекста занято
       /save [файл]          сохранить последний ответ в файл дословно, без перегенерации
+      /export [файл]        вся сессия в markdown; --thinking — с размышлениями,
+                            --no-tools — без вызовов инструментов, --memory — с памятью
       /provider [имя]       ollama или anthropic, в новой сессии; без имени — список
       /model [имя]          сменить модель провайдера; без имени — список установленных
       /list [префикс]       модели текущего провайдера
@@ -40,6 +43,15 @@ public class SlashCommandDispatcher {
       /think [on|off]       режим размышлений; без аргумента — текущее состояние
       /mode [chat|agent]    режим: chat — ответ без инструментов, agent — модель читает файлы
       /tools [префикс]      инструменты агента
+      /init                 модель изучает проект и пишет его правила в INIT.md
+      /init status          какие правила INIT.md действуют: ~/.harness/INIT.md и проекта
+      /init --global        где лежат общие правила для всех сессий
+      /memory               долговременная память: общая и этого проекта
+      /memory on|off        память в промпте этой сессии: включить или выключить
+      /memory export [файл] память в markdown
+      /remember [--project] <текст>
+                            запомнить факт: общий или, с --project, для этого проекта
+      /forget <id>          забыть запись памяти по id из /memory
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
       Многострочный ввод: \\ в конце строки или Alt+Enter. Ctrl+C прерывает генерацию.""";
 
@@ -54,6 +66,8 @@ public class SlashCommandDispatcher {
    * @param modelCommands model-related commands
    * @param providerCommands provider-related commands
    * @param agentCommands agent-related commands
+   * @param projectCommands commands about the project rules
+   * @param memoryCommands commands of the long-term memory
    * @param errorReporter prints failures
    * @param terminal terminal to print to
    */
@@ -62,6 +76,8 @@ public class SlashCommandDispatcher {
       ModelSlashCommands modelCommands,
       ProviderSlashCommands providerCommands,
       AgentSlashCommands agentCommands,
+      ProjectSlashCommands projectCommands,
+      MemorySlashCommands memoryCommands,
       CliErrorReporter errorReporter,
       Terminal terminal) {
     this.handlers = Map.ofEntries(
@@ -76,6 +92,7 @@ public class SlashCommandDispatcher {
         Map.entry("/compact", (session, argument) -> sessionCommands.compact(session)),
         Map.entry("/context", (session, argument) -> sessionCommands.context(session)),
         Map.entry("/save", sessionCommands::save),
+        Map.entry("/export", sessionCommands::export),
         Map.entry("/provider", providerCommands::provider),
         Map.entry("/model", modelCommands::model),
         Map.entry("/list", modelCommands::list),
@@ -83,7 +100,11 @@ public class SlashCommandDispatcher {
         Map.entry("/stop", modelCommands::stop),
         Map.entry("/think", modelCommands::think),
         Map.entry("/mode", agentCommands::mode),
-        Map.entry("/tools", (session, argument) -> agentCommands.tools(argument)));
+        Map.entry("/tools", (session, argument) -> agentCommands.tools(argument)),
+        Map.entry("/init", projectCommands::init),
+        Map.entry("/memory", memoryCommands::memory),
+        Map.entry("/remember", memoryCommands::remember),
+        Map.entry("/forget", memoryCommands::forget));
     this.errorReporter = errorReporter;
     this.terminal = terminal;
   }

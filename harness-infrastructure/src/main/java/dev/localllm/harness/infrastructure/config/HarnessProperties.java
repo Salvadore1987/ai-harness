@@ -28,6 +28,8 @@ import dev.localllm.harness.application.model.LlmProvider;
  * @param agent limits of the agent loop
  * @param tools settings of the built-in tools
  * @param mcp settings of the MCP servers
+ * @param instructions limits of the {@code INIT.md} rules
+ * @param memory long-term memory switch and limit
  */
 @ConfigurationProperties("harness")
 @Validated
@@ -39,7 +41,9 @@ public record HarnessProperties(
     @NotNull @Valid Context context,
     @NotNull @Valid Agent agent,
     @NotNull @Valid Tools tools,
-    @DefaultValue @NotNull @Valid Mcp mcp) {
+    @DefaultValue @NotNull @Valid Mcp mcp,
+    @DefaultValue @NotNull @Valid Instructions instructions,
+    @DefaultValue @NotNull @Valid Memory memory) {
 
   /**
    * Directory of the JSONL session files.
@@ -57,6 +61,33 @@ public record HarnessProperties(
    */
   public Path mcpServersFile() {
     return home.resolve("mcp.json");
+  }
+
+  /**
+   * Rules file that applies to every session and chat.
+   *
+   * @return path of the global {@code INIT.md}
+   */
+  public Path globalInstructionsFile() {
+    return home.resolve("INIT.md");
+  }
+
+  /**
+   * Directory the desktop client starts chats in; it is not a project.
+   *
+   * @return chats directory
+   */
+  public Path chatsDirectory() {
+    return home.resolve("chats");
+  }
+
+  /**
+   * File of the long-term memory shared by every session.
+   *
+   * @return path of {@code memory.jsonl}
+   */
+  public Path memoryFile() {
+    return home.resolve("memory.jsonl");
   }
 
   /**
@@ -114,6 +145,26 @@ public record HarnessProperties(
    *     usually come from environment variables through placeholders
    */
   public record Mcp(@DefaultValue @NotNull Map<String, Map<String, String>> headers) {
+  }
+
+  /**
+   * Limits of the {@code INIT.md} rules.
+   *
+   * @param maxChars characters of the global and the project file together that go into the
+   *     system prompt; the rest is cut
+   */
+  public record Instructions(@DefaultValue("8000") @Min(0) int maxChars) {
+  }
+
+  /**
+   * Long-term memory.
+   *
+   * @param enabled whether a new session uses the memory; each session can switch it
+   * @param maxChars characters of the memory entries in the system prompt; older entries that
+   *     do not fit are left out
+   */
+  public record Memory(
+      @DefaultValue("true") boolean enabled, @DefaultValue("4000") @Min(0) int maxChars) {
   }
 
   /**

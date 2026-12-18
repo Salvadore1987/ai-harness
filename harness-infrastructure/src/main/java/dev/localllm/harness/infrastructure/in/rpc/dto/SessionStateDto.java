@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  * @param thinkingEnabled whether thinking is requested
  * @param thinkingSupported whether the model can think
  * @param toolsSupported whether the model can call tools
+ * @param memoryEnabled whether the session uses the long-term memory
  */
 public record SessionStateDto(
     @Nullable String sessionId,
@@ -24,5 +25,6 @@ public record SessionStateDto(
     String mode,
     boolean thinkingEnabled,
     boolean thinkingSupported,
-    boolean toolsSupported) {
+    boolean toolsSupported,
+    boolean memoryEnabled) {
 }

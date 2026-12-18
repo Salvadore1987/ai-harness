@@ -2,14 +2,17 @@ package dev.localllm.harness.infrastructure.in.cli;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.jline.terminal.Terminal;
 import org.jline.utils.AttributedString;
 import org.jline.utils.AttributedStyle;
 import org.springframework.stereotype.Component;
 
+import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
+import dev.localllm.harness.application.port.in.InitProjectUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
@@ -32,6 +35,7 @@ public class TurnExecutor {
 
   private final SendMessageUseCase sendMessageUseCase;
   private final RunAgentTurnUseCase runAgentTurnUseCase;
+  private final InitProjectUseCase initProjectUseCase;
   private final CancelTurnUseCase cancelTurnUseCase;
   private final ReplCliMapper mapper;
   private final FileMentionExpander fileMentionExpander;
@@ -44,6 +48,7 @@ public class TurnExecutor {
    *
    * @param sendMessageUseCase runs a chat turn
    * @param runAgentTurnUseCase runs an agent turn
+   * @param initProjectUseCase writes the project rules in an agent turn
    * @param cancelTurnUseCase cancels the running turn on Ctrl+C
    * @param mapper builds commands from the CLI state
    * @param fileMentionExpander attaches files mentioned as {@code @path}
@@ -54,6 +59,7 @@ public class TurnExecutor {
   public TurnExecutor(
       SendMessageUseCase sendMessageUseCase,
       RunAgentTurnUseCase runAgentTurnUseCase,
+      InitProjectUseCase initProjectUseCase,
       CancelTurnUseCase cancelTurnUseCase,
       ReplCliMapper mapper,
       FileMentionExpander fileMentionExpander,
@@ -62,6 +68,7 @@ public class TurnExecutor {
       Terminal terminal) {
     this.sendMessageUseCase = sendMessageUseCase;
     this.runAgentTurnUseCase = runAgentTurnUseCase;
+    this.initProjectUseCase = initProjectUseCase;
     this.cancelTurnUseCase = cancelTurnUseCase;
     this.mapper = mapper;
     this.fileMentionExpander = fileMentionExpander;
@@ -78,24 +85,52 @@ public class TurnExecutor {
    * @return the finished turn, or empty if it failed (the failure is already reported)
    */
   public Optional<TurnResult> execute(SessionState session, String text) {
-    Terminal.SignalHandler previous = terminal.handle(Terminal.Signal.INT,
-        signal -> cancelTurnUseCase.execute(mapper.toCancelTurnCommand(session)));
-    try {
+    return interruptible(session, () -> {
       FileMentionExpander.Expansion expansion =
           fileMentionExpander.expand(text, session.getWorkingDirectory());
       expansion.problems().forEach(problem -> printStyled("⚠ " + problem, WARNING_STYLE));
       TurnResult result = session.getMode() == SessionMode.AGENT
           ? runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, expansion.text()))
           : sendMessageUseCase.execute(mapper.toSendMessageCommand(session, expansion.text()));
-      if (displayOptions.isVerbose()) {
-        printStats(result);
+      printStatsIfVerbose(result);
+      return result;
+    });
+  }
+
+  /**
+   * Lets the model write the project rules in an agent turn, whatever the session mode.
+   *
+   * @param session CLI state
+   * @return what was done, or empty if it failed (the failure is already reported)
+   */
+  public Optional<InitProjectResult> init(SessionState session) {
+    return interruptible(session, () -> {
+      InitProjectResult result =
+          initProjectUseCase.execute(mapper.toInitProjectCommand(session));
+      TurnResult turn = result.turn();
+      if (turn != null) {
+        printStatsIfVerbose(turn);
       }
-      return Optional.of(result);
+      return result;
+    });
+  }
+
+  private <T> Optional<T> interruptible(SessionState session, Supplier<T> action) {
+    Terminal.SignalHandler previous = terminal.handle(Terminal.Signal.INT,
+        signal -> cancelTurnUseCase.execute(mapper.toCancelTurnCommand(session)));
+    try {
+      return Optional.of(action.get());
     } catch (RuntimeException e) {
       errorReporter.report(e);
       return Optional.empty();
     } finally {
       terminal.handle(Terminal.Signal.INT, previous);
+    }
+  }
+
+  private void printStatsIfVerbose(TurnResult result) {
+    if (displayOptions.isVerbose()) {
+      printStats(result);
     }
   }
 

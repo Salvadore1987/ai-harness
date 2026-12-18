@@ -8,11 +8,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -73,6 +77,344 @@ class SlashCommandDispatcherTest {
     assertThat(outcome).isEqualTo(SlashOutcome.CONTINUE);
     assertThat(context.answerFiles.files()).isEmpty();
     assertThat(context.terminal.plainText()).contains("✗ Сохранять нечего");
+  }
+
+  @Test
+  void dispatch_ExportWithFile_WritesWholeSessionAsMarkdown() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.USER, "Вопрос"));
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.ASSISTANT, "Ответ"));
+
+    // Act
+    SlashOutcome outcome = dispatcher.dispatch("/export notes/chat.md", session);
+
+    // Assert
+    assertThat(outcome).isEqualTo(SlashOutcome.CONTINUE);
+    assertThat(context.answerFiles.files().get(CliTestContext.CWD.resolve("notes/chat.md")))
+        .startsWith("# Вопрос\n")
+        .contains("## Пользователь\n\nВопрос\n\n## Ассистент\n\nОтвет\n");
+    assertThat(context.terminal.plainText())
+        .contains("Сессия экспортирована в /work/project/notes/chat.md");
+  }
+
+  @Test
+  void dispatch_ExportWithoutFile_NamesFileBySessionTime() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.USER, "Вопрос"));
+
+    // Act
+    dispatcher.dispatch("/export --thinking --no-tools", session);
+
+    // Assert
+    assertThat(context.answerFiles.files()).hasSize(1);
+    assertThat(context.answerFiles.files().keySet().iterator().next().getFileName().toString())
+        .startsWith("session-").endsWith(".md");
+  }
+
+  @Test
+  void dispatch_ExportWithUnknownFlag_PrintsUsageWithoutWriting() {
+    // Act
+    dispatcher.dispatch("/export --pdf", session);
+
+    // Assert
+    assertThat(context.answerFiles.files()).isEmpty();
+    assertThat(context.terminal.plainText()).contains(
+        "Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools] [--memory]");
+  }
+
+  @Test
+  void dispatch_ExportNewSession_ReportsNothingToExport() {
+    // Act
+    SlashOutcome outcome = dispatcher.dispatch("/export", session);
+
+    // Assert
+    assertThat(outcome).isEqualTo(SlashOutcome.CONTINUE);
+    assertThat(context.answerFiles.files()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("✗ Экспортировать нечего");
+  }
+
+  @Test
+  void dispatch_InitStatusWithRules_ListsFilesWithSizes() {
+    // Arrange
+    context.instructions.withGlobal("Отвечай кратко.")
+        .withProject(CliTestContext.CWD, "Тесты: ./gradlew test");
+
+    // Act
+    dispatcher.dispatch("/init status", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .contains("Правила INIT.md в каждом ходе:")
+        .contains("общие    /harness/INIT.md  15 симв.")
+        .contains("проекта  /work/project/INIT.md  21 симв.");
+  }
+
+  @Test
+  void dispatch_InitStatusWithoutRules_SaysWhereToCreateThem() {
+    // Act
+    dispatcher.dispatch("/init status", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Правил нет: создайте ~/.harness/INIT.md");
+  }
+
+  @Test
+  void dispatch_InitWithUnknownArgument_PrintsUsage() {
+    // Act
+    dispatcher.dispatch("/init all", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Формат: /init [status | --global]");
+    assertThat(context.chatModel.requests()).isEmpty();
+  }
+
+  @Test
+  void dispatch_InitInChatMode_RunsAgentTurnThatWritesRules() {
+    // Arrange
+    context.chatModel.respondWith(new ChatChunk.Content("Записал INIT.md"));
+
+    // Act
+    dispatcher.dispatch("/init", session);
+
+    // Assert
+    ChatRequest request = context.chatModel.requests().getFirst();
+    assertThat(request.tools()).isNotEmpty();
+    assertThat(request.messages().getLast().content())
+        .startsWith("/init — study this project and write its rules file /work/project/INIT.md");
+    assertThat(session.getMode()).isEqualTo(SessionMode.CHAT);
+    assertThat(context.output.content()).containsExactly("Записал INIT.md");
+    assertThat(context.terminal.plainText()).contains("Правила проекта: /work/project/INIT.md");
+  }
+
+  @Test
+  void dispatch_InitWithModelWithoutTools_CreatesTemplate() {
+    // Arrange
+    dispatcher.dispatch("/model codellama:7b-instruct", session);
+
+    // Act
+    dispatcher.dispatch("/init", session);
+
+    // Assert
+    assertThat(context.chatModel.requests()).isEmpty();
+    assertThat(context.instructions.written().get(CliTestContext.CWD.resolve("INIT.md")))
+        .startsWith("# Проект");
+    assertThat(context.terminal.plainText())
+        .contains("создан шаблон /work/project/INIT.md");
+  }
+
+  @Test
+  void dispatch_InitInChat_ExplainsThatRulesNeedAProject() {
+    // Arrange
+    SessionState chat = new SessionState(FakeModelCatalogPort.QWEN.name(), true,
+        FakeInstructionsPort.CHATS);
+    chat.startNew(SessionId.newId());
+
+    // Act
+    dispatcher.dispatch("/init", chat);
+
+    // Assert
+    assertThat(context.chatModel.requests()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("/init работает в папке проекта");
+  }
+
+  @Test
+  void dispatch_InitGlobal_PrintsGlobalFileWithSize() {
+    // Arrange
+    context.instructions.withGlobal("Отвечай кратко.");
+
+    // Act
+    dispatcher.dispatch("/init --global", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .containsPattern("Общие правила для всех сессий и чатов: /\\S+/build/harness-home/INIT.md")
+        .contains("15 симв.");
+  }
+
+  @Test
+  void dispatch_RememberAndMemory_SavesGlobalFactAndListsIt() {
+    // Act
+    dispatcher.dispatch("/remember Отвечай по-русски", session);
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    MemoryEntry entry = context.memory.findAll().getFirst();
+    assertThat(entry.scope()).isEqualTo(MemoryScope.GLOBAL);
+    assertThat(context.terminal.plainText())
+        .contains("Запомнено (общая): " + entry.id().shortId() + "  Отвечай по-русски")
+        .contains("  " + entry.id().shortId() + "  общая    Отвечай по-русски");
+  }
+
+  @Test
+  void dispatch_RememberProject_SavesFactOfThisProject() {
+    // Act
+    dispatcher.dispatch("/remember --project Тесты: ./gradlew test", session);
+
+    // Assert
+    assertThat(context.memory.findAll()).singleElement().satisfies(entry -> {
+      assertThat(entry.scope()).isEqualTo(MemoryScope.PROJECT);
+      assertThat(entry.project()).isEqualTo(CliTestContext.CWD);
+      assertThat(entry.text()).isEqualTo("Тесты: ./gradlew test");
+    });
+  }
+
+  @Test
+  void dispatch_RememberProjectInChat_ExplainsAndSavesNothing() {
+    // Arrange
+    SessionState chat = new SessionState(FakeModelCatalogPort.QWEN.name(), true,
+        FakeInstructionsPort.CHATS);
+    chat.startNew(SessionId.newId());
+
+    // Act
+    dispatcher.dispatch("/remember --project факт", chat);
+
+    // Assert
+    assertThat(context.memory.findAll()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("В чате нет проекта");
+  }
+
+  @Test
+  void dispatch_RememberWithoutText_PrintsUsage() {
+    // Act
+    dispatcher.dispatch("/remember --project", session);
+
+    // Assert
+    assertThat(context.memory.findAll()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("Формат: /remember [--project] <текст>");
+  }
+
+  @Test
+  void dispatch_ForgetByShortId_RemovesEntry() {
+    // Arrange
+    dispatcher.dispatch("/remember факт", session);
+    String shortId = context.memory.findAll().getFirst().id().shortId();
+
+    // Act
+    dispatcher.dispatch("/forget " + shortId, session);
+
+    // Assert
+    assertThat(context.memory.findAll()).isEmpty();
+    assertThat(context.terminal.plainText()).contains("Забыто: " + shortId + "  факт");
+  }
+
+  @Test
+  void dispatch_ForgetUnknownId_ReportsIt() {
+    // Act
+    dispatcher.dispatch("/forget 12345678", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Такой записи в памяти нет");
+  }
+
+  @Test
+  void dispatch_MemoryWhenEmpty_SaysHowToRemember() {
+    // Act
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Память пуста");
+  }
+
+  @Test
+  void dispatch_MemoryOff_SwitchesSessionAndStoresSwitchOfStoredSession() {
+    // Arrange
+    registerCurrent();
+
+    // Act
+    dispatcher.dispatch("/memory off", session);
+
+    // Assert
+    assertThat(session.isMemoryEnabled()).isFalse();
+    assertThat(context.sessionSettings.memoryEnabled(session.getSessionId())).contains(false);
+    assertThat(context.terminal.plainText()).contains("Память выключена для этой сессии");
+  }
+
+  @Test
+  void dispatch_MemoryOnInNewSession_SwitchesWithoutStoring() {
+    // Arrange
+    session.setMemoryEnabled(false);
+
+    // Act
+    dispatcher.dispatch("/memory on", session);
+
+    // Assert
+    assertThat(session.isMemoryEnabled()).isTrue();
+    assertThat(context.sessionSettings.writes()).isZero();
+    assertThat(context.terminal.plainText()).contains("Память включена для этой сессии");
+  }
+
+  @Test
+  void dispatch_MemoryWhenOff_SaysItIsOff() {
+    // Arrange
+    session.setMemoryEnabled(false);
+
+    // Act
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .contains("Память выключена для этой сессии (/memory on — включить)");
+  }
+
+  @Test
+  void dispatch_ExportWithMemory_AddsMemorySection() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.USER, "Вопрос"));
+    dispatcher.dispatch("/remember Отвечай по-русски", session);
+
+    // Act
+    dispatcher.dispatch("/export chat.md --memory", session);
+
+    // Assert
+    assertThat(context.answerFiles.files().get(CliTestContext.CWD.resolve("chat.md")))
+        .contains("## Память\n\n- Отвечай по-русски _(общая, ");
+  }
+
+  @Test
+  void dispatch_ResumeSessionWithMemoryOff_RestoresSwitch() {
+    // Arrange
+    SessionInfo stored = register("Earlier work");
+    context.sessionSettings.saveMemoryEnabled(stored.sessionId(), false);
+
+    // Act
+    dispatcher.dispatch("/resume " + stored.sessionId(), session);
+
+    // Assert
+    assertThat(session.getSessionId()).isEqualTo(stored.sessionId());
+    assertThat(session.isMemoryEnabled()).isFalse();
+  }
+
+  @Test
+  void dispatch_MemoryExport_WritesMarkdownIntoProject() {
+    // Arrange
+    dispatcher.dispatch("/remember Отвечай по-русски", session);
+
+    // Act
+    dispatcher.dispatch("/memory export notes/memory.md", session);
+
+    // Assert
+    assertThat(context.answerFiles.files().get(CliTestContext.CWD.resolve("notes/memory.md")))
+        .startsWith("# Память").contains("- Отвечай по-русски");
+    assertThat(context.terminal.plainText())
+        .contains("Память экспортирована в /work/project/notes/memory.md");
+  }
+
+  @Test
+  void dispatch_ContextWithRules_ShowsTokensBySection() {
+    // Arrange
+    context.instructions.withProject(CliTestContext.CWD, "r".repeat(400));
+
+    // Act
+    dispatcher.dispatch("/context", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .containsPattern("Контекст: ~\\d+ из 65536 токенов")
+        .contains("правила INIT.md ~")
+        .contains("история ~");
   }
 
   @Test
@@ -292,7 +634,8 @@ class SlashCommandDispatcherTest {
     SessionInfo stored = register("Earlier work");
     SessionInfo current = register("Current work");
     session.resume(new SessionSummaryResult(current.sessionId(), current.title(),
-        current.provider(), current.model(), current.createdAt(), current.messageCount()));
+        current.provider(), current.model(), current.createdAt(), current.messageCount(),
+        null));
 
     // Act
     dispatcher.dispatch("/purge", session);
@@ -589,6 +932,11 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(context.terminal.plainText()).contains("Неизвестная команда /frobnicate");
+  }
+
+  private void registerCurrent() {
+    context.catalog.register(new SessionInfo(session.getSessionId(), CliTestContext.CWD,
+        LlmProvider.OLLAMA, "qwen3.5:27b", "Вопрос", Instant.parse("2026-10-29T10:00:00Z"), 2));
   }
 
   private SessionInfo register(String title) {

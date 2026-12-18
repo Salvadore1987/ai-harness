@@ -1,0 +1,258 @@
+package dev.localllm.harness.application.service;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.InstructionFile;
+import dev.localllm.harness.application.model.InstructionScope;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
+import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.PromptContext;
+import dev.localllm.harness.application.model.PromptMode;
+import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.PromptSection;
+import dev.localllm.harness.application.model.PromptSectionKind;
+import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.SystemPrompt;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SystemPromptBuilderTest {
+
+  private static final Path CWD = Path.of("/work/project");
+  private static final Path GLOBAL = Path.of("/harness/INIT.md");
+  private static final ChatMessage QUESTION = new ChatMessage(Role.USER, "Вопрос");
+  private static final Path OTHER = Path.of("/work/other");
+  private static final Instant NOW = Instant.parse("2026-12-18T10:00:00Z");
+  private static final ChatMessage SUMMARY = new ChatMessage(Role.SYSTEM, "Сводка");
+
+  private final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
+  private final MemoryCatalog memoryCatalog =
+      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+
+  @Test
+  void build_AgentWithoutRules_HasOnlyBaseWithWorkingDirectory() {
+    // Act
+    SystemPrompt prompt = builder(8000).build(context(PromptMode.AGENT));
+
+    // Assert
+    assertThat(prompt.sections()).extracting(PromptSection::kind)
+        .containsExactly(PromptSectionKind.BASE);
+    assertThat(prompt.text()).startsWith("You are a coding assistant")
+        .endsWith("Working directory: " + CWD);
+    assertThat(prompt.instructions()).isEmpty();
+  }
+
+  @Test
+  void build_GlobalAndProjectRules_PutsGlobalFirstUnderOneHeader() {
+    // Arrange
+    instructions.withGlobal("Отвечай кратко.").withProject(CWD, "  Тесты: ./gradlew test\n");
+
+    // Act
+    SystemPrompt prompt = builder(8000).build(context(PromptMode.AGENT));
+
+    // Assert
+    assertThat(prompt.sections()).extracting(PromptSection::kind)
+        .containsExactly(PromptSectionKind.BASE, PromptSectionKind.INSTRUCTIONS);
+    assertThat(prompt.sections().get(1).text()).isEqualTo("""
+        # Rules from INIT.md
+        The user wrote these rules for this work. Follow them.
+
+        ## Global rules (/harness/INIT.md)
+        Отвечай кратко.
+
+        ## Project rules (/work/project/INIT.md)
+        Тесты: ./gradlew test""");
+    assertThat(prompt.instructions()).containsExactly(
+        new InstructionFile(InstructionScope.GLOBAL, GLOBAL, 15, false),
+        new InstructionFile(InstructionScope.PROJECT, CWD.resolve("INIT.md"), 21, false));
+  }
+
+  @Test
+  void build_RulesOverLimit_CutsLaterFileAndSaysHowMuchIsMissing() {
+    // Arrange
+    instructions.withGlobal("g".repeat(6)).withProject(CWD, "p".repeat(10));
+
+    // Act
+    SystemPrompt prompt = builder(10).build(context(PromptMode.CHAT));
+
+    // Assert
+    assertThat(prompt.text()).contains("g".repeat(6) + "\n\n## Project rules")
+        .contains("\n" + "p".repeat(4) + "\n[Truncated: 6 more characters")
+        .doesNotContain("p".repeat(5));
+    assertThat(prompt.instructions()).extracting(InstructionFile::truncated)
+        .containsExactly(false, true);
+  }
+
+  @Test
+  void requestMessages_ChatWithoutRules_IsHistoryUnchanged() {
+    // Arrange
+    List<ChatMessage> history = List.of(SUMMARY, QUESTION);
+
+    // Act
+    List<ChatMessage> messages = builder(8000).requestMessages(context(PromptMode.CHAT), history);
+
+    // Assert
+    assertThat(messages).containsExactly(SUMMARY, QUESTION);
+  }
+
+  @Test
+  void requestMessages_ChatWithRules_PutsRulesBeforeHistory() {
+    // Arrange
+    instructions.withGlobal("Отвечай кратко.");
+
+    // Act
+    List<ChatMessage> messages =
+        builder(8000).requestMessages(context(PromptMode.CHAT), List.of(QUESTION));
+
+    // Assert
+    assertThat(messages).hasSize(2);
+    assertThat(messages.getFirst().role()).isEqualTo(Role.SYSTEM);
+    assertThat(messages.getFirst().content()).startsWith("# Rules from INIT.md")
+        .endsWith("Отвечай кратко.");
+    assertThat(messages.get(1)).isEqualTo(QUESTION);
+  }
+
+  @Test
+  void requestMessages_WithCompactionSummary_MergesItAfterThePrompt() {
+    // Arrange
+    instructions.withGlobal("Отвечай кратко.");
+
+    // Act
+    List<ChatMessage> messages =
+        builder(8000).requestMessages(context(PromptMode.CHAT), List.of(SUMMARY, QUESTION));
+
+    // Assert
+    assertThat(messages).hasSize(2);
+    assertThat(messages.getFirst().content())
+        .endsWith("Отвечай кратко.\n\nSummary of the earlier conversation:\nСводка");
+  }
+
+  @Test
+  void requestMessages_EveryCall_ReadsRulesAgain() {
+    // Arrange
+    SystemPromptBuilder builder = builder(8000);
+    builder.requestMessages(context(PromptMode.CHAT), List.of(QUESTION));
+
+    // Act
+    builder.requestMessages(context(PromptMode.CHAT), List.of(QUESTION));
+
+    // Assert
+    assertThat(instructions.requested()).containsExactly(CWD, CWD);
+  }
+
+  @Test
+  void build_GlobalAndProjectMemory_PutsMemoryAfterRulesWithIdsAndScopes() {
+    // Arrange
+    instructions.withGlobal("Отвечай кратко.");
+    MemoryEntry global = remember(MemoryScope.GLOBAL, "Пользователя зовут Эльдар", 1);
+    MemoryEntry project = remember(MemoryScope.PROJECT, "Сборка: ./gradlew build", 2);
+    remember(MemoryScope.PROJECT, OTHER, "Чужой проект", 3);
+
+    // Act
+    SystemPrompt prompt = builder(8000).build(context(PromptMode.AGENT));
+
+    // Assert
+    assertThat(prompt.sections()).extracting(PromptSection::kind).containsExactly(
+        PromptSectionKind.BASE, PromptSectionKind.INSTRUCTIONS, PromptSectionKind.MEMORY);
+    assertThat(prompt.sections().get(2).text()).isEqualTo("""
+        # Memory
+        Facts saved in earlier conversations with this user. Use them when they are relevant. \
+        The rules from INIT.md take precedence over memory.
+
+        - [%s] (global) Пользователя зовут Эльдар
+        - [%s] (project) Сборка: ./gradlew build""".formatted(
+            global.id().shortId(), project.id().shortId()));
+  }
+
+  @Test
+  void build_MemoryDisabled_LeavesMemoryOut() {
+    // Arrange
+    remember(MemoryScope.GLOBAL, "Пользователя зовут Эльдар", 1);
+
+    // Act
+    SystemPrompt prompt =
+        builder(8000).build(new PromptContext(PromptMode.CHAT, CWD, false));
+
+    // Assert
+    assertThat(prompt.sections()).isEmpty();
+    assertThat(prompt.text()).isEmpty();
+  }
+
+  @Test
+  void build_ChatFolder_SeesOnlyGlobalMemory() {
+    // Arrange
+    remember(MemoryScope.GLOBAL, "Общий факт", 1);
+    remember(MemoryScope.PROJECT, "Факт проекта", 2);
+
+    // Act
+    SystemPrompt prompt = builder(8000)
+        .build(new PromptContext(PromptMode.CHAT, FakeInstructionsPort.CHATS, true));
+
+    // Assert
+    assertThat(prompt.text()).contains("Общий факт").doesNotContain("Факт проекта");
+  }
+
+  @Test
+  void build_MemoryOverLimit_KeepsNewestEntriesInListOrder() {
+    // Arrange
+    MemoryEntry oldest = remember(MemoryScope.GLOBAL, "a".repeat(10), 1);
+    MemoryEntry newest = remember(MemoryScope.GLOBAL, "b".repeat(10), 3);
+    MemoryEntry middle = remember(MemoryScope.GLOBAL, "c".repeat(10), 2);
+
+    // Act
+    SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog,
+        new PromptPolicy(8000, 70)).build(context(PromptMode.CHAT));
+
+    // Assert
+    assertThat(prompt.text())
+        .doesNotContain(oldest.text())
+        .contains(newest.id().shortId() + "] (global) " + newest.text() + "\n- ["
+            + middle.id().shortId())
+        .endsWith("\n[1 older entries did not fit the limit of the memory.]");
+  }
+
+  @Test
+  void requestMessages_EveryCall_ReadsMemoryAgain() {
+    // Arrange
+    SystemPromptBuilder builder = builder(8000);
+    builder.requestMessages(context(PromptMode.CHAT), List.of(QUESTION));
+    remember(MemoryScope.GLOBAL, "Новый факт", 1);
+
+    // Act
+    List<ChatMessage> messages =
+        builder.requestMessages(context(PromptMode.CHAT), List.of(QUESTION));
+
+    // Assert
+    assertThat(messages.getFirst().content()).startsWith("# Memory").endsWith("Новый факт");
+  }
+
+  private MemoryEntry remember(MemoryScope scope, String text, int minute) {
+    return remember(scope, CWD, text, minute);
+  }
+
+  private MemoryEntry remember(MemoryScope scope, Path project, String text, int minute) {
+    Instant at = NOW.plusSeconds(60L * minute);
+    MemoryEntry entry = new MemoryEntry(MemoryId.newId(), scope,
+        scope == MemoryScope.GLOBAL ? null : project, text, at, at);
+    memory.save(entry);
+    return entry;
+  }
+
+  private static PromptContext context(PromptMode mode) {
+    return new PromptContext(mode, CWD, true);
+  }
+
+  private SystemPromptBuilder builder(int maxChars) {
+    return new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(maxChars, 4000));
+  }
+}

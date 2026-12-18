@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
+import dev.localllm.harness.application.port.in.InitProjectUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
@@ -41,6 +42,7 @@ public class RpcTurns {
   private final RpcConnection connection;
   private final SendMessageUseCase sendMessageUseCase;
   private final RunAgentTurnUseCase runAgentTurnUseCase;
+  private final InitProjectUseCase initProjectUseCase;
   private final CancelTurnUseCase cancelTurnUseCase;
   private final FileMentionExpander fileMentionExpander;
   private final RpcTurnOutputAdapter output;
@@ -59,6 +61,7 @@ public class RpcTurns {
    * @param connection conversation of the client and the running turn
    * @param sendMessageUseCase runs a chat turn
    * @param runAgentTurnUseCase runs an agent turn
+   * @param initProjectUseCase runs the agent turn of {@code project.init}
    * @param cancelTurnUseCase stops the running turn
    * @param fileMentionExpander attaches the mentioned files
    * @param output presents the turn as notifications
@@ -71,6 +74,7 @@ public class RpcTurns {
       RpcConnection connection,
       SendMessageUseCase sendMessageUseCase,
       RunAgentTurnUseCase runAgentTurnUseCase,
+      InitProjectUseCase initProjectUseCase,
       CancelTurnUseCase cancelTurnUseCase,
       FileMentionExpander fileMentionExpander,
       RpcTurnOutputAdapter output,
@@ -81,6 +85,7 @@ public class RpcTurns {
     this.connection = connection;
     this.sendMessageUseCase = sendMessageUseCase;
     this.runAgentTurnUseCase = runAgentTurnUseCase;
+    this.initProjectUseCase = initProjectUseCase;
     this.cancelTurnUseCase = cancelTurnUseCase;
     this.fileMentionExpander = fileMentionExpander;
     this.output = output;
@@ -105,7 +110,26 @@ public class RpcTurns {
       FileMentionExpander.Expansion expansion =
           fileMentionExpander.expand(text, state.getWorkingDirectory());
       synchronized (this) {
-        pending = new Turn(turnId, state.copy(), expansion.text(), expansion.problems());
+        pending = new Turn(turnId, state.copy(), expansion.text(), expansion.problems(), false);
+      }
+      return turnId;
+    });
+  }
+
+  /**
+   * Prepares the agent turn that writes the project rules; {@link #startPrepared} runs it.
+   * The turn runs in the agent mode whatever the mode of the session.
+   *
+   * @return id of the turn
+   * @throws dev.localllm.harness.application.exception.TurnInProgressException if a turn runs
+   * @throws NoActiveSessionException before {@code session.start} or {@code session.resume}
+   */
+  public String prepareInit() {
+    return connection.withSession("project.init", state -> {
+      String turnId = Generators.timeBasedEpochGenerator().generate().toString();
+      connection.beginTurn(turnId);
+      synchronized (this) {
+        pending = new Turn(turnId, state.copy(), "", List.of(), true);
       }
       return turnId;
     });
@@ -173,7 +197,9 @@ public class RpcTurns {
     TurnCompleteParams completion;
     try {
       turn.problems().forEach(problem -> notifier.log(RpcNotifier.WARN, problem));
-      if (turn.state().getMode() == SessionMode.AGENT) {
+      if (turn.init()) {
+        initProjectUseCase.execute(mapper.toInitProjectCommand(turn.state()));
+      } else if (turn.state().getMode() == SessionMode.AGENT) {
         runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(turn.state(), turn.text()));
       } else {
         sendMessageUseCase.execute(mapper.toSendMessageCommand(turn.state(), turn.text()));
@@ -202,8 +228,10 @@ public class RpcTurns {
    * @param state conversation as it was when the turn was prepared
    * @param text user message with the mentioned files attached
    * @param problems mentions that could not be attached
+   * @param init whether the turn writes the project rules ({@code project.init})
    */
-  private record Turn(String id, SessionState state, String text, List<String> problems) {
+  private record Turn(
+      String id, SessionState state, String text, List<String> problems, boolean init) {
 
     SessionId sessionId() {
       SessionId sessionId = state.getSessionId();

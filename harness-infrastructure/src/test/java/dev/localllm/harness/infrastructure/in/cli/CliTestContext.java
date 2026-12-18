@@ -10,7 +10,9 @@ import org.mapstruct.factory.Mappers;
 import picocli.CommandLine;
 
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -18,24 +20,37 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.DeleteMemoryService;
+import dev.localllm.harness.application.service.ExportMemoryService;
+import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.InitProjectService;
+import dev.localllm.harness.application.service.ListInstructionsQueryService;
+import dev.localllm.harness.application.service.ListMemoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
 import dev.localllm.harness.application.service.ListRunningModelsQueryService;
 import dev.localllm.harness.application.service.ListSessionsQueryService;
 import dev.localllm.harness.application.service.ListToolsQueryService;
+import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
+import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
@@ -45,6 +60,8 @@ import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.TestProperties;
@@ -53,16 +70,21 @@ import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.in.cli.handlers.AnswerErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
+import dev.localllm.harness.infrastructure.in.cli.handlers.ExportErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.LlmErrorHandler;
+import dev.localllm.harness.infrastructure.in.cli.handlers.MemoryErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ModelErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
+import dev.localllm.harness.infrastructure.in.cli.handlers.ProjectErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
+import dev.localllm.harness.infrastructure.out.export.MarkdownMemoryAdapter;
+import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
 
 /**
  * CLI components wired to the real application services over in-memory port fakes.
@@ -78,7 +100,13 @@ final class CliTestContext {
   final FakeChatModelPort chatModel = new FakeChatModelPort();
   final InMemoryConversationPort conversation = new InMemoryConversationPort();
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
+  final InMemoryMemoryPort memory = new InMemoryMemoryPort();
+  private final MemoryCatalog memoryCatalog =
+      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
+  final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
+  final InMemorySessionTranscriptPort transcripts =
+      new InMemorySessionTranscriptPort(conversation);
   final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
@@ -95,6 +123,7 @@ final class CliTestContext {
   final CliErrorReporter reporter = new CliErrorReporter(
       List.of(new LlmErrorHandler(), new ModelErrorHandler(), new SessionErrorHandler(),
           new ToolErrorHandler(), new AnswerErrorHandler(), new ProviderErrorHandler(),
+          new ExportErrorHandler(), new ProjectErrorHandler(), new MemoryErrorHandler(),
           new FallbackErrorHandler()),
       terminal.terminal());
   final HarnessProperties properties =
@@ -105,7 +134,11 @@ final class CliTestContext {
   private final ContextMeter meter = new ContextMeter(budget, POLICY);
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
-  private final SessionRegistrar registrar = new SessionRegistrar(catalog, Clock.systemUTC());
+  final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  private final SystemPromptBuilder promptBuilder =
+      new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000));
+  private final SessionRegistrar registrar = 
+      new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
 
   /** Ollama is available, Anthropic has no API key. */
   CliTestContext() {
@@ -123,7 +156,24 @@ final class CliTestContext {
 
   SlashCommandDispatcher dispatcher() {
     return new SlashCommandDispatcher(sessionCommands(), modelCommands(), providerCommands(),
-        agentCommands(), reporter, terminal.terminal());
+        agentCommands(), projectCommands(), memoryCommands(), reporter, terminal.terminal());
+  }
+
+  MemorySlashCommands memoryCommands() {
+    return new MemorySlashCommands(
+        new ListMemoryQueryService(memoryCatalog, applicationMapper),
+        new AddMemoryService(memoryCatalog, memory, CLOCK, applicationMapper),
+        new DeleteMemoryService(memoryCatalog, memory, applicationMapper),
+        new ExportMemoryService(memoryCatalog, new MarkdownMemoryAdapter(), answerFiles, CLOCK,
+            applicationMapper),
+        new ToggleMemoryService(catalog, sessionSettings, applicationMapper),
+        mapper, terminal.terminal());
+  }
+
+  ProjectSlashCommands projectCommands() {
+    return new ProjectSlashCommands(
+        new ListInstructionsQueryService(promptBuilder, applicationMapper), turnExecutor(),
+        mapper, properties, terminal.terminal());
   }
 
   ProviderSlashCommands providerCommands() {
@@ -137,12 +187,15 @@ final class CliTestContext {
   SessionSlashCommands sessionCommands() {
     return new SessionSlashCommands(
         new StartSessionService(applicationMapper),
-        new ResumeSessionService(catalog, providers, applicationMapper),
+        new ResumeSessionService(catalog, providers, sessionSettings,
+            applicationMapper),
         new ListSessionsQueryService(catalog, applicationMapper),
         new PurgeSessionsService(catalog, applicationMapper),
         new CompactSessionService(compactor, applicationMapper),
-        new GetContextUsageQueryService(conversation, meter, applicationMapper),
+        new GetContextUsageQueryService(conversation, meter, promptBuilder, applicationMapper),
         new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
+        new ExportSessionService(catalog, transcripts, new MarkdownTranscriptAdapter(),
+            answerFiles, memoryCatalog, CLOCK, applicationMapper),
         mapper, terminal.terminal());
   }
 
@@ -176,11 +229,15 @@ final class CliTestContext {
   }
 
   TurnExecutor turnExecutor() {
+    AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel, tools,
+        output, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
+        applicationMapper);
     return new TurnExecutor(
         new SendMessageService(conversation, registrar, chatModel, output, compactor,
-            applicationMapper),
-        new AgentLoopService(conversation, registrar, chatModel, tools, output, compactor,
-            cancellation, new AgentPolicy(25, 2), applicationMapper),
+            promptBuilder, applicationMapper),
+        agent,
+        new InitProjectService(instructions, new LocateProjectRulesQueryService(instructions),
+            agent, applicationMapper),
         new CancelTurnService(chatModel, cancellation),
         mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }
@@ -188,7 +245,8 @@ final class CliTestContext {
   HarnessCommand command() {
     return new HarnessCommand(
         new StartSessionService(applicationMapper),
-        new ResumeSessionService(catalog, providers, applicationMapper),
+        new ResumeSessionService(catalog, providers, sessionSettings,
+            applicationMapper),
         new SwitchModelService(models, applicationMapper),
         new SwitchProviderService(providers, applicationMapper),
         mapper, turnExecutor(),

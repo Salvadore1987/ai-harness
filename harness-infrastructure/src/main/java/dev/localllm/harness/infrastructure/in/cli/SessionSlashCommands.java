@@ -3,18 +3,25 @@ package dev.localllm.harness.infrastructure.in.cli;
 import java.io.PrintWriter;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.PurgedSessionsResult;
 import dev.localllm.harness.application.dto.result.SavedAnswerResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
+import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
+import dev.localllm.harness.application.port.in.ExportSessionUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
 import dev.localllm.harness.application.port.in.ListSessionsQuery;
 import dev.localllm.harness.application.port.in.PurgeSessionsUseCase;
@@ -26,7 +33,7 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Slash commands about the session: {@code /clear /sessions /purge /resume /compact
- * /context /save}.
+ * /context /save /export}.
  */
 @Component
 public class SessionSlashCommands {
@@ -34,6 +41,12 @@ public class SessionSlashCommands {
   /** Length of the identifier prefix shown by {@code /sessions}; unique per millisecond. */
   static final int SHORT_ID_LENGTH = 13;
 
+  /** Usage of {@code /export}, shown in the help and on a wrong flag. */
+  static final String EXPORT_USAGE = "/export [файл] [--thinking] [--no-tools] [--memory]";
+
+  private static final String THINKING_FLAG = "--thinking";
+  private static final String NO_TOOLS_FLAG = "--no-tools";
+  private static final String MEMORY_FLAG = "--memory";
   private static final DateTimeFormatter CREATED_AT =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT).withZone(ZoneId.systemDefault());
 
@@ -44,6 +57,7 @@ public class SessionSlashCommands {
   private final CompactSessionUseCase compactSessionUseCase;
   private final GetContextUsageQuery getContextUsageQuery;
   private final SaveAnswerUseCase saveAnswerUseCase;
+  private final ExportSessionUseCase exportSessionUseCase;
   private final ReplCliMapper mapper;
   private final Terminal terminal;
 
@@ -57,6 +71,7 @@ public class SessionSlashCommands {
    * @param compactSessionUseCase compacts the history for {@code /compact}
    * @param getContextUsageQuery measures the context for {@code /context}
    * @param saveAnswerUseCase saves the latest answer for {@code /save}
+   * @param exportSessionUseCase exports the session for {@code /export}
    * @param mapper builds commands from the CLI state
    * @param terminal terminal to print to
    */
@@ -68,6 +83,7 @@ public class SessionSlashCommands {
       CompactSessionUseCase compactSessionUseCase,
       GetContextUsageQuery getContextUsageQuery,
       SaveAnswerUseCase saveAnswerUseCase,
+      ExportSessionUseCase exportSessionUseCase,
       ReplCliMapper mapper,
       Terminal terminal) {
     this.startSessionUseCase = startSessionUseCase;
@@ -77,6 +93,7 @@ public class SessionSlashCommands {
     this.compactSessionUseCase = compactSessionUseCase;
     this.getContextUsageQuery = getContextUsageQuery;
     this.saveAnswerUseCase = saveAnswerUseCase;
+    this.exportSessionUseCase = exportSessionUseCase;
     this.mapper = mapper;
     this.terminal = terminal;
   }
@@ -171,6 +188,10 @@ public class SessionSlashCommands {
         getContextUsageQuery.execute(mapper.toContextUsageCriteria(session));
     println(String.format(Locale.ROOT, "Контекст: ~%d из %d токенов (%d %%)",
         usage.usedTokens(), usage.budgetTokens(), usage.percent()));
+    println("  " + usage.sections().stream()
+        .filter(section -> section.tokens() > 0 || section.kind() == PromptSectionKind.HISTORY)
+        .map(section -> sectionName(section.kind()) + " ~" + section.tokens())
+        .collect(Collectors.joining(" · ")));
   }
 
   /**
@@ -185,6 +206,41 @@ public class SessionSlashCommands {
         saveAnswerUseCase.execute(mapper.toSaveAnswerCommand(session, path));
     println(String.format(Locale.ROOT, "Ответ сохранён в %s (%d симв.)",
         result.file(), result.characters()));
+  }
+
+  /**
+   * {@code /export [file] [--thinking] [--no-tools] [--memory]}: writes the whole session to a
+   * Markdown file, including the messages a compaction replaced; {@code --memory} adds the memory
+   * the session sees.
+   *
+   * @param session CLI state
+   * @param argument target file and flags; without a file {@code session-<date>-<time>.md}
+   */
+  public void export(SessionState session, String argument) {
+    List<String> words = new ArrayList<>(Arrays.stream(argument.split("\\s+"))
+        .filter(word -> !word.isEmpty())
+        .toList());
+    boolean includeThinking = words.remove(THINKING_FLAG);
+    boolean includeTools = !words.remove(NO_TOOLS_FLAG);
+    boolean includeMemory = words.remove(MEMORY_FLAG);
+    Optional<String> unknownFlag = words.stream().filter(word -> word.startsWith("--")).findFirst();
+    if (unknownFlag.isPresent()) {
+      println("Неизвестный флаг " + unknownFlag.get() + ". Формат: " + EXPORT_USAGE);
+      return;
+    }
+    ExportedSessionResult result = exportSessionUseCase.execute(mapper.toExportSessionCommand(
+        session, String.join(" ", words), includeThinking, includeTools, includeMemory));
+    println(String.format(Locale.ROOT, "Сессия экспортирована в %s (%d симв.)",
+        result.file(), result.markdown().length()));
+  }
+
+  private static String sectionName(PromptSectionKind kind) {
+    return switch (kind) {
+      case BASE -> "системный промпт";
+      case INSTRUCTIONS -> "правила INIT.md";
+      case MEMORY -> "память";
+      case HISTORY -> "история";
+    };
   }
 
   private void println(String text) {

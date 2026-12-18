@@ -220,6 +220,50 @@ class RpcTurnMethodsTest {
     return release;
   }
 
+  @Test
+  void projectInit_ModelWithTools_RunsAgentTurnEvenInChatMode() {
+    // Arrange
+    start();
+    context.chatModel.respondWith(new ChatChunk.Content("Записал INIT.md"));
+
+    // Act
+    JsonNode result = context.result("project.init", null);
+    JsonNode complete = context.await("turn.complete");
+
+    // Assert
+    assertThat(result.path("outcome").asString()).isEqualTo("agent_turn");
+    assertThat(result.path("path").asString()).isEqualTo(project.resolve("INIT.md").toString());
+    assertThat(complete.path("turnId").asString()).isEqualTo(result.path("turnId").asString());
+    assertThat(context.chatModel.requests().getFirst().tools()).isNotEmpty();
+    assertThat(context.chatModel.requests().getFirst().messages().getLast().content())
+        .startsWith("/init — study this project");
+  }
+
+  @Test
+  void projectInit_ModelWithoutTools_CreatesTemplateWithoutTurn() {
+    // Arrange
+    start();
+    context.result("model.switch", "{\"model\":\"codellama:7b-instruct\"}");
+
+    // Act
+    JsonNode result = context.result("project.init", null);
+
+    // Assert
+    assertThat(result.path("outcome").asString()).isEqualTo("template_created");
+    assertThat(result.path("turnId").isNull()).isTrue();
+    assertThat(context.instructions.written()).containsKey(project.resolve("INIT.md"));
+    assertThat(context.chatModel.requests()).isEmpty();
+  }
+
+  @Test
+  void projectInit_BeforeSessionStart_IsRefused() {
+    // Act
+    JsonNode error = context.error("project.init", null);
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(300_003);
+  }
+
   private void start() {
     context.result("session.start", "{\"cwd\":" + context.json(project) + "}");
   }

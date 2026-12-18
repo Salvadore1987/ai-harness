@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,53 @@ class JsonlSessionStorageTest {
     assertThat(fileLines()).hasSize(2).first().asString().contains("\"type\":\"meta\"");
     assertThat(repository.findByConversationId(id())).extracting(Message::getText)
         .containsExactly("other");
+  }
+
+  @Test
+  void settings_SavedTwice_LastValueWinsAndMessagesStayIntact() {
+    // Arrange
+    JsonlSessionSettingsAdapter settings = new JsonlSessionSettingsAdapter(repository);
+    repository.writeMeta(info());
+    repository.saveAll(id(), List.of(new UserMessage("q1")));
+    settings.saveMemoryEnabled(sessionId, true);
+
+    // Act
+    settings.saveMemoryEnabled(sessionId, false);
+
+    // Assert
+    assertThat(settings.memoryEnabled(sessionId)).contains(false);
+    assertThat(repository.findByConversationId(id())).extracting(Message::getText)
+        .containsExactly("q1");
+  }
+
+  @Test
+  void settings_OfSessionWithoutThem_AreEmpty() {
+    // Arrange
+    repository.saveAll(id(), List.of(new UserMessage("q1")));
+
+    // Act
+    Optional<Boolean> memoryEnabled =
+        new JsonlSessionSettingsAdapter(repository).memoryEnabled(sessionId);
+
+    // Assert
+    assertThat(memoryEnabled).isEmpty();
+  }
+
+  @Test
+  void saveAll_WithDifferentHistory_KeepsLastSettingsLine() throws IOException {
+    // Arrange
+    JsonlSessionSettingsAdapter settings = new JsonlSessionSettingsAdapter(repository);
+    repository.writeMeta(info());
+    repository.saveAll(id(), List.of(new UserMessage("q1"), new AssistantMessage("a1")));
+    settings.saveMemoryEnabled(sessionId, true);
+    settings.saveMemoryEnabled(sessionId, false);
+
+    // Act
+    repository.saveAll(id(), List.of(new UserMessage("other")));
+
+    // Assert
+    assertThat(fileLines()).hasSize(3);
+    assertThat(settings.memoryEnabled(sessionId)).contains(false);
   }
 
   @Test

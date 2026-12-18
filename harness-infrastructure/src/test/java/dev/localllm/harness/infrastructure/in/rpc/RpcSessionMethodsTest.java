@@ -40,6 +40,56 @@ class RpcSessionMethodsTest {
     assertThat(state.path("mode").asString()).isEqualTo("chat");
     assertThat(state.path("thinkingSupported").asBoolean()).isTrue();
     assertThat(state.path("toolsSupported").asBoolean()).isTrue();
+    assertThat(state.path("memoryEnabled").asBoolean()).isTrue();
+  }
+
+  @Test
+  void start_WithMemoryOff_StartsSessionWithoutMemory() {
+    // Act
+    JsonNode state = context.result("session.start",
+        "{\"cwd\":" + context.json(project) + ",\"memory\":false}");
+
+    // Assert
+    assertThat(state.path("memoryEnabled").asBoolean()).isFalse();
+  }
+
+  @Test
+  void memoryToggle_StoredSession_SwitchesAndStoresIt() {
+    // Arrange
+    SessionInfo stored = register("stored", "2026-10-29T10:00:00Z", "qwen3.5:27b");
+    context.result("session.resume", "{\"cwd\":" + context.json(project) + "}");
+
+    // Act
+    JsonNode result = context.result("memory.toggle", "{\"enabled\":false}");
+
+    // Assert
+    assertThat(result.path("enabled").asBoolean()).isFalse();
+    assertThat(context.sessionSettings.memoryEnabled(stored.sessionId())).contains(false);
+  }
+
+  @Test
+  void memoryToggle_WithoutEnabled_AnswersInvalidParams() {
+    // Arrange
+    start();
+
+    // Act
+    JsonNode error = context.error("memory.toggle", "{}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(-32602);
+  }
+
+  @Test
+  void resume_SessionWithMemoryOff_ReturnsMemoryDisabled() {
+    // Arrange
+    SessionInfo stored = register("stored", "2026-10-29T10:00:00Z", "qwen3.5:27b");
+    context.sessionSettings.saveMemoryEnabled(stored.sessionId(), false);
+
+    // Act
+    JsonNode state = context.result("session.resume", "{\"cwd\":" + context.json(project) + "}");
+
+    // Assert
+    assertThat(state.path("memoryEnabled").asBoolean()).isFalse();
   }
 
   @Test
@@ -315,6 +365,73 @@ class RpcSessionMethodsTest {
 
     // Assert
     assertThat(error.path("code").asInt()).isEqualTo(300_004);
+  }
+
+  @Test
+  void sessionExport_CurrentSessionWithoutPath_ReturnsMarkdownWithoutFile() {
+    // Arrange
+    SessionId id = new SessionId(UUID.fromString(start().path("sessionId").asString()));
+    context.catalog.register(new SessionInfo(id, project, LlmProvider.OLLAMA, "qwen3.5:27b",
+        "Вопрос", Instant.parse("2026-12-18T10:00:00Z"), 2));
+    context.conversation.append(id, new ChatMessage(Role.USER, "Вопрос"));
+    context.conversation.append(id, ChatMessage.assistant("Ответ", List.of()));
+
+    // Act
+    JsonNode result = context.result("session.export", "{}");
+
+    // Assert
+    assertThat(result.path("markdown").asString())
+        .startsWith("# Вопрос\n")
+        .contains("## Ассистент\n\nОтвет\n");
+    assertThat(result.path("path").isNull()).isTrue();
+    assertThat(context.answerFiles.files()).isEmpty();
+  }
+
+  @Test
+  void sessionExport_StoredSessionWithPath_WritesFileInItsDirectory() {
+    // Arrange
+    SessionInfo stored = register("Прошлая работа", "2026-12-17T10:00:00Z", "qwen3.5:27b");
+    context.conversation.append(stored.sessionId(), new ChatMessage(Role.USER, "Прошлая работа"));
+
+    // Act
+    JsonNode result = context.result("session.export",
+        "{\"sessionId\":\"" + stored.sessionId() + "\",\"path\":\"old.md\"}");
+
+    // Assert
+    assertThat(result.path("path").asString()).isEqualTo(project.resolve("old.md").toString());
+    assertThat(context.answerFiles.files()).containsKey(project.resolve("old.md"));
+  }
+
+  @Test
+  void sessionExport_SessionWithoutMessages_AnswersNothingToExport() {
+    // Arrange
+    start();
+
+    // Act
+    JsonNode error = context.error("session.export", "{}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(300_009);
+    assertThat(error.path("message").asString()).startsWith("Экспортировать нечего");
+  }
+
+  @Test
+  void contextUsage_WithProjectRules_ReportsSectionsAndRulesFiles() {
+    // Arrange
+    context.instructions.withProject(project, "Тесты: ./gradlew test");
+    start();
+
+    // Act
+    JsonNode usage = context.result("context.usage", null);
+
+    // Assert
+    assertThat(usage.path("sections").findValuesAsString("kind"))
+        .contains("instructions", "history");
+    JsonNode file = usage.path("instructions").get(0);
+    assertThat(file.path("scope").asString()).isEqualTo("project");
+    assertThat(file.path("path").asString()).isEqualTo(project.resolve("INIT.md").toString());
+    assertThat(file.path("chars").asInt()).isEqualTo(21);
+    assertThat(file.path("truncated").asBoolean()).isFalse();
   }
 
   private JsonNode start() {

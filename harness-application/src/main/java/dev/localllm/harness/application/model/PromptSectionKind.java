@@ -1,0 +1,15 @@
+package dev.localllm.harness.application.model;
+
+/**
+ * Parts of the request the context window is shared between.
+ */
+public enum PromptSectionKind {
+  /** Base system prompt of the mode. */
+  BASE,
+  /** Rules from the {@code INIT.md} files. */
+  INSTRUCTIONS,
+  /** Long-term memory entries. */
+  MEMORY,
+  /** Stored conversation, including the compaction summary. */
+  HISTORY
+}
