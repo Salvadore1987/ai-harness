@@ -141,13 +141,36 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    `Reason`: недоступен, ключ отклонён, нет модели, прочая ошибка). Сервисы в Spring не
    подключены — у портов пока нет адаптеров (шаги 5–6). Тестов 763 (+44:
    `ProviderConfigurationServicesTest`, `SecretTest`); `clean check` зелёный.
-5. **Инфраструктура: хранение.** `out/provider/JsonProviderDefinitionAdapter`
+5. ✅ **Инфраструктура: хранение.** `out/provider/JsonProviderDefinitionAdapter`
    (`~/.harness/providers.json`, атомарная запись через временный файл, права `0600`),
    `out/secret/VaultSecretStoreAdapter` (AES-256-GCM, случайный nonce на запись, id провайдера
    как AAD), `out/secret/MacKeychainMasterKey` (`security add-generic-password` /
    `find-generic-password -w`, сервис `dev.localllm.harness`), `FileMasterKey` как запасной
    вариант. Тесты: шифрование и расшифровка, подмена файла (ошибка GCM-тега), права файла,
    отсутствие ключа в логах. Native hints для DTO файлов.
+   *Итог и отличия от плана:* общий помощник `out/file/PrivateFiles` — атомарная запись
+   (временный файл с правами `0600` и `ATOMIC_MOVE`), права `0600` на итоговый файл и
+   межпроцессная блокировка `<файл>.lock`, как у `memory.jsonl`. `JsonProviderDefinitionAdapter`
+   пишет `{"version": 1, "providers": [...]}` в порядке добавления; запись, которую нельзя
+   прочитать (например, вида из более новой версии), пропускается с предупреждением, но остаётся
+   в файле при следующих изменениях; файл, который не является JSON, читается как пустой, а
+   изменение тогда падает и файл не перезаписывается. `VaultSecretStoreAdapter`: `vault.json`
+   с записями `{nonce, ciphertext}` по id (Base64, порядок по id), AES-256-GCM в `VaultCipher`,
+   AAD — `harness-vault-v1:<id>`; мастер-ключ читается только когда нужен ключ, создаётся с
+   первым сохранённым ключом и не создаётся заново, если в хранилище уже есть ключи под старым;
+   запись, которая не расшифровывается, даёт ошибку с id провайдера, а не «ключа нет». Мастер-ключ:
+   порт инфраструктуры `MasterKeySource` с `MacKeychainMasterKey` (сервис
+   `dev.localllm.harness`, аккаунт `vault-master-key`; запись через `security -i` со стандартного
+   ввода, чтобы ключ не попал в аргументы процесса, и проверка обратным чтением) и
+   `FileMasterKey` (`vault.key`, `0600`, предупреждение в логе). Выбор — новая настройка
+   `harness.secrets.master-key: auto|keychain|file` (`HARNESS_MASTER_KEY_STORE`): `auto` берёт
+   Keychain, если есть `/usr/bin/security`. DTO файлов и `HarnessProperties.Secrets` добавлены в
+   native hints. Тесты: круговая запись, права, отсутствие временных файлов, повреждённый и
+   неизвестный формат, новый nonce на запись, перенос записи к другому id и подмена шифртекста
+   (ошибка GCM-тега), чужой мастер-ключ, потеря мастер-ключа, ключ не в файле и не в логах (для
+   этого в тесты модуля подключён Log4j2 и `CapturedLogs`); проверка с настоящим Keychain
+   включается `HARNESS_KEYCHAIN_TEST=true` и прошла. Тестов 789 (+26); `clean check` и native
+   smoke (11) зелёные.
 6. **Фабрики и динамический реестр.** SPI `LlmProviderFactory` в
    `harness-application/port/out`. `harness-adapter:ollama` и `harness-adapter:anthropic`
    переходят с одного бина-фасада на фабрику: настройки экземпляра приходят из

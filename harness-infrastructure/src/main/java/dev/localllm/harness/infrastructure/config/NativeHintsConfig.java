@@ -84,6 +84,11 @@ import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlMemoryLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlToolCall;
+import dev.localllm.harness.infrastructure.out.provider.dto.ProvidersFile;
+import dev.localllm.harness.infrastructure.out.provider.dto.StoredProvider;
+import dev.localllm.harness.infrastructure.out.provider.dto.StoredProviderModel;
+import dev.localllm.harness.infrastructure.out.secret.dto.VaultEntry;
+import dev.localllm.harness.infrastructure.out.secret.dto.VaultFile;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
 import dev.localllm.harness.infrastructure.out.tools.HttpTools;
@@ -114,6 +119,7 @@ public class NativeHintsConfig {
         HarnessProperties.Mcp.class,
         HarnessProperties.Instructions.class, HarnessProperties.Memory.class,
         HarnessProperties.Skills.class,
+        HarnessProperties.Secrets.class,
     };
 
     /** Spring AI calls the {@code @Tool} methods and creates their result converter. */
@@ -126,7 +132,9 @@ public class NativeHintsConfig {
     /** Read and written by Jackson. */
     private static final Class<?>[] JSON_TYPES = {
         JsonlLine.class, JsonlToolCall.class, JsonlProviderState.class, McpServersFile.class,
-        JsonlMemoryLine.class, MemoryAddParams.class, MemoryDeleteParams.class,
+        JsonlMemoryLine.class, ProvidersFile.class, StoredProvider.class,
+        StoredProviderModel.class, VaultFile.class, VaultEntry.class,
+        MemoryAddParams.class, MemoryDeleteParams.class,
         MemoryDeleteResult.class, MemoryEntryDto.class, MemoryExportParams.class,
         MemoryExportResult.class, MemoryToggleDto.class, MemoryToggleParams.class,
         MemoryChangedParams.class,

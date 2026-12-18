@@ -32,6 +32,7 @@ import dev.localllm.harness.application.model.ProviderId;
  * @param instructions limits of the {@code INIT.md} rules
  * @param memory long-term memory switch and limit
  * @param skills limit of the skills list
+ * @param secrets where the master key of the API keys is kept
  */
 @ConfigurationProperties("harness")
 @Validated
@@ -46,7 +47,8 @@ public record HarnessProperties(
     @DefaultValue @NotNull @Valid Mcp mcp,
     @DefaultValue @NotNull @Valid Instructions instructions,
     @DefaultValue @NotNull @Valid Memory memory,
-    @DefaultValue @NotNull @Valid Skills skills) {
+    @DefaultValue @NotNull @Valid Skills skills,
+    @DefaultValue @NotNull @Valid Secrets secrets) {
 
   /**
    * Provider the CLI starts with.
@@ -109,6 +111,33 @@ public record HarnessProperties(
    */
   public Path memoryFile() {
     return home.resolve("memory.jsonl");
+  }
+
+  /**
+   * File of the providers the user added, without their keys.
+   *
+   * @return path of {@code providers.json}
+   */
+  public Path providersFile() {
+    return home.resolve("providers.json");
+  }
+
+  /**
+   * File of the encrypted API keys.
+   *
+   * @return path of {@code vault.json}
+   */
+  public Path vaultFile() {
+    return home.resolve("vault.json");
+  }
+
+  /**
+   * File of the master key when no system key store is used.
+   *
+   * @return path of {@code vault.key}
+   */
+  public Path vaultKeyFile() {
+    return home.resolve("vault.key");
   }
 
   /**
@@ -205,5 +234,26 @@ public record HarnessProperties(
     STREAM,
     /** Show a single line with the reasoning duration and size. */
     SUMMARY
+  }
+
+  /**
+   * Where the master key of {@code vault.json} is kept.
+   *
+   * @param masterKey key store; {@code auto} takes the macOS Keychain when it is there and the
+   *     file {@code vault.key} otherwise
+   */
+  public record Secrets(@DefaultValue("auto") @NotNull MasterKeyStore masterKey) {
+  }
+
+  /**
+   * Key stores of the master key.
+   */
+  public enum MasterKeyStore {
+    /** The macOS Keychain if available, the file otherwise. */
+    AUTO,
+    /** The macOS Keychain. */
+    KEYCHAIN,
+    /** The file {@code vault.key} readable by the user only. */
+    FILE
   }
 }

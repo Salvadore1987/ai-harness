@@ -58,6 +58,10 @@ harness:
   skills:
     # Characters of the skills list (name and description) in the system prompt.
     max-chars: ${HARNESS_SKILLS_MAX_CHARS:4000}
+  secrets:
+    # Where the master key of ~/.harness/vault.json is kept: auto | keychain | file.
+    # auto takes the macOS Keychain when it is there and ~/.harness/vault.key otherwise.
+    master-key: ${HARNESS_MASTER_KEY_STORE:auto}
   tools:
     max-output-chars: ${HARNESS_TOOLS_MAX_OUTPUT_CHARS:8000}
     shell: ${HARNESS_TOOLS_SHELL:/bin/zsh}
