@@ -17,6 +17,8 @@ interface ChatRequest {
   messages?: ChatMessage[];
   stream?: boolean;
   think?: boolean;
+  /** Tools offered to the model: only in `agent` mode. */
+  tools?: unknown[];
 }
 
 /**
