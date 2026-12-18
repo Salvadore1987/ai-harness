@@ -1,6 +1,7 @@
 # План: настраиваемые API-провайдеры (Claude, GPT, Gemini, Grok, Kimi и др.)
 
-Архитектурные решения — [ADR-001](adr/ADR-001-architecture.md), native image —
+Архитектурные решения — [ADR-001](adr/ADR-001-architecture.md) и
+[ADR-011](adr/ADR-011-custom-providers-and-secrets.md), native image —
 [ADR-002](adr/ADR-002-native-image.md), модули провайдеров —
 [ADR-005](adr/ADR-005-llm-adapter-modules.md), провайдеры в runtime —
 [ADR-006](adr/ADR-006-runtime-llm-providers.md), протокол desktop —
@@ -51,10 +52,13 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
 
 ## Задачи
 
-1. **ADR-011 «Настраиваемые провайдеры и хранение ключей».** Решения из таблицы выше:
+1. ✅ **ADR-011 «Настраиваемые провайдеры и хранение ключей».** Решения из таблицы выше:
    вид и экземпляр, фабрики, `providers.json`, хранилище секретов и угрозы, от которых оно
    защищает и от которых нет (процесс пользователя с доступом к Keychain), OpenAI-совместимый
    протокол. Обновить ссылки в ADR-006 («частично заменено ADR-011»).
+   *Итог:* [ADR-011](adr/ADR-011-custom-providers-and-secrets.md) принят; раздел о клиенте
+   OpenAI-совместимых API дополняется по итогам spike (шаг 2). В статусе ADR-006 — ссылка на
+   ADR-011.
 2. **Spike `openai-java` в native image.** Подключить SDK в `libs.versions.toml`; временный
    раннер в native-образе против WireMock: `models().list()`, SSE-стрим с текстом,
    `tool_calls` по частям и нестандартным `reasoning_content`, ошибки 401/404/429, свой

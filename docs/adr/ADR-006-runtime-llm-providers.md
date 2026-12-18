@@ -1,6 +1,8 @@
 # ADR-006. Провайдеры LLM с выбором в runtime
 
-- **Статус:** принято
+- **Статус:** принято; частично заменено [ADR-011](ADR-011-custom-providers-and-secrets.md)
+  (провайдер — экземпляр `ProviderId` с видом `ProviderKind` вместо `LlmProvider`, ключи в
+  хранилище приложения)
 - **Дата:** 2026-12-02
 - **Контекст:** ADR-001, ADR-002, ADR-005, [provider-plan.md](../provider-plan.md)
 
