@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultPrefs, type Prefs } from '@shared/prefs';
 import type { SessionSummary } from '@shared/protocol';
-import { listedDirectories, prunePins, sidebarSessions } from './sessions';
+import { draftPlacement, listedDirectories, prunePins, sidebarSessions } from './sessions';
 
 function summary(
   sessionId: string,
@@ -124,5 +124,47 @@ describe('prunePins', () => {
 
     // Assert
     expect(result.map((pin) => pin.sessionId)).toEqual(['kept', 'elsewhere']);
+  });
+});
+
+describe('draftPlacement', () => {
+  it('places a chat that is not stored yet among the chats', () => {
+    // Arrange
+    const session = { sessionId: 'new', cwd: CHATS };
+    const byCwd = { [CHATS]: [summary('c1', 'Чат')] };
+
+    // Act
+    const draft = draftPlacement(session, byCwd, CHATS, PROJECTS);
+
+    // Assert
+    expect(draft).toEqual({ project: null, title: 'Новый чат' });
+  });
+
+  it('places a project session that is not stored yet in its project', () => {
+    // Arrange
+    const session = { sessionId: null, cwd: '/work/lib' };
+
+    // Act
+    const draft = draftPlacement(session, {}, CHATS, PROJECTS);
+
+    // Assert
+    expect(draft).toEqual({ project: '/work/lib', title: 'Новая сессия' });
+  });
+
+  it('shows no draft for a stored session, no session or an unknown folder', () => {
+    // Arrange
+    const byCwd = { [CHATS]: [summary('c1', 'Чат')] };
+    const stored = { sessionId: 'c1', cwd: CHATS };
+    const unknown = { sessionId: 'x', cwd: '/elsewhere' };
+
+    // Act
+    const drafts = [
+      draftPlacement(stored, byCwd, CHATS, PROJECTS),
+      draftPlacement(null, byCwd, CHATS, PROJECTS),
+      draftPlacement(unknown, byCwd, CHATS, PROJECTS),
+    ];
+
+    // Assert
+    expect(drafts).toEqual([null, null, null]);
   });
 });

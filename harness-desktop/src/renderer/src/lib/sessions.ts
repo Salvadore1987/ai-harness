@@ -93,3 +93,37 @@ export function prunePins(
   const existing = new Set(sessions.map((session) => session.sessionId));
   return pins.filter((pin) => pin.cwd !== cwd || existing.has(pin.sessionId));
 }
+
+/** Where the sidebar shows the open session that is not stored yet. */
+export interface DraftPlacement {
+  /** Project path; `null` — the «Чаты» section. */
+  project: string | null;
+  title: string;
+}
+
+/**
+ * The open session before its first message: the harness stores it only then, so the sidebar
+ * shows it as a draft row — «Новый чат» among the chats or «Новая сессия» in its project.
+ * `null` when the session is already in its folder's list or the folder is neither the chats nor
+ * a project.
+ */
+export function draftPlacement(
+  session: { sessionId: string | null; cwd: string } | null,
+  sessionsByCwd: SessionsByCwd,
+  chatsDirectory: string | null,
+  projects: readonly Project[],
+): DraftPlacement | null {
+  if (session === null) {
+    return null;
+  }
+  const stored = sessionsByCwd[session.cwd]?.some((item) => item.sessionId === session.sessionId);
+  if (stored === true) {
+    return null;
+  }
+  if (session.cwd === chatsDirectory) {
+    return { project: null, title: 'Новый чат' };
+  }
+  return projects.some((project) => project.path === session.cwd)
+    ? { project: session.cwd, title: 'Новая сессия' }
+    : null;
+}
