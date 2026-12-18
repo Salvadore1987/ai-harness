@@ -30,10 +30,10 @@ export function Switch({
     >
       <span
         aria-hidden="true"
-        className={`relative h-[18px] w-8 flex-none rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-border-strong'}`}
+        className={`relative block h-[18px] w-8 flex-none rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-border-strong'}`}
       >
         <span
-          className={`absolute top-0.5 size-3.5 rounded-full bg-fg transition-transform ${checked ? 'translate-x-4' : 'translate-x-0.5'}`}
+          className={`absolute top-0.5 left-0.5 block size-3.5 rounded-full bg-fg shadow-sm transition-transform ${checked ? 'translate-x-3.5' : 'translate-x-0'}`}
         />
       </span>
       {showLabel && label}
