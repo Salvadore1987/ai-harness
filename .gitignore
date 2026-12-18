@@ -8,3 +8,4 @@ build/
 /harness-*/out/
 .DS_Store
 .env
+__pycache__/

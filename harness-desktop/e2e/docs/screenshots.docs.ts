@@ -1,0 +1,210 @@
+// Screenshots for the user manuals in docs/manuals: not a test. Run by docs/manuals/build.sh
+// through playwright.docs.config.ts; `npm run e2e` does not pick it up.
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { HARNESS_BIN } from '../app';
+
+const SOURCES = resolve(__dirname, '../../../docs/manuals/src');
+const WORK = process.env['HARNESS_DOCS_WORK'] ?? join(tmpdir(), 'harness-manuals');
+const SHOTS = join(WORK, 'shots');
+const APP_DIR = resolve(__dirname, '../..');
+
+interface Running {
+  app: ElectronApplication;
+  page: Page;
+  close: () => Promise<void>;
+}
+
+interface DemoOllama {
+  startDemoOllama: () => Promise<Server>;
+}
+
+async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
+  const demo = (await import(join(SOURCES, 'demo-ollama.mjs'))) as DemoOllama;
+  const server = await demo.startDemoOllama();
+  const port = (server.address() as AddressInfo).port;
+  const userData = join(base, 'user-data');
+  const calc = join(base, 'calc');
+  await mkdir(userData, { recursive: true });
+  await writeFile(
+    join(userData, 'harness-desktop.json'),
+    JSON.stringify({ version: 1, projects: [{ path: calc, name: 'calc' }], activeProject: calc }),
+  );
+  const app = await _electron.launch({
+    args: [APP_DIR],
+    env: {
+      ...process.env,
+      HARNESS_BIN: binary,
+      HARNESS_HOME: join(base, 'home'),
+      HARNESS_OLLAMA_BASE_URL: `http://127.0.0.1:${port}`,
+      HARNESS_PROVIDER: 'ollama',
+      HARNESS_MODEL: 'qwen3.5:27b',
+      ANTHROPIC_API_KEY: '',
+      HARNESS_DESKTOP_USER_DATA: userData,
+      HARNESS_DESKTOP_LOGIN_SHELL: '0',
+    },
+  });
+  const page = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0];
+    window?.setSize(1440, 900);
+    window?.center();
+  });
+  // Harness shows real paths, so the fixture folders are masked by their real paths.
+  const replacements = [
+    [await realpath(calc), '~/projects/calc'],
+    [await realpath(join(base, 'home')), '~/.harness'],
+    [homedir(), '~'],
+  ];
+  // Evaluated over the debugging protocol: the app's CSP forbids injected script tags.
+  const mask = await readFile(join(SOURCES, 'mask-paths.js'), 'utf-8');
+  await page.evaluate(`${mask}\nwindow.maskPaths(${JSON.stringify(replacements)});`);
+  return {
+    app,
+    page,
+    close: async () => {
+      await app.close();
+      server.close();
+    },
+  };
+}
+
+const shot = (page: Page, name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
+
+/** Sends a message and waits until the answer matching `done` is complete. */
+async function send(page: Page, text: string, done: RegExp): Promise<void> {
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill(text);
+  await message.press('Enter');
+  await expect(page.getByText(done).last()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Отправить' })).toBeVisible();
+  await page.waitForTimeout(400);
+}
+
+test('manual screenshots', async () => {
+  test.setTimeout(300_000);
+  await mkdir(SHOTS, { recursive: true });
+  const base = join(WORK, 'desk-fx');
+  execFileSync(join(SOURCES, 'setup-fixture.sh'), [base]);
+  const { page, close } = await start(base);
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await shot(page, '01-start');
+
+  // Chat without a project
+  await page.getByRole('button', { name: 'Новый чат' }).click();
+  await send(page, '/remember Отвечай по-русски и кратко', /Запомнено/);
+  await send(page, '/clear', /./);
+  await send(page, 'Чем record отличается от обычного class в Java?', /Используйте record/);
+  await page.getByRole('article').last().getByRole('button', { name: 'Размышления' }).click();
+  await page.waitForTimeout(300);
+  await shot(page, '02-chat');
+
+  // Project session: /init
+  await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
+  await send(page, '/init', /Записал/);
+  await shot(page, '03-init');
+  await panel.screenshot({ path: join(SHOTS, '04-context.png') });
+
+  // Agent turn and the file preview
+  await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
+  await send(page, 'Исправь деление на ноль в Calc, опиши изменение и проверь сборку', /Готово:/);
+  await page
+    .getByRole('button', { name: /run_command/ })
+    .first()
+    .click();
+  await page.waitForTimeout(300);
+  await shot(page, '05-agent');
+  await panel
+    .getByRole('button', { name: /Calc\.java/ })
+    .first()
+    .click();
+  await page.waitForTimeout(500);
+  await panel.getByRole('tab', { name: /Изменения/ }).click();
+  await page.waitForTimeout(300);
+  await shot(page, '06-preview-diff');
+  await panel.getByRole('button', { name: 'Назад к списку' }).click();
+
+  // Memory, skill, MCP
+  await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
+  await send(
+    page,
+    'Запомни, что тесты запускаются через ./gradlew test',
+    /Запомнил для этого проекта/,
+  );
+  await send(page, 'Напиши сообщение коммита для последних изменений', /reject division by zero/);
+  await page
+    .getByRole('button', { name: /commit-message/ })
+    .first()
+    .click();
+  await page.waitForTimeout(300);
+  await shot(page, '07-memory-skill');
+  await send(page, 'Сколько времени в Москве?', /по Москве/);
+  await shot(page, '08-mcp');
+  await panel.screenshot({ path: join(SHOTS, '09-panel-tools.png') });
+
+  // Slash menu and palette
+  await message.fill('/');
+  await page.waitForTimeout(600);
+  await shot(page, '10-slash-menu');
+  await message.fill('/co');
+  await page.waitForTimeout(400);
+  await shot(page, '11-slash-skills');
+  await message.fill('');
+  await page.keyboard.press('Meta+K');
+  await page.waitForTimeout(600);
+  await shot(page, '12-palette');
+  await page.keyboard.press('Escape');
+
+  // Settings
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const settings = page.getByRole('dialog', { name: 'Настройки' });
+  await page.waitForTimeout(400);
+  await shot(page, '13-settings');
+  await settings.getByRole('tab', { name: 'Память' }).click();
+  await page.waitForTimeout(500);
+  await shot(page, '14-settings-memory');
+  await settings.getByRole('tab', { name: 'Skills' }).click();
+  await page.waitForTimeout(500);
+  await shot(page, '15-settings-skills');
+  await page.keyboard.press('Escape');
+
+  // Export
+  await page.getByRole('button', { name: 'Экспорт сессии' }).click();
+  await page.waitForTimeout(400);
+  await shot(page, '16-export');
+  await page.keyboard.press('Escape');
+
+  // Sidebar menus
+  await page.getByRole('button', { name: 'Действия с проектом calc' }).click();
+  await page.waitForTimeout(300);
+  await shot(page, '17-project-menu');
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('button', { name: /^Действия с сессией/ })
+    .first()
+    .click();
+  await page.waitForTimeout(300);
+  await shot(page, '18-session-menu');
+  await page.keyboard.press('Escape');
+  await close();
+
+  // Error screen
+  const crashBase = join(WORK, 'desk-fx-crash');
+  execFileSync(join(SOURCES, 'setup-fixture.sh'), [crashBase]);
+  const crashed = await start(crashBase, '/nonexistent/harness');
+  await expect(
+    crashed.page.getByRole('alert').filter({ hasText: 'Harness остановился' }),
+  ).toBeVisible({ timeout: 30_000 });
+  await crashed.page.waitForTimeout(500);
+  await shot(crashed.page, '19-crash');
+  await crashed.close();
+});

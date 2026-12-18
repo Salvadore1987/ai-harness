@@ -1,0 +1,218 @@
+import sys
+sys.dont_write_bytecode = True
+from common import *
+
+body = f'''
+<section class="cover">
+  <div class="mark">⊢•⊣ Harness</div>
+  <h1>Harness CLI</h1>
+  <div class="sub">Правила INIT.md и команда /init, долговременная память, skills и подключение MCP-серверов: как это устроено, как настроить и как пользоваться.</div>
+  <div class="meta">harness 0.1.0 · Java 25, Spring AI, GraalVM native image · декабрь 2026</div>
+</section>
+
+<h2 class="first" style="break-before:page">Содержание</h2>
+<ol class="toc">
+<li>Обзор CLI</li><li>Что модель видит в каждом ходе</li><li>Правила INIT.md и /init</li>
+<li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>Конфигурация</li><li>Шпаргалка команд</li>
+</ol>
+<div class="note">Все терминальные фрагменты в документе — реальный вывод бинарника <code>harness</code>. Проект-пример — небольшой калькулятор на Java <code>~/projects/calc</code>, модель — <code>qwen3.5:27b</code> в Ollama.</div>
+
+<h2>1. Обзор CLI</h2>
+<p>Harness — AI-агент для терминала. Он работает с локальными моделями Ollama и с моделями Claude, собирается в native image и стартует за десятые доли секунды. Есть два режима: <code>chat</code> — модель только отвечает, и <code>agent</code> — модель читает и правит файлы, запускает команды и вызывает инструменты MCP-серверов.</p>
+<pre class="code">harness                                   # интерактивный режим (REPL)
+harness --mode agent                      # REPL в агентном режиме
+harness -p "Объясни, что такое CAP"       # один запрос, ответ в stdout
+harness --mode agent -p "Исправь Calc.add и запусти тесты"
+harness --resume                          # продолжить последнюю сессию папки
+harness --no-memory                       # запуск без долговременной памяти</pre>
+<p>Четыре механизма из этого документа настраивают поведение модели без изменения кода:</p>
+<table>
+<tr><th>Механизм</th><th>Что это</th><th>Где хранится</th><th>Кто пишет</th></tr>
+<tr><td><b>INIT.md</b></td><td>Правила: как устроен проект, как собирать, что нельзя</td><td><code>~/.harness/INIT.md</code>, <code>&lt;проект&gt;/INIT.md</code></td><td>Вы или модель через <code>/init</code></td></tr>
+<tr><td><b>Память</b></td><td>Короткие факты и предпочтения</td><td><code>~/.harness/memory.jsonl</code></td><td>Вы (<code>/remember</code>) или модель (<code>memory_save</code>)</td></tr>
+<tr><td><b>Skills</b></td><td>Инструкции под задачу, загружаются по требованию</td><td><code>~/.harness/skills</code>, <code>&lt;проект&gt;/.harness/skills</code></td><td>Вы; формат Claude Code</td></tr>
+<tr><td><b>MCP</b></td><td>Инструменты внешних серверов</td><td><code>~/.harness/mcp.json</code>, <code>config.yml</code></td><td>Вы</td></tr>
+</table>
+<p>Полный список опций — <code>harness --help</code>:</p>
+{term("help", cmd="harness --help")}
+
+<h2>2. Что модель видит в каждом ходе</h2>
+<p>Harness собирает системное сообщение заново на каждый ход. Поэтому правка <code>INIT.md</code>, новый факт памяти или новый skill действуют со следующего хода, без перезапуска. В историю сессии эти части не попадают.</p>
+<div class="stack">
+  <div><b>1. Системный промпт harness</b><span>режим, правила работы с инструментами</span></div>
+  <div><b>2. Общие правила</b><span>~/.harness/INIT.md</span></div>
+  <div><b>3. Правила проекта</b><span>&lt;проект&gt;/INIT.md · вместе с общими ≤ HARNESS_INSTRUCTIONS_MAX_CHARS</span></div>
+  <div><b>4. Память</b><span>общие + проектные факты · ≤ HARNESS_MEMORY_MAX_CHARS · только если память включена</span></div>
+  <div><b>5. Список skills</b><span>«имя — описание» · ≤ HARNESS_SKILLS_MAX_CHARS</span></div>
+  <div><b>6. История сессии</b><span>сжимается при 80 % окна</span></div>
+</div>
+<p>Правила <code>INIT.md</code> важнее памяти. Инструменты (встроенные, <code>memory_*</code>, <code>skill</code>, <code>mcp__*</code>) передаются модели отдельно. Сколько занимает каждая часть, показывает <code>/context</code>:</p>
+'''
+# context snippet: last lines of memory scene
+import re as _re
+mem = term("memory", drop_banner=True)
+ctx_lines = mem.split('\n')
+idx = [i for i,l in enumerate(ctx_lines) if '/context' in l]
+ctx = '\n'.join(ctx_lines[idx[-1]:]) if idx else ''
+body += f'<figure class="term"><div class="bar"><i></i><i></i><i></i><span>zsh — harness</span></div><pre>{ctx}</pre></figure>'
+
+body += f'''
+<h2>3. Правила INIT.md и /init</h2>
+<p>Правила пишутся в Markdown, как <code>CLAUDE.md</code> в Claude Code:</p>
+<table>
+<tr><th>Файл</th><th>Где действует</th></tr>
+<tr><td><code>~/.harness/INIT.md</code></td><td>Во всех сессиях и чатах</td></tr>
+<tr><td><code>&lt;проект&gt;/INIT.md</code></td><td>В сессиях этого проекта (рабочая папка <code>--cwd</code>)</td></tr>
+</table>
+<ul>
+<li>Сначала идут общие правила, затем правила проекта. Действуют в режимах <code>chat</code> и <code>agent</code>.</li>
+<li>Родительские папки не просматриваются — нужен файл именно в рабочей папке.</li>
+<li>Вместе файлы ограничены <code>HARNESS_INSTRUCTIONS_MAX_CHARS</code> (по умолчанию 8000) символов. Сверх лимита текст обрезается, и модель видит пометку об этом.</li>
+</ul>
+<h3>Команда /init</h3>
+<p><code>/init</code> в папке проекта создаёт <code>INIT.md</code> за вас. Модель изучает проект в агентном ходе — смотрит структуру, файлы сборки, исходники — и записывает разделы «Проект», «Сборка и запуск», «Структура», «Соглашения» и «Нельзя». Ход выполняется в режиме <code>agent</code> при любом режиме сессии и сохраняется в её истории.</p>
+{term("init")}
+<p>Если файл уже есть, модель дополняет его и не удаляет ваши правила. Получившийся файл — обычный Markdown, его стоит просмотреть и поправить:</p>
+<pre class="code">{html.escape(open(D + "/cli-fx/calc/INIT.md").read())}</pre>
+<table>
+<tr><th>Команда</th><th>Что делает</th></tr>
+<tr><td><code>/init</code></td><td>Модель изучает проект и пишет или дополняет <code>INIT.md</code></td></tr>
+<tr><td><code>/init status</code></td><td>Какие файлы правил действуют, их размер, пометка об обрезке</td></tr>
+<tr><td><code>/init --global</code></td><td>Путь общего <code>~/.harness/INIT.md</code> (правится вручную)</td></tr>
+</table>
+<div class="note"><b>Модель без tool calling</b> ничего не изучает: <code>/init</code> создаёт шаблон с пустыми разделами, а существующий файл не трогает. <b>В чате</b> (без проекта) <code>/init</code> недоступен.</div>
+
+<h2>4. Долговременная память</h2>
+<p>Память — короткие факты, которые сохраняются между сессиями:</p>
+<ul>
+<li><b>общие</b> видны во всех чатах и сессиях — например, язык или стиль ответов;</li>
+<li><b>проектные</b> видны только сессиям своего проекта — например, как запускать тесты.</li>
+</ul>
+<p>Записи хранятся в <code>~/.harness/memory.jsonl</code>; в папку проекта harness ничего не пишет. Запись — до 1000 символов.</p>
+<h3>Факты от пользователя и от модели</h3>
+<p>Вы добавляете факты командой <code>/remember</code>. Модель пишет память сама — инструментами <code>memory_save</code> и <code>memory_forget</code>, когда вы просите что-то запомнить или называете устойчивое предпочтение. Каждое изменение видно в выводе строкой <code>◆ Запомнено</code> или <code>◆ Забыто</code>, и его можно отменить через <code>/forget</code>.</p>
+{term("memory")}
+<table>
+<tr><th>Команда</th><th>Что делает</th></tr>
+<tr><td><code>/remember &lt;текст&gt;</code></td><td>Запомнить общий факт</td></tr>
+<tr><td><code>/remember --project &lt;текст&gt;</code></td><td>Запомнить факт для текущего проекта (в чате недоступно)</td></tr>
+<tr><td><code>/memory</code></td><td>Включена ли память и какие записи видит сессия, с короткими id</td></tr>
+<tr><td><code>/forget &lt;id&gt;</code></td><td>Удалить запись по id из <code>/memory</code></td></tr>
+<tr><td><code>/memory on|off</code></td><td>Включить или выключить память в этой сессии</td></tr>
+<tr><td><code>/memory export [файл]</code></td><td>Вся память в Markdown</td></tr>
+</table>
+<h3>Включение и выключение</h3>
+<p>Память включена по умолчанию (<code>HARNESS_MEMORY_ENABLED</code>). <code>--no-memory</code> выключает её на запуск, <code>/memory off</code> — в текущей сессии. Записи при этом сохраняются, просто не попадают в промпт, а инструменты памяти модели не предлагаются. Флаг хранится в файле сессии, и <code>--resume</code> его восстанавливает.</p>
+{term("memory-off", drop_banner=True)}
+<p>Обратите внимание: в выключенной сессии <code>/context</code> не показывает раздел «память».</p>
+<h3>Правила и ограничения</h3>
+<ul>
+<li>Память идёт в промпт после правил <code>INIT.md</code>; правила важнее.</li>
+<li>Раздел ограничен <code>HARNESS_MEMORY_MAX_CHARS</code> (4000) символами: если записи не помещаются, остаются самые свежие, а модель видит, сколько старых пропущено.</li>
+<li>Секреты модель сохранять не должна — об этом сказано в её промпте. Не просите её запомнить пароли и ключи.</li>
+<li>В режиме <code>chat</code> инструменты памяти тоже работают, если модель умеет tool calling: ход идёт только с ними, к файлам и командам доступа нет.</li>
+</ul>
+
+<h2>5. Skills</h2>
+<p>Skill — папка с файлом <code>SKILL.md</code>: YAML-frontmatter с <code>name</code> и <code>description</code>, дальше инструкции. Рядом можно положить шаблоны, примеры и скрипты. Формат тот же, что у Claude Code, — готовые skills копируются без правок.</p>
+<pre class="code">{html.escape(open(D + "/cli-fx/calc/.harness/skills/commit-message/SKILL.md").read())}</pre>
+<table>
+<tr><th>Папка</th><th>Кто видит</th></tr>
+<tr><td><code>~/.harness/skills/&lt;имя&gt;/SKILL.md</code></td><td>Все сессии и чаты</td></tr>
+<tr><td><code>&lt;проект&gt;/.harness/skills/&lt;имя&gt;/SKILL.md</code></td><td>Сессии проекта; перекрывает общий skill с тем же именем</td></tr>
+</table>
+<ul>
+<li><code>name</code> — латиница в нижнем регистре, цифры и <code>-</code>, до 64 символов; <code>description</code> обязательно, до 1024 символов.</li>
+<li>Остальные поля frontmatter (<code>allowed-tools</code> и др.) игнорируются. Skill с ошибкой пропускается, причина пишется в <code>~/.harness/logs/harness.log</code>.</li>
+<li>Новый или изменённый skill действует со следующего хода, без перезапуска.</li>
+</ul>
+<h3>Как модель использует skills</h3>
+<p>Модель видит только список «имя — описание». Когда запрос подходит под описание, она загружает инструкции инструментом <code>skill</code> и следует им. Файлы из папки skill она читает <code>read_file</code> в режиме <code>agent</code>.</p>
+{term("skills")}
+<h3>Вызов skill вручную</h3>
+<p><code>/&lt;имя&gt; [аргументы]</code> вызывает skill самому: его инструкции идут в ход вслед за вашим текстом. Встроенные команды важнее одноимённых skills — для них есть <code>/skill &lt;имя&gt; [аргументы]</code>.</p>
+{term("skill-invoke", drop_banner=True)}
+<div class="warn">Skill — только текст, сам он ничего не выполняет. Скрипты из его папки агент запускает через <code>run_command</code>, как любые команды. Skills и <code>INIT.md</code> из чужого репозитория — инструкции его автора для модели: просмотрите их, прежде чем работать в режиме <code>agent</code>.</div>
+<p>В чате skills работают, если модель умеет tool calling: ход идёт с инструментами <code>skill</code> и памяти, к файлам доступа нет. В чате видны только общие skills.</p>
+
+<h2>6. MCP-серверы</h2>
+<p>Model Context Protocol подключает к агенту инструменты внешних серверов: файловые системы, базы данных, трекеры задач, внутренние API. Инструменты доступны модели под именами <code>mcp__&lt;сервер&gt;__&lt;инструмент&gt;</code>, поэтому никогда не конфликтуют со встроенными.</p>
+<h3>stdio-серверы: ~/.harness/mcp.json</h3>
+<p>Формат тот же, что у Claude Desktop:</p>
+<pre class="code">{{
+  "mcpServers": {{
+    "filesystem": {{
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/proj"]
+    }},
+    "clock": {{ "command": "node", "args": ["/opt/mcp/clock.mjs"] }}
+  }}
+}}</pre>
+<h3>Streamable HTTP-серверы: ~/.harness/config.yml</h3>
+<p>Адрес задаётся в настройках Spring AI, заголовки — в <code>harness.mcp.headers</code>. Значения заголовков лучше брать из переменных окружения; пустой заголовок не отправляется.</p>
+<pre class="code">spring:
+  ai:
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            remote: {{ url: https://mcp.example.com, endpoint: /mcp }}
+harness:
+  mcp:
+    headers:
+      remote:
+        Authorization: "Bearer ${{REMOTE_MCP_TOKEN:}}"</pre>
+<h3>Подключение и использование</h3>
+<ul>
+<li>Серверы подключаются в фоне после запуска, REPL их не ждёт. Первый агентный ход или <code>/tools</code> дожидается подключения.</li>
+<li>Недоступный сервер пропускается с предупреждением <code>⚠ MCP-сервер «…» недоступен: …</code>, остальные инструменты продолжают работать.</li>
+<li>Список инструментов фиксируется на всю сессию.</li>
+<li><code>/tools [префикс]</code> показывает инструменты; имя сервера — во второй колонке (<code>builtin</code> у встроенных).</li>
+<li>Таймаут запроса — <code>HARNESS_MCP_REQUEST_TIMEOUT</code> (30 с).</li>
+</ul>
+{term("mcp")}
+<p>Вызов MCP-инструмента выглядит в выводе так же, как встроенный: строка <code>⏺ имя(аргументы)</code> и первые строки результата.</p>
+<div class="note">MCP-инструменты доступны в режиме <code>agent</code>. В Harness Desktop серверы и их состояние видны в правой панели, раздел «Инструменты».</div>
+
+<h2>7. Конфигурация</h2>
+<p>Значения задаются переменными окружения или в <code>~/.harness/config.yml</code>.</p>
+<table>
+<tr><th>Переменная</th><th>По умолчанию</th><th>Назначение</th></tr>
+<tr><td><code>HARNESS_HOME</code></td><td><code>~/.harness</code></td><td>Сессии, память, skills, <code>INIT.md</code>, <code>config.yml</code>, <code>mcp.json</code>, логи</td></tr>
+<tr><td><code>HARNESS_INSTRUCTIONS_MAX_CHARS</code></td><td>8000</td><td>Символов из <code>INIT.md</code> (общего и проекта вместе)</td></tr>
+<tr><td><code>HARNESS_MEMORY_ENABLED</code></td><td><code>true</code></td><td>Подставлять память в новые сессии</td></tr>
+<tr><td><code>HARNESS_MEMORY_MAX_CHARS</code></td><td>4000</td><td>Символов записей памяти в промпте</td></tr>
+<tr><td><code>HARNESS_SKILLS_MAX_CHARS</code></td><td>4000</td><td>Символов списка skills в промпте</td></tr>
+<tr><td><code>HARNESS_MCP_REQUEST_TIMEOUT</code></td><td><code>30s</code></td><td>Таймаут запроса к MCP-серверу</td></tr>
+<tr><td><code>HARNESS_AGENT_MAX_ITERATIONS</code></td><td>25</td><td>Запросов к модели в одном агентном ходе</td></tr>
+<tr><td><code>HARNESS_TOOLS_MAX_OUTPUT_CHARS</code></td><td>8000</td><td>Предел вывода инструмента для модели</td></tr>
+</table>
+<p>Логи пишутся только в <code>~/.harness/logs/harness.log</code>: консоль занята диалогом. Туда же попадают причины, по которым пропущен skill или не подключился MCP-сервер.</p>
+
+<h2>8. Шпаргалка команд</h2>
+<table>
+<tr><th>Команда</th><th>Действие</th></tr>
+<tr><td colspan="2"><b>Правила</b></td></tr>
+<tr><td><code>/init</code></td><td>Модель изучает проект и пишет <code>INIT.md</code></td></tr>
+<tr><td><code>/init status</code></td><td>Какие правила действуют</td></tr>
+<tr><td><code>/init --global</code></td><td>Путь общего <code>INIT.md</code></td></tr>
+<tr><td colspan="2"><b>Память</b></td></tr>
+<tr><td><code>/remember [--project] &lt;текст&gt;</code></td><td>Запомнить факт: общий или проекта</td></tr>
+<tr><td><code>/memory</code></td><td>Записи, которые видит сессия</td></tr>
+<tr><td><code>/memory on|off</code></td><td>Память в этой сессии</td></tr>
+<tr><td><code>/memory export [файл]</code></td><td>Память в Markdown</td></tr>
+<tr><td><code>/forget &lt;id&gt;</code></td><td>Удалить запись</td></tr>
+<tr><td><code>--no-memory</code></td><td>Запуск без памяти</td></tr>
+<tr><td colspan="2"><b>Skills</b></td></tr>
+<tr><td><code>/skills</code></td><td>Общие skills и skills проекта</td></tr>
+<tr><td><code>/&lt;skill&gt; [аргументы]</code></td><td>Вызвать skill</td></tr>
+<tr><td><code>/skill &lt;имя&gt; [аргументы]</code></td><td>Вызвать skill, чьё имя занято командой</td></tr>
+<tr><td colspan="2"><b>Инструменты и контекст</b></td></tr>
+<tr><td><code>/tools [префикс]</code></td><td>Инструменты агента, включая MCP (<code>/tools mcp</code>)</td></tr>
+<tr><td><code>/context</code></td><td>Сколько токенов занимают промпт, правила, skills, память и история</td></tr>
+<tr><td><code>/mode agent</code></td><td>Агентный режим: файлы, команды, MCP</td></tr>
+<tr><td><code>/export [файл] [--memory]</code></td><td>Сессия в Markdown, с <code>--memory</code> — и записи памяти</td></tr>
+</table>
+'''
+open(f'{D}/build/harness-cli.html', 'w').write(page('Harness CLI — INIT.md, память, skills и MCP', body))
+print('ok')
