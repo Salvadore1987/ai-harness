@@ -16,8 +16,19 @@ export interface AppFixture {
   ollama: FakeOllama;
   /** Folder of the project the app opens, with a README in it. */
   project: string;
-  /** Starts the app; `binary` replaces the harness binary. */
-  launch: (options?: { binary?: string }) => Promise<{ app: ElectronApplication; page: Page }>;
+  /** `HARNESS_HOME` of the harness the app runs; the chats live in its `chats` folder. */
+  harnessHome: string;
+  /**
+   * Starts the app; `binary` replaces the harness binary. The first launch writes the settings:
+   * with the project as the active one, or with no projects for `withProject: false`. Later
+   * launches keep what the app saved, as a restart does.
+   */
+  launch: (options?: LaunchOptions) => Promise<{ app: ElectronApplication; page: Page }>;
+}
+
+export interface LaunchOptions {
+  binary?: string;
+  withProject?: boolean;
 }
 
 /**
@@ -41,29 +52,37 @@ export const test = base.extend<AppFixture>({
     await rm(base, { recursive: true, force: true });
   },
 
-  launch: async ({ ollama, project }, use) => {
+  harnessHome: async ({ project }, use) => {
+    await use(join(resolve(project, '..'), 'harness-home'));
+  },
+
+  launch: async ({ ollama, project, harnessHome }, use) => {
     const apps: ElectronApplication[] = [];
     const base = resolve(project, '..');
     await mkdir(project, { recursive: true });
     await writeFile(join(project, 'README.md'), '# Проект для e2e\n');
     const userData = join(base, 'user-data');
     await mkdir(userData, { recursive: true });
-    await writeFile(
-      join(userData, 'harness-desktop.json'),
-      JSON.stringify({
-        version: 1,
-        projects: [{ path: project, name: 'project' }],
-        activeProject: project,
-      }),
-    );
+    const prefsFile = join(userData, 'harness-desktop.json');
 
     await use(async (options = {}) => {
+      if (!existsSync(prefsFile)) {
+        const withProject = options.withProject ?? true;
+        await writeFile(
+          prefsFile,
+          JSON.stringify({
+            version: 1,
+            projects: withProject ? [{ path: project, name: 'project' }] : [],
+            activeProject: withProject ? project : null,
+          }),
+        );
+      }
       const app = await _electron.launch({
         args: [APP_DIR],
         env: {
           ...process.env,
           HARNESS_BIN: options.binary ?? HARNESS_BIN,
-          HARNESS_HOME: join(base, 'harness-home'),
+          HARNESS_HOME: harnessHome,
           HARNESS_OLLAMA_BASE_URL: ollama.url,
           HARNESS_PROVIDER: 'ollama',
           HARNESS_MODEL: FAKE_MODEL,

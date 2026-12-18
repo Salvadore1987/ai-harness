@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ANSWER, NOTE_DONE, NOTE_PATH, THOUGHT } from './fake-ollama';
 import { expect, harnessBuilt, HARNESS_BIN, test } from './app';
@@ -26,16 +26,12 @@ test('opens the project and streams an answer with thinking', async ({ launch, o
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Новая сессия');
 });
 
-test('runs an agent turn and shows the written file in the right panel', async ({
-  launch,
-  project,
-}) => {
+test('starts a project session in agent mode and writes a file', async ({ launch, project }) => {
   // Arrange
   const { page } = await launch();
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
-  await message.fill('/mode agent');
-  await message.press('Enter');
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('agent');
   await expect(page.getByText(/Режим agent: модель читает и меняет файлы/)).toBeVisible();
 
   // Act
@@ -51,6 +47,71 @@ test('runs an agent turn and shows the written file in the right panel', async (
   await panel.getByRole('button', { name: /notes\.md/ }).click();
   await expect(panel.getByRole('heading', { name: 'Заметки' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Открыть в Finder' })).toBeEnabled();
+});
+
+test('starts a chat without a project: an answer in chat mode, no files', async ({
+  launch,
+  ollama,
+  harnessHome,
+}) => {
+  // Arrange
+  const { page } = await launch({ withProject: false });
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+
+  // Act
+  await message.fill('Привет');
+  await message.press('Enter');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  await message.fill('@READ');
+
+  // Assert
+  expect(ollama.chats.at(-1)?.tools ?? []).toEqual([]);
+  expect((await stat(join(harnessHome, 'chats'))).isDirectory()).toBe(true);
+  await expect(page.getByRole('listbox', { name: 'Файлы проекта' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Приложить файлы проекта' })).toBeDisabled();
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+  await expect(
+    panel.getByText(/Файлы, инструменты и режим agent — в сессиях проектов/),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Чаты' }).getByText('Привет')).toBeVisible();
+});
+
+test('lists chats and project sessions in their sections and keeps them after a restart', async ({
+  launch,
+}) => {
+  // Arrange
+  const first = await launch();
+  const message = first.page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill('Вопрос в проекте');
+  await message.press('Enter');
+  await expect(first.page.getByText(ANSWER)).toBeVisible();
+  await first.page.getByRole('button', { name: 'Новый чат' }).click();
+  await expect(first.page.getByRole('heading', { level: 1 })).toHaveText('Новый чат');
+  await message.fill('Вопрос в чате');
+  await message.press('Enter');
+  await expect(first.page.getByText(ANSWER)).toBeVisible();
+
+  // Act
+  await first.app.close();
+  const { page } = await launch();
+
+  // Assert
+  const chats = page.getByRole('region', { name: 'Чаты' });
+  const projectSessions = page.getByRole('group', { name: 'Сессии project' });
+  await expect(chats.getByRole('button', { name: 'Вопрос в чате', exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(chats.getByRole('button', { name: 'Вопрос в проекте', exact: true })).toHaveCount(0);
+  await expect(
+    projectSessions.getByRole('button', { name: 'Вопрос в проекте', exact: true }),
+  ).toBeVisible();
+  await expect(
+    projectSessions.getByRole('button', { name: 'Вопрос в чате', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled();
 });
 
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {
