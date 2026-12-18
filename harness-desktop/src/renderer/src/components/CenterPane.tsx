@@ -1,6 +1,7 @@
 import { FileDown, PanelRightOpen, X } from 'lucide-react';
 import { useConnection } from '../store/connection';
 import { exporter, useWorkspace, workspace } from '../store';
+import { MemorySwitch } from './MemorySwitch';
 import { shortModelName } from '../lib/models';
 import { ChatView } from './chat/ChatView';
 import { Composer } from './chat/Composer';
@@ -47,6 +48,7 @@ export function CenterPane() {
             загрузка…
           </span>
         )}
+        {session !== null && <MemorySwitch />}
         {session?.sessionId != null && (
           <button
             type="button"

@@ -6,6 +6,7 @@ import { formatDuration } from '../../lib/tools';
 import { chat, useWorkspace } from '../../store';
 import { CopyButton } from './CopyButton';
 import { Markdown } from './Markdown';
+import { MemoryNotice } from './MemoryNotice';
 import { ThinkingBlock } from './ThinkingBlock';
 import { ToolCard } from './ToolCard';
 
@@ -45,6 +46,9 @@ export function AssistantMessage({ entry, turnRunning, canSave }: AssistantMessa
               active={live && last}
             />
           );
+        }
+        if (block.type === 'memory') {
+          return <MemoryNotice key={index} block={block} />;
         }
         if (block.type === 'tool') {
           return <ToolCard key={block.callId === '' ? index : block.callId} block={block} />;

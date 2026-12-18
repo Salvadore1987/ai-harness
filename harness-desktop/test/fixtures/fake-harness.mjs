@@ -48,6 +48,7 @@ lines.on('line', (line) => {
             thinkingEnabled: false,
             thinkingSupported: false,
             toolsSupported: true,
+            memoryEnabled: true,
           },
           args: process.argv.slice(2),
         },

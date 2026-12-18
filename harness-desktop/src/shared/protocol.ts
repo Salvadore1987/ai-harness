@@ -25,6 +25,28 @@ export interface SessionState {
   thinkingEnabled: boolean;
   thinkingSupported: boolean;
   toolsSupported: boolean;
+  /** The session sees the long-term memory and offers the model the memory tools. */
+  memoryEnabled: boolean;
+}
+
+export type MemoryScope = 'global' | 'project';
+
+/** An entry of the long-term memory (`~/.harness/memory.jsonl`). */
+export interface MemoryEntry {
+  id: string;
+  /** Short form of the id, accepted wherever the id is. */
+  shortId: string;
+  scope: MemoryScope;
+  /** Project folder of a project entry; `null` for a global one. */
+  project: string | null;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryExport {
+  markdown: string;
+  path: string | null;
 }
 
 export interface SessionSummary {
@@ -128,7 +150,7 @@ export interface RequestMap {
   initialize: { params: { protocolVersion: string; client: string }; result: InitializeResult };
   shutdown: { params: undefined; result: Record<string, never> };
   'session.start': {
-    params: { cwd: string; provider?: Provider; model?: string; mode?: Mode };
+    params: { cwd: string; provider?: Provider; model?: string; mode?: Mode; memory?: boolean };
     result: SessionState;
   };
   'session.resume': { params: { cwd: string; reference?: string }; result: SessionState };
@@ -150,6 +172,17 @@ export interface RequestMap {
   'mode.set': { params: { mode: Mode }; result: SessionState };
   'tools.list': { params: { prefix?: string }; result: { tools: ToolSummary[] } };
   'context.usage': { params: undefined; result: ContextUsage };
+  /** Without `cwd` — the whole memory; with it — the global entries and those of its project. */
+  'memory.list': { params: { cwd?: string }; result: { entries: MemoryEntry[] } };
+  'memory.add': {
+    params: { text: string; scope?: MemoryScope; cwd?: string };
+    result: MemoryEntry;
+  };
+  'memory.update': { params: { id: string; text: string }; result: MemoryEntry };
+  'memory.delete': { params: { id: string }; result: { id: string } };
+  /** Switch of the open session, stored in its JSONL; refused during a turn. */
+  'memory.toggle': { params: { enabled: boolean }; result: { enabled: boolean } };
+  'memory.export': { params: { cwd?: string; path?: string }; result: MemoryExport };
   'answer.save': {
     params: { path: string; skipCurrentTurn?: boolean };
     result: { file: string; characters: number };
@@ -186,6 +219,12 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'mode.set',
   'tools.list',
   'context.usage',
+  'memory.list',
+  'memory.add',
+  'memory.update',
+  'memory.delete',
+  'memory.toggle',
+  'memory.export',
   'answer.save',
 ];
 
@@ -220,6 +259,8 @@ export interface NotificationMap {
   };
   'turn.error': { turnId: string; code: number; message: string };
   'session.compacted': Compaction;
+  /** The model saved or forgot an entry with `memory_save` / `memory_forget` during a turn. */
+  'memory.changed': { entry: MemoryEntry; action: 'saved' | 'forgotten' };
   'mcp.status': {
     server: string;
     state: 'connecting' | 'connected' | 'failed';
@@ -259,6 +300,10 @@ export const RpcErrorCode = {
   NOTHING_TO_SAVE: 300004,
   MODEL_NOT_LOADED: 300005,
   SESSION_IN_USE: 300006,
+  MEMORY_TEXT_INVALID: 200005,
+  MEMORY_REFERENCE_AMBIGUOUS: 200006,
+  MEMORY_REQUIRES_PROJECT: 200004,
+  MEMORY_ENTRY_NOT_FOUND: 300007,
   PROVIDER_UNREACHABLE: 500001,
   LLM_RESPONSE_ERROR: 500002,
   PROVIDER_UNAVAILABLE: 500003,

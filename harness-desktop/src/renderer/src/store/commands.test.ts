@@ -2,10 +2,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { HarnessApi, HarnessFailure } from '@shared/api';
 import { defaultPrefs } from '@shared/prefs';
-import type { Compaction, ContextUsage, SessionState, SessionSummary } from '@shared/protocol';
+import type {
+  Compaction,
+  ContextUsage,
+  MemoryEntry,
+  SessionState,
+  SessionSummary,
+} from '@shared/protocol';
 import type { InfoEntry } from '../lib/chat';
 import type { ChatStore } from './chat';
 import type { ExportStore } from './export';
+import type { MemoryStore } from './memory';
 import { createCommandRunner, type CommandRunner } from './commands';
 import type { WorkspaceStore } from './workspace';
 
@@ -19,6 +26,7 @@ const SESSION: SessionState = {
   thinkingEnabled: false,
   thinkingSupported: true,
   toolsSupported: true,
+  memoryEnabled: true,
 };
 
 function summary(sessionId: string, title: string): SessionSummary {
@@ -33,6 +41,17 @@ function summary(sessionId: string, title: string): SessionSummary {
 }
 
 const HF_MODEL = 'hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ2_M';
+
+function entry(
+  id: string,
+  shortId: string,
+  scope: MemoryEntry['scope'],
+  project: string | null,
+  text: string,
+): MemoryEntry {
+  const at = '2026-12-18T10:00:00Z';
+  return { id, shortId, scope, project, text, createdAt: at, updatedAt: at };
+}
 
 function failure(code: number, message: string): HarnessFailure {
   return { code, message, harnessCode: String(code) };
@@ -88,6 +107,13 @@ class Fixture {
       this.actions.push('new');
       return Promise.resolve();
     },
+    setMemory: (enabled: boolean) => {
+      this.actions.push(`memory ${String(enabled)}`);
+      return Promise.resolve();
+    },
+    setSettingsOpen: (open: boolean, tab?: string) => {
+      this.actions.push(`settings ${String(open)} ${tab ?? ''}`);
+    },
   }));
 
   readonly chat = createStore(() => ({
@@ -111,10 +137,41 @@ class Fixture {
   }));
 
   exportable = true;
+  memoryError: string | null = null;
+  readonly memoryEntries: MemoryEntry[] = [
+    entry('0193cccc-0001', '0193cccc', 'global', null, 'Отвечай по-русски'),
+    entry('0193dddd-0002', '0193dddd', 'project', '/work/app', 'Сборка: ./gradlew build'),
+  ];
+
+  readonly memory = createStore(() => ({
+    error: null as string | null,
+    add: (text: string, project: string | null) => {
+      this.actions.push(`remember ${project ?? 'global'} ${text}`);
+      return Promise.resolve(entry('0193eeee-0003', '0193eeee', 'global', project, text));
+    },
+    remove: (id: string) => {
+      this.actions.push(`forget ${id}`);
+      if (this.memoryError !== null) {
+        this.memory.setState({ error: this.memoryError });
+        return Promise.resolve(null);
+      }
+      const known = this.memoryEntries.find((item) => item.shortId.startsWith(id)) ?? null;
+      return Promise.resolve({ id: known?.id ?? id, entry: known });
+    },
+    dismissError: () => {
+      this.memory.setState({ error: null });
+    },
+  }));
 
   readonly api = {
     session: { compact: () => Promise.resolve(this.compaction) },
     context: { usage: () => Promise.resolve(this.usage) },
+    memory: {
+      list: ({ cwd }: { cwd?: string }) => {
+        this.actions.push(`list ${cwd ?? ''}`);
+        return Promise.resolve({ entries: this.memoryEntries });
+      },
+    },
     tools: {
       list: () =>
         Promise.resolve({
@@ -154,6 +211,7 @@ class Fixture {
       this.workspace as unknown as WorkspaceStore,
       this.chat as unknown as ChatStore,
       this.exporter as unknown as ExportStore,
+      this.memory as unknown as MemoryStore,
     );
   }
 }
@@ -338,6 +396,77 @@ describe('slash command runner', () => {
     expect(fixture.infos.map((info) => info.title)).toEqual([
       'Экспортировать нечего: в сессии ещё нет сообщений',
     ]);
+  });
+
+  it('/memory lists what the session sees and switches the session', async () => {
+    // Act
+    await runner.run({ name: '/memory', argument: '' });
+    await runner.run({ name: '/memory', argument: 'OFF' });
+    await runner.run({ name: '/memory', argument: 'export' });
+    await runner.run({ name: '/memory', argument: 'maybe' });
+
+    // Assert
+    expect(fixture.actions).toEqual(['list /work/app', 'memory false', 'settings true memory']);
+    expect(fixture.infos).toEqual([
+      {
+        title: 'Память (2), в этой сессии включена',
+        lines: [
+          '[0193cccc] общая   Отвечай по-русски',
+          '[0193dddd] проект  Сборка: ./gradlew build',
+        ],
+        tone: 'info',
+      },
+      { title: 'Память в этой сессии выключена', lines: [], tone: 'info' },
+      {
+        title: 'Ожидается /memory, /memory on, /memory off или /memory export',
+        lines: [],
+        tone: 'error',
+      },
+    ]);
+  });
+
+  it('/remember saves a global fact or, with --project, one for the project', async () => {
+    // Act
+    await runner.run({ name: '/remember', argument: 'Тесты по AAA' });
+    await runner.run({ name: '/remember', argument: '--project Порт 8080' });
+    await runner.run({ name: '/remember', argument: '--project' });
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'remember global Тесты по AAA',
+      'remember /work/app Порт 8080',
+    ]);
+    expect(fixture.infos.map((info) => [info.title, info.tone])).toEqual([
+      ['Запомнено [0193eeee]: Тесты по AAA', 'info'],
+      ['Запомнено [0193eeee]: Порт 8080', 'info'],
+      ['Что запомнить? /remember [--project] <текст>', 'error'],
+    ]);
+  });
+
+  it('/remember --project in a chat is refused', async () => {
+    // Arrange
+    fixture.workspace.setState({ session: { ...SESSION, cwd: '/home/.harness/chats' } });
+
+    // Act
+    await runner.run({ name: '/remember', argument: '--project Порт 8080' });
+
+    // Assert
+    expect(fixture.actions).toEqual([]);
+    expect(fixture.infos[0]?.title).toBe('В чате нет проекта');
+  });
+
+  it('/forget names the forgotten fact and reports a refusal', async () => {
+    // Act
+    await runner.run({ name: '/forget', argument: '0193dd' });
+    fixture.memoryError = 'Запись памяти nope не найдена';
+    await runner.run({ name: '/forget', argument: 'nope' });
+
+    // Assert
+    expect(fixture.infos).toEqual([
+      { title: 'Забыто: Сборка: ./gradlew build', lines: [], tone: 'info' },
+      { title: 'Запись памяти nope не найдена', lines: [], tone: 'error' },
+    ]);
+    expect(fixture.memory.getState().error).toBeNull();
   });
 
   it('shows a harness error as the command output', async () => {

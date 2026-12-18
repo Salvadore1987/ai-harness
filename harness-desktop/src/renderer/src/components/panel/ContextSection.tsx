@@ -1,6 +1,7 @@
 import { Loader2, Shrink } from 'lucide-react';
 import { useState } from 'react';
 import { commands, useChat, useWorkspace } from '../../store';
+import { MemorySwitch } from '../MemorySwitch';
 import { SectionTitle } from '../RightPanel';
 
 const numbers = new Intl.NumberFormat('ru-RU');
@@ -60,6 +61,12 @@ export function ContextSection() {
         )}
         Сжать историю
       </button>
+      <div className="mx-1 flex flex-col gap-1 pt-1">
+        <MemorySwitch />
+        <span className="text-[12px] text-muted">
+          Факты из памяти в промпте, инструменты memory_save и memory_forget. Записи — в настройках.
+        </span>
+      </div>
     </section>
   );
 }

@@ -22,6 +22,9 @@ describe('slash commands', () => {
       '/think',
       '/mode',
       '/tools',
+      '/memory',
+      '/remember',
+      '/forget',
     ];
 
     // Act

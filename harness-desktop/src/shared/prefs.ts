@@ -48,6 +48,11 @@ export interface Prefs {
   titles: Record<string, string>;
   layout: Layout;
   settings: Settings;
+  /**
+   * Global memory switch: whether new sessions see the long-term memory (`session.start
+   * {memory}`). The open session has its own switch (`memory.toggle`).
+   */
+  memoryEnabled: boolean;
 }
 
 export const LEFT_WIDTH = { min: 200, max: 420, initial: 264 } as const;
@@ -67,6 +72,7 @@ export function defaultPrefs(): Prefs {
       rightVisible: true,
     },
     settings: defaultSettings(),
+    memoryEnabled: true,
   };
 }
 
@@ -160,6 +166,10 @@ export function normalizePrefs(raw: unknown): Prefs {
     }
   }
   prefs.settings = normalizeSettings(raw['settings']);
+  // Settings written before the switch existed keep the memory on.
+  if (typeof raw['memoryEnabled'] === 'boolean') {
+    prefs.memoryEnabled = raw['memoryEnabled'];
+  }
   return prefs;
 }
 

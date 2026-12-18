@@ -54,6 +54,18 @@ class RpcSessionMethodsTest {
   }
 
   @Test
+  void start_AfterMemoryOff_KeepsItOffForLaterSessionsWithoutTheFlag() {
+    // Arrange
+    context.result("session.start", "{\"cwd\":" + context.json(project) + ",\"memory\":false}");
+
+    // Act
+    JsonNode state = context.result("session.start", "{\"cwd\":" + context.json(project) + "}");
+
+    // Assert
+    assertThat(state.path("memoryEnabled").asBoolean()).isFalse();
+  }
+
+  @Test
   void memoryToggle_StoredSession_SwitchesAndStoresIt() {
     // Arrange
     SessionInfo stored = register("stored", "2026-10-29T10:00:00Z", "qwen3.5:27b");

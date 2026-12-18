@@ -252,7 +252,9 @@ harness:
 Запись — до 1000 символов. В чате проектной памяти нет, `--project` там не работает. Через
 desktop-протокол память доступна методами `memory.list`, `memory.add`, `memory.update`,
 `memory.delete`, `memory.export` и `memory.toggle`; `session.start {memory}` задаёт флаг новой
-сессии, `SessionState.memoryEnabled` возвращает текущий. Изменения, которые делает модель,
+сессии и значение по умолчанию для следующих, `SessionState.memoryEnabled` возвращает текущий.
+В Harness Desktop память правится в настройках, раздел «Память»
+([docs/desktop.md](docs/desktop.md#память)). Изменения, которые делает модель,
 приходят уведомлением `memory.changed {entry, action}`.
 
 ## Skills

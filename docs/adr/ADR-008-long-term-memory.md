@@ -158,6 +158,13 @@ ADR-004 (п. 2) оставлял `chat` без инструментов, что�
   `InitProjectCommand` и `ContextUsageCriteria`; application не читает `SessionState`.
   `SessionSummaryResult.memoryEnabled` заполняется только при resume и равно `null` для файлов
   без строки `settings`.
+- Desktop (шаг 9 плана). `memory` из `session.start` становится и значением по умолчанию
+  соединения: иначе `provider.switch` и сессии, открытые без флага, включали бы память
+  вопреки выключенному глобальному switch приложения. Приложение передаёт
+  `prefs.memoryEnabled` в каждый `session.start`; switch в шапке и на вкладке «Контекст»
+  вызывает `memory.toggle` и меняет только открытую сессию, во время хода он недоступен.
+  Глобальный switch действует на новые сессии. `memory.changed` показывается плашкой
+  «Запомнено / Забыто» внутри хода; список в настройках перечитывается.
 
 ### 7. Ошибки
 

@@ -151,6 +151,41 @@ test('lists chats and project sessions in their sections and keeps them after a 
   await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled();
 });
 
+test('keeps memory facts in the settings and switches memory off for the session', async ({
+  launch,
+  harnessHome,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const header = page.getByRole('main');
+
+  // Act
+  await message.fill('/remember Тесты пишем по AAA');
+  await message.press('Enter');
+  await expect(page.getByText(/^Запомнено \[\w+\]: Тесты пишем по AAA$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Настройки' });
+  await dialog.getByRole('tab', { name: 'Память' }).click();
+  const project = dialog.getByRole('region', { name: 'Память: project' });
+  await project.getByRole('textbox', { name: 'Новый факт: project' }).fill('Порт 8080');
+  await project.getByRole('button', { name: 'Добавить: project' }).click();
+  await expect(project.getByText('Порт 8080')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await header.getByRole('switch', { name: 'Память' }).click();
+
+  // Assert
+  await expect(dialog).toHaveCount(0);
+  await expect(header.getByRole('switch', { name: 'Память' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  const stored = await readFile(join(harnessHome, 'memory.jsonl'), 'utf-8');
+  expect(stored).toContain('Тесты пишем по AAA');
+  expect(stored).toContain('Порт 8080');
+});
+
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {
   // Arrange
   const { page } = await launch({ binary: '/nonexistent/harness' });

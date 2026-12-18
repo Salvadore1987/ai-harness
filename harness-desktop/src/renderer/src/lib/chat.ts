@@ -1,4 +1,10 @@
-import type { Compaction, HistoryMessage, NotificationMap, TurnStatus } from '@shared/protocol';
+import type {
+  Compaction,
+  HistoryMessage,
+  MemoryEntry,
+  NotificationMap,
+  TurnStatus,
+} from '@shared/protocol';
 
 /** Where an assistant turn is: still streaming or how it ended. */
 export type TurnPhase = 'streaming' | TurnStatus | 'failed';
@@ -28,7 +34,14 @@ export interface TextBlock {
   text: string;
 }
 
-export type AssistantBlock = TextBlock | ToolBlock;
+/** The model saved or forgot a memory entry during the turn (`memory.changed`). */
+export interface MemoryBlock {
+  type: 'memory';
+  action: 'saved' | 'forgotten';
+  entry: MemoryEntry;
+}
+
+export type AssistantBlock = TextBlock | ToolBlock | MemoryBlock;
 
 export interface UserEntry {
   kind: 'user';

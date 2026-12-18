@@ -348,6 +348,20 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     api.on('turn.error', ({ turnId, message }) => {
       finishTurn(turnId, { phase: 'failed', error: message });
     }),
+    api.on('memory.changed', ({ entry, action }) => {
+      const { activeKey } = get();
+      if (activeKey === null) {
+        get().addInfo(`${action === 'saved' ? 'Запомнено' : 'Забыто'}: ${entry.text}`);
+        return;
+      }
+      set({
+        entries: get().entries.map((item) =>
+          item.kind === 'assistant' && item.key === activeKey
+            ? { ...item, blocks: [...item.blocks, { type: 'memory', action, entry }] }
+            : item,
+        ),
+      });
+    }),
     api.on('session.compacted', (compaction) => {
       if (compaction.compacted) {
         get().addCompaction(compaction);

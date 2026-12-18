@@ -27,6 +27,9 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   command('/think', '[on|off]', 'режим размышлений; без аргумента — текущее состояние'),
   command('/mode', '[chat|agent]', 'chat — без инструментов, agent — модель читает файлы'),
   command('/tools', '[префикс]', 'инструменты агента'),
+  command('/memory', '[on|off|export]', 'память сессии; on/off — включить или выключить'),
+  command('/remember', '[--project] <текст>', 'запомнить факт; --project — для проекта', true),
+  command('/forget', '<id>', 'удалить запись памяти', true),
 ];
 
 function command(

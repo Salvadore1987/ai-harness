@@ -28,6 +28,8 @@ class FakeHarness {
   /** Whether the model can call tools: `agent` is refused without them. */
   tools = true;
   calls: string[] = [];
+  /** `memory` of every `session.start`, in order. */
+  memoryFlags: (boolean | undefined)[] = [];
   chats: string | null = CHATS;
   usageCalls = 0;
   private nextId = 1;
@@ -63,6 +65,7 @@ class FakeHarness {
       thinkingEnabled: false,
       thinkingSupported: true,
       toolsSupported: this.tools,
+      memoryEnabled: true,
     };
   }
 
@@ -73,7 +76,18 @@ class FakeHarness {
 
   readonly api = {
     session: {
-      start: ({ cwd, provider, mode }: { cwd: string; provider?: Provider; mode?: Mode }) => {
+      start: ({
+        cwd,
+        provider,
+        mode,
+        memory,
+      }: {
+        cwd: string;
+        provider?: Provider;
+        mode?: Mode;
+        memory?: boolean;
+      }) => {
+        this.memoryFlags.push(memory);
         this.calls.push(
           [`start ${cwd}`, mode, provider].filter((part) => part !== undefined).join(' '),
         );
@@ -81,7 +95,10 @@ class FakeHarness {
           // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
           return Promise.reject(failure(-32602, 'Модель не поддерживает инструменты'));
         }
-        this.current = this.state(cwd, `new-${String(this.nextId++)}`, null, mode ?? this.mode);
+        this.current = {
+          ...this.state(cwd, `new-${String(this.nextId++)}`, null, mode ?? this.mode),
+          memoryEnabled: memory ?? true,
+        };
         return Promise.resolve(this.current);
       },
       resume: ({ cwd, reference }: { cwd: string; reference?: string }) => {
@@ -153,6 +170,13 @@ class FakeHarness {
         return Promise.resolve(this.current);
       },
     },
+    memory: {
+      toggle: ({ enabled }: { enabled: boolean }) => {
+        this.calls.push(`memory ${String(enabled)}`);
+        this.current = { ...this.requireCurrent(), memoryEnabled: enabled };
+        return Promise.resolve({ enabled });
+      },
+    },
     thinking: {
       toggle: ({ enabled }: { enabled: boolean }) => {
         this.calls.push(`thinking ${String(enabled)}`);
@@ -197,6 +221,7 @@ const INFO: InitializeResult = {
     thinkingEnabled: false,
     thinkingSupported: false,
     toolsSupported: true,
+    memoryEnabled: true,
   },
 };
 
@@ -656,6 +681,25 @@ describe('workspace store', () => {
     expect(session?.model).toBe('llama3');
     expect(harness.calls.slice(-3)).toEqual(['mode chat', 'thinking true', 'model llama3']);
     expect(harness.usageCalls - usageBefore).toBe(3);
+  });
+
+  it('starts sessions with the global memory switch and toggles the open one alone', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+    const sessionId = store.getState().session?.sessionId;
+
+    // Act
+    await store.getState().setMemory(false);
+    const toggled = store.getState().session;
+    await store.getState().setMemoryDefault(false);
+    await store.getState().newChat();
+
+    // Assert
+    expect(toggled).toMatchObject({ sessionId, memoryEnabled: false });
+    expect(harness.memoryFlags).toEqual([true, true, false]);
+    expect(store.getState().session?.memoryEnabled).toBe(false);
+    expect(store.getState().prefs.memoryEnabled).toBe(false);
+    expect(harness.savedPrefs.at(-1)?.memoryEnabled).toBe(false);
   });
 
   it('keeps the session and shows the error when a model switch fails', async () => {

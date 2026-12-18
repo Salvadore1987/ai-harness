@@ -4,6 +4,7 @@ import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
 import type { ExportStore } from './export';
+import type { MemoryStore } from './memory';
 import {
   contextCwd,
   contextSessions,
@@ -30,6 +31,7 @@ export function createCommandRunner(
   workspace: WorkspaceStore,
   chat: ChatStore,
   exporter: ExportStore,
+  memory: MemoryStore,
 ): CommandRunner {
   const ws = () => workspace.getState();
   const info = (title: string, lines: readonly string[] = []) =>
@@ -176,6 +178,58 @@ export function createCommandRunner(
       }
       await ws().setMode(mode);
     },
+    '/memory': async (argument) => {
+      const session = ws().session;
+      if (session === null) {
+        return;
+      }
+      const value = argument.toLowerCase();
+      if (value === 'on' || value === 'off') {
+        await ws().setMemory(value === 'on');
+        info(`Память в этой сессии ${value === 'on' ? 'включена' : 'выключена'}`);
+      } else if (value === 'export') {
+        ws().setSettingsOpen(true, 'memory');
+      } else if (value === '') {
+        const { entries } = await api.memory.list({ cwd: session.cwd });
+        const state = `в этой сессии ${session.memoryEnabled ? 'включена' : 'выключена'}`;
+        info(
+          entries.length === 0
+            ? `Память пуста, ${state}`
+            : `Память (${String(entries.length)}), ${state}`,
+          entries.map(
+            (entry) =>
+              `[${entry.shortId}] ${(entry.scope === 'project' ? 'проект' : 'общая').padEnd(7)} ${entry.text}`,
+          ),
+        );
+      } else {
+        fail('Ожидается /memory, /memory on, /memory off или /memory export');
+      }
+    },
+    '/remember': async (argument) => {
+      const project = /^--project(\s|$)/u.test(argument);
+      const text = project ? argument.slice('--project'.length).trim() : argument;
+      if (text === '') {
+        fail('Что запомнить? /remember [--project] <текст>');
+        return;
+      }
+      if (project && isChatSession(ws())) {
+        fail('В чате нет проекта', ['Без --project факт запоминается для всех сессий']);
+        return;
+      }
+      const cwd = ws().session?.cwd ?? null;
+      const entry = await memory.getState().add(text, project ? cwd : null);
+      reportMemory(entry === null ? null : `Запомнено [${entry.shortId}]: ${entry.text}`);
+    },
+    '/forget': async (argument) => {
+      if (argument === '') {
+        fail('Укажите id записи: /forget <id>; список — /memory');
+        return;
+      }
+      const removed = await memory.getState().remove(argument);
+      reportMemory(
+        removed === null ? null : `Забыто: ${removed.entry?.text ?? `запись ${removed.id}`}`,
+      );
+    },
     '/tools': async (argument) => {
       const { tools } = await api.tools.list(argument === '' ? {} : { prefix: argument });
       if (tools.length === 0) {
@@ -188,6 +242,17 @@ export function createCommandRunner(
       );
     },
   };
+
+  /** Reports a change of the memory store, or the error it kept. */
+  function reportMemory(done: string | null): void {
+    if (done !== null) {
+      info(done);
+      return;
+    }
+    const error = memory.getState().error;
+    memory.getState().dismissError();
+    fail(error ?? 'Память не изменилась');
+  }
 
   async function listModels(prefix: string): Promise<void> {
     const { models } = await api.model.list(prefix === '' ? {} : { prefix });

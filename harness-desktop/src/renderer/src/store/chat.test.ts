@@ -97,6 +97,7 @@ function sessionState(sessionId: string): SessionState {
     thinkingEnabled: true,
     thinkingSupported: true,
     toolsSupported: true,
+    memoryEnabled: true,
   };
 }
 
@@ -180,6 +181,39 @@ describe('chat store', () => {
     expect(entry.blocks.map((block) => block.type)).toEqual(['thinking', 'text', 'tool', 'text']);
     expect(chat.getState().activeKey).toBeNull();
     expect(workspace.refreshes()).toBe(1);
+  });
+
+  it('shows a memory change of the model inside the running turn, or as a note after it', async () => {
+    // Arrange
+    const fact = {
+      id: '0193cccc-0001',
+      shortId: '0193cccc',
+      scope: 'global' as const,
+      project: null,
+      text: 'Тесты по AAA',
+      createdAt: '2026-12-18T10:00:00Z',
+      updatedAt: '2026-12-18T10:00:00Z',
+    };
+    await chat.getState().send('Запомни: тесты по AAA');
+
+    // Act
+    harness.emit('turn.content', { turnId: 't1', text: 'Запомнил.' });
+    harness.emit('memory.changed', { entry: fact, action: 'saved' });
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 1,
+      completionTokens: 1,
+      durationMs: 1,
+    });
+    harness.emit('memory.changed', { entry: fact, action: 'forgotten' });
+
+    // Assert
+    expect(assistant(chat).blocks.at(-1)).toEqual({ type: 'memory', action: 'saved', entry: fact });
+    expect(chat.getState().entries.at(-1)).toMatchObject({
+      kind: 'info',
+      title: 'Забыто: Тесты по AAA',
+    });
   });
 
   it('accepts notifications that overtake the turn.send response', async () => {

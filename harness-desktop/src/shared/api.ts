@@ -62,6 +62,14 @@ export interface HarnessApi {
     stop: Call<'model.stop'>;
   };
   thinking: { toggle: Call<'thinking.toggle'> };
+  memory: {
+    list: Call<'memory.list'>;
+    add: Call<'memory.add'>;
+    update: Call<'memory.update'>;
+    delete: Call<'memory.delete'>;
+    toggle: Call<'memory.toggle'>;
+    export: Call<'memory.export'>;
+  };
   mode: { set: Call<'mode.set'> };
   tools: { list: Call<'tools.list'> };
   context: { usage: Call<'context.usage'> };
