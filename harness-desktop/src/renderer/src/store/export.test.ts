@@ -89,7 +89,7 @@ describe('export store', () => {
         },
       },
     ]);
-    expect(store.getState()).toMatchObject({ busy: false, error: null, savedPath: '/out/file' });
+    expect(store.getState()).toMatchObject({ target: null, busy: false, error: null });
   });
 
   it('prints a chat to PDF with the chosen flags and suggests only the file name', async () => {
@@ -122,8 +122,8 @@ describe('export store', () => {
     await store.getState().run();
 
     // Assert
+    expect(store.getState()).toMatchObject({ busy: false, error: null });
     expect(store.getState().target).not.toBeNull();
-    expect(store.getState().savedPath).toBeNull();
   });
 
   it('shows the harness error and writes nothing', async () => {

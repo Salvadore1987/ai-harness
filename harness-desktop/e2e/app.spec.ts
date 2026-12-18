@@ -91,11 +91,12 @@ test('exports the session to Markdown and to PDF', async ({ launch, project }) =
   await saveAs(join(project, 'session'));
   await page.getByRole('button', { name: 'Экспорт сессии' }).click();
   await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
-  await expect(dialog.getByRole('status')).toContainText('session.md');
+  await expect(dialog).toBeHidden();
   await saveAs(join(project, 'session.pdf'));
+  await page.getByRole('button', { name: 'Экспорт сессии' }).click();
   await dialog.getByRole('radio', { name: /PDF/ }).check();
   await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
-  await expect(dialog.getByRole('status')).toContainText('session.pdf');
+  await expect(dialog).toBeHidden();
 
   // Assert
   const markdown = await readFile(join(project, 'session.md'), 'utf-8');
