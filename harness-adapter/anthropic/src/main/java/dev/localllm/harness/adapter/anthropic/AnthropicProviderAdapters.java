@@ -10,7 +10,8 @@ import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
@@ -50,8 +51,18 @@ public class AnthropicProviderAdapters implements LlmProviderAdapters {
   }
 
   @Override
-  public LlmProvider provider() {
-    return LlmProvider.ANTHROPIC;
+  public ProviderId provider() {
+    return ProviderId.ANTHROPIC;
+  }
+
+  @Override
+  public ProviderKind kind() {
+    return ProviderKind.ANTHROPIC;
+  }
+
+  @Override
+  public String displayName() {
+    return "Claude API";
   }
 
   @Override

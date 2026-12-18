@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * Describes failures of the provider server: unreachable or answering with an error.
@@ -23,7 +23,7 @@ public class LlmErrorHandler implements CliExceptionHandler {
   @Override
   public String describe(Throwable error) {
     if (error instanceof LlmUnavailableException unavailable) {
-      return switch (unavailable.getProvider()) {
+      return switch (unavailable.getKind()) {
         case OLLAMA ->
             "Ollama недоступна на " + unavailable.getBaseUrl() + ". Запустите: ollama serve";
         case ANTHROPIC -> "Claude API недоступен на " + unavailable.getBaseUrl()
@@ -37,11 +37,11 @@ public class LlmErrorHandler implements CliExceptionHandler {
           + ". Переключитесь на /mode chat, выберите модель с пометкой tools (/model) или "
           + "включите для неё текстовый протокол: harness.tool-call-modes в config.yml";
     }
-    return "Ошибка " + providerName(response.getProvider()) + ": " + message;
+    return "Ошибка " + providerName(response.getKind()) + ": " + message;
   }
 
-  private static String providerName(LlmProvider provider) {
-    return switch (provider) {
+  private static String providerName(ProviderKind kind) {
+    return switch (kind) {
       case OLLAMA -> "Ollama";
       case ANTHROPIC -> "Claude API";
     };

@@ -4,7 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,7 +17,7 @@ class LlmErrorHandlerTest {
   void describe_UnreachableClaudeApi_PointsAtNetworkNotOllama() {
     // Arrange
     LlmUnavailableException error = new LlmUnavailableException(
-        LlmProvider.ANTHROPIC, "https://api.anthropic.com", new IllegalStateException());
+        ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, "https://api.anthropic.com", new IllegalStateException());
 
     // Act
     String message = handler.describe(error);
@@ -32,7 +33,8 @@ class LlmErrorHandlerTest {
   void describe_ClaudeApiError_NamesClaudeApi() {
     // Arrange
     LlmResponseException error =
-        new LlmResponseException(LlmProvider.ANTHROPIC, "Claude API answered 529: overloaded");
+        new LlmResponseException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC,
+            "Claude API answered 529: overloaded");
 
     // Act
     String message = handler.describe(error);
@@ -44,7 +46,8 @@ class LlmErrorHandlerTest {
   @Test
   void describe_OllamaError_NamesOllama() {
     // Arrange
-    LlmResponseException error = new LlmResponseException(LlmProvider.OLLAMA, "boom");
+    LlmResponseException error = new LlmResponseException(ProviderId.OLLAMA, ProviderKind.OLLAMA,
+        "boom");
 
     // Act
     String message = handler.describe(error);

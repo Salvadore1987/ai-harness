@@ -4,7 +4,7 @@ import java.nio.file.Path;
 
 import org.springframework.stereotype.Component;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.infrastructure.in.rpc.RpcConnection;
@@ -66,8 +66,8 @@ public class SessionStartMethod implements RpcMethod {
       SessionState next = current.copyIn(cwd);
       String provider = request.provider();
       if (provider != null && !provider.isBlank()) {
-        LlmProvider requested = mapper.toProvider(provider);
-        if (requested != next.getProvider()) {
+        ProviderId requested = mapper.toProvider(provider);
+        if (!requested.equals(next.getProvider())) {
           next.applyProvider(
               switchProviderUseCase.execute(mapper.toSwitchProviderCommand(requested)));
         }

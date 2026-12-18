@@ -21,7 +21,7 @@ import picocli.CommandLine;
 import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties.ToolCallModeType;
 import dev.localllm.harness.adapter.ollama.toolcall.ToolCallModeResolver;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
@@ -111,7 +111,7 @@ class HarnessApplicationIT {
   @Test
   void providerSettings_FromApplicationYml_StartWithOllamaAndConfigureClaude() {
     // Act & Assert
-    assertThat(harnessProperties.provider()).isEqualTo(LlmProvider.OLLAMA);
+    assertThat(harnessProperties.startProvider()).isEqualTo(ProviderId.OLLAMA);
     assertThat(anthropicProperties.baseUrl()).isEqualTo("https://api.anthropic.com");
     assertThat(anthropicProperties.model()).isEqualTo("claude-opus-5-5");
     assertThat(anthropicProperties.maxTokens()).isEqualTo(64_000);

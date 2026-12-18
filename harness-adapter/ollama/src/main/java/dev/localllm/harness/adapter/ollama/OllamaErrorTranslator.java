@@ -16,7 +16,8 @@ import dev.localllm.harness.application.exception.HarnessException;
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * Translates Spring AI and HTTP client failures into harness exceptions.
@@ -56,19 +57,20 @@ public class OllamaErrorTranslator {
    */
   public HarnessException translateStreamFailure(Throwable error, String model) {
     if (isConnectionFailure(error)) {
-      return new LlmUnavailableException(LlmProvider.OLLAMA, baseUrl, error);
+      return new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, baseUrl, error);
     }
     WebClientResponseException response = findCause(error, WebClientResponseException.class);
     if (response != null && response.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
-      return new ModelNotFoundException(LlmProvider.OLLAMA, model);
+      return new ModelNotFoundException(ProviderId.OLLAMA, ProviderKind.OLLAMA, model);
     }
     if (response != null) {
-      return new LlmResponseException(LlmProvider.OLLAMA,
+      return new LlmResponseException(ProviderId.OLLAMA, ProviderKind.OLLAMA,
           "Ollama answered " + response.getStatusCode().value() + ": "
               + response.getResponseBodyAsString(), error);
     }
     return new LlmResponseException(
-        LlmProvider.OLLAMA, "Ollama stream failed: " + error.getMessage(), error);
+        ProviderId.OLLAMA, ProviderKind.OLLAMA, "Ollama stream failed: " + error.getMessage(),
+            error);
   }
 
   /**
@@ -79,10 +81,11 @@ public class OllamaErrorTranslator {
    */
   public HarnessException translateRestFailure(Throwable error) {
     if (isConnectionFailure(error)) {
-      return new LlmUnavailableException(LlmProvider.OLLAMA, baseUrl, error);
+      return new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, baseUrl, error);
     }
     return new LlmResponseException(
-        LlmProvider.OLLAMA, "Ollama request failed: " + error.getMessage(), error);
+        ProviderId.OLLAMA, ProviderKind.OLLAMA, "Ollama request failed: " + error.getMessage(),
+            error);
   }
 
   /**

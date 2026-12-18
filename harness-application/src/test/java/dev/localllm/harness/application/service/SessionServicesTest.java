@@ -26,7 +26,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 
@@ -176,7 +176,7 @@ class SessionServicesTest {
   @Test
   void resume_AnthropicSessionWithAnthropicAvailable_ReturnsItsProviderAndModel() {
     // Arrange
-    SessionInfo stored = new SessionInfo(SessionId.newId(), CWD, LlmProvider.ANTHROPIC,
+    SessionInfo stored = new SessionInfo(SessionId.newId(), CWD, ProviderId.ANTHROPIC,
         "claude-opus-5-5", "claude work", Instant.parse("2026-10-29T10:00:00Z"), 4);
     catalog.register(stored);
     ResumeSessionService service = new ResumeSessionService(catalog,
@@ -188,21 +188,21 @@ class SessionServicesTest {
     SessionSummaryResult result = service.execute(new ResumeSessionCommand(CWD, ""));
 
     // Assert
-    assertThat(result.provider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(result.provider()).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(result.model()).isEqualTo("claude-opus-5-5");
   }
 
   @Test
   void resume_SessionOfUnavailableProvider_ThrowsProviderUnavailable() {
     // Arrange
-    catalog.register(new SessionInfo(SessionId.newId(), CWD, LlmProvider.ANTHROPIC,
+    catalog.register(new SessionInfo(SessionId.newId(), CWD, ProviderId.ANTHROPIC,
         "claude-opus-5-5", "claude work", Instant.parse("2026-10-29T10:00:00Z"), 4));
     ResumeSessionCommand command = new ResumeSessionCommand(CWD, "");
 
     // Act & Assert
     assertThatThrownBy(() -> resume.execute(command))
         .isInstanceOf(ProviderUnavailableException.class)
-        .hasMessageContaining("ANTHROPIC");
+        .hasMessageContaining("anthropic");
   }
 
   @Test
@@ -309,7 +309,7 @@ class SessionServicesTest {
   }
 
   private SessionInfo register(Path cwd, String title, String createdAt) {
-    SessionInfo info = new SessionInfo(SessionId.newId(), cwd, LlmProvider.OLLAMA, "qwen3.5:27b",
+    SessionInfo info = new SessionInfo(SessionId.newId(), cwd, ProviderId.OLLAMA, "qwen3.5:27b",
         title, Instant.parse(createdAt), 2);
     catalog.register(info);
     return info;

@@ -34,7 +34,7 @@ import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.service.AddMemoryService;
@@ -157,7 +157,7 @@ final class RpcTestContext {
   final FakeProviderCatalogPort providers;
   final FakeModelCatalogPort models =
       new FakeModelCatalogPort(FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA)
-          .withModels(LlmProvider.ANTHROPIC, FakeModelCatalogPort.CLAUDE);
+          .withModels(ProviderId.ANTHROPIC, FakeModelCatalogPort.CLAUDE);
   final FakeRunningModelsPort runningModels =
       new FakeRunningModelsPort(FakeRunningModelsPort.QWEN);
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
@@ -249,7 +249,8 @@ final class RpcTestContext {
 
   private List<RpcMethod> methods() {
     RpcSessionSettings settings =
-        new RpcSessionSettings(new SwitchModelService(models, applicationMapper), mapper);
+        new RpcSessionSettings(new SwitchModelService(models, providers, applicationMapper),
+            mapper);
     StartSessionService start = new StartSessionService(applicationMapper);
     SwitchProviderService switchProvider = new SwitchProviderService(providers, applicationMapper);
     ListProvidersQueryService listProviders =
@@ -286,7 +287,7 @@ final class RpcTestContext {
         new ModelStopMethod(
             new StopModelService(runningModels, applicationMapper), connection, mapper),
         new ThinkingToggleMethod(
-            new ToggleThinkingService(models, applicationMapper), connection, mapper),
+            new ToggleThinkingService(models, providers, applicationMapper), connection, mapper),
         new ModeSetMethod(settings, connection, mapper),
         new ToolsListMethod(new ListToolsQueryService(tools, applicationMapper), mapper),
         new ContextUsageMethod(

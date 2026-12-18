@@ -2,7 +2,7 @@ package dev.localllm.harness.infrastructure.out.routing;
 
 import org.springframework.stereotype.Component;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
 
 /**
@@ -23,7 +23,7 @@ public class RoutingContextBudgetAdapter implements ContextBudgetPort {
   }
 
   @Override
-  public int contextLength(LlmProvider provider, String model) {
+  public int contextLength(ProviderId provider, String model) {
     return registry.available(provider).contextLength(model);
   }
 }

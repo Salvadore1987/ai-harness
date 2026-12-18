@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.model.RunningModelInfo;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
@@ -50,8 +50,8 @@ public class ListModelsQueryService implements ListModelsQuery {
   }
 
   /** Only Ollama runs its models in local processes. */
-  private Map<String, Long> pidsByModel(LlmProvider provider) {
-    if (provider != LlmProvider.OLLAMA) {
+  private Map<String, Long> pidsByModel(ProviderId provider) {
+    if (!ProviderId.OLLAMA.equals(provider)) {
       return Map.of();
     }
     return runningModelsPort.listRunning().stream()

@@ -1,6 +1,6 @@
 package dev.localllm.harness.application.port.out;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 
 /**
  * Tells how large the context window of a model actually is.
@@ -15,5 +15,5 @@ public interface ContextBudgetPort {
    * @param model model tag
    * @return context window in tokens
    */
-  int contextLength(LlmProvider provider, String model);
+  int contextLength(ProviderId provider, String model);
 }

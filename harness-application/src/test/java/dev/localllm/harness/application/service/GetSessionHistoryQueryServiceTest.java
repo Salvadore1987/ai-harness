@@ -15,7 +15,7 @@ import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -86,7 +86,7 @@ class GetSessionHistoryQueryServiceTest {
 
   private SessionId register() {
     SessionId id = SessionId.newId();
-    catalog.register(new SessionInfo(id, CWD, LlmProvider.OLLAMA, "qwen3.5:27b", "title",
+    catalog.register(new SessionInfo(id, CWD, ProviderId.OLLAMA, "qwen3.5:27b", "title",
         Instant.parse("2026-10-29T10:00:00Z"), 0));
     return id;
   }

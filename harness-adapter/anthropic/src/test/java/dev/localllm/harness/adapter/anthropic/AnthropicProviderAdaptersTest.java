@@ -12,7 +12,7 @@ import dev.localllm.harness.adapter.anthropic.mapper.UsageAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.thinking.HistoryAssembler;
 import dev.localllm.harness.adapter.anthropic.thinking.StoredTurnCodec;
 import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -30,7 +30,7 @@ class AnthropicProviderAdaptersTest {
 
     // Assert
     assertThat(available).isTrue();
-    assertThat(provider.provider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(provider.provider()).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(provider.defaultModel()).isEqualTo(AnthropicTestSupport.MODEL);
   }
 

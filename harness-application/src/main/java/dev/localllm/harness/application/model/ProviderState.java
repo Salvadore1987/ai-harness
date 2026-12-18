@@ -10,5 +10,5 @@ package dev.localllm.harness.application.model;
  * @param provider provider that produced the data
  * @param data opaque text written and read by the adapter of the provider
  */
-public record ProviderState(LlmProvider provider, String data) {
+public record ProviderState(ProviderId provider, String data) {
 }

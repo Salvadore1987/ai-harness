@@ -19,6 +19,8 @@ public interface ProviderInfoMapper {
    * @return provider state
    */
   @Mapping(target = "provider", expression = "java(adapters.provider())")
+  @Mapping(target = "kind", expression = "java(adapters.kind())")
+  @Mapping(target = "displayName", expression = "java(adapters.displayName())")
   @Mapping(target = "available", expression = "java(adapters.isAvailable())")
   @Mapping(target = "defaultModel", expression = "java(adapters.defaultModel())")
   ProviderInfo toProviderInfo(LlmProviderAdapters adapters);

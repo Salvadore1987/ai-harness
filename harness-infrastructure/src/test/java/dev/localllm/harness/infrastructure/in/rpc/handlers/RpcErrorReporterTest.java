@@ -19,7 +19,8 @@ import dev.localllm.harness.application.exception.ModelNotRunningException;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.exception.SessionNotFoundException;
 import dev.localllm.harness.application.exception.ThinkingNotSupportedException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocolException;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
@@ -37,13 +38,15 @@ class RpcErrorReporterTest {
 
   static Stream<Arguments> harnessErrors() {
     return Stream.of(
-        Arguments.of(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
+        Arguments.of(new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434",
             new IllegalStateException("refused")), 500_001, "ollama serve"),
-        Arguments.of(new LlmResponseException(LlmProvider.ANTHROPIC, "overloaded"),
+        Arguments.of(new LlmResponseException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC,
+            "overloaded"),
             500_002, "Ошибка Claude API: overloaded"),
-        Arguments.of(new LlmResponseException(LlmProvider.OLLAMA, "gemma does not support tools"),
+        Arguments.of(new LlmResponseException(ProviderId.OLLAMA, ProviderKind.OLLAMA,
+            "gemma does not support tools"),
             500_002, "режим chat"),
-        Arguments.of(new ModelNotFoundException(LlmProvider.OLLAMA, "qwen9"),
+        Arguments.of(new ModelNotFoundException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "qwen9"),
             300_001, "ollama pull qwen9"),
         Arguments.of(new ThinkingNotSupportedException("gemma3"),
             300_002, "Режим размышлений недоступен"),
@@ -52,7 +55,7 @@ class RpcErrorReporterTest {
         Arguments.of(new ModelNotRunningException("4242"), 300_005, "PID 4242"),
         Arguments.of(new AgentLimitExceededException(
             AgentLimitExceededException.Limit.ITERATIONS, 25), 200_001, "продолжай"),
-        Arguments.of(new ProviderUnavailableException(LlmProvider.ANTHROPIC),
+        Arguments.of(new ProviderUnavailableException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC),
             500_003, "ANTHROPIC_API_KEY"));
   }
 

@@ -4,13 +4,14 @@ import java.io.PrintWriter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
@@ -69,14 +70,18 @@ public class ProviderSlashCommands {
       list(session);
       return;
     }
-    Optional<LlmProvider> requested = LlmProviderConverter.find(argument);
+    List<ProviderSummaryResult> providers =
+        listProvidersQuery.execute(mapper.toListProvidersCriteria(session));
+    Optional<ProviderId> requested = ProviderIdConverter.parse(argument)
+        .filter(id -> providers.stream().anyMatch(provider -> provider.provider().equals(id)));
     if (requested.isEmpty()) {
-      println("Неизвестный провайдер " + argument + ". Доступны: "
-          + LlmProviderConverter.names(", "));
+      println("Неизвестный провайдер " + argument + ". Доступны: " + providers.stream()
+          .map(provider -> provider.provider().value())
+          .collect(Collectors.joining(", ")));
       return;
     }
-    if (requested.get() == session.getProvider()) {
-      println("Провайдер " + LlmProviderConverter.displayName(requested.get()) + " уже активен");
+    if (requested.get().equals(session.getProvider())) {
+      println("Провайдер " + requested.get() + " уже активен");
       return;
     }
     ProviderResult selected =
@@ -84,7 +89,7 @@ public class ProviderSlashCommands {
     session.applyProvider(selected);
     session.startNew(
         startSessionUseCase.execute(mapper.toStartSessionCommand(session)).sessionId());
-    println("Провайдер: " + LlmProviderConverter.displayName(selected.provider())
+    println("Провайдер: " + selected.provider()
         + ". Новая сессия; предыдущую можно продолжить через /resume");
     modelCommands.applySessionModel(session);
   }
@@ -96,7 +101,7 @@ public class ProviderSlashCommands {
     writer.printf(Locale.ROOT, ROW, "  ", "ПРОВАЙДЕР", "СТАТУС", "МОДЕЛЬ ПО УМОЛЧАНИЮ");
     for (ProviderSummaryResult provider : providers) {
       writer.printf(Locale.ROOT, ROW, provider.active() ? "* " : "  ",
-          LlmProviderConverter.displayName(provider.provider()),
+          provider.provider().value(),
           provider.available() ? "доступен" : "недоступен", provider.defaultModel());
     }
     writer.println("Сменить: /provider <имя> (начинает новую сессию)");

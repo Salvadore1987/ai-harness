@@ -18,7 +18,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.ToolResult;
@@ -73,7 +73,7 @@ class AnthropicLiveIT {
     // Arrange
     AnthropicChatAdapter adapter = AnthropicTestSupport.chatAdapter(client, properties);
     List<ChatChunk> chunks = new ArrayList<>();
-    ChatRequest request = new ChatRequest(LlmProvider.ANTHROPIC, properties.model(),
+    ChatRequest request = new ChatRequest(ProviderId.ANTHROPIC, properties.model(),
         List.of(new ChatMessage(Role.SYSTEM, "Answer with numbers only."),
             new ChatMessage(Role.USER, "Count from 1 to 30, one number per line.")), true);
 
@@ -123,7 +123,7 @@ class AnthropicLiveIT {
         call.id(), call.name(), CALC_SOURCE, false, false, Duration.ZERO))));
 
     // Act
-    ChatCompletion chat = adapter.stream(new ChatRequest(LlmProvider.ANTHROPIC,
+    ChatCompletion chat = adapter.stream(new ChatRequest(ProviderId.ANTHROPIC,
         properties.model(), history, false), chunk -> { });
 
     // Assert
@@ -150,7 +150,7 @@ class AnthropicLiveIT {
   }
 
   private static ChatRequest toolRequest(List<ChatMessage> history) {
-    return new ChatRequest(LlmProvider.ANTHROPIC, properties.model(), List.copyOf(history), true,
+    return new ChatRequest(ProviderId.ANTHROPIC, properties.model(), List.copyOf(history), true,
         List.of(READ_FILE));
   }
 }

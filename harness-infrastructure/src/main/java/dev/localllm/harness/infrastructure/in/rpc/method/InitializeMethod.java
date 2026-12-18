@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.config.HarnessVersion;
@@ -107,7 +107,7 @@ public class InitializeMethod implements RpcMethod {
     }
     return connection.withState(state -> {
       boolean first = !connection.isInitialized();
-      LlmProvider active = first ? properties.provider() : state.getProvider();
+      ProviderId active = first ? properties.startProvider() : state.getProvider();
       List<ProviderSummaryResult> providers =
           listProvidersQuery.execute(mapper.toListProvidersCriteria(active));
       if (first) {

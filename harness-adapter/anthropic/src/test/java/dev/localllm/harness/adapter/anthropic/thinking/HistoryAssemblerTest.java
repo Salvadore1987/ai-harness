@@ -15,7 +15,7 @@ import dev.localllm.harness.adapter.anthropic.dto.StoredTurn;
 import dev.localllm.harness.adapter.anthropic.mapper.ChatMessageAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.mapper.ToolSpecAnthropicMapper;
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.ToolCall;
@@ -169,7 +169,7 @@ class HistoryAssemblerTest {
   void assemble_WithStateOfAnotherProvider_SendsTheTextAsStored() {
     // Arrange
     List<ChatMessage> history = List.of(new ChatMessage(Role.USER, "hi"),
-        ChatMessage.assistant("Hello", List.of(), new ProviderState(LlmProvider.OLLAMA, "{}")));
+        ChatMessage.assistant("Hello", List.of(), new ProviderState(ProviderId.OLLAMA, "{}")));
 
     // Act
     List<MessageParam> params = assembler.assemble(SYSTEM, tools, history).messages();

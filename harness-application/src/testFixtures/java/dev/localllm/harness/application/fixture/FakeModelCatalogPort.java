@@ -1,12 +1,12 @@
 package dev.localllm.harness.application.fixture;
 
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
@@ -28,7 +28,7 @@ public final class FakeModelCatalogPort implements ModelCatalogPort {
   public static final ModelInfo CLAUDE = new ModelInfo(
       "claude-opus-5-5", "", "", Set.of(ModelCapability.THINKING, ModelCapability.TOOLS));
 
-  private final Map<LlmProvider, List<ModelInfo>> models = new EnumMap<>(LlmProvider.class);
+  private final Map<ProviderId, List<ModelInfo>> models = new HashMap<>();
 
   /**
    * Creates a catalog with the given Ollama models.
@@ -36,7 +36,7 @@ public final class FakeModelCatalogPort implements ModelCatalogPort {
    * @param models installed models
    */
   public FakeModelCatalogPort(ModelInfo... models) {
-    this(LlmProvider.OLLAMA, models);
+    this(ProviderId.OLLAMA, models);
   }
 
   /**
@@ -45,7 +45,7 @@ public final class FakeModelCatalogPort implements ModelCatalogPort {
    * @param provider provider offering the models
    * @param models models of the provider
    */
-  public FakeModelCatalogPort(LlmProvider provider, ModelInfo... models) {
+  public FakeModelCatalogPort(ProviderId provider, ModelInfo... models) {
     withModels(provider, models);
   }
 
@@ -56,18 +56,18 @@ public final class FakeModelCatalogPort implements ModelCatalogPort {
    * @param providerModels models of the provider
    * @return this catalog
    */
-  public FakeModelCatalogPort withModels(LlmProvider provider, ModelInfo... providerModels) {
+  public FakeModelCatalogPort withModels(ProviderId provider, ModelInfo... providerModels) {
     models.put(provider, List.of(providerModels));
     return this;
   }
 
   @Override
-  public List<ModelInfo> listModels(LlmProvider provider) {
+  public List<ModelInfo> listModels(ProviderId provider) {
     return models.getOrDefault(provider, List.of());
   }
 
   @Override
-  public Optional<ModelInfo> findModel(LlmProvider provider, String name) {
+  public Optional<ModelInfo> findModel(ProviderId provider, String name) {
     return listModels(provider).stream().filter(model -> model.name().equals(name)).findFirst();
   }
 }

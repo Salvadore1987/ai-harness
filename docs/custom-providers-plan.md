@@ -72,13 +72,37 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    `reachability-metadata.json` от tracing-агента на WireMock-тестах; так образ +9 МБ, старт не
    изменился. Kotlin всего приложения — 2.4.21. Подробности —
    [ADR-011](adr/ADR-011-custom-providers-and-secrets.md), раздел 4.
-3. **Ядро: `ProviderId` вместо `LlmProvider`.** Чистый рефакторинг без нового поведения:
+3. ✅ **Ядро: `ProviderId` вместо `LlmProvider`.** Чистый рефакторинг без нового поведения:
    `model/ProviderId` (value object, slug `[a-z0-9-]{1,32}`), `model/ProviderKind`;
    `LlmProvider` заменяется в `ChatRequest`, `SessionInfo`, `ProviderState`, `ProviderInfo` и
    во всех Command/Query; `ProviderInfo` получает `kind` и `displayName`. Встроенные
    экземпляры `ollama` и `anthropic` строятся как сейчас. JSONL читает старые значения
    `OLLAMA`/`ANTHROPIC`. CLI `--provider` и `/provider` принимают id. Тесты сервисов на фейках
    (AAA), миграционный тест чтения старой сессии.
+   *Итог и отличия от плана:* `ProviderId` (record, slug, `of()` срезает пробелы и понижает
+   регистр, константы `OLLAMA`/`ANTHROPIC`) и `ProviderKind { OLLAMA, ANTHROPIC }` —
+   `OPENAI_COMPATIBLE` появится вместе со своим модулем в шаге 7. SPI `LlmProviderAdapters`
+   получил `kind()` и `displayName()` (`Ollama`, `Claude API`), `ProviderInfo` и
+   `ProviderSummaryResult` — `kind` и `displayName`; реестр и `/provider` упорядочены по виду,
+   затем по id. Исключения провайдера (`LlmUnavailableException`, `LlmResponseException`,
+   `ModelNotFoundException`, `ProviderUnavailableException`) несут вид, и тексты ошибок CLI и RPC
+   выбираются по нему; у не настроенного провайдера вида нет — «Провайдер X недоступен: такой
+   провайдер не настроен». Поэтому `SwitchModelService` и `ToggleThinkingService` получили
+   `ProviderCatalogPort` (вид для `ModelNotFoundException`), а `ProviderCatalogPort` —
+   `find(id)`. Все сравнения провайдеров через `==` заменены на `equals`. JSONL пишет id
+   (`"provider":"anthropic"`) и читает старые `OLLAMA`/`ANTHROPIC`, в том числе в
+   `providerState`. `harness.provider` — строка с проверкой формата при старте
+   (`startProvider()`); `--provider` принимает любой корректный id (`ProviderIdConverter`),
+   а существование проверяет переключение. Изменение протокола desktop: корректный, но
+   неизвестный id в `provider.switch` и `session.start` теперь даёт `500003`
+   (`ProviderUnavailableException`) вместо `-32602`; `-32602` остаётся для некорректного id.
+   Проверки «это Ollama?» (`/ps`, `/stop`, пустой `/list`) сравнивают id со встроенным
+   `ollama`: `RunningModelsPort` обслуживает только его. Тестов 719 (+14: `ProviderIdTest`,
+   чтение сессии старой версии с `ANTHROPIC` и её `providerState`, не настроенный провайдер в
+   CLI и RPC, вид в `ModelNotFoundException`); `clean check`, live (11 прошли, 4 Claude-теста
+   пропущены без ключа), native smoke (11) зелёные. На native-бинарнике: `--provider OLLAMA`
+   и `HARNESS_PROVIDER=Anthropic` принимаются, `--provider grok-work` — «такой провайдер не
+   настроен», `--provider 'bad id'` — ошибка формата.
 4. **Ядро: конфигурация провайдеров.** `model/ProviderDefinition` (id, название, вид,
    шаблон, адрес, модель по умолчанию, модели с окнами, заголовки, источник `stored`/`env`),
    `model/Secret` (обёртка без `toString`), `model/ProviderPreset`. Порты

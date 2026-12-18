@@ -17,7 +17,7 @@ import java.nio.file.Path;
 public record ToolTurn(
     SessionId sessionId,
     Path workingDirectory,
-    LlmProvider provider,
+    ProviderId provider,
     String model,
     String text,
     boolean thinkingEnabled,

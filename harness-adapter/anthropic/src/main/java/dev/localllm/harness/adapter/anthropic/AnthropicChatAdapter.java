@@ -44,7 +44,8 @@ import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -212,7 +213,7 @@ public class AnthropicChatAdapter {
     StopReason stopReason = accumulator.stopReason();
     if (stopReason == null) {
       if (!accumulator.hasReceivedChunks()) {
-        throw new LlmResponseException(LlmProvider.ANTHROPIC,
+        throw new LlmResponseException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC,
             "Claude API stream for model " + model + " ended without an answer");
       }
       log.error("Claude stream for model {} ended without a stop reason", model);
@@ -220,7 +221,7 @@ public class AnthropicChatAdapter {
     }
     if (StopReason.REFUSAL.equals(stopReason)) {
       throw new LlmResponseException(
-          LlmProvider.ANTHROPIC, refusalMessage(accumulator.refusal()));
+          ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, refusalMessage(accumulator.refusal()));
     }
     if (StopReason.MAX_TOKENS.equals(stopReason)
         || StopReason.MODEL_CONTEXT_WINDOW_EXCEEDED.equals(stopReason)) {

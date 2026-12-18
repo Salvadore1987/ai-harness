@@ -16,7 +16,7 @@ import dev.localllm.harness.application.exception.InitRequiresProjectException;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.InitOutcome;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TurnStatus;
 
@@ -124,7 +124,7 @@ class InitProjectServiceTest {
   }
 
   private InitProjectCommand command(Path workingDirectory, boolean toolsSupported) {
-    return new InitProjectCommand(sessionId, workingDirectory, LlmProvider.OLLAMA, "qwen3.5:27b",
+    return new InitProjectCommand(sessionId, workingDirectory, ProviderId.OLLAMA, "qwen3.5:27b",
         true, toolsSupported, true);
   }
 }

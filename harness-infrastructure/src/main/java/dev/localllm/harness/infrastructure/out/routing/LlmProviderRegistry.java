@@ -1,14 +1,15 @@
 package dev.localllm.harness.infrastructure.out.routing;
 
 import java.util.Collection;
-import java.util.EnumMap;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
 /**
@@ -17,7 +18,7 @@ import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 @Component
 public class LlmProviderRegistry {
 
-  private final Map<LlmProvider, LlmProviderAdapters> adapters = new EnumMap<>(LlmProvider.class);
+  private final Map<ProviderId, LlmProviderAdapters> adapters = new LinkedHashMap<>();
 
   /**
    * Creates the registry.
@@ -26,7 +27,11 @@ public class LlmProviderRegistry {
    * @throws IllegalStateException if two modules serve the same provider
    */
   public LlmProviderRegistry(List<LlmProviderAdapters> providerAdapters) {
-    for (LlmProviderAdapters provider : providerAdapters) {
+    List<LlmProviderAdapters> ordered = providerAdapters.stream()
+        .sorted(Comparator.comparing(LlmProviderAdapters::kind)
+            .thenComparing(provider -> provider.provider().value()))
+        .toList();
+    for (LlmProviderAdapters provider : ordered) {
       LlmProviderAdapters previous = adapters.putIfAbsent(provider.provider(), provider);
       if (previous != null) {
         throw new IllegalStateException("Two adapters serve provider " + provider.provider());
@@ -41,10 +46,13 @@ public class LlmProviderRegistry {
    * @return its adapters
    * @throws ProviderUnavailableException if no module serves the provider or it is unavailable
    */
-  public LlmProviderAdapters available(LlmProvider provider) {
+  public LlmProviderAdapters available(ProviderId provider) {
     LlmProviderAdapters found = adapters.get(provider);
-    if (found == null || !found.isAvailable()) {
-      throw new ProviderUnavailableException(provider);
+    if (found == null) {
+      throw new ProviderUnavailableException(provider, null);
+    }
+    if (!found.isAvailable()) {
+      throw new ProviderUnavailableException(provider, found.kind());
     }
     return found;
   }
@@ -52,7 +60,7 @@ public class LlmProviderRegistry {
   /**
    * Returns the adapters of every provider, available or not.
    *
-   * @return adapters in the order of {@link LlmProvider}
+   * @return adapters ordered by kind, then by id
    */
   public Collection<LlmProviderAdapters> all() {
     return adapters.values();

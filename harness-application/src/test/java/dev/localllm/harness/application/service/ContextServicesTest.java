@@ -30,10 +30,11 @@ import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.InstructionScope;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.PromptSectionKind;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -49,7 +50,7 @@ class ContextServicesTest {
       new MemoryCatalog(memory, new FakeProjectDirectoryPort());
 
   private static final Path CWD = Path.of("/work/project");
-  private static final LlmProvider PROVIDER = LlmProvider.OLLAMA;
+  private static final ProviderId PROVIDER = ProviderId.OLLAMA;
   private static final String MODEL = "qwen3.5:27b";
   private static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.01, 4.0);
 
@@ -128,7 +129,7 @@ class ContextServicesTest {
   void compact_WhenModelFails_DropsOlderMessagesWithoutSummary() {
     // Arrange
     seed("q1", "a1", "q2", "a2");
-    chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
+    chatModel.failWith(new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434",
         new IllegalStateException("down")));
 
     // Act

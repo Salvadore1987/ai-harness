@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
 import dev.localllm.harness.application.exception.ModelNotRunningException;
 import dev.localllm.harness.application.exception.ThinkingNotSupportedException;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * Unknown model, model not loaded, or thinking the model cannot do.
@@ -26,7 +27,12 @@ public class RpcModelErrorHandler implements RpcExceptionHandler {
   public String describe(Throwable error) {
     if (error instanceof ModelNotFoundException notFound) {
       String model = notFound.getModel();
-      return switch (notFound.getProvider()) {
+      ProviderKind kind = notFound.getKind();
+      if (kind == null) {
+        return "Модель " + model + " не найдена: провайдер " + notFound.getProvider()
+            + " не настроен";
+      }
+      return switch (kind) {
         case OLLAMA -> "Модель " + model + " не найдена. Выполните: ollama pull " + model;
         case ANTHROPIC -> "Модель " + model + " не найдена в Claude API";
       };

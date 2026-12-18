@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import dev.localllm.harness.adapter.ollama.fixture.OllamaTestSupport;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
@@ -25,7 +25,7 @@ class OllamaProviderAdaptersIT {
     OllamaProviderAdapters adapters = adapters(ollama.baseUrl());
 
     // Act & Assert
-    assertThat(adapters.provider()).isEqualTo(LlmProvider.OLLAMA);
+    assertThat(adapters.provider()).isEqualTo(ProviderId.OLLAMA);
     assertThat(adapters.isAvailable()).isTrue();
     assertThat(adapters.defaultModel()).isEqualTo(OllamaTestSupport.MODEL);
   }

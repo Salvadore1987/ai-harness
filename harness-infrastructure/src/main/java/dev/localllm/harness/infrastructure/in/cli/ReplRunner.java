@@ -145,7 +145,7 @@ public class ReplRunner {
 
   private void printBanner(SessionState session) {
     String title = session.getTitle();
-    hint("harness · " + LlmProviderConverter.displayName(session.getProvider())
+    hint("harness · " + session.getProvider().value()
         + " · модель " + session.getModel()
         + " · режим " + session.getMode().name().toLowerCase(Locale.ROOT)
         + " · размышления " + (session.isThinkingEnabled() ? "on" : "off")

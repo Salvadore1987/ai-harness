@@ -13,7 +13,7 @@ import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.RunningModelResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.dto.result.ToolCallResult;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
@@ -36,7 +36,7 @@ class RpcMapperTest {
   void toSessionStateDto_WithStartedAgentSession_WritesLowerCaseWireNames() {
     // Arrange
     SessionState state = new SessionState("qwen3:14b", true, Path.of("/work/project"));
-    state.applyProvider(new ProviderResult(LlmProvider.ANTHROPIC, "claude-opus-5-5"));
+    state.applyProvider(new ProviderResult(ProviderId.ANTHROPIC, "claude-opus-5-5"));
     state.setMode(SessionMode.AGENT);
     SessionId id = SessionId.newId();
     state.startNew(id);
@@ -73,7 +73,7 @@ class RpcMapperTest {
     // Arrange
     SessionId id = SessionId.newId();
     SessionSummaryResult summary = new SessionSummaryResult(id, "Обзор ADR",
-        LlmProvider.ANTHROPIC, "claude-opus-5-5", Instant.parse("2026-10-29T10:00:00Z"), 4, null);
+        ProviderId.ANTHROPIC, "claude-opus-5-5", Instant.parse("2026-10-29T10:00:00Z"), 4, null);
 
     // Act
     SessionListResult result = mapper.toSessionListResult(List.of(summary));
@@ -155,14 +155,14 @@ class RpcMapperTest {
   @Test
   void toProviderAndToMode_WireNames_IgnoreCase() {
     // Act & Assert
-    assertThat(mapper.toProvider(" Anthropic ")).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(mapper.toProvider(" Anthropic ")).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(mapper.toMode("AGENT")).isEqualTo(SessionMode.AGENT);
   }
 
   @Test
-  void toProvider_UnknownName_ThrowsInvalidParams() {
+  void toProvider_MalformedId_ThrowsInvalidParams() {
     // Act & Assert
-    assertThatThrownBy(() -> mapper.toProvider("openai"))
+    assertThatThrownBy(() -> mapper.toProvider("no such"))
         .isInstanceOfSatisfying(RpcProtocolException.class,
             error -> assertThat(error.getCode()).isEqualTo(RpcProtocol.INVALID_PARAMS));
   }

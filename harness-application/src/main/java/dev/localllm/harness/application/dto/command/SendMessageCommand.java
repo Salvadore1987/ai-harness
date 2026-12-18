@@ -2,7 +2,7 @@ package dev.localllm.harness.application.dto.command;
 
 import java.nio.file.Path;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
@@ -20,7 +20,7 @@ import dev.localllm.harness.application.model.SessionId;
 public record SendMessageCommand(
     SessionId sessionId,
     Path workingDirectory,
-    LlmProvider provider,
+    ProviderId provider,
     String model,
     String text,
     boolean thinkingEnabled,

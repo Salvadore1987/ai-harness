@@ -14,7 +14,7 @@ public interface ListProvidersQuery {
    * Returns every provider with its availability, the active one marked.
    *
    * @param criteria active provider
-   * @return providers in the order of {@link dev.localllm.harness.application.model.LlmProvider}
+   * @return providers ordered by kind, then by id
    */
   List<ProviderSummaryResult> execute(ListProvidersCriteria criteria);
 }

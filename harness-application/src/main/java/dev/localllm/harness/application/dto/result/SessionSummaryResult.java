@@ -4,7 +4,7 @@ import java.time.Instant;
 
 import org.jspecify.annotations.Nullable;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
@@ -22,7 +22,7 @@ import dev.localllm.harness.application.model.SessionId;
 public record SessionSummaryResult(
     SessionId sessionId,
     String title,
-    LlmProvider provider,
+    ProviderId provider,
     String model,
     Instant createdAt,
     int messageCount,

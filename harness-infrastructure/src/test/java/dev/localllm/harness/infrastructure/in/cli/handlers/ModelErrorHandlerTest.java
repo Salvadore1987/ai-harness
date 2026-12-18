@@ -3,7 +3,8 @@ package dev.localllm.harness.infrastructure.in.cli.handlers;
 import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.exception.ModelNotFoundException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,7 +15,8 @@ class ModelErrorHandlerTest {
   @Test
   void describe_UnknownClaudeModel_SuggestsTheModelListInsteadOfPull() {
     // Arrange
-    ModelNotFoundException error = new ModelNotFoundException(LlmProvider.ANTHROPIC, "claude-x");
+    ModelNotFoundException error = new ModelNotFoundException(ProviderId.ANTHROPIC,
+        ProviderKind.ANTHROPIC, "claude-x");
 
     // Act
     String message = handler.describe(error);

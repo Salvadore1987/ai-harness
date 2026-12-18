@@ -1,13 +1,13 @@
 package dev.localllm.harness.infrastructure.in.rpc.handlers;
 
-import java.util.Locale;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * The provider cannot be used: no key, the key was rejected, or no module.
@@ -24,9 +24,13 @@ public class RpcProviderErrorHandler implements RpcExceptionHandler {
   @Override
   public String describe(Throwable error) {
     ProviderUnavailableException unavailable = (ProviderUnavailableException) error;
-    LlmProvider provider = unavailable.getProvider();
-    String prefix = "Провайдер " + provider.name().toLowerCase(Locale.ROOT) + " недоступен";
-    return switch (provider) {
+    ProviderId provider = unavailable.getProvider();
+    String prefix = "Провайдер " + provider + " недоступен";
+    ProviderKind kind = unavailable.getKind();
+    if (kind == null) {
+      return prefix + ": такой провайдер не настроен";
+    }
+    return switch (kind) {
       case ANTHROPIC -> switch (unavailable.getReason()) {
         case NOT_CONFIGURED -> prefix + ": задайте ANTHROPIC_API_KEY в окружении";
         case CREDENTIALS_REJECTED -> prefix + ": Claude API отклонил ключ, проверьте "

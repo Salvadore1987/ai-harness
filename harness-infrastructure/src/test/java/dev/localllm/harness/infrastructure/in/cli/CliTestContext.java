@@ -28,7 +28,7 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
@@ -122,7 +122,7 @@ final class CliTestContext {
   final FakeProviderCatalogPort providers;
   final FakeModelCatalogPort models =
       new FakeModelCatalogPort(FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA)
-          .withModels(LlmProvider.ANTHROPIC, FakeModelCatalogPort.CLAUDE);
+          .withModels(ProviderId.ANTHROPIC, FakeModelCatalogPort.CLAUDE);
   final FakeRunningModelsPort runningModels =
       new FakeRunningModelsPort(FakeRunningModelsPort.QWEN);
   final ReplCliMapper mapper = Mappers.getMapper(ReplCliMapper.class);
@@ -216,9 +216,9 @@ final class CliTestContext {
 
   ModelSlashCommands modelCommands() {
     return new ModelSlashCommands(
-        new SwitchModelService(models, applicationMapper),
+        new SwitchModelService(models, providers, applicationMapper),
         new StopModelService(runningModels, applicationMapper),
-        new ToggleThinkingService(models, applicationMapper),
+        new ToggleThinkingService(models, providers, applicationMapper),
         modelListPrinter(), mapper, terminal.terminal());
   }
 
@@ -264,7 +264,7 @@ final class CliTestContext {
         new StartSessionService(applicationMapper),
         new ResumeSessionService(catalog, providers, sessionSettings,
             applicationMapper),
-        new SwitchModelService(models, applicationMapper),
+        new SwitchModelService(models, providers, applicationMapper),
         new SwitchProviderService(providers, applicationMapper),
         mapper, turnExecutor(),
         new ReplRunner(terminal.terminal(), turnExecutor(), dispatcher(), properties),

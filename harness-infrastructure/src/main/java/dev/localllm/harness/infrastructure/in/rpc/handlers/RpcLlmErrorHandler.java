@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * The provider could not be reached or answered with an error.
@@ -23,7 +23,7 @@ public class RpcLlmErrorHandler implements RpcExceptionHandler {
   @Override
   public String describe(Throwable error) {
     if (error instanceof LlmUnavailableException unavailable) {
-      return switch (unavailable.getProvider()) {
+      return switch (unavailable.getKind()) {
         case OLLAMA ->
             "Ollama недоступна на " + unavailable.getBaseUrl() + ". Запустите: ollama serve";
         case ANTHROPIC -> "Claude API недоступен на " + unavailable.getBaseUrl()
@@ -36,11 +36,11 @@ public class RpcLlmErrorHandler implements RpcExceptionHandler {
       return "Модель не поддерживает инструменты: " + message
           + ". Переключитесь в режим chat или выберите модель с поддержкой инструментов";
     }
-    return "Ошибка " + providerName(response.getProvider()) + ": " + message;
+    return "Ошибка " + providerName(response.getKind()) + ": " + message;
   }
 
-  private static String providerName(LlmProvider provider) {
-    return switch (provider) {
+  private static String providerName(ProviderKind kind) {
+    return switch (kind) {
       case OLLAMA -> "Ollama";
       case ANTHROPIC -> "Claude API";
     };

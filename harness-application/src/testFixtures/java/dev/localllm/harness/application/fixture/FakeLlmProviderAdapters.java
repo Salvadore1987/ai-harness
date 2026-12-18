@@ -7,8 +7,9 @@ import java.util.function.Consumer;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
 /**
@@ -17,7 +18,7 @@ import dev.localllm.harness.application.port.out.LlmProviderAdapters;
  */
 public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
 
-  private final LlmProvider provider;
+  private final ProviderId provider;
   private final boolean available;
   private final String defaultModel;
   private final FakeChatModelPort chatModel = new FakeChatModelPort();
@@ -33,7 +34,7 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
    * @param contextLength context window of every model
    * @param models models of the provider
    */
-  public FakeLlmProviderAdapters(LlmProvider provider, boolean available, String defaultModel,
+  public FakeLlmProviderAdapters(ProviderId provider, boolean available, String defaultModel,
       int contextLength, ModelInfo... models) {
     this.provider = provider;
     this.available = available;
@@ -52,8 +53,23 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   }
 
   @Override
-  public LlmProvider provider() {
+  public ProviderId provider() {
     return provider;
+  }
+
+  /**
+   * Kind of a built-in provider: Anthropic for {@code anthropic}, Ollama for any other id.
+   *
+   * @return kind
+   */
+  @Override
+  public ProviderKind kind() {
+    return ProviderId.ANTHROPIC.equals(provider) ? ProviderKind.ANTHROPIC : ProviderKind.OLLAMA;
+  }
+
+  @Override
+  public String displayName() {
+    return provider.value();
   }
 
   @Override

@@ -18,7 +18,8 @@ import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.exception.ProviderUnavailableException.Reason;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * Translates failures of the Anthropic SDK into harness exceptions.
@@ -55,7 +56,7 @@ public class AnthropicErrorTranslator {
    */
   public HarnessException translateStreamFailure(Throwable error, String model) {
     if (findCause(error, NotFoundException.class) != null) {
-      return new ModelNotFoundException(LlmProvider.ANTHROPIC, model);
+      return new ModelNotFoundException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, model);
     }
     return translate(error, "Claude API request for model " + model + " failed");
   }
@@ -84,22 +85,23 @@ public class AnthropicErrorTranslator {
   private HarnessException translate(Throwable error, String context) {
     if (findCause(error, UnauthorizedException.class) != null) {
       return new ProviderUnavailableException(
-          LlmProvider.ANTHROPIC, Reason.CREDENTIALS_REJECTED, error);
+          ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, Reason.CREDENTIALS_REJECTED, error);
     }
     if (isConnectionFailure(error)) {
-      return new LlmUnavailableException(LlmProvider.ANTHROPIC, baseUrl, error);
+      return new LlmUnavailableException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, baseUrl,
+          error);
     }
     if (findCause(error, RateLimitException.class) != null) {
-      return new LlmResponseException(LlmProvider.ANTHROPIC,
+      return new LlmResponseException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC,
           "Claude API rate limit reached, retry later: " + error.getMessage(), error);
     }
     AnthropicServiceException response = findCause(error, AnthropicServiceException.class);
     if (response != null) {
-      return new LlmResponseException(LlmProvider.ANTHROPIC,
+      return new LlmResponseException(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC,
           "Claude API answered " + response.statusCode() + ": " + response.getMessage(), error);
     }
     return new LlmResponseException(
-        LlmProvider.ANTHROPIC, context + ": " + error.getMessage(), error);
+        ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, context + ": " + error.getMessage(), error);
   }
 
   private static boolean isConnectionFailure(Throwable error) {

@@ -15,9 +15,10 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -536,7 +537,7 @@ class SlashCommandDispatcherTest {
   void dispatch_PsWhenOllamaDown_ReportsAndContinues() {
     // Arrange
     context.runningModels.failWith(
-        new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434", new IllegalStateException()));
+        new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434", new IllegalStateException()));
 
     // Act
     SlashOutcome outcome = dispatcher.dispatch("/ps", session);
@@ -673,7 +674,7 @@ class SlashCommandDispatcherTest {
   void dispatch_ResumeSessionOfOtherModel_RestoresItsModelAndCapabilities() {
     // Arrange
     SessionInfo stored = new SessionInfo(SessionId.newId(), CliTestContext.CWD,
-        LlmProvider.OLLAMA, FakeModelCatalogPort.CODELLAMA.name(), "Old work",
+        ProviderId.OLLAMA, FakeModelCatalogPort.CODELLAMA.name(), "Old work",
         Instant.parse("2026-10-29T10:00:00Z"), 2);
     context.catalog.register(stored);
 
@@ -682,7 +683,7 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(session.getSessionId()).isEqualTo(stored.sessionId());
-    assertThat(session.getProvider()).isEqualTo(LlmProvider.OLLAMA);
+    assertThat(session.getProvider()).isEqualTo(ProviderId.OLLAMA);
     assertThat(session.getModel()).isEqualTo(FakeModelCatalogPort.CODELLAMA.name());
     assertThat(session.isThinkingSupported()).isFalse();
     assertThat(context.terminal.plainText()).contains("Модель: codellama:7b-instruct");
@@ -693,7 +694,7 @@ class SlashCommandDispatcherTest {
     // Arrange
     SessionId current = session.getSessionId();
     context.catalog.register(new SessionInfo(SessionId.newId(), CliTestContext.CWD,
-        LlmProvider.ANTHROPIC, "claude-opus-5-5", "Claude work",
+        ProviderId.ANTHROPIC, "claude-opus-5-5", "Claude work",
         Instant.parse("2026-10-29T10:00:00Z"), 2));
 
     // Act
@@ -701,7 +702,7 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(session.getSessionId()).isEqualTo(current);
-    assertThat(session.getProvider()).isEqualTo(LlmProvider.OLLAMA);
+    assertThat(session.getProvider()).isEqualTo(ProviderId.OLLAMA);
     assertThat(session.getModel()).isEqualTo(FakeModelCatalogPort.QWEN.name());
     assertThat(context.terminal.plainText())
         .contains("Провайдер anthropic недоступен: задайте ANTHROPIC_API_KEY");
@@ -855,7 +856,7 @@ class SlashCommandDispatcherTest {
     anthropicContext.dispatcher().dispatch("/provider Anthropic", current);
 
     // Assert
-    assertThat(current.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(current.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(current.getModel()).isEqualTo(FakeModelCatalogPort.CLAUDE.name());
     assertThat(current.getSessionId()).isNotNull().isNotEqualTo(previous);
     assertThat(anthropicContext.terminal.plainText())
@@ -871,7 +872,7 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/provider anthropic", session);
 
     // Assert
-    assertThat(session.getProvider()).isEqualTo(LlmProvider.OLLAMA);
+    assertThat(session.getProvider()).isEqualTo(ProviderId.OLLAMA);
     assertThat(session.getModel()).isEqualTo(FakeModelCatalogPort.QWEN.name());
     assertThat(session.getSessionId()).isEqualTo(current);
     assertThat(context.terminal.plainText())
@@ -897,7 +898,7 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/provider openai", session);
 
     // Assert
-    assertThat(session.getProvider()).isEqualTo(LlmProvider.OLLAMA);
+    assertThat(session.getProvider()).isEqualTo(ProviderId.OLLAMA);
     assertThat(context.terminal.plainText())
         .contains("Неизвестный провайдер openai. Доступны: ollama, anthropic");
   }
@@ -949,11 +950,11 @@ class SlashCommandDispatcherTest {
 
   private void registerCurrent() {
     context.catalog.register(new SessionInfo(session.getSessionId(), CliTestContext.CWD,
-        LlmProvider.OLLAMA, "qwen3.5:27b", "Вопрос", Instant.parse("2026-10-29T10:00:00Z"), 2));
+        ProviderId.OLLAMA, "qwen3.5:27b", "Вопрос", Instant.parse("2026-10-29T10:00:00Z"), 2));
   }
 
   private SessionInfo register(String title) {
-    SessionInfo info = new SessionInfo(SessionId.newId(), CliTestContext.CWD, LlmProvider.OLLAMA,
+    SessionInfo info = new SessionInfo(SessionId.newId(), CliTestContext.CWD, ProviderId.OLLAMA,
         "qwen3.5:27b", title, Instant.parse("2026-10-29T10:00:00Z"), 4);
     context.catalog.register(info);
     return info;

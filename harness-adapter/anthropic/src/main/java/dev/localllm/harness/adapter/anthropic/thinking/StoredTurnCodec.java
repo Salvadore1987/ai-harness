@@ -10,7 +10,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.adapter.anthropic.dto.StoredTurn;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderState;
 
 /**
@@ -34,7 +34,7 @@ public class StoredTurnCodec {
    * @return provider state of the Anthropic provider
    */
   public ProviderState encode(StoredTurn turn) {
-    return new ProviderState(LlmProvider.ANTHROPIC, JsonMapper.shared().writeValueAsString(turn));
+    return new ProviderState(ProviderId.ANTHROPIC, JsonMapper.shared().writeValueAsString(turn));
   }
 
   /**
@@ -44,7 +44,7 @@ public class StoredTurnCodec {
    * @return the answer, or empty if the state is missing or not usable
    */
   public Optional<StoredTurn> decode(@Nullable ProviderState state) {
-    if (state == null || state.provider() != LlmProvider.ANTHROPIC) {
+    if (state == null || !ProviderId.ANTHROPIC.equals(state.provider())) {
       return Optional.empty();
     }
     try {

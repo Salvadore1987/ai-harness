@@ -10,7 +10,8 @@ import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
@@ -47,8 +48,18 @@ public class OllamaProviderAdapters implements LlmProviderAdapters {
   }
 
   @Override
-  public LlmProvider provider() {
-    return LlmProvider.OLLAMA;
+  public ProviderId provider() {
+    return ProviderId.OLLAMA;
+  }
+
+  @Override
+  public ProviderKind kind() {
+    return ProviderKind.OLLAMA;
+  }
+
+  @Override
+  public String displayName() {
+    return "Ollama";
   }
 
   @Override

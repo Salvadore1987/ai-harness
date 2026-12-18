@@ -22,7 +22,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
@@ -153,7 +153,7 @@ class JsonlSessionStorageTest {
 
     // Act & Assert
     assertThat(repository.readSession(id())).contains(
-        new SessionInfo(sessionId, Path.of("/work/project"), LlmProvider.OLLAMA, "qwen3.5:27b",
+        new SessionInfo(sessionId, Path.of("/work/project"), ProviderId.OLLAMA, "qwen3.5:27b",
             "Explain", NOW, 2));
   }
 
@@ -161,12 +161,12 @@ class JsonlSessionStorageTest {
   void readSession_OfAnthropicSession_RestoresItsProvider() throws IOException {
     // Arrange
     repository.writeMeta(new SessionInfo(sessionId, Path.of("/work/project"),
-        LlmProvider.ANTHROPIC, "claude-opus-5-5", "Explain", NOW, 0));
+        ProviderId.ANTHROPIC, "claude-opus-5-5", "Explain", NOW, 0));
 
     // Act & Assert
-    assertThat(Files.readString(file())).contains("\"provider\":\"ANTHROPIC\"");
+    assertThat(Files.readString(file())).contains("\"provider\":\"anthropic\"");
     assertThat(repository.readSession(id())).map(SessionInfo::provider)
-        .contains(LlmProvider.ANTHROPIC);
+        .contains(ProviderId.ANTHROPIC);
   }
 
   @Test
@@ -179,7 +179,32 @@ class JsonlSessionStorageTest {
 
     // Act & Assert
     assertThat(repository.readSession(id())).map(SessionInfo::provider)
-        .contains(LlmProvider.OLLAMA);
+        .contains(ProviderId.OLLAMA);
+  }
+
+  @Test
+  void readSession_OfOlderVersionWithUpperCaseProvider_ReadsProviderAndStateAsIds()
+      throws IOException {
+    // Arrange
+    Files.createDirectories(file().getParent());
+    Files.writeString(file(), "{\"type\":\"meta\",\"sessionId\":\"" + id()
+        + "\",\"cwd\":\"/work/project\",\"provider\":\"ANTHROPIC\","
+        + "\"model\":\"claude-opus-5-5\",\"title\":\"Old\","
+        + "\"createdAt\":\"2026-10-29T10:00:00Z\"}\n"
+        + "{\"type\":\"message\",\"role\":\"USER\",\"content\":\"q\","
+        + "\"createdAt\":\"2026-10-29T10:00:00Z\"}\n"
+        + "{\"type\":\"message\",\"role\":\"ASSISTANT\",\"content\":\"a\","
+        + "\"providerState\":{\"provider\":\"ANTHROPIC\",\"data\":\"{}\"},"
+        + "\"createdAt\":\"2026-10-29T10:00:00Z\"}\n", StandardCharsets.UTF_8);
+
+    // Act
+    Optional<SessionInfo> session = repository.readSession(id());
+    List<ChatMessage> history = adapter().history(sessionId);
+
+    // Assert
+    assertThat(session).map(SessionInfo::provider).contains(ProviderId.ANTHROPIC);
+    assertThat(history).last().extracting(ChatMessage::providerState)
+        .isEqualTo(new ProviderState(ProviderId.ANTHROPIC, "{}"));
   }
 
   @Test
@@ -263,7 +288,7 @@ class JsonlSessionStorageTest {
       throws IOException {
     // Arrange
     ChatMemoryConversationAdapter adapter = adapter();
-    ProviderState state = new ProviderState(LlmProvider.ANTHROPIC, "{\"prefix\":\"abc\"}");
+    ProviderState state = new ProviderState(ProviderId.ANTHROPIC, "{\"prefix\":\"abc\"}");
     ChatMessage answer = ChatMessage.assistant("Done", List.of(), state);
     adapter.append(sessionId, new ChatMessage(Role.USER, "first"));
     adapter.append(sessionId, new ChatMessage(Role.ASSISTANT, "old"));
@@ -277,7 +302,7 @@ class JsonlSessionStorageTest {
     assertThat(adapter().history(sessionId)).containsExactly(
         new ChatMessage(Role.SYSTEM, "summary"), new ChatMessage(Role.USER, "second"), answer);
     assertThat(fileLines().get(3)).contains(
-        "\"providerState\":{\"provider\":\"ANTHROPIC\",\"data\":\"{\\\"prefix\\\":\\\"abc\\\"}\"}");
+        "\"providerState\":{\"provider\":\"anthropic\",\"data\":\"{\\\"prefix\\\":\\\"abc\\\"}\"}");
     assertThat(fileLines().get(1)).doesNotContain("providerState");
   }
 
@@ -305,9 +330,9 @@ class JsonlSessionStorageTest {
     JsonlSessionCatalogAdapter catalog = new JsonlSessionCatalogAdapter(repository);
     SessionId newer = SessionId.newId();
     catalog.register(info());
-    catalog.register(new SessionInfo(newer, Path.of("/work/project"), LlmProvider.OLLAMA,
+    catalog.register(new SessionInfo(newer, Path.of("/work/project"), ProviderId.OLLAMA,
         "qwen3.5:27b", "Newer", NOW.plusSeconds(60), 0));
-    catalog.register(new SessionInfo(SessionId.newId(), Path.of("/work/other"), LlmProvider.OLLAMA,
+    catalog.register(new SessionInfo(SessionId.newId(), Path.of("/work/other"), ProviderId.OLLAMA,
         "qwen3.5:27b", "Elsewhere", NOW, 0));
 
     // Act
@@ -348,7 +373,7 @@ class JsonlSessionStorageTest {
 
   private SessionInfo info() {
     return new SessionInfo(
-        sessionId, Path.of("/work/project"), LlmProvider.OLLAMA, "qwen3.5:27b", "Explain", NOW, 0);
+        sessionId, Path.of("/work/project"), ProviderId.OLLAMA, "qwen3.5:27b", "Explain", NOW, 0);
   }
 
   private String id() {

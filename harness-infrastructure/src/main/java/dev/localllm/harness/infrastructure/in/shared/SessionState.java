@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
@@ -21,7 +21,7 @@ public final class SessionState {
   private final Path workingDirectory;
   private @Nullable SessionId sessionId;
   private @Nullable String title;
-  private LlmProvider provider = LlmProvider.OLLAMA;
+  private ProviderId provider = ProviderId.OLLAMA;
   private String model;
   private boolean thinkingEnabled;
   private boolean thinkingSupported = true;
@@ -132,7 +132,7 @@ public final class SessionState {
    *
    * @return provider
    */
-  public LlmProvider getProvider() {
+  public ProviderId getProvider() {
     return provider;
   }
 

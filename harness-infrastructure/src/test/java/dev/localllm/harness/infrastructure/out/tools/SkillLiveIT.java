@@ -27,7 +27,7 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -90,7 +90,7 @@ class SkillLiveIT {
 
     // Act
     TurnResult result = service.execute(new SendMessageCommand(sessionId, cwd,
-        LlmProvider.OLLAMA, OllamaTestSupport.MODEL,
+        ProviderId.OLLAMA, OllamaTestSupport.MODEL,
         "Напиши сообщение коммита: добавил кеш моделей в ModelCatalog.", false, false, true));
 
     // Assert

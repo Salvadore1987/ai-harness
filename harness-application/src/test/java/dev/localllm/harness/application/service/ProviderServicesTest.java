@@ -12,7 +12,8 @@ import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,10 +29,10 @@ class ProviderServicesTest {
         FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC), mapper);
 
     // Act
-    ProviderResult result = service.execute(new SwitchProviderCommand(LlmProvider.ANTHROPIC));
+    ProviderResult result = service.execute(new SwitchProviderCommand(ProviderId.ANTHROPIC));
 
     // Assert
-    assertThat(result).isEqualTo(new ProviderResult(LlmProvider.ANTHROPIC, "claude-opus-5-5"));
+    assertThat(result).isEqualTo(new ProviderResult(ProviderId.ANTHROPIC, "claude-opus-5-5"));
   }
 
   @Test
@@ -39,12 +40,12 @@ class ProviderServicesTest {
     // Arrange
     SwitchProviderService service = new SwitchProviderService(new FakeProviderCatalogPort(
         FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC_UNAVAILABLE), mapper);
-    SwitchProviderCommand command = new SwitchProviderCommand(LlmProvider.ANTHROPIC);
+    SwitchProviderCommand command = new SwitchProviderCommand(ProviderId.ANTHROPIC);
 
     // Act & Assert
     assertThatThrownBy(() -> service.execute(command))
         .isInstanceOf(ProviderUnavailableException.class)
-        .hasMessageContaining("ANTHROPIC")
+        .hasMessageContaining("anthropic")
         .extracting("code").isEqualTo(ProviderUnavailableException.CODE);
   }
 
@@ -53,7 +54,7 @@ class ProviderServicesTest {
     // Arrange
     SwitchProviderService service = new SwitchProviderService(
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA), mapper);
-    SwitchProviderCommand command = new SwitchProviderCommand(LlmProvider.ANTHROPIC);
+    SwitchProviderCommand command = new SwitchProviderCommand(ProviderId.ANTHROPIC);
 
     // Act & Assert
     assertThatThrownBy(() -> service.execute(command))
@@ -68,11 +69,13 @@ class ProviderServicesTest {
 
     // Act
     List<ProviderSummaryResult> result =
-        service.execute(new ListProvidersCriteria(LlmProvider.OLLAMA));
+        service.execute(new ListProvidersCriteria(ProviderId.OLLAMA));
 
     // Assert
     assertThat(result).containsExactly(
-        new ProviderSummaryResult(LlmProvider.OLLAMA, true, true, "qwen3.5:27b"),
-        new ProviderSummaryResult(LlmProvider.ANTHROPIC, false, false, "claude-opus-5-5"));
+        new ProviderSummaryResult(
+            ProviderId.OLLAMA, ProviderKind.OLLAMA, "Ollama", true, true, "qwen3.5:27b"),
+        new ProviderSummaryResult(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, "Claude API",
+            false, false, "claude-opus-5-5"));
   }
 }

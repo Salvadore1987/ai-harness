@@ -442,13 +442,15 @@ public class BeanConfig {
    * Model switch use case.
    *
    * @param modelCatalogPort installed models
+   * @param providerCatalogPort kind of the provider for errors
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public SwitchModelUseCase switchModelUseCase(
-      ModelCatalogPort modelCatalogPort, TurnApplicationMapper mapper) {
-    return new SwitchModelService(modelCatalogPort, mapper);
+      ModelCatalogPort modelCatalogPort, ProviderCatalogPort providerCatalogPort,
+      TurnApplicationMapper mapper) {
+    return new SwitchModelService(modelCatalogPort, providerCatalogPort, mapper);
   }
 
   /**
@@ -494,13 +496,15 @@ public class BeanConfig {
    * Thinking toggle use case.
    *
    * @param modelCatalogPort installed models
+   * @param providerCatalogPort kind of the provider for errors
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public ToggleThinkingUseCase toggleThinkingUseCase(
-      ModelCatalogPort modelCatalogPort, TurnApplicationMapper mapper) {
-    return new ToggleThinkingService(modelCatalogPort, mapper);
+      ModelCatalogPort modelCatalogPort, ProviderCatalogPort providerCatalogPort,
+      TurnApplicationMapper mapper) {
+    return new ToggleThinkingService(modelCatalogPort, providerCatalogPort, mapper);
   }
 
   /**

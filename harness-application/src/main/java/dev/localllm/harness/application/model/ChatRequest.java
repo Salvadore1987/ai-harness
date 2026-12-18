@@ -12,7 +12,7 @@ import java.util.List;
  * @param tools tools the model may call; empty for a plain chat turn
  */
 public record ChatRequest(
-    LlmProvider provider,
+    ProviderId provider,
     String model,
     List<ChatMessage> messages,
     boolean thinkingEnabled,
@@ -41,7 +41,7 @@ public record ChatRequest(
    * @param thinkingEnabled whether thinking is requested
    */
   public ChatRequest(
-      LlmProvider provider, String model, List<ChatMessage> messages, boolean thinkingEnabled) {
+      ProviderId provider, String model, List<ChatMessage> messages, boolean thinkingEnabled) {
     this(provider, model, messages, thinkingEnabled, List.of());
   }
 }

@@ -1,6 +1,6 @@
 package dev.localllm.harness.application.dto.command;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 
 /**
  * Turns the thinking mode on or off for the current model.
@@ -9,5 +9,5 @@ import dev.localllm.harness.application.model.LlmProvider;
  * @param model current model
  * @param enabled requested state of the thinking mode
  */
-public record ToggleThinkingCommand(LlmProvider provider, String model, boolean enabled) {
+public record ToggleThinkingCommand(ProviderId provider, String model, boolean enabled) {
 }

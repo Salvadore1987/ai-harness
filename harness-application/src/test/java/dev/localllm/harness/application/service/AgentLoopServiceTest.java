@@ -33,8 +33,9 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
@@ -107,7 +108,7 @@ class AgentLoopServiceTest {
 
     // Act
     withMemoryTools.execute(new RunAgentTurnCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -125,7 +126,7 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -142,7 +143,7 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -201,7 +202,7 @@ class AgentLoopServiceTest {
   @Test
   void execute_WithProviderState_StoresItWithEachAnswerAndSendsItBack() {
     // Arrange
-    ProviderState state = new ProviderState(LlmProvider.ANTHROPIC, "{\"blocks\":[]}");
+    ProviderState state = new ProviderState(ProviderId.ANTHROPIC, "{\"blocks\":[]}");
     ToolCall call = new ToolCall("c1", "glob", "{}");
     chatModel.returnProviderState(state).thenCall(call).thenAnswer(new ChatChunk.Content("ok"));
 
@@ -397,7 +398,7 @@ class AgentLoopServiceTest {
   @Test
   void execute_WhenModelFailsOnFirstStep_LeavesHistoryUnchanged() {
     // Arrange
-    chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
+    chatModel.failWith(new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434",
         new IllegalStateException("down")));
 
     // Act & Assert
@@ -465,6 +466,6 @@ class AgentLoopServiceTest {
   }
 
   private RunAgentTurnCommand command(String text) {
-    return new RunAgentTurnCommand(sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, true, true);
+    return new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL, text, true, true);
   }
 }

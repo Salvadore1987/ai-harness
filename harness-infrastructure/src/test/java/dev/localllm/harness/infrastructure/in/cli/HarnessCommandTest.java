@@ -10,7 +10,8 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -123,7 +124,7 @@ class HarnessCommandTest {
   @Test
   void execute_PrintModeWhenOllamaDown_ReportsAndExitsWithOne() {
     // Arrange
-    context.chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
+    context.chatModel.failWith(new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434",
         new IllegalStateException("refused")));
 
     // Act
@@ -161,7 +162,7 @@ class HarnessCommandTest {
     // Assert
     assertThat(exitCode).isZero();
     ChatRequest request = anthropicContext.chatModel.requests().getFirst();
-    assertThat(request.provider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(request.provider()).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(request.model()).isEqualTo("claude-opus-5-5");
   }
 
@@ -192,7 +193,7 @@ class HarnessCommandTest {
   void execute_PrintModeWithResume_ContinuesLatestSessionAndItsModel() {
     // Arrange
     SessionId stored = SessionId.newId();
-    context.catalog.register(new SessionInfo(stored, CliTestContext.CWD, LlmProvider.OLLAMA,
+    context.catalog.register(new SessionInfo(stored, CliTestContext.CWD, ProviderId.OLLAMA,
         "codellama:7b-instruct", "earlier", Instant.parse("2026-10-29T10:00:00Z"), 2));
     context.conversation.append(stored, new ChatMessage(Role.USER, "earlier question"));
     context.conversation.append(stored, new ChatMessage(Role.ASSISTANT, "earlier answer"));
@@ -274,7 +275,7 @@ class HarnessCommandTest {
   void execute_PsSubcommandWhenOllamaDown_ReportsAndExitsWithOne() {
     // Arrange
     context.runningModels.failWith(
-        new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434", new IllegalStateException()));
+        new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434", new IllegalStateException()));
 
     // Act
     int exitCode = context.commandLine().execute("ps");
