@@ -15,6 +15,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param text user message text
  * @param thinkingEnabled whether the model is asked to reason before answering
  * @param memoryEnabled whether the long-term memory is in the system prompt
+ * @param toolsSupported whether the model can call tools: then the memory tools are offered
  */
 public record SendMessageCommand(
     SessionId sessionId,
@@ -23,5 +24,6 @@ public record SendMessageCommand(
     String model,
     String text,
     boolean thinkingEnabled,
-    boolean memoryEnabled) {
+    boolean memoryEnabled,
+    boolean toolsSupported) {
 }

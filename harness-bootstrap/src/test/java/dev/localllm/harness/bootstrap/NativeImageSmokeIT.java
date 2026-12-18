@@ -146,6 +146,27 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void printMode_ChatTurnWithMemorySave_StoresTheFactAndReportsIt() throws IOException {
+    // Arrange
+    ollama.stubFor(post("/api/chat").inScenario("memory")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("saved")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"memory_save\",\"arguments\":"
+            + "{\"text\":\"Тесты по AAA\"}}}]", "\"done\":false")
+            + String.format(CHUNK, "\"content\":\"\"", DONE))));
+
+    // Act
+    Result result = run(List.of("-p", "запомни: тесты по AAA"), "");
+
+    // Assert
+    assertThat(result.exitCode()).isZero();
+    assertThat(result.stdout()).contains("готово");
+    assertThat(result.stderr()).contains("Запомнено (общая):", "Тесты по AAA");
+    assertThat(Files.readString(home.resolve("memory.jsonl"), StandardCharsets.UTF_8))
+        .contains("Тесты по AAA");
+  }
+
+  @Test
   void printMode_AgentTurnWithBuiltinAndMcpTools_SendsToolResultsBack() {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("agent")

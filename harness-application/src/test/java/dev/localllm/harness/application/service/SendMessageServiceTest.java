@@ -17,12 +17,14 @@ import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
@@ -36,7 +38,11 @@ import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.model.TokenUsage;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
+import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +63,8 @@ class SendMessageServiceTest {
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
+  private final FakeToolExecutorPort tools = new FakeToolExecutorPort(
+      "read_file", SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME);
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final MemoryCatalog memoryCatalog =
       new MemoryCatalog(memory, new FakeProjectDirectoryPort());
@@ -71,6 +79,13 @@ class SendMessageServiceTest {
         new ConversationCompactor(conversation, chatModel, meter),
         new SystemPromptBuilder(
             instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
+        new ToolLoop(conversation,
+            new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
+            tools, output, new ConversationCompactor(conversation, chatModel, meter),
+            new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
+            new TurnCancellation(), new AgentPolicy(5, 2),
+            Mappers.getMapper(TurnApplicationMapper.class)),
+        new TurnTools(tools),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 
@@ -185,7 +200,7 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("ok"));
     SendMessageCommand command = new SendMessageCommand(
-        sessionId, CWD, LlmProvider.ANTHROPIC, "claude-opus-5-5", "Hi", true, true);
+        sessionId, CWD, LlmProvider.ANTHROPIC, "claude-opus-5-5", "Hi", true, true, false);
 
     // Act
     service.execute(command);
@@ -288,7 +303,7 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("Ок"));
     service.execute(new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", false, false));
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", false, false, false));
     chatModel.respondWith(new ChatChunk.Content("Ок"));
 
     // Act
@@ -311,7 +326,7 @@ class SendMessageServiceTest {
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Again", false, false));
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Again", false, false, false));
 
     // Assert
     assertThat(chatModel.requests().getFirst().messages().getFirst().content())
@@ -322,6 +337,47 @@ class SendMessageServiceTest {
 
   private SendMessageCommand command(String text, boolean thinking) {
     return new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, thinking, true);
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, thinking, true, false);
+  }
+
+  @Test
+  void execute_MemoryOnAndToolsSupported_RunsLoopWithMemoryToolsOnly() {
+    // Arrange
+    chatModel.thenCall(new ToolCall("c1", SaveModelMemoryUseCase.TOOL_NAME,
+            "{\"text\":\"Пишет на Kotlin\"}"))
+        .thenAnswer(new ChatChunk.Content("Запомнил"));
+
+    // Act
+    TurnResult result = service.execute(toolCommand("Я пишу на Kotlin, запомни", true));
+
+    // Assert
+    assertThat(result.content()).isEqualTo("Запомнил");
+    assertThat(tools.executed()).extracting(ToolCall::name).containsExactly("memory_save");
+    ChatRequest first = chatModel.requests().getFirst();
+    assertThat(first.tools()).extracting(ToolSpec::name)
+        .containsExactly("memory_save", "memory_forget");
+    assertThat(first.messages().getFirst().content())
+        .doesNotContain("You are a coding assistant")
+        .contains("call memory_save before you answer");
+    assertThat(conversation.history(sessionId)).extracting(ChatMessage::role).containsExactly(
+        Role.USER, Role.ASSISTANT, Role.TOOL_RESULT, Role.ASSISTANT);
+  }
+
+  @Test
+  void execute_MemoryOffAndToolsSupported_StreamsWithoutTools() {
+    // Arrange
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(toolCommand("Hi", false));
+
+    // Assert
+    assertThat(chatModel.requests().getFirst().tools()).isEmpty();
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  private SendMessageCommand toolCommand(String text, boolean memoryEnabled) {
+    return new SendMessageCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, false, memoryEnabled, true);
   }
 }

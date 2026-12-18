@@ -1,0 +1,26 @@
+package dev.localllm.harness.application.model;
+
+import java.nio.file.Path;
+
+/**
+ * A turn the model may answer with tool calls.
+ *
+ * @param sessionId session of the turn
+ * @param workingDirectory directory of the session
+ * @param provider provider of the model
+ * @param model model tag
+ * @param text user message
+ * @param thinkingEnabled whether thinking is requested
+ * @param memoryEnabled whether the session uses the long-term memory
+ * @param mode mode of the system prompt
+ */
+public record ToolTurn(
+    SessionId sessionId,
+    Path workingDirectory,
+    LlmProvider provider,
+    String model,
+    String text,
+    boolean thinkingEnabled,
+    boolean memoryEnabled,
+    PromptMode mode) {
+}

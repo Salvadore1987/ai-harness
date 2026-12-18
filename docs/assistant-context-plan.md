@@ -203,14 +203,14 @@ frontmatter, кроме `name` и `description` (читаются, но игно
    - ✅ `session.export {includeMemory}`, `/export --memory`.
    - ✅ Тесты: области, лимит, выключатель и resume; CLI, RPC, JSONL.
 
-6. [ ] **Инструменты памяти и узкий цикл в `chat` (Java).**
-   - [ ] `MemoryTools`: `memory_save`, `memory_forget`; в `agent` — при включённой памяти.
-   - [ ] `chat`: цикл только с контекстными инструментами при `toolsSupported`; без
-     поддержки — стриминг как сейчас.
-   - [ ] Уведомление `memory.changed`; в CLI — «Запомнено: …» / «Забыто: …».
-   - [ ] Подсказка в разделе «Память»: что сохранять, не хранить секреты.
-   - [ ] `NativeHintsConfig`, смоук-тест native.
-   - [ ] Тесты: цикл `chat` с фейковой моделью, выключенная память без инструментов, live.
+6. ✅ **Инструменты памяти и узкий цикл в `chat` (Java).**
+   - ✅ `MemoryTools`: `memory_save`, `memory_forget`; в `agent` — при включённой памяти.
+   - ✅ `chat`: цикл только с контекстными инструментами при `toolsSupported`; без
+     поддержки — стриминг как сейчас. Общий цикл — `ToolLoop`, выбор набора — `TurnTools`.
+   - ✅ Уведомление `memory.changed`; в CLI — «Запомнено: …» / «Забыто: …».
+   - ✅ Подсказка в разделе «Память»: что сохранять, не хранить секреты.
+   - ✅ `NativeHintsConfig`, смоук-тест native.
+   - ✅ Тесты: цикл `chat` с фейковой моделью, выключенная память без инструментов, live.
 
 7. [ ] **Skills (Java, CLI, RPC).**
    - [ ] Application: `SkillDescriptor`, `SkillCatalogPort`, `ListSkillsQuery`,

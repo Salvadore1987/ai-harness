@@ -1,18 +1,27 @@
 package dev.localllm.harness.infrastructure.in.rpc.mapper;
 
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Locale;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
+import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.MemoryChangeAction;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.LogParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryChangedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryEntryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnErrorParams;
@@ -144,5 +153,62 @@ public interface RpcNotificationMapper {
    */
   default String toWireName(McpServerState state) {
     return state.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Converts a change the model made to the memory into {@code memory.changed}.
+   *
+   * @param change the change
+   * @return notification params
+   */
+  @Mapping(target = "action", expression = "java(toWireName(change.action()))")
+  MemoryChangedParams toMemoryChanged(MemoryChangeResult change);
+
+  /**
+   * Converts the entry of a memory change.
+   *
+   * @param entry entry
+   * @return protocol record
+   */
+  MemoryEntryDto toMemoryEntryDto(MemoryEntryResult entry);
+
+  /**
+   * Writes a memory scope as {@code global} or {@code project}.
+   *
+   * @param scope scope
+   * @return wire name
+   */
+  default String toWireName(MemoryScope scope) {
+    return scope.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Path as text; the project of a global entry is {@code null}.
+   *
+   * @param path path or {@code null}
+   * @return text or {@code null}
+   */
+  default @Nullable String toText(@Nullable Path path) {
+    return path == null ? null : path.toString();
+  }
+
+  /**
+   * Time as ISO-8601 text in UTC.
+   *
+   * @param instant time
+   * @return text
+   */
+  default String toText(Instant instant) {
+    return instant.toString();
+  }
+
+  /**
+   * Writes a memory change as {@code saved} or {@code forgotten}.
+   *
+   * @param action the change
+   * @return wire name
+   */
+  default String toWireName(MemoryChangeAction action) {
+    return action.name().toLowerCase(Locale.ROOT);
   }
 }

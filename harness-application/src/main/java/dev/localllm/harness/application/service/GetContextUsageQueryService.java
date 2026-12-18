@@ -50,8 +50,9 @@ public class GetContextUsageQueryService implements GetContextUsageQuery {
 
   @Override
   public ContextUsageResult execute(ContextUsageCriteria criteria) {
-    PromptContext context = new PromptContext(
-        criteria.mode(), criteria.workingDirectory(), criteria.memoryEnabled());
+    PromptContext context = new PromptContext(criteria.mode(), criteria.workingDirectory(),
+        criteria.memoryEnabled(),
+        TurnTools.offersMemoryTools(criteria.memoryEnabled(), criteria.toolsSupported()));
     SystemPrompt prompt = systemPromptBuilder.build(context);
     List<ChatMessage> messages = systemPromptBuilder.requestMessages(
         context, conversationPort.history(criteria.sessionId()));

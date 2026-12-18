@@ -63,7 +63,9 @@ import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
+import dev.localllm.harness.application.service.TurnTools;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
@@ -229,12 +231,13 @@ final class CliTestContext {
   }
 
   TurnExecutor turnExecutor() {
-    AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel, tools,
-        output, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
-        applicationMapper);
+    ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
+        promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
+    TurnTools turnTools = new TurnTools(tools);
+    AgentLoopService agent = new AgentLoopService(toolLoop, turnTools, applicationMapper);
     return new TurnExecutor(
         new SendMessageService(conversation, registrar, chatModel, output, compactor,
-            promptBuilder, applicationMapper),
+            promptBuilder, toolLoop, turnTools, applicationMapper),
         agent,
         new InitProjectService(instructions, new LocateProjectRulesQueryService(instructions),
             agent, applicationMapper),

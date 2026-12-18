@@ -243,7 +243,7 @@ class ContextServicesTest {
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL, true));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL, true, false));
 
     // Assert
     assertThat(result).isEqualTo(new ContextUsageResult(103, 1000, 10,
@@ -259,7 +259,7 @@ class ContextServicesTest {
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true, false));
 
     // Assert
     assertThat(result.sections()).last()
@@ -278,7 +278,7 @@ class ContextServicesTest {
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true, false));
 
     // Assert
     assertThat(result.sections()).extracting(ContextSectionResult::kind).containsExactly(

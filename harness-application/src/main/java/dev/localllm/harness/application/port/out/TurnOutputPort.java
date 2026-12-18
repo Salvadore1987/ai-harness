@@ -1,6 +1,7 @@
 package dev.localllm.harness.application.port.out;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
@@ -51,4 +52,11 @@ public interface TurnOutputPort {
    * @param result outcome of the compaction
    */
   void onCompaction(CompactionResult result);
+
+  /**
+   * Called when the model saved or removed a memory entry during the turn.
+   *
+   * @param change the change
+   */
+  void onMemoryChanged(MemoryChangeResult change);
 }

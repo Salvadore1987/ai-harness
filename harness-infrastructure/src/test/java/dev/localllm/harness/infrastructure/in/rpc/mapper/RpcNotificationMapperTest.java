@@ -1,13 +1,18 @@
 package dev.localllm.harness.infrastructure.in.rpc.mapper;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
+import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.MemoryChangeAction;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.infrastructure.config.RpcConfig;
@@ -22,6 +27,11 @@ import dev.localllm.harness.infrastructure.out.mcp.McpServerStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RpcNotificationMapperTest {
+
+  private static final MemoryEntryResult MEMORY_ENTRY = new MemoryEntryResult(
+      "01940000-0000-7000-8000-0000000000aa", "000000aa", MemoryScope.GLOBAL, null,
+      "Отвечай кратко", Instant.parse("2026-12-18T10:00:00Z"),
+      Instant.parse("2026-12-18T10:00:00Z"));
 
   private static final String TURN = "0193a5b2-0000-7000-8000-000000000000";
 
@@ -112,5 +122,22 @@ class RpcNotificationMapperTest {
     // Assert
     assertThat(params.state()).isEqualTo("connected");
     assertThat(params.tools()).isEqualTo(3);
+  }
+
+  @Test
+  void toMemoryChanged_GlobalEntry_WritesActionAndNullProject() {
+    // Arrange
+    MemoryChangeResult change = new MemoryChangeResult(MemoryChangeAction.SAVED, MEMORY_ENTRY);
+
+    // Act
+    JsonNode wire = json.valueToTree(mapper.toMemoryChanged(change));
+
+    // Assert
+    assertThat(wire.path("action").asString()).isEqualTo("saved");
+    assertThat(wire.path("entry").path("shortId").asString()).isEqualTo("000000aa");
+    assertThat(wire.path("entry").path("scope").asString()).isEqualTo("global");
+    assertThat(wire.path("entry").path("project").isNull()).isTrue();
+    assertThat(wire.path("entry").path("createdAt").asString())
+        .isEqualTo("2026-12-18T10:00:00Z");
   }
 }

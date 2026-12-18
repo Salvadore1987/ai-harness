@@ -812,11 +812,23 @@ class SlashCommandDispatcherTest {
 
   @Test
   void dispatch_Context_PrintsUsage() {
+    // Arrange
+    session.setMemoryEnabled(false);
+
     // Act
     dispatcher.dispatch("/context", session);
 
     // Assert
     assertThat(context.terminal.plainText()).contains("Контекст: ~0 из 65536 токенов (0 %)");
+  }
+
+  @Test
+  void dispatch_ContextWithMemoryAndToolModel_CountsMemoryHint() {
+    // Act
+    dispatcher.dispatch("/context", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).containsPattern("память ~\\d+ · история ~0");
   }
 
   @Test

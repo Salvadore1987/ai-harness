@@ -336,7 +336,9 @@ class RpcSessionMethodsTest {
     assertThat(compaction.path("compacted").asBoolean()).isFalse();
     assertThat(compaction.has("tokensBefore")).isTrue();
     assertThat(usage.path("budgetTokens").asInt()).isPositive();
-    assertThat(usage.path("usedTokens").asInt()).isZero();
+    assertThat(usage.path("sections").findValuesAsString("kind"))
+        .containsExactly("memory", "history");
+    assertThat(usage.path("sections").get(1).path("tokens").asInt()).isZero();
   }
 
   @Test

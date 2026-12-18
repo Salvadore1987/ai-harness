@@ -69,7 +69,9 @@ import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
+import dev.localllm.harness.application.service.TurnTools;
 import dev.localllm.harness.application.service.UpdateMemoryService;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
@@ -184,9 +186,12 @@ final class RpcTestContext {
   private final TurnCancellation cancellation = new TurnCancellation();
   private final SessionRegistrar registrar = 
       new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
-  private final AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel,
-      tools, turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
+  private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools,
+      turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
+  private final TurnTools turnTools = new TurnTools(tools);
+  private final AgentLoopService agent =
+      new AgentLoopService(toolLoop, turnTools, applicationMapper);
   private final LocateProjectRulesQueryService locateRules =
       new LocateProjectRulesQueryService(instructions);
   private final InitProjectService initProject =
@@ -215,7 +220,7 @@ final class RpcTestContext {
     if (current == null) {
       current = new RpcTurns(connection,
           new SendMessageService(conversation, registrar, chatModel, turnOutput, compactor,
-              promptBuilder, applicationMapper),
+              promptBuilder, toolLoop, turnTools, applicationMapper),
           agent, initProject,
           new CancelTurnService(chatModel, cancellation),
           new FileMentionExpander(), turnOutput, notifier, notificationMapper, errorReporter,

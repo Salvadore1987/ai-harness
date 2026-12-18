@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
@@ -20,6 +21,7 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
   private final List<CompactionResult> compactions = new ArrayList<>();
   private final List<ToolCall> toolCalls = new ArrayList<>();
   private final List<ToolResult> toolResults = new ArrayList<>();
+  private final List<MemoryChangeResult> memoryChanges = new ArrayList<>();
 
   @Override
   public void onThinking(String text) {
@@ -49,6 +51,20 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
   @Override
   public void onCompaction(CompactionResult result) {
     compactions.add(result);
+  }
+
+  @Override
+  public void onMemoryChanged(MemoryChangeResult change) {
+    memoryChanges.add(change);
+  }
+
+  /**
+   * Memory changes made by the model so far.
+   *
+   * @return changes in order
+   */
+  public List<MemoryChangeResult> memoryChanges() {
+    return List.copyOf(memoryChanges);
   }
 
   /**

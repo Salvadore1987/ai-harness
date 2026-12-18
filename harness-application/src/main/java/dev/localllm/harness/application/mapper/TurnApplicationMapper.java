@@ -9,6 +9,7 @@ import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
+import dev.localllm.harness.application.dto.command.SendMessageCommand;
 import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
@@ -20,6 +21,7 @@ import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.InstructionFileResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.MemoryToggleResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
@@ -42,9 +44,11 @@ import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.RunningModelInfo;
@@ -52,6 +56,7 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolSpec;
+import dev.localllm.harness.application.model.ToolTurn;
 
 /**
  * Converts core models into use case results.
@@ -180,6 +185,49 @@ public interface TurnApplicationMapper {
    * @return toggle result
    */
   MemoryToggleResult toMemoryToggleResult(ToggleMemoryCommand command);
+
+  /**
+   * Describes a change of the memory made by the model.
+   *
+   * @param action saved or forgotten
+   * @param entry the entry
+   * @return the change
+   */
+  MemoryChangeResult toMemoryChangeResult(MemoryChangeAction action, MemoryEntryResult entry);
+
+  /**
+   * Builds the tool turn of an agent request.
+   *
+   * @param command agent request
+   * @param mode mode of the system prompt
+   * @return the turn
+   */
+  @Mapping(target = "sessionId", source = "command.sessionId")
+  @Mapping(target = "workingDirectory", source = "command.workingDirectory")
+  @Mapping(target = "provider", source = "command.provider")
+  @Mapping(target = "model", source = "command.model")
+  @Mapping(target = "text", source = "command.text")
+  @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
+  @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
+  @Mapping(target = "mode", source = "mode")
+  ToolTurn toToolTurn(RunAgentTurnCommand command, PromptMode mode);
+
+  /**
+   * Builds the tool turn of a chat message answered with the context tools.
+   *
+   * @param command chat message
+   * @param mode mode of the system prompt
+   * @return the turn
+   */
+  @Mapping(target = "sessionId", source = "command.sessionId")
+  @Mapping(target = "workingDirectory", source = "command.workingDirectory")
+  @Mapping(target = "provider", source = "command.provider")
+  @Mapping(target = "model", source = "command.model")
+  @Mapping(target = "text", source = "command.text")
+  @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
+  @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
+  @Mapping(target = "mode", source = "mode")
+  ToolTurn toToolTurn(SendMessageCommand command, PromptMode mode);
 
   /**
    * Converts a compaction outcome into its result.

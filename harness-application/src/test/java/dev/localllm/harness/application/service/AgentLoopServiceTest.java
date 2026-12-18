@@ -40,7 +40,10 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolSource;
+import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
+import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,12 +74,52 @@ class AgentLoopServiceTest {
 
   @BeforeEach
   void setUp() {
+    service = service(tools);
+  }
+
+  @Test
+  void execute_MemoryOn_OffersMemoryToolsAndExplainsThem() {
+    // Arrange
+    AgentLoopService withMemoryTools = service(new FakeToolExecutorPort(
+        "read_file", SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME));
+    chatModel.respondWith(new ChatChunk.Content("ok"));
+
+    // Act
+    withMemoryTools.execute(command("Hi"));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).extracting(ToolSpec::name)
+        .containsExactly("read_file", "memory_save", "memory_forget");
+    assertThat(request.messages().getFirst().content())
+        .contains("# Memory", "call memory_save before you answer", "No entries yet.");
+  }
+
+  @Test
+  void execute_MemoryOff_HidesMemoryTools() {
+    // Arrange
+    AgentLoopService withMemoryTools = service(new FakeToolExecutorPort(
+        "read_file", SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME));
+    chatModel.respondWith(new ChatChunk.Content("ok"));
+
+    // Act
+    withMemoryTools.execute(new RunAgentTurnCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", true, false));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).extracting(ToolSpec::name).containsExactly("read_file");
+    assertThat(request.messages().getFirst().content()).doesNotContain("# Memory");
+  }
+
+  private AgentLoopService service(FakeToolExecutorPort registry) {
     ContextMeter meter = new ContextMeter(budget, CONTEXT);
-    service = new AgentLoopService(conversation,
-        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel, tools,
-        output, new ConversationCompactor(conversation, chatModel, meter),
+    ToolLoop loop = new ToolLoop(conversation,
+        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
+        registry, output, new ConversationCompactor(conversation, chatModel, meter),
         new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
         cancellation, AGENT, mapper);
+    return new AgentLoopService(loop, new TurnTools(registry), mapper);
   }
 
   @Test

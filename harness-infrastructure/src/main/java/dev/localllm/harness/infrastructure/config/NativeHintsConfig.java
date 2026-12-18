@@ -17,6 +17,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.LogParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryAddParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryChangedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryDeleteParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryDeleteResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryEntryDto;
@@ -83,6 +84,7 @@ import dev.localllm.harness.infrastructure.out.memory.dto.JsonlToolCall;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
 import dev.localllm.harness.infrastructure.out.tools.HttpTools;
+import dev.localllm.harness.infrastructure.out.tools.MemoryTools;
 import dev.localllm.harness.infrastructure.out.tools.PlainTextResultConverter;
 import dev.localllm.harness.infrastructure.out.tools.ShellTools;
 
@@ -112,6 +114,7 @@ public class NativeHintsConfig {
     /** Spring AI calls the {@code @Tool} methods and creates their result converter. */
     private static final Class<?>[] TOOLS = {
         FileTools.class, ShellTools.class, HttpTools.class, AnswerTools.class,
+        MemoryTools.class,
         PlainTextResultConverter.class,
     };
 
@@ -121,6 +124,7 @@ public class NativeHintsConfig {
         JsonlMemoryLine.class, MemoryAddParams.class, MemoryDeleteParams.class,
         MemoryDeleteResult.class, MemoryEntryDto.class, MemoryExportParams.class,
         MemoryExportResult.class, MemoryToggleDto.class, MemoryToggleParams.class,
+        MemoryChangedParams.class,
         MemoryListParams.class, MemoryListResult.class,
         MemoryUpdateParams.class,
         RpcRequest.class, RpcSuccess.class, RpcFailure.class, RpcError.class, RpcErrorData.class,

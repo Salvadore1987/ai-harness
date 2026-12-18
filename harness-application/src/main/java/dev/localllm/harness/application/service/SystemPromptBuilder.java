@@ -55,6 +55,15 @@ public class SystemPromptBuilder {
       # Memory
       Facts saved in earlier conversations with this user. Use them when they are relevant. \
       The rules from INIT.md take precedence over memory.""";
+  private static final String MEMORY_TOOLS_HINT = """
+      When the user asks you to remember something, call memory_save before you answer; a \
+      reply alone does not save anything. Also call it when the user states a lasting \
+      preference or a fact about themselves or their work that will matter in later \
+      conversations; use scope "project" for facts of this project only. Do not save \
+      secrets, passwords, tokens, the content of this conversation or what is listed \
+      already. Call memory_forget with the id in brackets when \
+      an entry is wrong or the user asks to forget it.""";
+  private static final String NO_ENTRIES = "No entries yet.";
   private static final String SUMMARY_HEADER = "\n\nSummary of the earlier conversation:\n";
   private static final Comparator<MemoryEntry> NEWEST_FIRST = Comparator
       .comparing(MemoryEntry::updatedAt).thenComparing(MemoryEntry::createdAt).reversed();
@@ -110,7 +119,7 @@ public class SystemPromptBuilder {
       sections.add(new PromptSection(PromptSectionKind.INSTRUCTIONS, rules.toString()));
     }
     if (context.memoryEnabled()) {
-      memory(workingDirectory).ifPresent(sections::add);
+      memory(workingDirectory, context.memoryTools()).ifPresent(sections::add);
     }
     return new SystemPrompt(sections, files);
   }
@@ -142,11 +151,12 @@ public class SystemPromptBuilder {
 
   /**
    * The memory section: the entries in the order they are listed; when they do not all fit
-   * the limit, the most recently changed ones are kept.
+   * the limit, the most recently changed ones are kept. With the memory tools the section says
+   * what to save, and it is there even without entries.
    */
-  private Optional<PromptSection> memory(Path workingDirectory) {
+  private Optional<PromptSection> memory(Path workingDirectory, boolean tools) {
     List<MemoryEntry> entries = memoryCatalog.visible(workingDirectory);
-    if (entries.isEmpty()) {
+    if (entries.isEmpty() && !tools) {
       return Optional.empty();
     }
     Set<MemoryId> kept = new HashSet<>();
@@ -158,7 +168,14 @@ public class SystemPromptBuilder {
         remaining -= length;
       }
     }
-    StringBuilder text = new StringBuilder(MEMORY_HEADER).append('\n');
+    StringBuilder text = new StringBuilder(MEMORY_HEADER);
+    if (tools) {
+      text.append('\n').append(MEMORY_TOOLS_HINT);
+    }
+    text.append('\n');
+    if (entries.isEmpty()) {
+      text.append('\n').append(NO_ENTRIES);
+    }
     entries.stream().filter(entry -> kept.contains(entry.id()))
         .forEach(entry -> text.append('\n').append(line(entry)));
     int omitted = entries.size() - kept.size();

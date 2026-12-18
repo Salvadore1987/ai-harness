@@ -4,11 +4,16 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.MemoryChangeResult;
+import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.MemoryChangeAction;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -19,6 +24,11 @@ import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisp
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ConsoleTurnOutputAdapterTest {
+
+  private static final MemoryEntryResult MEMORY_ENTRY = new MemoryEntryResult(
+      "01940000-0000-7000-8000-0000000000aa", "000000aa", MemoryScope.GLOBAL, null,
+      "Отвечай кратко", Instant.parse("2026-12-18T10:00:00Z"),
+      Instant.parse("2026-12-18T10:00:00Z"));
 
   private final ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
   private final DisplayOptions displayOptions = new DisplayOptions();
@@ -258,5 +268,32 @@ class ConsoleTurnOutputAdapterTest {
 
   private static TurnResult result(TurnStatus status) {
     return new TurnResult("", status, 1, 1, Duration.ofSeconds(1));
+  }
+
+  @Test
+  void onMemoryChanged_Saved_PrintsScopeIdAndText() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+
+    // Act
+    adapter.onMemoryChanged(new MemoryChangeResult(MemoryChangeAction.SAVED, MEMORY_ENTRY));
+
+    // Assert
+    assertThat(terminal.plainText())
+        .isEqualTo("◆ Запомнено (общая): 000000aa  Отвечай кратко\n");
+  }
+
+  @Test
+  void onMemoryChanged_Forgotten_PrintsIdAndText() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+
+    // Act
+    adapter.onMemoryChanged(new MemoryChangeResult(MemoryChangeAction.FORGOTTEN, MEMORY_ENTRY));
+
+    // Assert
+    assertThat(terminal.plainText()).isEqualTo("◆ Забыто: 000000aa  Отвечай кратко\n");
   }
 }
