@@ -73,7 +73,7 @@
   папке.
 - Действующие файлы видны пользователю: `context.usage` возвращает
   `instructions: {scope, path, chars, truncated}[]` и `sections: {kind, tokens}[]`
-  (`base`, `instructions`, `history`), `/init status` и `/context` в CLI, вкладка «Контекст» в
+  (`base`, `instructions`, `memory`, `history`), `/init status` и `/context` в CLI, вкладка «Контекст» в
   GUI. В `SessionState` правил нет: его возвращают десятки методов, а файл может измениться
   между ними; вкладка «Контекст» и так обновляет `context.usage` после каждого хода.
 

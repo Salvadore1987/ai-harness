@@ -8,6 +8,8 @@ public enum PromptSectionKind {
   BASE,
   /** Rules from the {@code INIT.md} files. */
   INSTRUCTIONS,
+  /** Long-term memory entries. */
+  MEMORY,
   /** Stored conversation, including the compaction summary. */
   HISTORY
 }

@@ -66,6 +66,10 @@ public class HarnessCommand implements Callable<Integer> {
   @Option(names = "--no-think", description = "Start with the thinking mode turned off.")
   private boolean noThink;
 
+  @Option(names = "--no-memory",
+      description = "Do not use the long-term memory in the sessions of this run.")
+  private boolean noMemory;
+
   @Option(names = "--mode", paramLabel = "MODE", converter = SessionModeConverter.class,
       description = "chat (default) or agent: the model may read files with tools.")
   private SessionMode mode = SessionMode.CHAT;
@@ -132,6 +136,7 @@ public class HarnessCommand implements Callable<Integer> {
         properties.thinking().enabled() && !noThink,
         workingDirectory == null ? Path.of("") : workingDirectory);
     session.setMode(mode);
+    session.setMemoryDefault(properties.memory().enabled() && !noMemory);
     displayOptions.setVerbose(verbose);
     if (!openSession(session)) {
       return FAILURE;

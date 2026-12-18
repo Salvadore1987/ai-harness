@@ -52,7 +52,7 @@ class SessionStateTest {
     SessionState state = new SessionState("qwen3:14b", false, CWD);
     SessionId id = SessionId.newId();
     SessionSummaryResult resumed = new SessionSummaryResult(
-        id, "Обзор ADR", LlmProvider.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4);
+        id, "Обзор ADR", LlmProvider.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4, null);
 
     // Act
     state.resume(resumed);
@@ -110,5 +110,47 @@ class SessionStateTest {
     // Assert
     assertThat(copy.getSessionId()).isEqualTo(id);
     assertThat(copy.getWorkingDirectory()).isEqualTo(CWD);
+  }
+
+  @Test
+  void resume_SessionWithoutStoredMemorySwitch_TakesGlobalDefault() {
+    // Arrange
+    SessionState state = new SessionState("qwen3:14b", false, CWD);
+    state.setMemoryDefault(false);
+    state.setMemoryEnabled(true);
+
+    // Act
+    state.resume(new SessionSummaryResult(
+        SessionId.newId(), "Старая", LlmProvider.OLLAMA, "qwen3:14b", Instant.EPOCH, 2, null));
+
+    // Assert
+    assertThat(state.isMemoryEnabled()).isFalse();
+  }
+
+  @Test
+  void resume_SessionWithStoredMemorySwitch_TakesIt() {
+    // Arrange
+    SessionState state = new SessionState("qwen3:14b", false, CWD);
+
+    // Act
+    state.resume(new SessionSummaryResult(
+        SessionId.newId(), "Без памяти", LlmProvider.OLLAMA, "qwen3:14b", Instant.EPOCH, 2,
+        false));
+
+    // Assert
+    assertThat(state.isMemoryEnabled()).isFalse();
+  }
+
+  @Test
+  void startNew_AfterMemorySwitchedOff_ReturnsToDefault() {
+    // Arrange
+    SessionState state = new SessionState("qwen3:14b", false, CWD);
+    state.setMemoryEnabled(false);
+
+    // Act
+    state.startNew(SessionId.newId());
+
+    // Assert
+    assertThat(state.isMemoryEnabled()).isTrue();
   }
 }

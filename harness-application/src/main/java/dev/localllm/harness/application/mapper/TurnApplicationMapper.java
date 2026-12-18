@@ -9,6 +9,7 @@ import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
+import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
@@ -20,6 +21,7 @@ import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
+import dev.localllm.harness.application.dto.result.MemoryToggleResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -156,9 +158,28 @@ public interface TurnApplicationMapper {
    * Converts stored session metadata into its summary.
    *
    * @param session session metadata
+   * @return session summary without the memory switch
+   */
+  @Mapping(target = "memoryEnabled", ignore = true)
+  SessionSummaryResult toSessionSummary(SessionInfo session);
+
+  /**
+   * Describes a resumed session with its stored memory switch.
+   *
+   * @param session session metadata
+   * @param memoryEnabled stored switch, {@code null} if never stored
    * @return session summary
    */
-  SessionSummaryResult toSessionSummary(SessionInfo session);
+  @Mapping(target = "memoryEnabled", source = "memoryEnabled")
+  SessionSummaryResult toResumedSession(SessionInfo session, @Nullable Boolean memoryEnabled);
+
+  /**
+   * Describes the memory switch after a change.
+   *
+   * @param command accepted change
+   * @return toggle result
+   */
+  MemoryToggleResult toMemoryToggleResult(ToggleMemoryCommand command);
 
   /**
    * Converts a compaction outcome into its result.

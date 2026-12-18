@@ -14,6 +14,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param model model that drives the agent
  * @param text user message text
  * @param thinkingEnabled whether the model is asked to reason before each step
+ * @param memoryEnabled whether the long-term memory is in the system prompt
  */
 public record RunAgentTurnCommand(
     SessionId sessionId,
@@ -21,5 +22,6 @@ public record RunAgentTurnCommand(
     LlmProvider provider,
     String model,
     String text,
-    boolean thinkingEnabled) {
+    boolean thinkingEnabled,
+    boolean memoryEnabled) {
 }

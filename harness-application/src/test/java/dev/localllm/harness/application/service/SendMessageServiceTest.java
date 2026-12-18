@@ -15,9 +15,12 @@ import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatChunk;
@@ -25,6 +28,9 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
@@ -50,15 +56,21 @@ class SendMessageServiceTest {
   private final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
+  private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
+  private final MemoryCatalog memoryCatalog =
+      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
   private SendMessageService service;
 
   @BeforeEach
   void setUp() {
     ContextMeter meter = new ContextMeter(budget, POLICY);
     service = new SendMessageService(conversation,
-        new SessionRegistrar(catalog, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel, output,
+        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
+        output,
         new ConversationCompactor(conversation, chatModel, meter),
-        new SystemPromptBuilder(instructions, new PromptPolicy(8000)),
+        new SystemPromptBuilder(
+            instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 
@@ -173,7 +185,7 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("ok"));
     SendMessageCommand command = new SendMessageCommand(
-        sessionId, CWD, LlmProvider.ANTHROPIC, "claude-opus-5-5", "Hi", true);
+        sessionId, CWD, LlmProvider.ANTHROPIC, "claude-opus-5-5", "Hi", true, true);
 
     // Act
     service.execute(command);
@@ -271,7 +283,45 @@ class SendMessageServiceTest {
         .containsExactly(Role.USER, Role.ASSISTANT);
   }
 
+  @Test
+  void execute_FirstTurn_StoresMemorySwitchOnce() {
+    // Arrange
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+    service.execute(new SendMessageCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", false, false));
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(command("Again", false));
+
+    // Assert
+    assertThat(settings.memoryEnabled(sessionId)).contains(false);
+    assertThat(settings.writes()).isEqualTo(1);
+  }
+
+  @Test
+  void execute_MemoryOnAndOff_SendsMemoryOnlyWhenOn() {
+    // Arrange
+    Instant at = Instant.parse("2026-12-18T09:00:00Z");
+    memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null,
+        "Пользователь пишет на Java", at, at));
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+    service.execute(command("Hi", false));
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(new SendMessageCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Again", false, false));
+
+    // Assert
+    assertThat(chatModel.requests().getFirst().messages().getFirst().content())
+        .startsWith("# Memory").contains("Пользователь пишет на Java");
+    assertThat(chatModel.requests().get(1).messages()).extracting(ChatMessage::role)
+        .doesNotContain(Role.SYSTEM);
+  }
+
   private SendMessageCommand command(String text, boolean thinking) {
-    return new SendMessageCommand(sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, thinking);
+    return new SendMessageCommand(
+        sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, thinking, true);
   }
 }

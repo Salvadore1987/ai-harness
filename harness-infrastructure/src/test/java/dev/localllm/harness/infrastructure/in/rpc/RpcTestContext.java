@@ -28,6 +28,7 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -66,6 +67,7 @@ import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.UpdateMemoryService;
@@ -94,6 +96,7 @@ import dev.localllm.harness.infrastructure.in.rpc.method.MemoryAddMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.MemoryDeleteMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.MemoryExportMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.MemoryListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.MemoryToggleMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.MemoryUpdateMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ModeSetMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ModelListMethod;
@@ -154,6 +157,7 @@ final class RpcTestContext {
   final InMemoryConversationPort conversation = new InMemoryConversationPort();
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
   final InMemoryMemoryPort memory = new InMemoryMemoryPort();
+  final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
   private final MemoryCatalog memoryCatalog =
       new MemoryCatalog(memory, new FakeProjectDirectoryPort());
   final FakeChatModelPort chatModel = new FakeChatModelPort();
@@ -176,9 +180,10 @@ final class RpcTestContext {
       new ConversationCompactor(conversation, chatModel, meter);
   final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final SystemPromptBuilder promptBuilder =
-      new SystemPromptBuilder(instructions, new PromptPolicy(8000));
+      new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000));
   private final TurnCancellation cancellation = new TurnCancellation();
-  private final SessionRegistrar registrar = new SessionRegistrar(catalog, Clock.systemUTC());
+  private final SessionRegistrar registrar = 
+      new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
   private final AgentLoopService agent = new AgentLoopService(conversation, registrar, chatModel,
       tools, turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
@@ -244,7 +249,8 @@ final class RpcTestContext {
         new ProjectInitMethod(connection, turns(), locateRules, initProject, mapper),
         new TurnCancelMethod(turns(), mapper),
         new SessionStartMethod(start, switchProvider, settings, connection, mapper),
-        new SessionResumeMethod(new ResumeSessionService(catalog, providers, applicationMapper),
+        new SessionResumeMethod(new ResumeSessionService(catalog, providers, sessionSettings,
+            applicationMapper),
             settings, connection, mapper),
         new SessionListMethod(
             new ListSessionsQueryService(catalog, applicationMapper), connection, mapper),
@@ -278,7 +284,8 @@ final class RpcTestContext {
             connection, mapper),
         new SessionExportMethod(
             new ExportSessionService(catalog, new InMemorySessionTranscriptPort(conversation),
-                new MarkdownTranscriptAdapter(), answerFiles, CLOCK, applicationMapper),
+                new MarkdownTranscriptAdapter(), answerFiles, memoryCatalog, CLOCK,
+                applicationMapper),
             connection, mapper),
         new MemoryListMethod(new ListMemoryQueryService(memoryCatalog, applicationMapper), mapper),
         new MemoryAddMethod(
@@ -290,6 +297,9 @@ final class RpcTestContext {
             new DeleteMemoryService(memoryCatalog, memory, applicationMapper), mapper),
         new MemoryExportMethod(new ExportMemoryService(memoryCatalog,
             new MarkdownMemoryAdapter(), answerFiles, CLOCK, applicationMapper), connection,
+            mapper),
+        new MemoryToggleMethod(
+            new ToggleMemoryService(catalog, sessionSettings, applicationMapper), connection,
             mapper));
   }
 

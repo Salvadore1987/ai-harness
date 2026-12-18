@@ -36,6 +36,7 @@ import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
+import dev.localllm.harness.application.port.in.ToggleMemoryUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
 import dev.localllm.harness.application.port.in.UpdateMemoryUseCase;
 import dev.localllm.harness.application.port.out.AnswerFilePort;
@@ -50,6 +51,7 @@ import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.RunningModelsPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
+import dev.localllm.harness.application.port.out.SessionSettingsPort;
 import dev.localllm.harness.application.port.out.SessionTranscriptPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TranscriptRendererPort;
@@ -86,6 +88,7 @@ import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.UpdateMemoryService;
@@ -130,20 +133,23 @@ public class BeanConfig {
    */
   @Bean
   public PromptPolicy promptPolicy(HarnessProperties properties) {
-    return new PromptPolicy(properties.instructions().maxChars());
+    return new PromptPolicy(
+        properties.instructions().maxChars(), properties.memory().maxChars());
   }
 
   /**
-   * System prompt of every turn: base prompt and the rules of the {@code INIT.md} files.
+   * System prompt of every turn: base prompt, the rules of the {@code INIT.md} files and the
+   * long-term memory.
    *
    * @param instructionsPort reads the rules files
+   * @param memoryCatalog selects the memory of the session
    * @param policy limits of the sections
    * @return the builder
    */
   @Bean
-  public SystemPromptBuilder systemPromptBuilder(
-      InstructionsPort instructionsPort, PromptPolicy policy) {
-    return new SystemPromptBuilder(instructionsPort, policy);
+  public SystemPromptBuilder systemPromptBuilder(InstructionsPort instructionsPort,
+      MemoryCatalog memoryCatalog, PromptPolicy policy) {
+    return new SystemPromptBuilder(instructionsPort, memoryCatalog, policy);
   }
 
   /**
@@ -207,12 +213,14 @@ public class BeanConfig {
    * Stores the session metadata on the first answered turn.
    *
    * @param sessionCatalogPort session metadata storage
+   * @param sessionSettingsPort storage of the session switches
    * @param clock source of session timestamps
    * @return the registrar
    */
   @Bean
-  public SessionRegistrar sessionRegistrar(SessionCatalogPort sessionCatalogPort, Clock clock) {
-    return new SessionRegistrar(sessionCatalogPort, clock);
+  public SessionRegistrar sessionRegistrar(SessionCatalogPort sessionCatalogPort,
+      SessionSettingsPort sessionSettingsPort, Clock clock) {
+    return new SessionRegistrar(sessionCatalogPort, sessionSettingsPort, clock);
   }
 
   /**
@@ -373,6 +381,20 @@ public class BeanConfig {
   }
 
   /**
+   * Memory switch of a session.
+   *
+   * @param sessionCatalogPort tells whether the session is stored
+   * @param sessionSettingsPort stores the switch
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ToggleMemoryUseCase toggleMemoryUseCase(SessionCatalogPort sessionCatalogPort,
+      SessionSettingsPort sessionSettingsPort, TurnApplicationMapper mapper) {
+    return new ToggleMemoryService(sessionCatalogPort, sessionSettingsPort, mapper);
+  }
+
+  /**
    * Session start use case.
    *
    * @param mapper result mapper
@@ -388,13 +410,16 @@ public class BeanConfig {
    *
    * @param sessionCatalogPort session metadata storage
    * @param providerCatalogPort providers and their availability
+   * @param sessionSettingsPort stored switches of the session
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public ResumeSessionUseCase resumeSessionUseCase(SessionCatalogPort sessionCatalogPort,
-      ProviderCatalogPort providerCatalogPort, TurnApplicationMapper mapper) {
-    return new ResumeSessionService(sessionCatalogPort, providerCatalogPort, mapper);
+      ProviderCatalogPort providerCatalogPort, SessionSettingsPort sessionSettingsPort,
+      TurnApplicationMapper mapper) {
+    return new ResumeSessionService(
+        sessionCatalogPort, providerCatalogPort, sessionSettingsPort, mapper);
   }
 
   /**
@@ -571,6 +596,7 @@ public class BeanConfig {
    * @param sessionTranscriptPort everything stored about a session
    * @param transcriptRendererPort renders the Markdown document
    * @param answerFilePort writes the file
+   * @param memoryCatalog selects the memory of the session
    * @param clock source of the export time and generated file names
    * @param mapper result mapper
    * @return the use case
@@ -578,9 +604,10 @@ public class BeanConfig {
   @Bean
   public ExportSessionUseCase exportSessionUseCase(SessionCatalogPort sessionCatalogPort,
       SessionTranscriptPort sessionTranscriptPort, TranscriptRendererPort transcriptRendererPort,
-      AnswerFilePort answerFilePort, Clock clock, TurnApplicationMapper mapper) {
+      AnswerFilePort answerFilePort, MemoryCatalog memoryCatalog, Clock clock,
+      TurnApplicationMapper mapper) {
     return new ExportSessionService(sessionCatalogPort, sessionTranscriptPort,
-        transcriptRendererPort, answerFilePort, clock, mapper);
+        transcriptRendererPort, answerFilePort, memoryCatalog, clock, mapper);
   }
 
   /**

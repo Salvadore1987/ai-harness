@@ -16,6 +16,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -141,7 +142,7 @@ public class AgentLoopService implements RunAgentTurnUseCase {
     progress.add(completion);
     if (firstStep) {
       sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
-          command.provider(), command.model(), command.text());
+          command.provider(), command.model(), command.text(), command.memoryEnabled());
       conversationPort.append(command.sessionId(), progress.userMessage);
     }
     List<ToolCall> calls = completion.status() == TurnStatus.COMPLETED
@@ -155,7 +156,8 @@ public class AgentLoopService implements RunAgentTurnUseCase {
   }
 
   private List<ChatMessage> requestMessages(RunAgentTurnCommand command) {
-    return systemPromptBuilder.requestMessages(PromptMode.AGENT, command.workingDirectory(),
+    return systemPromptBuilder.requestMessages(
+        new PromptContext(PromptMode.AGENT, command.workingDirectory(), command.memoryEnabled()),
         conversationPort.history(command.sessionId()));
   }
 

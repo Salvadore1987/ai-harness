@@ -16,14 +16,19 @@ import org.mapstruct.factory.Mappers;
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.exception.NothingToExportException;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.RecordingTranscriptRendererPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -53,12 +58,47 @@ class ExportSessionServiceTest {
       new InMemorySessionTranscriptPort(conversation);
   private final RecordingTranscriptRendererPort renderer = new RecordingTranscriptRendererPort();
   private final InMemoryAnswerFilePort files = new InMemoryAnswerFilePort();
+  private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final ExportSessionService service = new ExportSessionService(catalog, transcripts,
-      renderer, files, Clock.fixed(NOW, ZoneOffset.UTC),
+      renderer, files, new MemoryCatalog(memory, new FakeProjectDirectoryPort()),
+      Clock.fixed(NOW, ZoneOffset.UTC),
       Mappers.getMapper(TurnApplicationMapper.class));
   private final SessionId sessionId = SessionId.newId();
   private final SessionInfo session = new SessionInfo(sessionId, CWD, LlmProvider.OLLAMA,
       "qwen3.5:27b", "Что в build.gradle?", Instant.parse("2026-12-18T10:00:00Z"), 4);
+
+  @Test
+  void execute_IncludeMemory_AddsMemoryTheSessionSees() {
+    // Arrange
+    catalog.register(session);
+    conversation.append(sessionId, QUESTION);
+    MemoryEntry global = new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null,
+        "Пишу на Java", NOW, NOW);
+    MemoryEntry other = new MemoryEntry(MemoryId.newId(), MemoryScope.PROJECT,
+        Path.of("/work/other"), "Чужой проект", NOW, NOW);
+    memory.save(global);
+    memory.save(other);
+
+    // Act
+    service.execute(new ExportSessionCommand(sessionId, null, false, true, true));
+
+    // Assert
+    assertThat(renderer.rendered().getFirst().memory()).containsExactly(global);
+  }
+
+  @Test
+  void execute_WithoutIncludeMemory_AddsNoMemory() {
+    // Arrange
+    catalog.register(session);
+    conversation.append(sessionId, QUESTION);
+    memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, "Факт", NOW, NOW));
+
+    // Act
+    service.execute(command(null, false, true));
+
+    // Assert
+    assertThat(renderer.rendered().getFirst().memory()).isEmpty();
+  }
 
   @Test
   void execute_WithoutPath_ReturnsDocumentWithoutWritingFile() {
@@ -211,6 +251,6 @@ class ExportSessionServiceTest {
   }
 
   private ExportSessionCommand command(String path, boolean thinking, boolean tools) {
-    return new ExportSessionCommand(sessionId, path, thinking, tools);
+    return new ExportSessionCommand(sessionId, path, thinking, tools, false);
   }
 }

@@ -35,6 +35,7 @@ import org.jspecify.annotations.Nullable;
  * @param summary compaction summary, empty if messages were dropped without one
  * @param replacedCount number of leading messages replaced by the compaction
  * @param providerState provider data of an assistant message; files written before it have none
+ * @param memoryEnabled memory switch of a settings line
  * @param createdAt time the line was written
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -53,6 +54,7 @@ public record JsonlLine(
     @Nullable String summary,
     @Nullable Integer replacedCount,
     @Nullable JsonlProviderState providerState,
+    @Nullable Boolean memoryEnabled,
     Instant createdAt) {
 
   /** Type of the session metadata line. */
@@ -65,4 +67,6 @@ public record JsonlLine(
   public static final String TOOL_RESULT_ROLE = "TOOL_RESULT";
   /** Type of a reasoning line. */
   public static final String THINKING = "thinking";
+  /** Type of a line with the switches of the session. */
+  public static final String SETTINGS = "settings";
 }

@@ -19,6 +19,7 @@ import dev.localllm.harness.application.dto.command.StartSessionCommand;
 import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
+import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
 import dev.localllm.harness.application.dto.query.ListInstructionsCriteria;
@@ -89,6 +90,17 @@ public interface ReplCliMapper {
    * @return criteria
    */
   ListMemoryCriteria toListMemoryCriteria(SessionState session);
+
+  /**
+   * Builds the command that switches the memory of the session.
+   *
+   * @param session CLI state with the session
+   * @param enabled new value
+   * @return toggle command
+   */
+  @Mapping(target = "sessionId", source = "session.sessionId")
+  @Mapping(target = "enabled", source = "enabled")
+  ToggleMemoryCommand toToggleMemoryCommand(SessionState session, boolean enabled);
 
   /**
    * Builds the command that saves a fact.
@@ -179,14 +191,16 @@ public interface ReplCliMapper {
    * @param path target file, empty for a generated name
    * @param includeThinking whether to include the stored reasoning
    * @param includeTools whether to include the tool calls
+   * @param includeMemory whether to add the memory the session sees
    * @return export command
    */
   @Mapping(target = "sessionId", source = "session.sessionId")
   @Mapping(target = "path", source = "path")
   @Mapping(target = "includeThinking", source = "includeThinking")
   @Mapping(target = "includeTools", source = "includeTools")
+  @Mapping(target = "includeMemory", source = "includeMemory")
   ExportSessionCommand toExportSessionCommand(SessionState session, String path,
-      boolean includeThinking, boolean includeTools);
+      boolean includeThinking, boolean includeTools, boolean includeMemory);
 
   /**
    * Builds the command that switches the model within the provider of the session.

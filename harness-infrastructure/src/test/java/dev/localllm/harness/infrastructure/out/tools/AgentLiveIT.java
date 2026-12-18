@@ -25,9 +25,12 @@ import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -44,6 +47,7 @@ import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
+import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.TurnCancellation;
@@ -177,7 +181,7 @@ class AgentLiveIT {
 
     // Act
     InitProjectResult result = service.execute(new InitProjectCommand(SessionId.newId(), cwd,
-        LlmProvider.OLLAMA, OllamaTestSupport.MODEL, false, true));
+        LlmProvider.OLLAMA, OllamaTestSupport.MODEL, false, true, false));
 
     // Assert
     TurnResult turn = result.turn();
@@ -202,21 +206,24 @@ class AgentLiveIT {
         new FixedContextBudgetPort(OllamaTestProperties.NUM_CTX),
         new ContextPolicy(0.8, 0.25, 3.5));
     return new AgentLoopService(conversation,
-        new SessionRegistrar(new FakeSessionCatalogPort(), Clock.systemUTC()),
+        new SessionRegistrar(new FakeSessionCatalogPort(), new InMemorySessionSettingsPort(),
+            Clock.systemUTC()),
         chatModel,
         new SpringAiToolExecutorAdapter(
             List.of(MethodToolCallbackProvider.builder().toolObjects(new FileTools(),
                 new ShellTools(properties), new HttpTools(properties)).build()),
             mcpConnector, Mappers.getMapper(ToolSpecSpringAiMapper.class), properties),
         output, new ConversationCompactor(conversation, chatModel, meter),
-        new SystemPromptBuilder(new FakeInstructionsPort(), new PromptPolicy(8000)),
+        new SystemPromptBuilder(new FakeInstructionsPort(),
+            new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
+            new PromptPolicy(8000, 4000)),
         new TurnCancellation(), new AgentPolicy(10, 2),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {
     return new RunAgentTurnCommand(SessionId.newId(), cwd, LlmProvider.OLLAMA,
-        OllamaTestSupport.MODEL, text, thinking);
+        OllamaTestSupport.MODEL, text, thinking, false);
   }
 
   private void writeCalc() throws IOException {

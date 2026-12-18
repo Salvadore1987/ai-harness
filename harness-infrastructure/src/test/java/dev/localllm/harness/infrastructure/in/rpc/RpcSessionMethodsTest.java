@@ -40,6 +40,56 @@ class RpcSessionMethodsTest {
     assertThat(state.path("mode").asString()).isEqualTo("chat");
     assertThat(state.path("thinkingSupported").asBoolean()).isTrue();
     assertThat(state.path("toolsSupported").asBoolean()).isTrue();
+    assertThat(state.path("memoryEnabled").asBoolean()).isTrue();
+  }
+
+  @Test
+  void start_WithMemoryOff_StartsSessionWithoutMemory() {
+    // Act
+    JsonNode state = context.result("session.start",
+        "{\"cwd\":" + context.json(project) + ",\"memory\":false}");
+
+    // Assert
+    assertThat(state.path("memoryEnabled").asBoolean()).isFalse();
+  }
+
+  @Test
+  void memoryToggle_StoredSession_SwitchesAndStoresIt() {
+    // Arrange
+    SessionInfo stored = register("stored", "2026-10-29T10:00:00Z", "qwen3.5:27b");
+    context.result("session.resume", "{\"cwd\":" + context.json(project) + "}");
+
+    // Act
+    JsonNode result = context.result("memory.toggle", "{\"enabled\":false}");
+
+    // Assert
+    assertThat(result.path("enabled").asBoolean()).isFalse();
+    assertThat(context.sessionSettings.memoryEnabled(stored.sessionId())).contains(false);
+  }
+
+  @Test
+  void memoryToggle_WithoutEnabled_AnswersInvalidParams() {
+    // Arrange
+    start();
+
+    // Act
+    JsonNode error = context.error("memory.toggle", "{}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(-32602);
+  }
+
+  @Test
+  void resume_SessionWithMemoryOff_ReturnsMemoryDisabled() {
+    // Arrange
+    SessionInfo stored = register("stored", "2026-10-29T10:00:00Z", "qwen3.5:27b");
+    context.sessionSettings.saveMemoryEnabled(stored.sessionId(), false);
+
+    // Act
+    JsonNode state = context.result("session.resume", "{\"cwd\":" + context.json(project) + "}");
+
+    // Assert
+    assertThat(state.path("memoryEnabled").asBoolean()).isFalse();
   }
 
   @Test

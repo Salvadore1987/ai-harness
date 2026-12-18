@@ -21,6 +21,7 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
@@ -60,6 +61,7 @@ import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.infrastructure.TestProperties;
@@ -102,6 +104,7 @@ final class CliTestContext {
   private final MemoryCatalog memoryCatalog =
       new MemoryCatalog(memory, new FakeProjectDirectoryPort());
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
+  final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
   final InMemorySessionTranscriptPort transcripts =
       new InMemorySessionTranscriptPort(conversation);
   final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
@@ -133,8 +136,9 @@ final class CliTestContext {
       new ConversationCompactor(conversation, chatModel, meter);
   final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final SystemPromptBuilder promptBuilder =
-      new SystemPromptBuilder(instructions, new PromptPolicy(8000));
-  private final SessionRegistrar registrar = new SessionRegistrar(catalog, Clock.systemUTC());
+      new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000));
+  private final SessionRegistrar registrar = 
+      new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
 
   /** Ollama is available, Anthropic has no API key. */
   CliTestContext() {
@@ -162,6 +166,7 @@ final class CliTestContext {
         new DeleteMemoryService(memoryCatalog, memory, applicationMapper),
         new ExportMemoryService(memoryCatalog, new MarkdownMemoryAdapter(), answerFiles, CLOCK,
             applicationMapper),
+        new ToggleMemoryService(catalog, sessionSettings, applicationMapper),
         mapper, terminal.terminal());
   }
 
@@ -182,14 +187,15 @@ final class CliTestContext {
   SessionSlashCommands sessionCommands() {
     return new SessionSlashCommands(
         new StartSessionService(applicationMapper),
-        new ResumeSessionService(catalog, providers, applicationMapper),
+        new ResumeSessionService(catalog, providers, sessionSettings,
+            applicationMapper),
         new ListSessionsQueryService(catalog, applicationMapper),
         new PurgeSessionsService(catalog, applicationMapper),
         new CompactSessionService(compactor, applicationMapper),
         new GetContextUsageQueryService(conversation, meter, promptBuilder, applicationMapper),
         new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
         new ExportSessionService(catalog, transcripts, new MarkdownTranscriptAdapter(),
-            answerFiles, CLOCK, applicationMapper),
+            answerFiles, memoryCatalog, CLOCK, applicationMapper),
         mapper, terminal.terminal());
   }
 
@@ -239,7 +245,8 @@ final class CliTestContext {
   HarnessCommand command() {
     return new HarnessCommand(
         new StartSessionService(applicationMapper),
-        new ResumeSessionService(catalog, providers, applicationMapper),
+        new ResumeSessionService(catalog, providers, sessionSettings,
+            applicationMapper),
         new SwitchModelService(models, applicationMapper),
         new SwitchProviderService(providers, applicationMapper),
         mapper, turnExecutor(),

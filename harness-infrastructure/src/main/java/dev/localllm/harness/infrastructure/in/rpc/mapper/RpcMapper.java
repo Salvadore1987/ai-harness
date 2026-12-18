@@ -28,6 +28,7 @@ import dev.localllm.harness.application.dto.command.StartSessionCommand;
 import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
+import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.command.UpdateMemoryCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
@@ -46,6 +47,7 @@ import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
+import dev.localllm.harness.application.dto.result.MemoryToggleResult;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
@@ -76,6 +78,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryDeleteResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryEntryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryExportResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryToggleDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProjectInitResult;
@@ -307,6 +310,8 @@ public interface RpcMapper {
       expression = "java(Boolean.TRUE.equals(params.includeThinking()))")
   @Mapping(target = "includeTools",
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
+  @Mapping(target = "includeMemory",
+      expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
   ExportSessionCommand toExportSessionCommand(SessionId sessionId, SessionExportParams params);
 
   /**
@@ -322,6 +327,8 @@ public interface RpcMapper {
       expression = "java(Boolean.TRUE.equals(params.includeThinking()))")
   @Mapping(target = "includeTools",
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
+  @Mapping(target = "includeMemory",
+      expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
   ExportSessionCommand toExportSessionCommand(SessionState state, SessionExportParams params);
 
   /**
@@ -748,6 +755,25 @@ public interface RpcMapper {
     throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
         "Неизвестная область памяти " + name + ". Доступны: global, project", null);
   }
+
+  /**
+   * Builds the command that switches the memory of the session.
+   *
+   * @param state conversation with the session
+   * @param enabled new value
+   * @return toggle command
+   */
+  @Mapping(target = "sessionId", source = "state.sessionId")
+  @Mapping(target = "enabled", source = "enabled")
+  ToggleMemoryCommand toToggleMemoryCommand(SessionState state, boolean enabled);
+
+  /**
+   * Converts the memory switch.
+   *
+   * @param result switch after the change
+   * @return protocol record
+   */
+  MemoryToggleDto toMemoryToggleDto(MemoryToggleResult result);
 
   /**
    * Builds the command that writes the project rules.

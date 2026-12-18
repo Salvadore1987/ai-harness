@@ -14,6 +14,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param model model that studies the project
  * @param thinkingEnabled whether reasoning is requested
  * @param toolsSupported whether the model can call tools; without them a template is created
+ * @param memoryEnabled whether the long-term memory is in the system prompt
  */
 public record InitProjectCommand(
     SessionId sessionId,
@@ -21,5 +22,6 @@ public record InitProjectCommand(
     LlmProvider provider,
     String model,
     boolean thinkingEnabled,
-    boolean toolsSupported) {
+    boolean toolsSupported,
+    boolean memoryEnabled) {
 }

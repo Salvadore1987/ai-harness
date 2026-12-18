@@ -9,10 +9,13 @@ import org.jspecify.annotations.Nullable;
  * @param provider {@code ollama} or {@code anthropic}; the current provider when absent
  * @param model model tag; the current model when absent
  * @param mode {@code chat} or {@code agent}; the current mode when absent
+ * @param memory whether the session uses the long-term memory; absent for
+ *     {@code harness.memory.enabled}
  */
 public record SessionStartParams(
     @Nullable String cwd,
     @Nullable String provider,
     @Nullable String model,
-    @Nullable String mode) {
+    @Nullable String mode,
+    @Nullable Boolean memory) {
 }

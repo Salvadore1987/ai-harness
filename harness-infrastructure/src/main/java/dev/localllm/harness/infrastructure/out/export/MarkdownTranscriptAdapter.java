@@ -17,6 +17,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.model.SessionTranscript;
@@ -86,7 +88,17 @@ public class MarkdownTranscriptAdapter implements TranscriptRendererPort {
         }
       }
     }
+    if (!transcript.memory().isEmpty()) {
+      blocks.add("## Память");
+      blocks.add(String.join("\n", transcript.memory().stream().map(this::memory).toList()));
+    }
     return String.join("\n\n", blocks) + "\n";
+  }
+
+  private String memory(MemoryEntry entry) {
+    String scope = entry.scope() == MemoryScope.GLOBAL ? "общая" : "проекта";
+    return "- " + entry.text().strip().replace("\n", "\n  ") + " _(" + scope + ", "
+        + entry.id().shortId() + ")_";
   }
 
   private static Map<String, String> toolResults(List<TranscriptEntry> entries) {

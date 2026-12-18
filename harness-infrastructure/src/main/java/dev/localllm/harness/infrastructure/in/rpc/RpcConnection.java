@@ -39,6 +39,7 @@ public class RpcConnection {
   public RpcConnection(HarnessProperties properties) {
     this.state =
         new SessionState(properties.model(), properties.thinking().enabled(), Path.of(""));
+    this.state.setMemoryDefault(properties.memory().enabled());
   }
 
   /**

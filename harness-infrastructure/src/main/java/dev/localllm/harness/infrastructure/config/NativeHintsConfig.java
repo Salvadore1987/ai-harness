@@ -24,6 +24,8 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryExportParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryExportResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryListParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryToggleDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryToggleParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryUpdateParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModeSetParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
@@ -104,7 +106,7 @@ public class NativeHintsConfig {
         HarnessProperties.Agent.class,
         HarnessProperties.Tools.class,
         HarnessProperties.Mcp.class,
-        HarnessProperties.Instructions.class,
+        HarnessProperties.Instructions.class, HarnessProperties.Memory.class,
     };
 
     /** Spring AI calls the {@code @Tool} methods and creates their result converter. */
@@ -118,7 +120,8 @@ public class NativeHintsConfig {
         JsonlLine.class, JsonlToolCall.class, JsonlProviderState.class, McpServersFile.class,
         JsonlMemoryLine.class, MemoryAddParams.class, MemoryDeleteParams.class,
         MemoryDeleteResult.class, MemoryEntryDto.class, MemoryExportParams.class,
-        MemoryExportResult.class, MemoryListParams.class, MemoryListResult.class,
+        MemoryExportResult.class, MemoryToggleDto.class, MemoryToggleParams.class,
+        MemoryListParams.class, MemoryListResult.class,
         MemoryUpdateParams.class,
         RpcRequest.class, RpcSuccess.class, RpcFailure.class, RpcError.class, RpcErrorData.class,
         InitializeParams.class, InitializeResult.class, ProviderSummaryDto.class,

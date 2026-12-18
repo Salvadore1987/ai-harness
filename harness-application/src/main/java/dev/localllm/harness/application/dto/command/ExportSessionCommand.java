@@ -12,10 +12,12 @@ import dev.localllm.harness.application.model.SessionId;
  *     empty for a generated name; {@code null} to return the document without writing a file
  * @param includeThinking whether to include the stored reasoning of the turns
  * @param includeTools whether to include the tool calls and a short line about each result
+ * @param includeMemory whether to add the memory the session sees: global and of its project
  */
 public record ExportSessionCommand(
     SessionId sessionId,
     @Nullable String path,
     boolean includeThinking,
-    boolean includeTools) {
+    boolean includeTools,
+    boolean includeMemory) {
 }

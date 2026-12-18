@@ -109,6 +109,6 @@ class InitProjectServiceTest {
 
   private InitProjectCommand command(Path workingDirectory, boolean toolsSupported) {
     return new InitProjectCommand(sessionId, workingDirectory, LlmProvider.OLLAMA, "qwen3.5:27b",
-        true, toolsSupported);
+        true, toolsSupported, true);
   }
 }

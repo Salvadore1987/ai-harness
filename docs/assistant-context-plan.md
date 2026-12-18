@@ -192,13 +192,16 @@ frontmatter, кроме `name` и `description` (читаются, но игно
    - ✅ Тесты: адаптер (temp dir, надгробия, битая строка, переписывание, два экземпляра),
      Markdown, сервисы, CLI, RPC.
 
-5. [ ] **Память в промпте и переключатели (Java, CLI, RPC).**
-   - [ ] Раздел «Память» в `SystemPromptBuilder`, `harness.memory.max-chars`.
-   - [ ] `harness.memory.enabled`, `--no-memory`; `memoryEnabled` в `SessionState`,
-     `session.start {memory}`, `memory.toggle`, `/memory on|off`; строка `settings` в JSONL,
+5. ✅ **Память в промпте и переключатели (Java, CLI, RPC).**
+   - ✅ Раздел «Память» в `SystemPromptBuilder` (после правил, вид `memory` в
+     `context.usage`), `harness.memory.max-chars`; сборщик получает `PromptContext`
+     (режим, `cwd`, флаг памяти).
+   - ✅ `harness.memory.enabled`, `--no-memory`; `memoryEnabled` в `SessionState`,
+     `session.start {memory}`, `memory.toggle`, `/memory on|off`; строка `settings` в JSONL
+     (`SessionSettingsPort`, пишется на первом ходе и при переключении сохранённой сессии),
      восстановление в `ResumeSessionService`.
-   - [ ] `session.export {includeMemory}`, `/export --memory`.
-   - [ ] Тесты: области, лимит, выключатель и resume.
+   - ✅ `session.export {includeMemory}`, `/export --memory`.
+   - ✅ Тесты: области, лимит, выключатель и resume; CLI, RPC, JSONL.
 
 6. [ ] **Инструменты памяти и узкий цикл в `chat` (Java).**
    - [ ] `MemoryTools`: `memory_save`, `memory_forget`; в `agent` — при включённой памяти.

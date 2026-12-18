@@ -11,6 +11,7 @@ import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.exception.NothingToExportException;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.model.SessionTranscript;
@@ -35,6 +36,7 @@ public class ExportSessionService implements ExportSessionUseCase {
   private final SessionTranscriptPort sessionTranscriptPort;
   private final TranscriptRendererPort transcriptRendererPort;
   private final AnswerFilePort answerFilePort;
+  private final MemoryCatalog memoryCatalog;
   private final Clock clock;
   private final TurnApplicationMapper mapper;
 
@@ -45,6 +47,7 @@ public class ExportSessionService implements ExportSessionUseCase {
    * @param sessionTranscriptPort everything stored about the session
    * @param transcriptRendererPort turns the transcript into Markdown
    * @param answerFilePort writes the file
+   * @param memoryCatalog selects the memory of the session for {@code includeMemory}
    * @param clock source of the export time and the generated file name
    * @param mapper converts the outcome into the result
    */
@@ -53,12 +56,14 @@ public class ExportSessionService implements ExportSessionUseCase {
       SessionTranscriptPort sessionTranscriptPort,
       TranscriptRendererPort transcriptRendererPort,
       AnswerFilePort answerFilePort,
+      MemoryCatalog memoryCatalog,
       Clock clock,
       TurnApplicationMapper mapper) {
     this.sessionCatalogPort = sessionCatalogPort;
     this.sessionTranscriptPort = sessionTranscriptPort;
     this.transcriptRendererPort = transcriptRendererPort;
     this.answerFilePort = answerFilePort;
+    this.memoryCatalog = memoryCatalog;
     this.clock = clock;
     this.mapper = mapper;
   }
@@ -72,8 +77,10 @@ public class ExportSessionService implements ExportSessionUseCase {
     if (entries.stream().noneMatch(TranscriptEntry.Message.class::isInstance)) {
       throw new NothingToExportException(command.sessionId().toString());
     }
+    List<MemoryEntry> memory = command.includeMemory()
+        ? memoryCatalog.visible(session.workingDirectory()) : List.of();
     String markdown = transcriptRendererPort.render(
-        new SessionTranscript(session, entries, clock.instant()));
+        new SessionTranscript(session, entries, clock.instant(), memory));
     Path file = ExportFiles.target(answerFilePort, session.workingDirectory(), command.path(),
         "session", clock.instant());
     if (file != null) {

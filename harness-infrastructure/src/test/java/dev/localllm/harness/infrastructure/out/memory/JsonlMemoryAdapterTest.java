@@ -29,6 +29,7 @@ class JsonlMemoryAdapterTest {
 
   @TempDir
   private Path home;
+  private long entries;
 
   @Test
   void findAll_SavedEntries_RestoresThemInCreationOrder() {
@@ -136,7 +137,9 @@ class JsonlMemoryAdapterTest {
     return Files.readAllLines(file(), StandardCharsets.UTF_8);
   }
 
-  private static MemoryEntry entry(MemoryScope scope, Path project, String text) {
-    return new MemoryEntry(MemoryId.newId(), scope, project, text, CREATED, CREATED);
+  /** Each entry is a second younger than the previous one, so the order never depends on ids. */
+  private MemoryEntry entry(MemoryScope scope, Path project, String text) {
+    Instant created = CREATED.plusSeconds(entries++);
+    return new MemoryEntry(MemoryId.newId(), scope, project, text, created, created);
   }
 }

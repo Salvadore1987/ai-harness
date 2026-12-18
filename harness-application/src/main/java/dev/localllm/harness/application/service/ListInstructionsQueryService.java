@@ -5,6 +5,7 @@ import java.util.List;
 import dev.localllm.harness.application.dto.query.ListInstructionsCriteria;
 import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.port.in.ListInstructionsQuery;
 
@@ -31,6 +32,7 @@ public class ListInstructionsQueryService implements ListInstructionsQuery {
   @Override
   public List<InstructionFileResult> execute(ListInstructionsCriteria criteria) {
     return mapper.toInstructionFileResults(
-        systemPromptBuilder.build(PromptMode.CHAT, criteria.workingDirectory()).instructions());
+        systemPromptBuilder.build(
+            new PromptContext(PromptMode.CHAT, criteria.workingDirectory(), false)).instructions());
   }
 }

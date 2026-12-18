@@ -12,8 +12,8 @@ import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.model.ChatChunk;
-import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryScope;
@@ -120,8 +120,8 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(context.answerFiles.files()).isEmpty();
-    assertThat(context.terminal.plainText())
-        .contains("Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools]");
+    assertThat(context.terminal.plainText()).contains(
+        "Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools] [--memory]");
   }
 
   @Test
@@ -315,6 +315,76 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(context.terminal.plainText()).contains("Память пуста");
+  }
+
+  @Test
+  void dispatch_MemoryOff_SwitchesSessionAndStoresSwitchOfStoredSession() {
+    // Arrange
+    registerCurrent();
+
+    // Act
+    dispatcher.dispatch("/memory off", session);
+
+    // Assert
+    assertThat(session.isMemoryEnabled()).isFalse();
+    assertThat(context.sessionSettings.memoryEnabled(session.getSessionId())).contains(false);
+    assertThat(context.terminal.plainText()).contains("Память выключена для этой сессии");
+  }
+
+  @Test
+  void dispatch_MemoryOnInNewSession_SwitchesWithoutStoring() {
+    // Arrange
+    session.setMemoryEnabled(false);
+
+    // Act
+    dispatcher.dispatch("/memory on", session);
+
+    // Assert
+    assertThat(session.isMemoryEnabled()).isTrue();
+    assertThat(context.sessionSettings.writes()).isZero();
+    assertThat(context.terminal.plainText()).contains("Память включена для этой сессии");
+  }
+
+  @Test
+  void dispatch_MemoryWhenOff_SaysItIsOff() {
+    // Arrange
+    session.setMemoryEnabled(false);
+
+    // Act
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .contains("Память выключена для этой сессии (/memory on — включить)");
+  }
+
+  @Test
+  void dispatch_ExportWithMemory_AddsMemorySection() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), new ChatMessage(Role.USER, "Вопрос"));
+    dispatcher.dispatch("/remember Отвечай по-русски", session);
+
+    // Act
+    dispatcher.dispatch("/export chat.md --memory", session);
+
+    // Assert
+    assertThat(context.answerFiles.files().get(CliTestContext.CWD.resolve("chat.md")))
+        .contains("## Память\n\n- Отвечай по-русски _(общая, ");
+  }
+
+  @Test
+  void dispatch_ResumeSessionWithMemoryOff_RestoresSwitch() {
+    // Arrange
+    SessionInfo stored = register("Earlier work");
+    context.sessionSettings.saveMemoryEnabled(stored.sessionId(), false);
+
+    // Act
+    dispatcher.dispatch("/resume " + stored.sessionId(), session);
+
+    // Assert
+    assertThat(session.getSessionId()).isEqualTo(stored.sessionId());
+    assertThat(session.isMemoryEnabled()).isFalse();
   }
 
   @Test
@@ -564,7 +634,8 @@ class SlashCommandDispatcherTest {
     SessionInfo stored = register("Earlier work");
     SessionInfo current = register("Current work");
     session.resume(new SessionSummaryResult(current.sessionId(), current.title(),
-        current.provider(), current.model(), current.createdAt(), current.messageCount()));
+        current.provider(), current.model(), current.createdAt(), current.messageCount(),
+        null));
 
     // Act
     dispatcher.dispatch("/purge", session);

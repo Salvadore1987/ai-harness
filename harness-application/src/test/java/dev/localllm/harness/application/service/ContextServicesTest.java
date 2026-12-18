@@ -17,17 +17,19 @@ import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.CompactionOutcome;
-import dev.localllm.harness.application.model.InstructionScope;
-import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.InstructionScope;
+import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.PromptSectionKind;
@@ -40,6 +42,10 @@ import dev.localllm.harness.application.model.TurnStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ContextServicesTest {
+
+  private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
+  private final MemoryCatalog memoryCatalog =
+      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
 
   private static final Path CWD = Path.of("/work/project");
   private static final LlmProvider PROVIDER = LlmProvider.OLLAMA;
@@ -232,11 +238,12 @@ class ContextServicesTest {
     // Arrange
     seed("a".repeat(396));
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
-        new SystemPromptBuilder(new FakeInstructionsPort(), new PromptPolicy(8000)), mapper);
+        new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
+            new PromptPolicy(8000, 4000)), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL, true));
 
     // Assert
     assertThat(result).isEqualTo(new ContextUsageResult(103, 1000, 10,
@@ -247,11 +254,12 @@ class ContextServicesTest {
   void contextUsage_AgentWithEmptyHistory_HasNoHistoryTokens() {
     // Arrange
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
-        new SystemPromptBuilder(new FakeInstructionsPort(), new PromptPolicy(8000)), mapper);
+        new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
+            new PromptPolicy(8000, 4000)), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true));
 
     // Assert
     assertThat(result.sections()).last()
@@ -265,11 +273,12 @@ class ContextServicesTest {
     seed("a".repeat(396));
     FakeInstructionsPort instructions = new FakeInstructionsPort().withProject(CWD, "r".repeat(40));
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
-        new SystemPromptBuilder(instructions, new PromptPolicy(8000)), mapper);
+        new SystemPromptBuilder(instructions, memoryCatalog,
+            new PromptPolicy(8000, 4000)), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
-        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL));
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.AGENT, PROVIDER, MODEL, true));
 
     // Assert
     assertThat(result.sections()).extracting(ContextSectionResult::kind).containsExactly(

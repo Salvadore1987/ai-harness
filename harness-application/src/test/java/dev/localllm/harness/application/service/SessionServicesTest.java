@@ -12,7 +12,9 @@ import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.StartSessionCommand;
+import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
+import dev.localllm.harness.application.dto.result.MemoryToggleResult;
 import dev.localllm.harness.application.dto.result.PurgedSessionsResult;
 import dev.localllm.harness.application.dto.result.SessionResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
@@ -22,6 +24,7 @@ import dev.localllm.harness.application.exception.SessionNotFoundException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.SessionId;
@@ -37,10 +40,11 @@ class SessionServicesTest {
 
   private final TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
   private final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
+  private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
   private final ResumeSessionService resume = new ResumeSessionService(catalog,
       new FakeProviderCatalogPort(
           FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC_UNAVAILABLE),
-      mapper);
+      settings, mapper);
 
   @Test
   void startSession_Always_ReturnsNewTimeOrderedId() {
@@ -68,6 +72,60 @@ class SessionServicesTest {
 
     // Assert
     assertThat(result.sessionId()).isEqualTo(newer.sessionId()).isNotEqualTo(older.sessionId());
+  }
+
+  @Test
+  void resume_StoredMemorySwitch_ReturnsIt() {
+    // Arrange
+    SessionInfo stored = register(CWD, "no memory", "2026-10-29T10:00:00Z");
+    settings.saveMemoryEnabled(stored.sessionId(), true);
+    settings.saveMemoryEnabled(stored.sessionId(), false);
+
+    // Act
+    SessionSummaryResult result = resume.execute(new ResumeSessionCommand(CWD, ""));
+
+    // Assert
+    assertThat(result.memoryEnabled()).isFalse();
+  }
+
+  @Test
+  void resume_SessionWithoutMemorySwitch_ReturnsNoValue() {
+    // Arrange
+    register(CWD, "older format", "2026-10-29T10:00:00Z");
+
+    // Act
+    SessionSummaryResult result = resume.execute(new ResumeSessionCommand(CWD, ""));
+
+    // Assert
+    assertThat(result.memoryEnabled()).isNull();
+  }
+
+  @Test
+  void toggleMemory_StoredSession_StoresSwitch() {
+    // Arrange
+    SessionInfo stored = register(CWD, "stored", "2026-10-29T10:00:00Z");
+    ToggleMemoryService toggle = new ToggleMemoryService(catalog, settings, mapper);
+
+    // Act
+    MemoryToggleResult result =
+        toggle.execute(new ToggleMemoryCommand(stored.sessionId(), false));
+
+    // Assert
+    assertThat(result.enabled()).isFalse();
+    assertThat(settings.memoryEnabled(stored.sessionId())).contains(false);
+  }
+
+  @Test
+  void toggleMemory_SessionWithoutTurns_StoresNothing() {
+    // Arrange
+    ToggleMemoryService toggle = new ToggleMemoryService(catalog, settings, mapper);
+
+    // Act
+    MemoryToggleResult result = toggle.execute(new ToggleMemoryCommand(SessionId.newId(), true));
+
+    // Assert
+    assertThat(result.enabled()).isTrue();
+    assertThat(settings.writes()).isZero();
   }
 
   @Test
@@ -124,7 +182,7 @@ class SessionServicesTest {
     ResumeSessionService service = new ResumeSessionService(catalog,
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA,
             FakeProviderCatalogPort.ANTHROPIC),
-        mapper);
+        settings, mapper);
 
     // Act
     SessionSummaryResult result = service.execute(new ResumeSessionCommand(CWD, ""));

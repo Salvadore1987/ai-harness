@@ -14,11 +14,13 @@ import dev.localllm.harness.application.model.SessionId;
  * @param mode mode of the next turn, which decides the base prompt
  * @param provider provider of the model
  * @param model model whose context window is the budget
+ * @param memoryEnabled whether the long-term memory is in the system prompt
  */
 public record ContextUsageCriteria(
     SessionId sessionId,
     Path workingDirectory,
     PromptMode mode,
     LlmProvider provider,
-    String model) {
+    String model,
+    boolean memoryEnabled) {
 }

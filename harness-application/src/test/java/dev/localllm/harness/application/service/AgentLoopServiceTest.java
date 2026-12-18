@@ -18,10 +18,13 @@ import dev.localllm.harness.application.exception.AgentLimitExceededException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -30,8 +33,8 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.LlmProvider;
-import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -60,16 +63,20 @@ class AgentLoopServiceTest {
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   private final TurnCancellation cancellation = new TurnCancellation();
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
+  private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
+  private final MemoryCatalog memoryCatalog =
+      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
   private AgentLoopService service;
 
   @BeforeEach
   void setUp() {
     ContextMeter meter = new ContextMeter(budget, CONTEXT);
     service = new AgentLoopService(conversation,
-        new SessionRegistrar(catalog, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel, tools,
+        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel, tools,
         output, new ConversationCompactor(conversation, chatModel, meter),
-        new SystemPromptBuilder(instructions, new PromptPolicy(8000)), cancellation, AGENT,
-        mapper);
+        new SystemPromptBuilder(instructions, memoryCatalog, new PromptPolicy(8000, 4000)),
+        cancellation, AGENT, mapper);
   }
 
   @Test
@@ -376,6 +383,6 @@ class AgentLoopServiceTest {
   }
 
   private RunAgentTurnCommand command(String text) {
-    return new RunAgentTurnCommand(sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, true);
+    return new RunAgentTurnCommand(sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, true, true);
   }
 }

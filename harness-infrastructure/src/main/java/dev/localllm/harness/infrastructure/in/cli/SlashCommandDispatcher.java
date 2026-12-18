@@ -34,7 +34,7 @@ public class SlashCommandDispatcher {
       /context              сколько контекста занято
       /save [файл]          сохранить последний ответ в файл дословно, без перегенерации
       /export [файл]        вся сессия в markdown; --thinking — с размышлениями,
-                            --no-tools — без вызовов инструментов
+                            --no-tools — без вызовов инструментов, --memory — с памятью
       /provider [имя]       ollama или anthropic, в новой сессии; без имени — список
       /model [имя]          сменить модель провайдера; без имени — список установленных
       /list [префикс]       модели текущего провайдера
@@ -47,6 +47,7 @@ public class SlashCommandDispatcher {
       /init status          какие правила INIT.md действуют: ~/.harness/INIT.md и проекта
       /init --global        где лежат общие правила для всех сессий
       /memory               долговременная память: общая и этого проекта
+      /memory on|off        память в промпте этой сессии: включить или выключить
       /memory export [файл] память в markdown
       /remember [--project] <текст>
                             запомнить факт: общий или, с --project, для этого проекта

@@ -9,6 +9,7 @@ import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptSection;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
@@ -49,9 +50,11 @@ public class GetContextUsageQueryService implements GetContextUsageQuery {
 
   @Override
   public ContextUsageResult execute(ContextUsageCriteria criteria) {
-    SystemPrompt prompt = systemPromptBuilder.build(criteria.mode(), criteria.workingDirectory());
-    List<ChatMessage> messages = systemPromptBuilder.requestMessages(criteria.mode(),
-        criteria.workingDirectory(), conversationPort.history(criteria.sessionId()));
+    PromptContext context = new PromptContext(
+        criteria.mode(), criteria.workingDirectory(), criteria.memoryEnabled());
+    SystemPrompt prompt = systemPromptBuilder.build(context);
+    List<ChatMessage> messages = systemPromptBuilder.requestMessages(
+        context, conversationPort.history(criteria.sessionId()));
     ContextUsage usage = contextMeter.measure(messages, criteria.provider(), criteria.model());
     List<ContextSectionResult> sections = new ArrayList<>();
     int promptTokens = 0;

@@ -9,6 +9,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
@@ -65,8 +66,9 @@ public class SendMessageService implements SendMessageUseCase {
   @Override
   public TurnResult execute(SendMessageCommand command) {
     ChatMessage userMessage = new ChatMessage(Role.USER, command.text());
-    List<ChatMessage> messages = systemPromptBuilder.requestMessages(PromptMode.CHAT,
-        command.workingDirectory(), conversationPort.history(command.sessionId()));
+    List<ChatMessage> messages = systemPromptBuilder.requestMessages(
+        new PromptContext(PromptMode.CHAT, command.workingDirectory(), command.memoryEnabled()),
+        conversationPort.history(command.sessionId()));
     messages.add(userMessage);
     ChatRequest request = new ChatRequest(
         command.provider(), command.model(), messages, command.thinkingEnabled());
@@ -75,7 +77,7 @@ public class SendMessageService implements SendMessageUseCase {
     ChatCompletion completion = chatModelPort.stream(request, chunk -> present(chunk, thinking));
 
     sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
-        command.provider(), command.model(), command.text());
+        command.provider(), command.model(), command.text(), command.memoryEnabled());
     conversationPort.append(command.sessionId(), userMessage);
     conversationPort.append(command.sessionId(), ChatMessage.assistant(
         completion.historyContent(), List.of(), completion.providerState()));

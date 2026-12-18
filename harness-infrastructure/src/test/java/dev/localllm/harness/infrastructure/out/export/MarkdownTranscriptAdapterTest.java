@@ -14,6 +14,9 @@ import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -96,6 +99,36 @@ class MarkdownTranscriptAdapterTest {
     assertThat(markdown).contains("- `read_file(a)` → 11 строк");
   }
 
+  @Test
+  void render_WithMemory_EndsWithMemorySection() {
+    // Arrange
+    MemoryEntry global = new MemoryEntry(
+        new MemoryId(UUID.fromString("01940000-0000-7000-8000-0000000000aa")),
+        MemoryScope.GLOBAL, null, "Пишу на Java", STARTED, STARTED);
+    MemoryEntry project = new MemoryEntry(
+        new MemoryId(UUID.fromString("01940000-0000-7000-8000-0000000000bb")),
+        MemoryScope.PROJECT, Path.of("/work/app"), "Сборка:\n./gradlew build", STARTED, STARTED);
+    SessionTranscript base = transcript("Вопрос", List.of(
+        message(new ChatMessage(Role.USER, "Вопрос")),
+        message(new ChatMessage(Role.ASSISTANT, "Ответ"))));
+    SessionTranscript transcript = new SessionTranscript(
+        base.session(), base.entries(), EXPORTED, List.of(global, project));
+
+    // Act
+    String markdown = adapter.render(transcript);
+
+    // Assert
+    assertThat(markdown).endsWith("""
+        Ответ
+
+        ## Память
+
+        - Пишу на Java _(общая, 000000aa)_
+        - Сборка:
+          ./gradlew build _(проекта, 000000bb)_
+        """);
+  }
+
   private static TranscriptEntry message(ChatMessage message) {
     return new TranscriptEntry.Message(message);
   }
@@ -103,7 +136,7 @@ class MarkdownTranscriptAdapterTest {
   private static SessionTranscript transcript(String title, List<TranscriptEntry> entries) {
     SessionInfo session = new SessionInfo(SESSION_ID, Path.of("/work/app"), LlmProvider.OLLAMA,
         "qwen3.5:27b", title, STARTED, entries.size());
-    return new SessionTranscript(session, entries, EXPORTED);
+    return new SessionTranscript(session, entries, EXPORTED, List.of());
   }
 
   private static String golden(String resource) throws IOException {
