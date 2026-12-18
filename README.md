@@ -422,3 +422,4 @@ npm run dist   # dmg с бинарником harness внутри: harness-deskt
 - [Запуск бинарника](docs/run.md)
 - [Использование](docs/usage.md)
 - [Desktop-приложение](docs/desktop.md)
+- [Руководства в PDF](docs/manuals/README.md): Harness Desktop и CLI (INIT.md, память, skills, MCP)
