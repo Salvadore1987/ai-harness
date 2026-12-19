@@ -1,0 +1,5 @@
+{"type": "user", "message": {"role": "user", "content": "Count from 1 to 400, one number per line, no other text."}}
+{"type": "control_request", "request_id": "req-1", "request": {"subtype": "interrupt"}}
+{"type": "user", "message": {"role": "user", "content": "Call the slow tool with seconds=8, then say done."}}
+{"type": "control_request", "request_id": "req-2", "request": {"subtype": "interrupt"}}
+{"type": "user", "message": {"role": "user", "content": "In one line: the last number you wrote in the counting task, and did the slow tool finish?"}}

@@ -36,13 +36,15 @@ harness (JVM / native)                               claude -p (дочерний
 └──────────────────────────────────────┘
 ```
 
-Команда запуска (флаги сверены с документацией Claude Code, кроме отмеченных в шаге 2):
+Команда запуска (проверена в spike, шаг 2; подробности — ADR-013, п. 2):
 
 ```text
 claude -p --input-format stream-json --output-format stream-json --verbose
-  --include-partial-messages --tools "" --strict-mcp-config --mcp-config <json>
-  --allowedTools "mcp__harness__*" --permission-mode dontAsk
-  --system-prompt-file <файл> --model <модель> [--effort <уровень>] [--resume <session_id>]
+  --include-partial-messages --tools "" --setting-sources ""
+  --settings '{"showThinkingSummaries":true}'
+  --strict-mcp-config --mcp-config <файл> --allowedTools "mcp__harness__*"
+  --permission-mode dontAsk --system-prompt-file <файл> --model <модель> [--effort <уровень>]
+  (--session-id <uuid> | --resume <session_id>)
 ```
 
 ## Решения
@@ -52,19 +54,19 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 | Место в архитектуре | Новый вид провайдера `CLAUDE_CODE` в модуле `harness-adapter:claudecode`. Кроме чата, вид объявляет способность `drivesAgentLoop`: агентный ход целиком отдаётся новому порту ядра `AgentEnginePort`, а не `ToolLoop` | `LlmProviderAdapters.stream` — один вызов модели, а Claude Code делает весь ход сам: tool_use наружу не отдаёт, инструменты вызывает через MCP |
 | Инструменты | Встроенные инструменты Claude Code выключены (`--tools ""`), MCP-серверы из `~/.claude.json` и `.mcp.json` не загружаются (`--strict-mcp-config`). Единственный сервер — `harness`, он отдаёт `ToolExecutorPort.available()` (встроенные инструменты harness и инструменты MCP-серверов пользователя) | Те же инструменты, что с Ollama и Claude API; поведение одно во всех провайдерах |
 | Транспорт MCP | Streamable HTTP внутри процесса harness на `127.0.0.1`, случайный порт, случайный Bearer-токен на каждый запуск `claude` | Инструменты исполняются в процессе harness: сессия, рабочий каталог, память и лента событий доступны напрямую. stdio-сервер был бы отдельным процессом без контекста сессии |
-| Реализация MCP-сервера | Выбирается в spike (шаг 2): MCP Java SDK (`io.modelcontextprotocol.sdk`, уже есть через Spring AI MCP client) поверх лёгкого HTTP-сервера vs Spring AI MCP server на встроенном веб-сервере. Критерии: работа в native image, размер образа, время старта | Harness сейчас не веб-приложение; встроенный Tomcat может заметно увеличить образ |
+| Реализация MCP-сервера | Stateless-сервер MCP Java SDK и свой транспорт на `com.sun.net.httpserver` из JDK; транспорт сам обрабатывает `notifications/cancelled` | Spike: без метаданных работает в native, образ почти не растёт; Tomcat — +12,8 МБ к варианту на JDK и падает в native без своих метаданных |
 | Разрешения | `--permission-mode dontAsk` + `--allowedTools "mcp__harness__*"`: Claude Code вызывает только инструменты harness и ни о чём не спрашивает | Сейчас harness выполняет инструменты без подтверждения при любом провайдере; модель разрешений Claude Code не нужна. Если в harness появятся подтверждения — подключить `--permission-prompt-tool` |
 | Режим CHAT | Без MCP-сервера, `--tools ""`, `--max-turns 1` | Чат без инструментов, как у других провайдеров |
 | Системный промпт | `--system-prompt-file` с промптом `SystemPromptBuilder` harness (INIT.md, память, skills, правила проекта) | Одинаковый контекст во всех провайдерах; CLAUDE.md и skills самого Claude Code не подмешиваются |
-| Изоляция от настроек Claude Code | Режим «API-ключ»: `--bare` (без CLAUDE.md, хуков, skills, плагинов, авто-обнаружения MCP). Режим «подписка»: `--bare` не работает с OAuth-входом, поэтому изоляция флагами `--strict-mcp-config`, `--tools ""`, `--system-prompt-file`, `--setting-sources` (что именно отключает `--setting-sources` — проверяет spike) | Документация: bare-режим не читает OAuth-вход подписки |
+| Изоляция от настроек Claude Code | В обоих режимах авторизации `--setting-sources ""`, `--strict-mcp-config`, `--tools ""`, `--system-prompt-file`; без `--bare` и `--safe-mode` | Spike: без `--setting-sources ""` в ход попадают глобальный CLAUDE.md и хуки плагинов пользователя; `--bare` не читает OAuth-вход, `--safe-mode` отключает `--mcp-config`. Окружение и email аккаунта Claude Code добавляет всегда |
 | Авторизация | Настройка экземпляра `auth`: `subscription` (вход через `claude /login`, переменная `ANTHROPIC_API_KEY` удаляется из окружения дочернего процесса) или `api-key` (ключ из хранилища секретов harness передаётся в `ANTHROPIC_API_KEY` процесса) | В окружении `ANTHROPIC_API_KEY` важнее входа по подписке; без явного выбора легко платить не тем способом |
 | Лицензия | Подписку можно использовать только при личном использовании своего неизменённого `claude`. Для распространения harness другим людям — только режим `api-key`. Это пишется в ADR, `usage.md` и подсказке в UI | Условия Anthropic (legal-and-compliance): сторонние продукты не предлагают вход Claude.ai и не ходят через подписки пользователей |
-| Жизненный цикл процесса | Один долгоживущий процесс `claude` на сессию harness (`--input-format stream-json`): следующее сообщение — после события `result`. После перезапуска harness или смены модели — новый процесс с `--resume <session_id>` | Не тратить время на старт и подключение MCP каждый ход |
-| Отмена хода | `SIGINT` процессу (`kill -INT <pid>`): Claude Code завершает ход и сохраняет сессию. `Process.destroy()` (SIGTERM) — только при закрытии сессии | Документация: SIGINT прерывает ход без потери сессии, SIGTERM — нет. В Java нет API для SIGINT, нужен `kill` |
+| Жизненный цикл процесса | Один долгоживущий процесс `claude` на сессию harness (`--input-format stream-json`): следующее сообщение — после события `result`. Новая сессия — `--session-id <uuid>` от harness; после перезапуска harness или смены модели — новый процесс с `--resume <session_id>` | Не тратить время на старт и подключение MCP каждый ход |
+| Отмена хода | Управляющий запрос `{"type":"control_request","request":{"subtype":"interrupt"}}` в stdin: ход завершается `result` с `error_during_execution`, процесс жив. `Process.destroy()` — только при закрытии сессии | Spike: после SIGINT процесс завершается, а `interrupt` прерывает и текст, и вызов инструмента без потери процесса |
 | История | Историю модели ведёт Claude Code (`~/.claude/projects/...`); harness хранит в своей JSONL ленту событий для отображения и экспорта, а `session_id` Claude Code — в `ProviderState` | Ход Claude Code нельзя восстановить из истории harness |
-| Компакция и контекст | `/compact` для этого вида — ошибка «контекстом управляет Claude Code» (или проброс `/compact`, если spike подтвердит, что stream-json его принимает). `/context` — по `usage` и `modelUsage` из `result`; окно модели — из конфигурации экземпляра | Claude Code сам сжимает контекст |
+| Компакция и контекст | `/compact` пробрасывается в Claude Code (`system/compact_boundary`). `/context` — по `usage` и `modelUsage` из `result`, окно — `modelUsage.<модель>.contextWindow`; окно из конфигурации экземпляра — запасное | Spike: stream-json принимает `/compact`, `result` отдаёт окно модели |
 | Модели | Фиксированный список алиасов (`opus`, `sonnet`, `haiku`, `opus[1m]`, `sonnet[1m]`) плюс полные id, которые пользователь вписал в конфигурацию; `--effort` из настроек | У CLI нет API списка моделей |
-| Ошибки | Сначала `is_error` у `result` (ошибка API приходит с `subtype: "success"`), затем `subtype` (`error_max_turns`, `error_during_execution`, …); `system/api_retry` → сообщение «повтор N из M»; `mcp_servers` из события `init` проверяется: сервер `harness` не подключился → ход не начинается | Иначе ошибки авторизации и лимитов выглядят как пустой ответ |
+| Ошибки | Сначала `is_error` у `result` (ошибка API приходит с `subtype: "success"`), затем `subtype` (`error_max_turns`, `error_during_execution`, …); `system/api_retry` → сообщение «повтор N из M»; до первого сообщения — управляющий запрос `mcp_status`: сервер `harness` не подключился → ход не начинается | Иначе ошибки авторизации и лимитов выглядят как пустой ответ; `system/init` приходит только после сообщения, и без сервера Claude Code всё равно выполняет ход |
 | Поиск `claude` | Путь из конфигурации экземпляра или `PATH` login-shell (как `login-env.ts` в desktop); проверка версии `claude --version` при добавлении провайдера | Desktop запускается не из терминала и не видит `PATH` shell |
 
 ## Вне рамок
@@ -81,7 +83,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    жив процесс `claude`), лицензионное ограничение режима подписки.
    *Итог:* [ADR-013](adr/ADR-013-claude-code-agent-engine.md) в статусе «предложено» (номер 012
    занят ADR про RAG); принимается после spike, его итоги — в раздел «Итог spike».
-2. **Spike.** Временный раннер, ничего в основном коде:
+2. ✅ **Spike.** Временный раннер, ничего в основном коде:
    - запустить `claude` с командой выше против временного MCP-сервера и снять реальные события
      stream-json в fixtures: `system/init`, `stream_event` (текст и thinking), `assistant` с
      `tool_use` для MCP-инструмента, `user` с `tool_result`, `result`; несколько ходов в одном
@@ -92,6 +94,14 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    - выбрать реализацию MCP-сервера (см. таблицу) и проверить её в native image: размер
      образа, старт `--version`, запуск дочернего процесса и `kill -INT`.
    Итог — в ADR-013, fixtures — в тестовые ресурсы модуля.
+   *Итог:* [ADR-013](adr/ADR-013-claude-code-agent-engine.md) принят, раздел «Итог spike»;
+   fixtures — `harness-adapter/claudecode/src/test/resources/claude-code/`. Решения уточнены:
+   `--setting-sources ""` обязателен (иначе в ход попадают глобальный CLAUDE.md и хуки
+   плагинов), отмена — `control_request` `interrupt` вместо SIGINT (после SIGINT процесс
+   завершается), `/compact` пробрасывается, сервер `harness` проверяется запросом `mcp_status`,
+   thinking — через `showThinkingSummaries`. MCP-сервер — MCP Java SDK на
+   `com.sun.net.httpserver`: образ +0,5 МБ, старт не изменился; Tomcat — +12,8 МБ к нему и
+   не работает в native без своих метаданных.
 3. **Ядро: движок агента.** `ProviderKind.CLAUDE_CODE`; `ProviderCapabilities.drivesAgentLoop`;
    порт `AgentEnginePort` (`runTurn(AgentEngineRequest, ToolGateway, TurnOutputPort)` →
    `TurnResult`, `cancel`, `close(sessionId)`); `ToolGateway` — узкий интерфейс над
@@ -102,15 +112,16 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 4. **MCP-сервер harness.** `infrastructure/out/mcpserver/HarnessMcpServer`: Streamable HTTP на
    `127.0.0.1:0`, проверка Bearer-токена, список инструментов из `ToolExecutorPort.available()`
    (имена и JSON Schema через MapStruct из `ToolSpec`), вызов → `ToolGateway` в контексте
-   сессии и рабочего каталога хода. Сервер поднимается на запуск движка и закрывается с ним.
-   Тесты MCP-клиентом Spring AI: список, вызов, ошибка инструмента, неверный токен → 401,
-   обращение не с loopback невозможно.
+   сессии и рабочего каталога хода; `notifications/cancelled` прерывает идущий вызов. Сервер
+   поднимается на запуск движка и закрывается с ним. Тесты MCP-клиентом Spring AI: список,
+   вызов, ошибка инструмента, отмена, неверный токен → 401, чужой `Host` или `Origin` → 403.
 5. **Модуль `harness-adapter:claudecode`: процесс и протокол.** `ClaudeCodeProcess` (сборка
    команды, окружение по режиму авторизации, временный файл системного промпта с правами
    `0600`, чтение stdout отдельным потоком, stderr в `harness.log`), `StreamJsonReader` и DTO
    событий (Jackson, MapStruct в модель ядра), `ClaudeCodeEngine` (реализация
-   `AgentEnginePort`: один процесс на сессию, очередь ходов, `result` → `TurnResult`, `SIGINT`
-   на отмену, `--resume` после перезапуска). Тесты на fixtures из шага 2 и на поддельном
+   `AgentEnginePort`: один процесс на сессию, очередь ходов, `result` → `TurnResult`,
+   `control_request` `interrupt` на отмену, `mcp_status` до первого хода, `--resume` после
+   перезапуска). Тесты на fixtures из шага 2 и на поддельном
    исполняемом файле `claude` (скрипт, который проигрывает fixtures).
 6. **Фабрика и настройки экземпляра.** `ClaudeCodeFactory` для реестра из
    custom-providers-plan: определение экземпляра — путь к `claude`, `auth`

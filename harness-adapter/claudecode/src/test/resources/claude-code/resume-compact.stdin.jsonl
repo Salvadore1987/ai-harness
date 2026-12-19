@@ -1,0 +1,3 @@
+{"type": "user", "message": {"role": "user", "content": "In one line: what was the last number you wrote in the counting task?"}}
+{"type": "user", "message": {"role": "user", "content": "/compact"}}
+{"type": "user", "message": {"role": "user", "content": "In one line: which tools did you call earlier in this conversation?"}}

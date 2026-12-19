@@ -1,0 +1,3 @@
+{"type": "user", "message": {"role": "user", "content": "Call the echo tool with text 'alpha', then tell me exactly what it returned."}}
+{"type": "user", "message": {"role": "user", "content": "Call the fail tool once and tell me the error in one line."}}
+{"type": "user", "message": {"role": "user", "content": "Without tools: is 1009 prime? Check divisors carefully, then answer in one line."}}
