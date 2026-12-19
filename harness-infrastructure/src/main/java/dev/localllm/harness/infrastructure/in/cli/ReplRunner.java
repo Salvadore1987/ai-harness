@@ -140,6 +140,7 @@ public class ReplRunner {
   private Completer completer(SessionState session) {
     return new AggregateCompleter(
         new SlashCommandCompleter(() -> dispatcher.completions(session)),
+        new SlashArgumentCompleter(command -> dispatcher.argumentCompletions(session, command)),
         new FileMentionCompleter(session.getWorkingDirectory()));
   }
 

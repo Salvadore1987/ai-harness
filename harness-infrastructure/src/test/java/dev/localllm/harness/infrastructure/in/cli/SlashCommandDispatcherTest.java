@@ -845,6 +845,33 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
+  void dispatch_Providers_PrintsConfigurationsWithMaskedKeysMarkingActive() {
+    // Arrange
+    context.definitions.add(ProviderCliFixtures.ollama());
+    context.definitions.add(ProviderCliFixtures.work());
+
+    // Act
+    dispatcher.dispatch("/providers", session);
+
+    // Assert
+    assertThat(context.terminal.plainText())
+        .containsPattern("\\* +ollama +ollama +qwen3\\.5:27b +— +окружение +доступен")
+        .containsPattern("work-deepseek +openai +deepseek-v4-pro +••••1234 +сохранён +недоступен")
+        .contains("harness providers add");
+  }
+
+  @Test
+  void argumentCompletions_ForProvider_OffersTheProviderIds() {
+    // Act
+    List<String> ids = dispatcher.argumentCompletions(session, "/provider");
+    List<String> none = dispatcher.argumentCompletions(session, "/model");
+
+    // Assert
+    assertThat(ids).containsExactly("ollama", "anthropic");
+    assertThat(none).isEmpty();
+  }
+
+  @Test
   void dispatch_ProviderAnthropic_StartsNewSessionWithItsDefaultModel() {
     // Arrange
     CliTestContext anthropicContext = new CliTestContext(

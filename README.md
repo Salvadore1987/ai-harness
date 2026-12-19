@@ -58,6 +58,8 @@ harness --provider anthropic                         # REPL с Claude (нуже�
 harness list                                         # модели провайдера по умолчанию
 harness list --provider anthropic                    # модели Claude
 harness ps                                           # модели, загруженные в память Ollama
+harness providers                                    # настроенные провайдеры
+harness providers add                                # добавить провайдера по шаблону
 ```
 
 ### Опции
@@ -94,7 +96,8 @@ harness ps                                           # модели, загру�
 | `/context` | Сколько контекста занято |
 | `/save [файл]` | Сохранить последний ответ в файл |
 | `/export [файл] [--thinking] [--no-tools] [--memory]` | Вся сессия в Markdown |
-| `/provider [имя]` | Сменить провайдера (`ollama`, `anthropic`) в новой сессии; без имени — список провайдеров |
+| `/provider [id]` | Сменить провайдера в новой сессии (Tab дополняет id); без id — список провайдеров |
+| `/providers` | Настроенные провайдеры: вид, модель, конец ключа, источник, доступность |
 | `/model [имя]` | Сменить модель активного провайдера; без имени — список |
 | `/list [префикс]` | Модели активного провайдера; у загруженных в Ollama — PID процесса |
 | `/ps [префикс]` | Модели, загруженные в память Ollama (только Ollama) |
@@ -155,6 +158,25 @@ harness ps                                           # модели, загру�
 
 Все, кроме Claude, работают через Chat Completions. Модели, которые вызывают инструменты только
 через Responses API OpenAI, в шаблоны не включены.
+
+Провайдеры настраиваются командами `harness providers`:
+
+```bash
+harness providers add                                 # спросит шаблон, id, ключ (ввод без эха)
+harness providers add --preset deepseek               # id по умолчанию — имя шаблона
+harness providers add work --preset openai-compatible --base-url http://vllm:8000/v1 \
+    --model qwen --context qwen=131072 --no-key       # свой сервер без ключа
+cat key.txt | harness providers add --preset openai --api-key-stdin
+harness providers list                                # id, вид, модель, ключ ••••1234, источник
+harness providers edit work --model deepseek-flash    # остальные значения не меняются
+harness providers edit work --set-key                 # новый ключ, ввод без эха
+harness providers test work                           # список моделей и короткий ответ
+harness providers remove work                         # спросит подтверждение; -y — без него
+```
+
+Ключ в аргументах не принимается: он попал бы в историю shell и в список процессов. Провайдеров
+окружения (`ollama`, `anthropic` из `ANTHROPIC_API_KEY`) команды не меняют; сохранённый
+провайдер с тем же id заменяет провайдера окружения. Стартовый провайдер удалить нельзя.
 
 ## Сессии
 

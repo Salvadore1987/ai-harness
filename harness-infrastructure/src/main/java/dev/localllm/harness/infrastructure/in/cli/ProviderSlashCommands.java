@@ -12,9 +12,11 @@ import org.springframework.stereotype.Component;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.port.in.ListProviderDefinitionsQuery;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
+import dev.localllm.harness.infrastructure.in.cli.mapper.ProviderCliMapper;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
@@ -27,6 +29,9 @@ public class ProviderSlashCommands {
   private static final String ROW = "%s%-10s %-11s %s%n";
 
   private final ListProvidersQuery listProvidersQuery;
+  private final ListProviderDefinitionsQuery definitionsQuery;
+  private final ProviderTablePrinter tablePrinter;
+  private final ProviderCliMapper providerMapper;
   private final SwitchProviderUseCase switchProviderUseCase;
   private final StartSessionUseCase startSessionUseCase;
   private final ModelSlashCommands modelCommands;
@@ -37,6 +42,9 @@ public class ProviderSlashCommands {
    * Creates the command.
    *
    * @param listProvidersQuery lists the providers for {@code /provider}
+   * @param definitionsQuery lists the configurations for {@code /providers}
+   * @param tablePrinter prints the table of {@code /providers}
+   * @param providerMapper builds the query of the configurations
    * @param switchProviderUseCase validates the provider for {@code /provider <name>}
    * @param startSessionUseCase starts the session of the new provider
    * @param modelCommands validates the default model of the new provider
@@ -45,12 +53,18 @@ public class ProviderSlashCommands {
    */
   public ProviderSlashCommands(
       ListProvidersQuery listProvidersQuery,
+      ListProviderDefinitionsQuery definitionsQuery,
+      ProviderTablePrinter tablePrinter,
+      ProviderCliMapper providerMapper,
       SwitchProviderUseCase switchProviderUseCase,
       StartSessionUseCase startSessionUseCase,
       ModelSlashCommands modelCommands,
       ReplCliMapper mapper,
       Terminal terminal) {
     this.listProvidersQuery = listProvidersQuery;
+    this.definitionsQuery = definitionsQuery;
+    this.tablePrinter = tablePrinter;
+    this.providerMapper = providerMapper;
     this.switchProviderUseCase = switchProviderUseCase;
     this.startSessionUseCase = startSessionUseCase;
     this.modelCommands = modelCommands;
@@ -92,6 +106,33 @@ public class ProviderSlashCommands {
     println("Провайдер: " + selected.provider()
         + ". Новая сессия; предыдущую можно продолжить через /resume");
     modelCommands.applySessionModel(session);
+  }
+
+  /**
+   * {@code /providers}: the configured providers with their protocol, model, key, source and
+   * availability.
+   *
+   * @param session CLI state with the active provider
+   */
+  public void providers(SessionState session) {
+    PrintWriter writer = terminal.writer();
+    tablePrinter.print(writer, definitionsQuery.execute(providerMapper.toAllDefinitionsCriteria()),
+        listProvidersQuery.execute(mapper.toListProvidersCriteria(session)),
+        session.getProvider());
+    writer.println("Сменить: /provider <id>. Добавить и изменить: harness providers add|edit");
+    writer.flush();
+  }
+
+  /**
+   * Ids of the providers, to complete {@code /provider <id>}.
+   *
+   * @param session CLI state
+   * @return provider ids
+   */
+  public List<String> completions(SessionState session) {
+    return listProvidersQuery.execute(mapper.toListProvidersCriteria(session)).stream()
+        .map(provider -> provider.provider().value())
+        .toList();
   }
 
   private void list(SessionState session) {

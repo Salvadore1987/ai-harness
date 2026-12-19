@@ -307,10 +307,24 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    С реальным ключом проверен только Claude (`AnthropicLiveIT`, 4 зелёных); остальные шаблоны —
    WireMock-тестами поведения их API. `clean check` — 902 теста, native smoke — 12 из 12.
 
-9. **CLI.** Подкоманды `harness providers list|add|edit|remove|test` (picocli): `add` спрашивает
+9. ✅ **CLI.** Подкоманды `harness providers list|add|edit|remove|test` (picocli): `add` спрашивает
    шаблон, ключ — скрытым вводом JLine, или `--api-key-stdin`; ключ в аргументах не
    принимается. REPL: `/providers` (таблица: id, вид, модель, ключ `••••1234`, источник,
    доступность), `/provider <id>`; автодополнение id. Обработчики ошибок в `in/cli/handlers/`.
+
+   *Итог и отличия от плана:* `harness providers` без подкоманды показывает список;
+   `list|add|edit|remove|test` — бины picocli, вложенные через `HarnessSubcommand.subcommands()`,
+   общие опции — mixin `ProviderOptions` (`--name`, `--base-url`, `--model`,
+   `--context MODEL=TOKENS`, `--reasoning MODEL`, `--header`, `--remove-header`,
+   `--fallback-context-length`, `--api-key-stdin`). `add` без `--preset` на терминале
+   показывает пронумерованные шаблоны и спрашивает номер или имя, затем id, адрес и модель, если
+   шаблон их не задаёт, и ключ — JLine без эха (не маской), со ссылкой на страницу ключей; без
+   терминала печатает шаблоны и требует `--preset`. Ключ меняет `edit --set-key` или
+   `--api-key-stdin`. `remove` спрашивает подтверждение (`-y` — без него) и не удаляет стартовый
+   провайдер. `test` проверяет конфигурацию с сохранённым ключом; провайдеру окружения берётся
+   шаблон его вида. REPL: `/providers` (та же таблица, ключ `••••1234`), Tab дополняет id в
+   `/provider`. Обработчики: `ProviderConfigErrorHandler`, `ProviderConnectionErrorHandler`,
+   `InputErrorHandler`. Native smoke проверяет `add → list → test → remove` с ключом через stdin.
 10. **RPC.** Методы `provider.definitions.list`, `provider.presets.list`, `provider.save`,
     `provider.delete`, `provider.test`; уведомление `provider.changed`. DTO в `in/rpc/dto/`
     (ключ только во входном `provider.save`, в ответах — `hasKey`, `keyHint`), мапперы

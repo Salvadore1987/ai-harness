@@ -268,6 +268,38 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void providersCommands_AddListTestRemove_StoreTheKeyOutsideTheConfiguration()
+      throws IOException {
+    // Arrange: a DeepSeek preset pointed at the stub, the key passed through stdin
+    ollama.stubFor(get("/v1/models").willReturn(okJson("{\"object\":\"list\",\"data\":["
+        + "{\"id\":\"deepseek-v4-pro\",\"object\":\"model\",\"context_window\":1048576}]}")));
+    ollama.stubFor(post("/v1/chat/completions").willReturn(sse(
+        openAiChunk("{\"reasoning_content\":\"short\"}", null)
+            + openAiChunk("{\"content\":\"OK\"}", "stop") + OPENAI_USAGE
+            + "data: [DONE]\n\n")));
+    Map<String, String> env = Map.of("HARNESS_MASTER_KEY_STORE", "file");
+
+    // Act
+    Result added = run(List.of("providers", "add", "work", "--preset", "deepseek",
+        "--base-url", ollama.baseUrl() + "/v1", "--api-key-stdin"), "sk-smoke-1234\n", env);
+    Result listed = run(List.of("providers", "list"), "", env);
+    Result tested = run(List.of("providers", "test", "work"), "", env);
+    Result removed = run(List.of("providers", "remove", "work", "--yes"), "", env);
+
+    // Assert
+    assertThat(added.exitCode()).as(added.stderr()).isZero();
+    assertThat(added.stdout()).contains("Провайдер work добавлен").doesNotContain("sk-smoke");
+    assertThat(listed.stdout()).containsPattern("work +openai +deepseek-v4-pro +••••1234");
+    assertThat(tested.exitCode()).as(tested.stdout()).isZero();
+    assertThat(tested.stdout()).contains("Провайдер work работает: моделей 1");
+    ollama.verify(postRequestedFor(urlEqualTo("/v1/chat/completions"))
+        .withHeader("Authorization", equalTo("Bearer sk-smoke-1234")));
+    assertThat(removed.stdout()).contains("Провайдер work удалён");
+    assertThat(Files.readString(home.resolve("providers.json"), StandardCharsets.UTF_8))
+        .doesNotContain("sk-smoke", "\"work\"");
+  }
+
+  @Test
   void printMode_AgentTurnInTextJsonMode_ReadsTheToolBlock() {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("text-json")

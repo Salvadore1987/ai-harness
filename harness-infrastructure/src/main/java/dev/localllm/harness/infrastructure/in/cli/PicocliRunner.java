@@ -47,7 +47,11 @@ public class PicocliRunner implements CommandLineRunner, ExitCodeGenerator {
   @Override
   public void run(String... args) {
     CommandLine commandLine = new CommandLine(command);
-    subcommands.forEach(commandLine::addSubcommand);
+    for (HarnessSubcommand subcommand : subcommands) {
+      CommandLine nested = new CommandLine(subcommand);
+      subcommand.subcommands().forEach(nested::addSubcommand);
+      commandLine.addSubcommand(nested);
+    }
     exitCode = commandLine
         .setExecutionExceptionHandler(exceptionHandler)
         .execute(args);
