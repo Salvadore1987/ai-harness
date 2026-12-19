@@ -109,8 +109,9 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 
 - `--tools ""` выключает все встроенные инструменты Claude Code;
 - `--strict-mcp-config` не даёт загрузить MCP-серверы из `~/.claude.json` и `.mcp.json`;
-- единственный MCP-сервер — `harness`; он отдаёт `ToolExecutorPort.available()`: встроенные
-  инструменты harness и инструменты MCP-серверов, которые пользователь подключил к harness.
+- единственный MCP-сервер — `harness`; он отдаёт инструменты хода из `ToolExecutorPort`
+  (выбор `TurnTools`): встроенные инструменты harness и инструменты MCP-серверов, которые
+  пользователь подключил к harness.
   Имена и JSON Schema строятся из `ToolSpec` MapStruct-маппером; модель видит их как
   `mcp__harness__<имя>`;
 - `--permission-mode dontAsk` и `--allowedTools "mcp__harness__*"`: Claude Code вызывает

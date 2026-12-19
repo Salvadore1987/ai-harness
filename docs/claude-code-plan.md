@@ -125,12 +125,30 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    `CLAUDE_CODE` в сообщениях об ошибках CLI и RPC. `effort` в запрос не входит — берётся из
    настроек экземпляра (шаг 6); вызовы `close(sessionId)` из жизненного цикла сессии —
    вместе с процессом (шаги 5, 7).
-4. **MCP-сервер harness.** `infrastructure/out/mcpserver/HarnessMcpServer`: Streamable HTTP на
+4. ✅ **MCP-сервер harness.** `infrastructure/out/mcpserver/HarnessMcpServer`: Streamable HTTP на
    `127.0.0.1:0`, проверка Bearer-токена, список инструментов из `ToolExecutorPort.available()`
    (имена и JSON Schema через MapStruct из `ToolSpec`), вызов → `ToolGateway` в контексте
    сессии и рабочего каталога хода; `notifications/cancelled` прерывает идущий вызов. Сервер
    поднимается на запуск движка и закрывается с ним. Тесты MCP-клиентом Spring AI: список,
    вызов, ошибка инструмента, отмена, неверный токен → 401, чужой `Host` или `Origin` → 403.
+   *Итог:* порт ядра `ToolServerPort.start(List<ToolSpec>)` → `ToolServer` (`endpoint`,
+   `bearerToken`, `bind(ToolGateway)`, `unbind`, `close`): сервер живёт столько же, сколько
+   процесс `claude`, а каждый ход привязывает к нему свой `ToolGateway`; вызов без хода —
+   ошибка без исполнения, `unbind` и `close` прерывают идущие вызовы. Список инструментов
+   задаёт тот, кто запускает сервер (движок передаёт инструменты хода из `TurnTools`), а не
+   весь `ToolExecutorPort.available()`: так модель не видит инструментов памяти при
+   выключенной памяти. Реализация — `infrastructure/out/mcpserver`: `HarnessMcpServer`
+   (stateless-сервер MCP Java SDK, `immediateExecution`, чтобы вызов шёл на потоке запроса),
+   `LoopbackMcpTransport` на `com.sun.net.httpserver` с виртуальными потоками (`127.0.0.1:0`,
+   `Host`/`Origin` → 403, Bearer-токен 256 бит со сравнением за постоянное время → 401,
+   `GET` → 405, `notifications/cancelled` прерывает поток запроса), `HarnessMcpServerFactory`,
+   MapStruct-маппер `HarnessMcpMapper` (схема через `Tool.builder(name, mapper, schema)`, id
+   вызова из `_meta.claudecode/toolUseId`). Зависимости `mcp-core` и `mcp-json-jackson3`
+   объявлены явно. Тесты — MCP-клиентом Java SDK (на нём построен клиент Spring AI) и
+   «сырым» HTTP: список, вызов, ошибка, вызов без хода, отмена уведомлением и `unbind`,
+   401 без токена и с чужим, 403 по `Host` и `Origin`, 405, освобождение порта. Native-сборка
+   проверяется в приёмке (шаг 9).
+
 5. **Модуль `harness-adapter:claudecode`: процесс и протокол.** `ClaudeCodeProcess` (сборка
    команды, окружение по режиму авторизации, временный файл системного промпта с правами
    `0600`, чтение stdout отдельным потоком, stderr в `harness.log`), `StreamJsonReader` и DTO
