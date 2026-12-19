@@ -254,13 +254,15 @@ Chroma `add`, LlamaIndex `TextNode`). Больше по размеру, зато
 
 | Исключение | Код | Когда |
 |---|---|---|
-| `InvalidCollectionNameException` | `200007` | имя не slug или занято в области |
-| `KnowledgeRequiresProjectException` | `200008` | проектная коллекция в чате |
-| `CollectionNotFoundException` | `300010` | неизвестная коллекция |
-| `EmbeddingModelMismatchException` | `200009` | модель коллекции и активная модель эмбеддингов различаются |
-| `EmbeddingModelNotFoundException` | `300011` | модели эмбеддингов нет в Ollama (`ollama pull` в сообщении) |
-| `KnowledgeBundleFormatException` | `200010` | архив не того формата, версии или повреждён |
-| `IndexingInProgressException` | `200011` | вторая индексация или выгрузка той же коллекции во время индексации |
+| `InvalidCollectionNameException` | `200010` | имя не slug или занято в области |
+| `KnowledgeRequiresProjectException` | `200011` | проектная коллекция в чате |
+| `CollectionNotFoundException` | `300012` | неизвестная коллекция |
+| `EmbeddingModelMismatchException` | `200012` | модель коллекции и активная модель эмбеддингов различаются |
+| `EmbeddingModelNotFoundException` | `300013` | модели эмбеддингов нет в Ollama (`ollama pull` в сообщении) |
+| `KnowledgeBundleFormatException` | `200013` | архив не того формата, версии или повреждён |
+| `IndexingInProgressException` | `200014` | вторая индексация или выгрузка той же коллекции во время индексации |
+
+Коды `200007`–`200009` и `300010`–`300011` уже заняты исключениями провайдеров (ADR-011).
 
 Обработчики — в `in/cli/handlers` и `in/rpc/handlers`, отдельный `KnowledgeErrorHandler`; модель
 получает текст ошибки как результат инструмента.

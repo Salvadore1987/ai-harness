@@ -62,13 +62,20 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    индексация ≈ 27 фрагментов/с. Перебор — ≈ 16 мс на 20 тыс. и ≈ 80 мс на 100 тыс. векторов.
    В native всё работает без новых hints, `vectors.npy` читается `numpy.load`. Замеры — в
    [ADR-012](adr/ADR-012-knowledge-base-rag.md), раздел 3; ADR принят. Раннер удалён.
-3. **Ядро: модель и порты.** `model/KnowledgeCollection` (id UUIDv7, имя-slug, область, `cwd`,
+3. ✅ **Ядро: модель и порты.** `model/KnowledgeCollection` (id UUIDv7, имя-slug, область, `cwd`,
    источники, `EmbeddingProfile`, параметры нарезки, `enabled`), `model/KnowledgeChunk`,
    `model/KnowledgeSource` (папка, файл, сессия), `model/SearchHit`. Порты `EmbeddingPort`,
    `VectorIndexPort`, `DocumentSourcePort`, `KnowledgeCatalogPort` (манифесты),
    `KnowledgeSettingsPort`. `TextChunker` (Markdown по заголовкам, текст и код окнами строк с
    перекрытием) и `KnowledgeCatalog` (видимость коллекций для сессии, как `MemoryCatalog`).
    Исключения ADR-012, п. 9. Unit-тесты нарезки и видимости на фейках (AAA).
+   *Итог:* модель — `KnowledgeCollection`, `KnowledgeCollectionId`, `KnowledgeScope`,
+   `KnowledgeSource` (+ `KnowledgeSourceKind`), `EmbeddingProfile`, `ChunkingPolicy` (1500/200),
+   `KnowledgeChunk`, `SearchHit`, `SourceDocument` (путь + sha256 до чтения). Поле `cwd` названо
+   `project`, как у `MemoryEntry`. `EmbeddingPort.profile()` вместо `model()`/`dimensions()`:
+   несовпадение модели — неравенство профилей. Коды исключений сдвинуты на `200010`–`200014`,
+   `300012`–`300013` (прежние заняты провайдерами), ADR-012 п. 9 исправлен. Слишком длинная
+   строка (минифицированный JSON) режется на части по размеру фрагмента.
 4. **Инфраструктура: файловый индекс.** `out/knowledge/FileVectorIndexAdapter`: `manifest.json`,
    `files.jsonl`, `chunks.jsonl` с надгробиями, `vectors.f32` (нормированные float32, mmap),
    блокировка `.lock`, атомарное уплотнение, поиск перебором с top-k. DTO строк — records,
