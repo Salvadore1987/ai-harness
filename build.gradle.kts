@@ -71,7 +71,7 @@ subprojects {
             if (liveTags != null) {
                 includeTags(liveTags)
             } else {
-                excludeTags("live", "live-openai", "native")
+                excludeTags("live", "live-openai", "live-claude-code", "native")
             }
         }
         jvmArgs("--enable-native-access=ALL-UNNAMED", "-XX:+EnableDynamicAgentLoading")

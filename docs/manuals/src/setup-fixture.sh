@@ -1,8 +1,9 @@
 #!/bin/zsh
-# Usage: setup-fixture.sh <base-dir>  — creates <base>/calc (project) and <base>/home (HARNESS_HOME)
+# Usage: setup-fixture.sh <base-dir>  — creates <base>/calc (project), <base>/home (HARNESS_HOME)
+# and <base>/bin/claude, the demo Claude Code CLI
 set -e
 BASE=$1; DOCS=${0:A:h}
-rm -rf "$BASE"; mkdir -p "$BASE/calc/src/main/java/demo" "$BASE/calc/src/test/java/demo" "$BASE/calc/.harness/skills/commit-message" "$BASE/home/skills/code-review" "$BASE/home/skills/explain-error"
+rm -rf "$BASE"; mkdir -p "$BASE/bin" "$BASE/calc/src/main/java/demo" "$BASE/calc/src/test/java/demo" "$BASE/calc/.harness/skills/commit-message" "$BASE/home/skills/code-review" "$BASE/home/skills/explain-error"
 cat > "$BASE/calc/README.md" <<'X'
 # calc
 
@@ -76,3 +77,8 @@ cat > "$BASE/home/mcp.json" <<X
   }
 }
 X
+cat > "$BASE/bin/claude" <<X
+#!/bin/sh
+exec node "$DOCS/demo-claude.mjs" "\$@"
+X
+chmod +x "$BASE/bin/claude"

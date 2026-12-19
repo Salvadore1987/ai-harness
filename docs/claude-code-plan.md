@@ -280,8 +280,37 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    `ClaudeCodeNativeHints` регистрирует `ResultEventDto` и `McpStatusDto` с компонентами
    (`ClaudeCodeNativeHintsTest`). Тестов десктопа 267 (+6: поиск `claude` 4, форма 2), e2e
    13 (+1); Java — `ClaudeCodeNativeHintsTest` +1.
-9. **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства;
+9. ✅ **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства;
    строка M9 в `implementation-plan.md`. Live IT с тегом `live-claude-code` (нужен
    установленный и авторизованный `claude`). Definition of Done: `clean check`, live,
    native smoke; ручной сценарий в CLI и desktop: агентный ход с `read_file` и `run_shell`,
    отмена посреди хода, перезапуск harness и продолжение сессии, сохранение ответа в память.
+   *Итог и отличия от плана:* инструмент shell в harness называется `run_command`, сценарии
+   проверяют его. `ClaudeCodeLiveIT` (`harness-bootstrap`, тег `live-claude-code`, исключён
+   по умолчанию; пропускается без `claude` в `PATH`) ведёт `harness serve --stdio`, как
+   desktop: ход с `read_file` и `run_command`, `memory_save` в `memory.jsonl`, `turn.cancel`
+   посреди `sleep 60` (статус `cancelled`), `shutdown`, новый процесс, `session.resume` и ход,
+   который помнит маркер первого хода (`--resume`). Модель `HARNESS_CLAUDE_CODE_MODEL`
+   (`haiku`), вход по подписке или `HARNESS_CLAUDE_CODE_AUTH=api-key`;
+   `HARNESS_CLAUDE_CODE_LIVE_BINARY` запускает другой бинарник — сценарий пройден и на JVM, и
+   на native. Live нашёл ошибку движка: `claude` отвечает на `mcp_status`, пока сервер
+   `harness` ещё `pending`, и старт падал с «the MCP server harness is pending»; теперь движок
+   переспрашивает `mcp_status` каждые 200 мс до `connected` в пределах `startup-timeout`
+   (`ClaudeCodeEngineTest` +1). Ручная приёмка на `claude` 2.1.353 (подписка, `haiku`): CLI
+   на native — `providers add/list/test`, ход с `read_file` и `run_command`, `memory_save`,
+   Ctrl+C посреди `run_command` и посреди текста (ход остановлен, REPL продолжает работу),
+   `--resume` в новом процессе помнит маркер, `/context` показывает данные Claude Code;
+   desktop — «Найти» нашёл `/opt/homebrew/bin/claude`, проверка подключения, карточки
+   `read_file`/`run_command`, «Запомнено», остановка посреди `sleep 60` за 1,7 с, перезапуск
+   приложения и продолжение сессии. Замечено, не исправлено (общее для всех провайдеров, не
+   Claude Code): в восстановленной после перезапуска истории прерванный вызов инструмента
+   отмечен ✓, а ответ прерванного хода показан как маркер ядра `[cancelled]`. Документация:
+   README (раздел «Claude Code», шаблон, опции, переменные `HARNESS_CLAUDE_CODE_*`, тег
+   тестов, модуль), `usage.md` (раздел с настоящим выводом CLI, неполадки), `run.md`
+   (требования, `config.yml`, неполадки), `desktop.md` (форма, лента, e2e). PDF-руководства:
+   демо-`claude` (`docs/manuals/src/demo-claude.mjs`, stream-json и `read_file` через
+   MCP-сервер harness) в `bin/` фикстуры; глава CLI — `providers add` и агентный ход, глава
+   desktop — скриншот формы Claude Code после «Найти». В форме desktop заголовок больше не
+   повторяет вид, совпадающий с названием шаблона («Claude Code (Claude Code)»). Тестов Java
+   1082 (+1), `clean check`, native smoke (14), e2e десктопа (13), live на JVM и native —
+   зелёные.

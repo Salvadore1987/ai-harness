@@ -328,7 +328,10 @@ function ProviderFormView({
       <p className="text-[13px] text-subtle">
         {creating ? 'Новый провайдер' : 'Изменение'} по шаблону{' '}
         <span className="text-fg">{preset?.displayName ?? form.preset}</span>
-        {preset !== null && ` (${kindLabel(preset.kind)})`}. Пустые поля берутся из шаблона.
+        {preset !== null &&
+          kindLabel(preset.kind) !== preset.displayName &&
+          ` (${kindLabel(preset.kind)})`}
+        . Пустые поля берутся из шаблона.
       </p>
 
       <Field id={ids.provider} label="Идентификатор">

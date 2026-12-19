@@ -50,6 +50,8 @@ async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
       HARNESS_DESKTOP_USER_DATA: userData,
       HARNESS_DESKTOP_LOGIN_SHELL: '0',
       HARNESS_MASTER_KEY_STORE: 'file',
+      // The demo claude of the fixture, found by «Найти» as an installed one would be.
+      PATH: `${join(base, 'bin')}:${process.env['PATH'] ?? ''}`,
     },
   });
   const page = await app.firstWindow();
@@ -62,6 +64,7 @@ async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
   const replacements = [
     [await realpath(calc), '~/projects/calc'],
     [await realpath(join(base, 'home')), '~/.harness'],
+    [await realpath(join(base, 'bin')), '~/.local/bin'],
     [homedir(), '~'],
     // The demo model's random port reads as the usual address of LM Studio.
     [`http://127.0.0.1:${String(port)}`, 'http://localhost:1234'],
@@ -197,6 +200,15 @@ test('manual screenshots', async () => {
   await expect(settings.getByRole('listitem', { name: 'LM Studio' })).toBeVisible();
   await page.waitForTimeout(500);
   await shot(page, '20-settings-providers');
+  await settings.getByRole('button', { name: 'Добавить' }).click();
+  await settings.getByRole('button', { name: /^Claude Code/ }).click();
+  const claudeForm = settings.getByRole('form', { name: 'Новый провайдер' });
+  await claudeForm.getByLabel('Модель по умолчанию').fill('sonnet');
+  await claudeForm.getByRole('button', { name: 'Найти' }).click();
+  await expect(claudeForm.getByRole('status', { name: 'claude' })).toContainText('Claude Code');
+  await page.waitForTimeout(300);
+  await shot(page, '22-claude-code-form');
+  await claudeForm.getByRole('button', { name: 'К списку' }).click();
   await page.keyboard.press('Escape');
 
   // Export
