@@ -62,7 +62,9 @@ class NativeImageSmokeIT {
 
   private static final String OPENAI_USAGE = "data: {\"id\":\"c1\","
       + "\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"local-model\","
-      + "\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":3}}\n\n";
+      + "\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":3,"
+      + "\"total_tokens\":23,\"prompt_tokens_details\":{\"cached_tokens\":4},"
+      + "\"completion_tokens_details\":{\"reasoning_tokens\":1}}}\n\n";
 
   @TempDir
   private Path home;
@@ -252,13 +254,21 @@ class NativeImageSmokeIT {
         .willReturn(sse(openAiChunk("{\"content\":\"готово\"}", "stop") + OPENAI_USAGE
             + "data: [DONE]\n\n")));
 
-    // Act
+    // Act: a tool turn, then a new process that continues the session
     Result result = run(List.of("--provider", "local-openai", "--mode", "agent",
         "-p", "прочитай Calc.java"), "", Map.of("HARNESS_MASTER_KEY_STORE", "file"));
+    Result resumed = run(List.of("--resume", "-p", "а ещё?"), "",
+        Map.of("HARNESS_MASTER_KEY_STORE", "file"));
 
     // Assert
     assertThat(result.exitCode()).isZero();
     assertThat(result.stdout()).contains("готово");
+    assertThat(resumed.exitCode()).as(resumed.stderr()).isZero();
+    assertThat(resumed.stdout()).contains("готово").doesNotContain("Exception");
+    ollama.verify(postRequestedFor(urlEqualTo("/v1/chat/completions"))
+        .withRequestBody(matchingJsonPath("$.messages[5].role", equalTo("assistant")))
+        .withRequestBody(matchingJsonPath("$.messages[5].content", equalTo("готово")))
+        .withRequestBody(matchingJsonPath("$.messages[6].content", containing("а ещё?"))));
     ollama.verify(postRequestedFor(urlEqualTo("/v1/chat/completions"))
         .withRequestBody(matchingJsonPath("$.tools[0].type", equalTo("function")))
         .withRequestBody(matchingJsonPath("$.messages[2].tool_calls[1].id", equalTo("call_2")))

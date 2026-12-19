@@ -41,6 +41,7 @@ step "Запись CLI"
 (
   export HARNESS_HOME=$WORK/cli-fx/home HARNESS_OLLAMA_BASE_URL=$(<"$WORK/port.txt")
   export HARNESS_MODEL=qwen3.5:27b HARNESS_PROVIDER=ollama ANTHROPIC_API_KEY= TERM=xterm-256color
+  export HARNESS_MASTER_KEY_STORE=file
   scene() { local name=$1; shift; python3 "$SRC/ptyrun.py" "$WORK/cli/$name.bin" "$WORK/cli-fx/calc" "$@"; }
   printf '' | scene help "$HARNESS" --help
   printf '/init\n/init status\n' | scene init "$HARNESS" --mode agent
@@ -50,6 +51,10 @@ step "Запись CLI"
   printf '/skills\nНапиши сообщение коммита для последних изменений\n' | scene skills "$HARNESS" --mode agent
   printf '/commit-message только тема, без тела\n' | scene skill-invoke "$HARNESS" --mode agent
   printf '/tools mcp\nСколько времени в Москве?\n' | scene mcp "$HARNESS" --mode agent
+  printf '' | scene providers-add "$HARNESS" providers add lmstudio --preset openai-compatible \
+    --name 'LM Studio' --base-url "$HARNESS_OLLAMA_BASE_URL/v1" --model qwen3.5:27b --no-key
+  printf '' | scene providers-test "$HARNESS" providers test lmstudio
+  printf '' | scene providers-list "$HARNESS" providers list
 )
 
 step "Скриншоты desktop"
@@ -69,6 +74,8 @@ crop 18-session-menu 800 1150 1 1
 crop 13-settings 1300 1150 250 865
 crop 14-settings-memory 1300 1150 250 865
 crop 15-settings-skills 1300 1150 250 865
+crop 20-settings-providers 680 1150 600 865
+crop 21-provider-form 1500 1150 150 865
 crop 16-export 1100 1100 350 890
 crop 12-palette 1150 1280 180 800
 

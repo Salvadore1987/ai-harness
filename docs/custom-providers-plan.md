@@ -368,7 +368,25 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
     `HARNESS_MASTER_KEY_STORE=file`, чтобы не трогать Keychain. Удаление проверяют модульные
     тесты store. Уже падавший до шага e2e про skills (`/review src/main` находит 3 элемента) не
     трогался.
-12. **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства
+12. ✅ **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства
     (`docs/manuals`); строка M8 в `implementation-plan.md`. Definition of Done: `clean check`,
     live, native smoke, ручной сценарий в CLI и desktop: добавить OpenAI-совместимый провайдер,
     проверить, поговорить с инструментами, перезапустить приложение, продолжить сессию.
+
+    *Итог и отличия от плана:* `usage.md` (раздел «Свои провайдеры», ошибки), `run.md`
+    (`--provider <id>`, `providers.json`, `vault.json`, `vault.key`, `HARNESS_MASTER_KEY_STORE`),
+    `desktop.md` (раздел «Провайдеры»), README (возможности, конфигурация), PDF-руководства:
+    глава о провайдерах в CLI (настоящие записи `harness providers add/test/list`) и
+    подраздел в desktop (два скриншота); демо-модель отвечает и по OpenAI-совместимому `/v1`.
+    M8 отмечен в `implementation-plan.md`. Ручной сценарий шёл на локальной Ollama через `/v1`
+    (`qwen3.5:27b`), потому что ключей OpenAI-совместимых провайдеров нет; в desktop он
+    выполнен скриптом Playwright против настоящей модели. Приёмка нашла и исправила:
+    в native image не хватало reflection для моделей OpenAI SDK (`CompletionUsage` с деталями
+    токенов, сериализация текста ответа ассистента при `--resume`) — `OpenAiNativeHints`
+    регистрирует пакеты chat completions, completions, models и core целиком, native smoke
+    проверяет usage с деталями и продолжение сессии; после «Сохранить» в форме провайдера
+    `Esc` не закрывал настройки (фокус уходил со страницы) — `Esc` теперь слушается на уровне
+    окна; значок сессии в сайдбаре показывал «A» для любого провайдера, кроме Ollama, — теперь
+    первую букву id. Заодно исправлен старый e2e про skills (strict mode). Итог: `clean check`
+    949 тестов; live — Ollama, Claude 4/4, OpenAI-совместимый через Ollama 3/3; native smoke
+    14/14; e2e 12/12; desktop 261 модульный тест.

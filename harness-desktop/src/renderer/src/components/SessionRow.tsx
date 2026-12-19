@@ -72,7 +72,7 @@ export function SessionRow({
           ollama ? 'text-ollama' : 'text-accent'
         }`}
       >
-        {ollama ? 'O' : 'A'}
+        {session.provider.charAt(0).toUpperCase()}
       </span>
       {editing ? (
         <input

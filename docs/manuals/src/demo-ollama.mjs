@@ -158,6 +158,14 @@ export function startDemoOllama(port = 0) {
     if (route === 'POST /api/show') return json({ details: { parameter_size: '27B', quantization_level: 'Q4_K_M' }, capabilities: ['completion', 'tools', 'thinking'] });
     if (route === 'GET /api/ps') return json({ models: [{ name: MODEL, model: MODEL, size: 17e9, size_vram: 17e9, context_length: 65536, expires_at: new Date(Date.now() + 1800e3).toISOString() }] });
     if (route === 'POST /api/generate') return json({ done: true });
+    // The same model behind an OpenAI-compatible /v1, for the providers chapter.
+    if (route === 'GET /v1/models') return json({ object: 'list', data: [{ id: MODEL, object: 'model', context_length: 65536 }] });
+    if (route === 'POST /v1/chat/completions') {
+      const chunk = (delta, finish) => `data: ${JSON.stringify({ id: 'demo', object: 'chat.completion.chunk', created: 1, model: MODEL, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.end(chunk({ role: 'assistant', content: 'OK' }, null) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+      return;
+    }
     if (route !== 'POST /api/chat') { res.writeHead(404).end(); return; }
     const request = JSON.parse(body);
     const messages = request.messages ?? [];

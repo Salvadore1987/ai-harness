@@ -22,7 +22,9 @@
    ```
 
    Если нужен только Claude, Ollama можно не устанавливать — запускайте с
-   `--provider anthropic` или `HARNESS_PROVIDER=anthropic`.
+   `--provider anthropic` или `HARNESS_PROVIDER=anthropic`. Другие API (OpenAI, Gemini, Grok,
+   Kimi, DeepSeek, Mistral, OpenRouter, Groq, свой OpenAI-совместимый сервер) добавляются
+   командой `harness providers add` — см. [раздел 6](#6-провайдер).
 4. Для сборки из исходников нужны JDK 25 и GraalVM 25 (см. [build.md](build.md)); готовому
    бинарнику JDK не нужен.
 
@@ -137,8 +139,9 @@ session.pdf`.
 
 ## 6. Провайдер
 
-Harness работает с двумя провайдерами: `ollama` (локальные модели) и `anthropic` (Claude API).
-Стартовый — `--provider` или `HARNESS_PROVIDER`, по умолчанию `ollama`.
+Из коробки есть два провайдера: `ollama` (локальные модели) и `anthropic` (Claude API, если
+задан `ANTHROPIC_API_KEY`). Любые другие API добавляются командой `harness providers add`
+(ниже). Стартовый провайдер — `--provider` или `HARNESS_PROVIDER`, по умолчанию `ollama`.
 
 ```text
 › /provider
@@ -160,6 +163,53 @@ Harness работает с двумя провайдерами: `ollama` (ло�
   `/provider anthropic` объясняет, что задать; текущая сессия не меняется.
 
 Без входа в REPL: `harness --provider anthropic -p "вопрос"`, `harness list --provider anthropic`.
+
+### Свои провайдеры
+
+Провайдер добавляется по шаблону: шаблон задаёт адрес и модель по умолчанию, так что обычно
+достаточно выбрать его и ввести ключ (без эха). Список шаблонов и ссылки на страницы ключей —
+в [README](../README.md#провайдеры).
+
+```text
+$ harness providers add --preset deepseek
+API-ключ DeepSeek (https://platform.deepseek.com/api_keys): ••••••••
+Провайдер deepseek добавлен: DeepSeek, https://api.deepseek.com, модель deepseek-v4-pro, ключ ••••1234
+Проверить: harness providers test deepseek. Выбрать: harness --provider deepseek или /provider deepseek
+$ harness providers test deepseek
+Проверяю deepseek (https://api.deepseek.com)…
+Провайдер deepseek работает: моделей 2, ответ deepseek-v4-pro: OK
+```
+
+Любой OpenAI-совместимый сервер — vLLM, LM Studio или та же Ollama через `/v1` — подключается
+шаблоном `openai-compatible`; ключ ему не обязателен:
+
+```text
+$ harness providers add local-qwen --preset openai-compatible --no-key \
+    --base-url http://localhost:11434/v1 --model qwen3.5:27b --context qwen3.5:27b=32768
+Провайдер local-qwen добавлен: OpenAI-compatible, http://localhost:11434/v1, модель qwen3.5:27b, без ключа
+$ harness providers list
+   ID          ВИД     МОДЕЛЬ       КЛЮЧ  ИСТОЧНИК   СТАТУС
+*  ollama      ollama  qwen3.5:27b  —     окружение  доступен
+   local-qwen  openai  qwen3.5:27b  —     сохранён   доступен
+* — стартовый провайдер. Добавить: harness providers add
+$ harness --provider local-qwen --mode agent
+```
+
+- `harness providers edit <id>` меняет только переданные значения (`--model`, `--base-url`,
+  `--name`, `--header`, `--context`, `--reasoning`); `--set-key` спрашивает новый ключ.
+- `harness providers remove <id>` удаляет провайдера и его ключ; провайдера, заданного
+  стартовым, удалить нельзя.
+- Ключ в аргументах не принимается: только скрытый ввод или `--api-key-stdin`
+  (`cat key.txt | harness providers add --preset openai --api-key-stdin`).
+- В REPL `/providers` показывает ту же таблицу, `/provider <id>` переключает (Tab дополняет id).
+- Провайдеры хранятся в `~/.harness/providers.json`, ключи — зашифрованными в
+  `~/.harness/vault.json`; мастер-ключ шифрования лежит в Keychain macOS
+  ([ADR-011](adr/ADR-011-custom-providers-and-secrets.md)). Без Keychain задайте
+  `HARNESS_MASTER_KEY_STORE=file`: мастер-ключ будет в `~/.harness/vault.key` с правами `0600`.
+- Модели, отмеченные `--reasoning`, получают `reasoning_effort`; DeepSeek и Kimi возвращают
+  свои рассуждения, и harness отправляет их обратно в следующих запросах, как требуют эти API.
+
+В Harness Desktop то же самое — в настройках, вкладка «Провайдеры» ([desktop.md](desktop.md#провайдеры)).
 
 ## 7. Модель и размышления
 
@@ -245,6 +295,11 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 | «Claude API отклонил ключ» | Ключ неверный или отозван: проверьте `ANTHROPIC_API_KEY` |
 | «Claude API недоступен на …» | Сеть и `ANTHROPIC_BASE_URL` |
 | «Ошибка Claude API: Claude API rate limit reached …» | Превышен лимит запросов; повторите позже |
+| «Провайдер … отклонил API-ключ» | Ключ неверный или отозван: `harness providers edit <id> --set-key` |
+| «Провайдер … не отвечает, проверьте адрес и сеть» | Адрес API (`harness providers list`, `edit --base-url`) и сеть |
+| «Провайдер … не знает модель по умолчанию» | `harness providers test <id>` покажет модели; `edit <id> --model <модель>` |
+| «Настройки провайдера не приняты: …» | В скобках — что не так: адрес, модель, заголовок или нет ключа |
+| «Провайдер … задан переменными окружения» | `ollama` и `anthropic` из `ANTHROPIC_API_KEY` меняются в окружении, не командой |
 | «/ps не поддерживается провайдером anthropic» | Ожидаемо: модели Claude работают на стороне API |
 | В колонке PID «—» у загруженной модели | Ollama на другой машине, в контейнере или от другого пользователя; `/stop <имя>` работает и без PID |
 | Агент повторяет нечитаемые вызовы | Модель без нативного tool calling — задайте ей `text-json` в `tool-call-modes` (см. README) |

@@ -241,7 +241,8 @@ test('shows the project rules in the context and calls a project skill from the 
   await expect(
     panel.getByRole('button', { name: `Открыть ${join(project, 'INIT.md')}` }),
   ).toBeVisible();
-  await expect(page.getByText('/review src/main')).toBeVisible();
+  // The call shows in several places of the window, the user message among them.
+  await expect(page.getByText('/review src/main').first()).toBeVisible();
   await expect(page.getByText(ANSWER)).toBeVisible();
   const request = ollama.chats.at(-1)?.messages ?? [];
   expect(request[0]?.content).toContain('Отвечай кратко.');
@@ -364,9 +365,11 @@ test('adds an OpenAI-compatible provider in the settings and talks to it', async
   const row = dialog.getByRole('listitem', { name: 'DeepSeek' });
   await expect(row).toContainText('••••5678');
   await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   await message.fill('/provider work');
   await message.press('Enter');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Переключить' }).click();
+  await expect(page.getByRole('button', { name: 'Провайдер' })).toHaveText(/work/);
   await send(page, 'Привет');
 
   // Assert

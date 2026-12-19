@@ -17,6 +17,8 @@ const APP_DIR = resolve(__dirname, '../..');
 interface Running {
   app: ElectronApplication;
   page: Page;
+  /** Port of the demo model; it also serves an OpenAI-compatible `/v1`. */
+  port: number;
   close: () => Promise<void>;
 }
 
@@ -47,6 +49,7 @@ async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
       ANTHROPIC_API_KEY: '',
       HARNESS_DESKTOP_USER_DATA: userData,
       HARNESS_DESKTOP_LOGIN_SHELL: '0',
+      HARNESS_MASTER_KEY_STORE: 'file',
     },
   });
   const page = await app.firstWindow();
@@ -60,6 +63,8 @@ async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
     [await realpath(calc), '~/projects/calc'],
     [await realpath(join(base, 'home')), '~/.harness'],
     [homedir(), '~'],
+    // The demo model's random port reads as the usual address of LM Studio.
+    [`http://127.0.0.1:${String(port)}`, 'http://localhost:1234'],
   ];
   // Evaluated over the debugging protocol: the app's CSP forbids injected script tags.
   const mask = await readFile(join(SOURCES, 'mask-paths.js'), 'utf-8');
@@ -67,6 +72,7 @@ async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
   return {
     app,
     page,
+    port,
     close: async () => {
       await app.close();
       server.close();
@@ -92,7 +98,7 @@ test('manual screenshots', async () => {
   await mkdir(SHOTS, { recursive: true });
   const base = join(WORK, 'desk-fx');
   execFileSync(join(SOURCES, 'setup-fixture.sh'), [base]);
-  const { page, close } = await start(base);
+  const { page, port, close } = await start(base);
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
@@ -175,6 +181,22 @@ test('manual screenshots', async () => {
   await settings.getByRole('tab', { name: 'Skills' }).click();
   await page.waitForTimeout(500);
   await shot(page, '15-settings-skills');
+  await settings.getByRole('tab', { name: 'Провайдеры' }).click();
+  await settings.getByRole('button', { name: 'Добавить' }).click();
+  await settings.getByRole('button', { name: /^Свой OpenAI-совместимый/ }).click();
+  const form = settings.getByRole('form', { name: 'Новый провайдер' });
+  await form.getByLabel('Идентификатор').fill('lmstudio');
+  await form.getByLabel('Название').fill('LM Studio');
+  await form.getByLabel('Адрес API').fill(`http://127.0.0.1:${String(port)}/v1`);
+  await form.getByLabel('Модель по умолчанию').fill('qwen3.5:27b');
+  await form.getByRole('button', { name: 'Проверить подключение' }).click();
+  await expect(form.getByRole('status')).toContainText('Подключение работает');
+  await page.waitForTimeout(300);
+  await shot(page, '21-provider-form');
+  await form.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(settings.getByRole('listitem', { name: 'LM Studio' })).toBeVisible();
+  await page.waitForTimeout(500);
+  await shot(page, '20-settings-providers');
   await page.keyboard.press('Escape');
 
   // Export

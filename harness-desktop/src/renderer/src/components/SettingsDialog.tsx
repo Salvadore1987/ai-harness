@@ -45,6 +45,23 @@ function SettingsForm() {
   const ids = { title: useId(), binary: useId(), provider: useId(), theme: useId() };
   const close = () => workspace.getState().setSettingsOpen(false);
 
+  // Esc closes the settings wherever the focus is: a tab that replaces its content (a saved
+  // provider form) leaves the focus on the page. An open confirmation takes Esc first.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        workspace.getState().confirm === null
+      ) {
+        event.preventDefault();
+        workspace.getState().setSettingsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     void window.harness.binary().then((info) => {
@@ -91,12 +108,6 @@ function SettingsForm() {
         role="dialog"
         aria-modal="true"
         aria-labelledby={ids.title}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            close();
-          }
-        }}
         className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
       >
         <div className="flex items-center justify-between">
