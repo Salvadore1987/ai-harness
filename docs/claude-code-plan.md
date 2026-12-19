@@ -149,7 +149,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    401 без токена и с чужим, 403 по `Host` и `Origin`, 405, освобождение порта. Native-сборка
    проверяется в приёмке (шаг 9).
 
-5. **Модуль `harness-adapter:claudecode`: процесс и протокол.** `ClaudeCodeProcess` (сборка
+5. ✅ **Модуль `harness-adapter:claudecode`: процесс и протокол.** `ClaudeCodeProcess` (сборка
    команды, окружение по режиму авторизации, временный файл системного промпта с правами
    `0600`, чтение stdout отдельным потоком, stderr в `harness.log`), `StreamJsonReader` и DTO
    событий (Jackson, MapStruct в модель ядра), `ClaudeCodeEngine` (реализация
@@ -157,6 +157,31 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    `control_request` `interrupt` на отмену, `mcp_status` до первого хода, `--resume` после
    перезапуска). Тесты на fixtures из шага 2 и на поддельном
    исполняемом файле `claude` (скрипт, который проигрывает fixtures).
+   *Итог:* модуль подключён в `settings.gradle.kts` (в bootstrap — вместе с фабрикой, шаг 6).
+   Пакеты: `config` (`ClaudeCodeSettings`: путь, `auth`, ключ, `effort`, `maxTurns`, таймаут
+   старта; ключ не попадает в `toString`), `dto` (Jackson-записи `result`, usage,
+   `mcp_status`), `protocol` (`StreamJsonReader` — строки stdout в `StreamEvent`, лишнее и
+   не-JSON пропускается; `StreamJsonWriter` — сообщение, управляющий запрос, файл
+   `--mcp-config`), `process` (`ClaudeCodeCommand` — аргументы и окружение по режиму
+   авторизации; `ClaudeCodeProcess` — личный временный каталог `0700` с файлами `0600`,
+   stdout в очередь событий отдельным потоком, stderr в лог и хвост для ошибок), `mapper`
+   (MapStruct: usage → `TokenUsage` по последнему запросу хода, итог → `ChatCompletion`),
+   `engine` (`ClaudeCodeEngine`). Движок: процесс на сессию harness, ходы сессии по очереди;
+   `--session-id` (UUIDv7) для новой сессии, `--resume` по `ProviderState`; у агентного
+   процесса свой MCP-сервер, до первого хода — `mcp_status`, сервер `harness` не
+   `connected` или нет ответа за таймаут → `AgentEngineUnavailableException`. Новый процесс с
+   `--resume` — если у хода другие модель, режим, каталог, системный промпт или набор
+   инструментов (Claude Code читает их только при старте). Отмена — `interrupt`, ход
+   `CANCELLED` с уже полученным текстом, процесс жив. `is_error` → `AgentEngineFailedException`
+   с текстом и HTTP-статусом, процесс остаётся; процесс завершился посреди хода — ошибка с
+   хвостом stderr, следующий ход стартует заново. Thinking показывается только при
+   включённом режиме размышлений; `system/api_retry` пишется в лог (канала статусов в ленте
+   нет). Тесты: разбор всех fixtures, команда и окружение, маппер и 13 сценариев движка на
+   поддельном `claude` (shell-скрипт проигрывает fixtures по строкам stdin и записывает
+   аргументы, окружение и stdin): три хода в одном процессе, `--resume`, `api-key`, отказ и
+   молчание сервера `harness`, выход при старте и посреди хода, ошибка API, чат, отмена,
+   перезапуск при смене модели, закрытие сессии.
+
 6. **Фабрика и настройки экземпляра.** `ClaudeCodeFactory` для реестра из
    custom-providers-plan: определение экземпляра — путь к `claude`, `auth`
    (`subscription`/`api-key`), модель по умолчанию, `effort`, `maxTurns`, окна моделей.

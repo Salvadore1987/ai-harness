@@ -1,0 +1,345 @@
+package dev.localllm.harness.adapter.claudecode.engine;
+
+import java.io.UncheckedIOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.fasterxml.uuid.Generators;
+
+import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeSettings;
+import dev.localllm.harness.adapter.claudecode.dto.McpServerStatusDto;
+import dev.localllm.harness.adapter.claudecode.dto.ResultEventDto;
+import dev.localllm.harness.adapter.claudecode.mapper.ClaudeCodeMapper;
+import dev.localllm.harness.adapter.claudecode.process.ClaudeCodeProcess;
+import dev.localllm.harness.adapter.claudecode.process.LaunchSpec;
+import dev.localllm.harness.adapter.claudecode.protocol.StreamEvent;
+import dev.localllm.harness.adapter.claudecode.protocol.StreamJsonReader;
+import dev.localllm.harness.adapter.claudecode.protocol.StreamJsonWriter;
+import dev.localllm.harness.application.exception.AgentEngineFailedException;
+import dev.localllm.harness.application.exception.AgentEngineUnavailableException;
+import dev.localllm.harness.application.model.AgentEngineRequest;
+import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.PromptMode;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.model.ProviderState;
+import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.ToolSpec;
+import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.port.out.AgentEnginePort;
+import dev.localllm.harness.application.port.out.ToolGateway;
+import dev.localllm.harness.application.port.out.ToolServer;
+import dev.localllm.harness.application.port.out.ToolServerPort;
+import dev.localllm.harness.application.port.out.TurnOutputPort;
+
+/**
+ * Agent engine on Claude Code: one long-lived {@code claude} process per harness session
+ * (ADR-013, п. 9).
+ *
+ * <p>The first turn of a session starts the process with {@code --session-id}, or with
+ * {@code --resume} when the turn brings the state of an earlier process. An agent process gets
+ * its own MCP server; before the first message the engine asks {@code mcp_status} and does not
+ * start the turn while the server {@code harness} is not connected, because Claude Code would run
+ * the turn without tools. A turn whose model, mode, directory, system prompt or tools differ
+ * from those of the process gets a new process that resumes the same Claude Code session.
+ *
+ * <p>Cancellation sends the control request {@code interrupt}: the turn ends with an interrupted
+ * {@code result} and the process stays. The provider state of every answer is the Claude Code
+ * {@code session_id}.
+ */
+public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
+
+  /** Name of the MCP server in the configuration; its tools are {@code mcp__harness__*}. */
+  static final String HARNESS_SERVER = "harness";
+
+  private static final Logger log = LoggerFactory.getLogger(ClaudeCodeEngine.class);
+
+  private static final String CONNECTED = "connected";
+  private static final String MCP_STATUS = "mcp_status";
+  private static final String ERROR_DURING_EXECUTION = "error_during_execution";
+  private static final String ERROR_MAX_TURNS = "error_max_turns";
+
+  private final ProviderId provider;
+  private final ClaudeCodeSettings settings;
+  private final ToolServerPort toolServers;
+  private final StreamJsonReader reader;
+  private final StreamJsonWriter writer;
+  private final ClaudeCodeMapper mapper;
+  private final Map<SessionId, EngineSession> sessions = new ConcurrentHashMap<>();
+  private final Object startLock = new Object();
+
+  /**
+   * Creates the engine; no process is started yet.
+   *
+   * @param provider provider the engine serves
+   * @param settings settings of the provider instance
+   * @param toolServers starts the MCP server of every agent process
+   * @param reader reads the stdout lines
+   * @param writer writes the stdin lines
+   * @param mapper converts the outcome of a turn
+   */
+  public ClaudeCodeEngine(ProviderId provider, ClaudeCodeSettings settings,
+      ToolServerPort toolServers, StreamJsonReader reader, StreamJsonWriter writer,
+      ClaudeCodeMapper mapper) {
+    this.provider = provider;
+    this.settings = settings;
+    this.toolServers = toolServers;
+    this.reader = reader;
+    this.writer = writer;
+    this.mapper = mapper;
+  }
+
+  @Override
+  public ChatCompletion runTurn(AgentEngineRequest request, ToolGateway tools,
+      TurnOutputPort output) {
+    EngineSession session = session(request, tools);
+    session.turn().lock();
+    ToolServer server = session.server();
+    try {
+      session.startTurn();
+      if (server != null) {
+        server.bind(tools);
+      }
+      session.process().send(writer.userMessage(request.text()));
+      return await(request, session, new TurnCollector(output, request.thinkingEnabled()));
+    } catch (UncheckedIOException e) {
+      discard(request.sessionId(), session);
+      throw failed(e.getMessage() + stderr(session), e);
+    } catch (InterruptedException e) {
+      session.interrupt(writer);
+      Thread.currentThread().interrupt();
+      throw failed("the turn was interrupted", e);
+    } finally {
+      if (server != null) {
+        server.unbind();
+      }
+      session.turn().unlock();
+    }
+  }
+
+  @Override
+  public void cancel(SessionId sessionId) {
+    EngineSession session = sessions.get(sessionId);
+    if (session != null && session.turn().isLocked()) {
+      session.interrupt(writer);
+    }
+  }
+
+  @Override
+  public void close(SessionId sessionId) {
+    EngineSession session = sessions.remove(sessionId);
+    if (session != null) {
+      session.close();
+    }
+  }
+
+  /**
+   * Closes the processes of every session, when the provider is replaced or the harness exits.
+   */
+  @Override
+  public void close() {
+    sessions.keySet().forEach(this::close);
+  }
+
+  private ChatCompletion await(AgentEngineRequest request, EngineSession session,
+      TurnCollector collector) throws InterruptedException {
+    Instant started = Instant.now();
+    while (true) {
+      StreamEvent event = session.process().next();
+      switch (event) {
+        case StreamEvent.EndOfStream _ -> {
+          discard(request.sessionId(), session);
+          throw failed("claude exited before the turn ended" + stderr(session), null);
+        }
+        case StreamEvent.SessionInit init -> session.claudeSessionId(init.sessionId());
+        case StreamEvent.Result result -> {
+          session.claudeSessionId(result.result().sessionId());
+          return complete(result.result(), session, collector,
+              Duration.between(started, Instant.now()));
+        }
+        case StreamEvent.ControlResponse _ -> {
+          // The answer to an interrupt; the turn still ends with its result.
+        }
+        default -> collector.accept(event);
+      }
+    }
+  }
+
+  private ChatCompletion complete(ResultEventDto result, EngineSession session,
+      TurnCollector collector, Duration measured) {
+    TurnStatus status = TurnStatus.COMPLETED;
+    String content = result.result();
+    if (result.isError()) {
+      if (!interrupted(result, session)) {
+        throw failed(failure(result), null);
+      }
+      status = TurnStatus.CANCELLED;
+      content = null;
+    }
+    Duration elapsed = result.durationMs() > 0 ? Duration.ofMillis(result.durationMs()) : measured;
+    return mapper.toCompletion(content == null ? collector.partialAnswer() : content, status,
+        mapper.toTokenUsageOrEmpty(result.usage()), elapsed,
+        new ProviderState(provider, session.claudeSessionId()));
+  }
+
+  private EngineSession session(AgentEngineRequest request, ToolGateway tools) {
+    LaunchKey key = new LaunchKey(request.model(), request.mode(), request.workingDirectory(),
+        request.systemPrompt(), toolNames(request, tools));
+    synchronized (startLock) {
+      EngineSession current = sessions.get(request.sessionId());
+      if (current != null && current.key().equals(key) && current.process().isAlive()) {
+        return current;
+      }
+      String resumeId = current != null
+          ? current.claudeSessionId()
+          : stateOf(request.engineState());
+      if (current != null) {
+        discard(request.sessionId(), current);
+      }
+      EngineSession started = start(request, tools, key, resumeId);
+      sessions.put(request.sessionId(), started);
+      return started;
+    }
+  }
+
+  private EngineSession start(AgentEngineRequest request, ToolGateway tools, LaunchKey key,
+      @Nullable String resumeId) {
+    String claudeSessionId = resumeId != null
+        ? resumeId : Generators.timeBasedEpochGenerator().generate().toString();
+    ToolServer server = null;
+    String mcpConfig = null;
+    if (request.mode() == PromptMode.AGENT) {
+      server = toolServers.start(tools.tools());
+      mcpConfig = writer.mcpConfig(
+          HARNESS_SERVER, server.endpoint().toString(), server.bearerToken());
+    }
+    ClaudeCodeProcess process;
+    try {
+      process = ClaudeCodeProcess.start(new LaunchSpec(settings, request.model(), request.mode(),
+          request.workingDirectory(), request.systemPrompt(), mcpConfig, claudeSessionId,
+          resumeId != null), reader);
+    } catch (UncheckedIOException e) {
+      if (server != null) {
+        server.close();
+      }
+      throw unavailable(String.valueOf(e.getMessage()), e);
+    }
+    EngineSession session = new EngineSession(key, process, server, claudeSessionId);
+    if (server != null) {
+      try {
+        awaitHarnessServer(session);
+      } catch (RuntimeException e) {
+        session.close();
+        throw e;
+      }
+    }
+    log.debug("Claude Code session {} runs for harness session {}", claudeSessionId,
+        request.sessionId());
+    return session;
+  }
+
+  /** Asks {@code mcp_status} and waits until the server {@code harness} is connected. */
+  private void awaitHarnessServer(EngineSession session) {
+    String requestId = session.nextRequestId();
+    try {
+      session.process().send(writer.controlRequest(requestId, MCP_STATUS));
+      Instant deadline = Instant.now().plus(settings.startupTimeout());
+      StreamEvent event = nextAtStart(session, deadline);
+      while (!(event instanceof StreamEvent.ControlResponse response
+          && requestId.equals(response.requestId()))) {
+        event = nextAtStart(session, deadline);
+      }
+      checkHarnessServer(response);
+    } catch (UncheckedIOException e) {
+      throw unavailable("claude exited at start" + stderr(session), e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw unavailable("the start of claude was interrupted", e);
+    }
+  }
+
+  /** The next event before the deadline; the end of the stream or the deadline fail the start. */
+  private StreamEvent nextAtStart(EngineSession session, Instant deadline)
+      throws InterruptedException {
+    Duration left = Duration.between(Instant.now(), deadline);
+    StreamEvent event = left.isNegative() ? null : session.process().next(left);
+    if (event == null) {
+      throw unavailable("Claude Code did not report its MCP servers in "
+          + settings.startupTimeout().toSeconds() + " s", null);
+    }
+    if (event instanceof StreamEvent.EndOfStream) {
+      throw unavailable("claude exited at start" + stderr(session), null);
+    }
+    return event;
+  }
+
+  private void checkHarnessServer(StreamEvent.ControlResponse response) {
+    if (!response.success()) {
+      throw unavailable("mcp_status failed: " + response.error(), null);
+    }
+    McpServerStatusDto harness = reader.mcpStatus(response).mcpServers().stream()
+        .filter(server -> HARNESS_SERVER.equals(server.name()))
+        .findFirst()
+        .orElseThrow(() -> unavailable("Claude Code did not load the MCP server harness", null));
+    if (!CONNECTED.equals(harness.status())) {
+      throw unavailable("the MCP server harness is " + harness.status()
+          + (harness.error() == null ? "" : ": " + harness.error()), null);
+    }
+  }
+
+  private void discard(SessionId sessionId, EngineSession session) {
+    sessions.remove(sessionId, session);
+    session.close();
+  }
+
+  private static boolean interrupted(ResultEventDto result, EngineSession session) {
+    String reason = result.terminalReason();
+    return (reason != null && reason.startsWith("aborted"))
+        || (session.cancelRequested() && ERROR_DURING_EXECUTION.equals(result.subtype()));
+  }
+
+  private static String failure(ResultEventDto result) {
+    String text = result.result();
+    if (text != null && !text.isBlank()) {
+      return result.apiErrorStatus() == null
+          ? text : text + " (HTTP " + result.apiErrorStatus() + ")";
+    }
+    if (ERROR_MAX_TURNS.equals(result.subtype())) {
+      return "Claude Code reached the turn limit (--max-turns)";
+    }
+    return "Claude Code ended the turn with " + result.subtype();
+  }
+
+  private static Set<String> toolNames(AgentEngineRequest request, ToolGateway tools) {
+    if (request.mode() != PromptMode.AGENT) {
+      return Set.of();
+    }
+    return tools.tools().stream().map(ToolSpec::name).collect(Collectors.toUnmodifiableSet());
+  }
+
+  private @Nullable String stateOf(@Nullable ProviderState state) {
+    return state != null && state.provider().equals(provider) && !state.data().isBlank()
+        ? state.data() : null;
+  }
+
+  private static String stderr(EngineSession session) {
+    String tail = session.process().stderrTail();
+    return tail.isEmpty() ? "" : ":\n" + tail;
+  }
+
+  private AgentEngineUnavailableException unavailable(String detail, @Nullable Throwable cause) {
+    return new AgentEngineUnavailableException(provider, ProviderKind.CLAUDE_CODE, detail, cause);
+  }
+
+  private AgentEngineFailedException failed(String detail, @Nullable Throwable cause) {
+    return new AgentEngineFailedException(provider, ProviderKind.CLAUDE_CODE, detail, cause);
+  }
+}

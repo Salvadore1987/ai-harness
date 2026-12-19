@@ -13,5 +13,6 @@ include(
     "harness-adapter:ollama",
     "harness-adapter:anthropic",
     "harness-adapter:openai",
+    "harness-adapter:claudecode",
     "harness-bootstrap"
 )
