@@ -80,7 +80,8 @@ export function defaultSettings(): Settings {
   return { harnessBinary: null, startupProvider: null, showThinking: true, theme: 'dark' };
 }
 
-const PROVIDERS: readonly Provider[] = ['ollama', 'anthropic'];
+/** Provider id as the harness accepts it; the harness reports whether it exists. */
+const PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 export function clampWidth(value: number, bounds: { min: number; max: number }): number {
   if (!Number.isFinite(value)) {
@@ -184,7 +185,8 @@ export function normalizeSettings(raw: unknown): Settings {
     settings.harnessBinary = binary.trim();
   }
   const provider = raw['startupProvider'];
-  settings.startupProvider = PROVIDERS.find((item) => item === provider) ?? null;
+  settings.startupProvider =
+    typeof provider === 'string' && PROVIDER_ID.test(provider) ? provider : null;
   if (typeof raw['showThinking'] === 'boolean') {
     settings.showThinking = raw['showThinking'];
   }

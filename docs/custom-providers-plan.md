@@ -345,12 +345,29 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
     в настройках desktop (`startupProvider`, `/provider` в композере) остаётся на шаг 11.
     Новые DTO добавлены в `NativeHintsConfig`; native smoke проверяет `serve` с
     `provider.presets.list → save → definitions.list → delete` (14 из 14).
-11. **Desktop: вкладка «Провайдеры».** В `SettingsDialog` — вкладка со списком экземпляров
+11. ✅ **Desktop: вкладка «Провайдеры».** В `SettingsDialog` — вкладка со списком экземпляров
     (статус, модель, источник), «Добавить»: выбор шаблона → форма (название, ключ с маской,
     адрес, модель по умолчанию, дополнительные поля в «Расширенных») → «Проверить
     подключение» → «Сохранить». Изменение, удаление через `ConfirmDialog`, `env`-экземпляры
     только для чтения. Выбор провайдера в «Общих» и `ProviderStatus` показывают экземпляры.
     Unit-тесты store и e2e-сценарий добавления провайдера против WireMock.
+
+    *Итог и отличия от плана:* вкладка `settings/ProvidersSettings.tsx` — список (статус,
+    модель, вид, источник, `••••hint`), выбор шаблона, форма (идентификатор, название, ключ
+    `type=password` с подсказкой сохранённого, адрес, модель; в «Расширенных» — модели строками
+    `имя [контекст] [reasoning]`, заголовки `Имя: значение`, контекст по умолчанию), «Проверить
+    подключение», «Сохранить»; `env`-провайдеры помечены «только чтение». Store
+    `store/providers.ts` обновляет список и `workspace.providers` после `save`/`delete` и по
+    `provider.changed`; удаление идёт через общий `ConfirmDialog` (новый
+    `workspace.requestConfirm`). Разбор формы — чистые функции `lib/providers.ts`. «Провайдер при
+    запуске», композер, `ProviderStatus` и `/provider` берут провайдеров из `provider.list`
+    (название + id), `startupProvider` в prefs — любой допустимый id. e2e вместо WireMock
+    использует Node-фейк `e2e/fake-openai.ts` (как `fake-ollama.ts`): добавить DeepSeek с
+    адресом фейка → проверить → сохранить → `/provider work` → ответ; ключ уходит только в
+    `Authorization` и не попадает в `providers.json`. e2e запускает harness с
+    `HARNESS_MASTER_KEY_STORE=file`, чтобы не трогать Keychain. Удаление проверяют модульные
+    тесты store. Уже падавший до шага e2e про skills (`/review src/main` находит 3 элемента) не
+    трогался.
 12. **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства
     (`docs/manuals`); строка M8 в `implementation-plan.md`. Definition of Done: `clean check`,
     live, native smoke, ручной сценарий в CLI и desktop: добавить OpenAI-совместимый провайдер,

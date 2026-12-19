@@ -4,6 +4,7 @@ import type { BinaryInfo, BinarySource } from '@shared/api';
 import { useWorkspace, workspace } from '../store';
 import type { SettingsTab } from '../store/workspace';
 import { MemorySettings } from './settings/MemorySettings';
+import { ProvidersSettings } from './settings/ProvidersSettings';
 import { SkillsSettings } from './settings/SkillsSettings';
 
 const SOURCES: Readonly<Record<BinarySource, string>> = {
@@ -15,6 +16,7 @@ const SOURCES: Readonly<Record<BinarySource, string>> = {
 
 const TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'Общие' },
+  { id: 'providers', label: 'Провайдеры' },
   { id: 'memory', label: 'Память' },
   { id: 'skills', label: 'Skills' },
 ];
@@ -22,8 +24,8 @@ const TABS: readonly { id: SettingsTab; label: string }[] = [
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
 
 /**
- * Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme), «Память» and
- * «Skills».
+ * Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme), «Провайдеры»,
+ * «Память» and «Skills».
  */
 export function SettingsDialog() {
   const open = useWorkspace((state) => state.settingsOpen);
@@ -95,7 +97,7 @@ function SettingsForm() {
             close();
           }
         }}
-        className="flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
+        className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
       >
         <div className="flex items-center justify-between">
           <h2 id={ids.title} className="text-base font-semibold">
@@ -131,7 +133,9 @@ function SettingsForm() {
           ))}
         </div>
 
-        {tab === 'memory' ? (
+        {tab === 'providers' ? (
+          <ProvidersSettings />
+        ) : tab === 'memory' ? (
           <MemorySettings />
         ) : tab === 'skills' ? (
           <SkillsSettings />
@@ -206,15 +210,18 @@ function SettingsForm() {
                 className="rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-2 text-fg outline-none focus:border-muted"
               >
                 <option value="">как в конфигурации harness</option>
-                {(['ollama', 'anthropic'] as const).map((provider) => {
-                  const summary = providers.find((item) => item.provider === provider);
-                  return (
-                    <option key={provider} value={provider}>
-                      {provider}
-                      {summary?.available === false ? ' (недоступен)' : ''}
+                {providers.map((summary) => (
+                  <option key={summary.provider} value={summary.provider}>
+                    {summary.displayName} ({summary.provider})
+                    {summary.available ? '' : ', недоступен'}
+                  </option>
+                ))}
+                {settings.startupProvider !== null &&
+                  !providers.some((item) => item.provider === settings.startupProvider) && (
+                    <option value={settings.startupProvider}>
+                      {settings.startupProvider} (не настроен)
                     </option>
-                  );
-                })}
+                  )}
               </select>
               <span className="text-[12px] text-muted">
                 Первая сессия после запуска приложения начинается с этим провайдером.
@@ -247,10 +254,9 @@ function SettingsForm() {
             </div>
 
             <p className="rounded-lg bg-[#1b1b1b] px-3 py-2.5 text-[12.5px] text-subtle">
-              Ключ API здесь не хранится. Задайте{' '}
-              <span className="font-mono text-fg-soft">ANTHROPIC_API_KEY</span> в окружении
-              (например, в ~/.zshrc): приложение читает его из login-shell при запуске, после
-              изменения перезапустите приложение.
+              Провайдеров и их API-ключи добавляют во вкладке «Провайдеры». Переменные окружения
+              вроде <span className="font-mono text-fg-soft">ANTHROPIC_API_KEY</span> тоже работают:
+              приложение читает их из login-shell при запуске.
             </p>
           </>
         )}

@@ -10,6 +10,7 @@ import {
   THOUGHT,
   type FakeOllama,
 } from './fake-ollama';
+import { OPENAI_ANSWER } from './fake-openai';
 import { expect, harnessBuilt, HARNESS_BIN, test } from './app';
 
 test.skip(
@@ -334,6 +335,47 @@ test('/init writes INIT.md and its rule reaches the next request', async ({
       .first()
       .getByRole('button', { name: /write_file/ }),
   ).toBeVisible();
+});
+
+test('adds an OpenAI-compatible provider in the settings and talks to it', async ({
+  launch,
+  openai,
+  harnessHome,
+}) => {
+  // Arrange
+  const key = 'sk-e2e-secret-5678';
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+
+  // Act
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Настройки' });
+  await dialog.getByRole('tab', { name: 'Провайдеры' }).click();
+  await dialog.getByRole('button', { name: 'Добавить' }).click();
+  await dialog.getByRole('button', { name: /^DeepSeek/ }).click();
+  const form = dialog.getByRole('form', { name: 'Новый провайдер' });
+  await form.getByLabel('Идентификатор').fill('work');
+  await form.getByLabel('API-ключ').fill(key);
+  await form.getByLabel('Адрес API').fill(openai.url);
+  await form.getByRole('button', { name: 'Проверить подключение' }).click();
+  await expect(form.getByRole('status')).toContainText('Подключение работает');
+  await form.getByRole('button', { name: 'Сохранить' }).click();
+  const row = dialog.getByRole('listitem', { name: 'DeepSeek' });
+  await expect(row).toContainText('••••5678');
+  await page.keyboard.press('Escape');
+  await message.fill('/provider work');
+  await message.press('Enter');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Переключить' }).click();
+  await send(page, 'Привет');
+
+  // Assert
+  await expect(page.getByText(OPENAI_ANSWER)).toBeVisible();
+  expect(openai.chats.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(openai.authorizations)).toEqual(new Set([`Bearer ${key}`]));
+  const stored = await readFile(join(harnessHome, 'providers.json'), 'utf-8');
+  expect(stored).toContain('"work"');
+  expect(stored).not.toContain(key);
 });
 
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {

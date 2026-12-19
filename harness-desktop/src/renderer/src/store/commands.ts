@@ -1,5 +1,5 @@
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
-import type { Mode, Provider } from '@shared/protocol';
+import type { Mode } from '@shared/protocol';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, skillCall, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
@@ -14,7 +14,6 @@ import {
   type WorkspaceStore,
 } from './workspace';
 
-const PROVIDERS: readonly Provider[] = ['ollama', 'anthropic'];
 const MODES: readonly Mode[] = ['chat', 'agent'];
 const numbers = new Intl.NumberFormat('ru-RU');
 
@@ -108,17 +107,26 @@ export function createCommandRunner(
           'Провайдеры',
           ws().providers.map(
             (item) =>
-              `${item.active ? '●' : '○'} ${item.provider.padEnd(10)} ${item.available ? 'доступен' : 'недоступен'}, модель по умолчанию ${shortModelName(item.defaultModel)}`,
+              `${item.active ? '●' : '○'} ${item.provider.padEnd(14)} ${item.displayName}, ${item.available ? 'доступен' : 'недоступен'}, модель по умолчанию ${shortModelName(item.defaultModel)}`,
           ),
         );
         return;
       }
-      const provider = PROVIDERS.find((item) => item === argument.toLowerCase());
-      if (provider === undefined) {
-        fail(`Неизвестный провайдер «${argument}»`, [`Доступны: ${PROVIDERS.join(', ')}`]);
+      const wanted = argument.toLowerCase();
+      if (!ws().providers.some((item) => item.provider === wanted)) {
+        await ws().refreshProviders();
+      }
+      const summary = ws().providers.find((item) => item.provider === wanted);
+      if (summary === undefined) {
+        fail(`Неизвестный провайдер «${argument}»`, [
+          `Доступны: ${ws()
+            .providers.map((item) => item.provider)
+            .join(', ')}`,
+          'Добавить провайдера — Настройки → Провайдеры',
+        ]);
         return;
       }
-      ws().requestProviderSwitch(provider);
+      ws().requestProviderSwitch(summary.provider);
     },
     '/model': async (argument) => {
       if (argument === '') {

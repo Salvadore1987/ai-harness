@@ -88,7 +88,24 @@ class Fixture {
         summary('0193bbbc-0003', 'Позавчерашняя'),
       ],
     },
-    providers: [],
+    providers: [
+      {
+        provider: 'ollama',
+        kind: 'ollama',
+        displayName: 'Ollama',
+        available: true,
+        active: true,
+        defaultModel: 'q',
+      },
+      {
+        provider: 'work',
+        kind: 'openai-compatible',
+        displayName: 'Work DeepSeek',
+        available: true,
+        active: false,
+        defaultModel: 'deepseek-v4-pro',
+      },
+    ],
     contextUsage: null as ContextUsage | null,
     refreshSessions: () => Promise.resolve(),
     refreshProviders: () => Promise.resolve(),
@@ -371,9 +388,9 @@ describe('slash command runner', () => {
     expect(fixture.actions).toEqual(['new']);
   });
 
-  it('/provider asks to switch to a known provider only', async () => {
+  it('/provider asks to switch to a configured provider only', async () => {
     // Arrange
-    const known = { name: '/provider', argument: 'anthropic' };
+    const known = { name: '/provider', argument: 'Work' };
     const unknown = { name: '/provider', argument: 'openai' };
 
     // Act
@@ -381,8 +398,9 @@ describe('slash command runner', () => {
     await runner.run(unknown);
 
     // Assert
-    expect(fixture.actions).toEqual(['provider anthropic']);
+    expect(fixture.actions).toEqual(['provider work']);
     expect(fixture.infos[0]?.title).toBe('Неизвестный провайдер «openai»');
+    expect(fixture.infos[0]?.lines[0]).toBe('Доступны: ollama, work');
   });
 
   it('/context prints the usage and updates the ring', async () => {

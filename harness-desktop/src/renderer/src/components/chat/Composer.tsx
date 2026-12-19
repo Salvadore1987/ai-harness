@@ -340,9 +340,9 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
 
   const providerOptions: SelectorOption<Provider>[] = providers.map((item) => ({
     value: item.provider,
-    label: item.provider,
+    label: item.displayName,
     detail: item.available ? `по умолчанию ${shortModelName(item.defaultModel)}` : 'недоступен',
-    title: item.defaultModel,
+    title: `${item.provider} · ${item.defaultModel}`,
     disabled: !item.available,
   }));
   const modelOptions: SelectorOption<string>[] = models.map((model) => ({

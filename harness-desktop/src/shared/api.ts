@@ -54,6 +54,11 @@ export interface HarnessApi {
   provider: {
     list: Call<'provider.list'>;
     switch: Call<'provider.switch'>;
+    definitions: Call<'provider.definitions.list'>;
+    presets: Call<'provider.presets.list'>;
+    save: Call<'provider.save'>;
+    delete: Call<'provider.delete'>;
+    test: Call<'provider.test'>;
   };
   model: {
     list: Call<'model.list'>;
