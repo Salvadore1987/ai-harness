@@ -228,7 +228,7 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    `clean check`, live (11 прошли, 4 Claude-теста пропущены без ключа), native smoke (11)
    зелёные. На native-бинарнике без ключа: `--provider anthropic` — «задайте
    ANTHROPIC_API_KEY», `--provider grok-work` — «такой провайдер не настроен».
-7. **Модуль `harness-adapter:openai`.** Подключение `openai-java` и native-метаданные по итогу
+7. ✅ **Модуль `harness-adapter:openai`.** Подключение `openai-java` и native-метаданные по итогу
    шага 2 (`--exclude-config` для файла SDK, свой `reachability-metadata.json`, native smoke с
    инструментами); `OpenAiCompatibleFactory`, чат со стримингом и native
    tool calling (сборка `tool_calls` по индексам, валидация JSON аргументов, как в
@@ -237,6 +237,47 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    ключ», 404 модели → `ModelNotFoundException`, 429 → понятное сообщение с повтором позже),
    каталог моделей и окно контекста по правилу из таблицы. Мапперы MapStruct. WireMock IT на
    SSE-записях; live IT с тегом `live-openai` (запускается при наличии ключа).
+   *Итог и отличия от плана:* новый вид `ProviderKind.OPENAI_COMPATIBLE` и модуль
+   `harness-adapter:openai` на `openai-java` 5.8.0. Фабрика — `OpenAiCompatibleFactory`;
+   встроенного `env`-экземпляра у вида нет. Шаблон пока один — `openai-compatible` («свой
+   OpenAI-совместимый»: адрес и модель вводит пользователь, ключ необязателен); каталог — шаг 8.
+   Чат стримится через асинхронный клиент (отмена закрывает поток, как у Claude):
+   `reasoning_content` или `reasoning` (OpenRouter, Ollama) — thinking, показывается только при
+   включённом thinking и не возвращается в истории; `tool_calls` собираются по индексам
+   (`ToolCallCollector`; имя, повторённое во фрагментах, не дублируется; нет id — генерируется)
+   и проверяются по схеме, как у Claude: валидатор скопирован в модуль как
+   `ToolArgumentsValidator` — модули адаптеров не видят друг друга, а одинаковое имя бина
+   конфликтовало бы. `finish_reason`: `length` — `INTERRUPTED` без вызовов, `content_filter` и
+   ответ из одного `refusal` — `LlmResponseException`; без `finish_reason` — `INTERRUPTED`,
+   пустой поток — ошибка. Нечитаемый вызов (`parse_error`) не отправляется, его результат идёт
+   сообщением пользователя. `reasoning_effort` (`harness.openai.reasoning-effort`, `medium`)
+   получают модели, отмеченные в определении как reasoning, они же получают `THINKING` в
+   `/model`. Предел ответа `harness.openai.max-tokens` по умолчанию `0` — не отправляется,
+   потому что предел выше лимита модели часть API отвергает; если задан, имя поля
+   (`max_tokens` или `max_completion_tokens`) берётся из шаблона, а `max_tokens` уходит
+   обычным полем тела: SDK помечает его устаревшим. Ошибки (`OpenAiErrorTranslator`): 401 —
+   `CREDENTIALS_REJECTED`, 404 — `ModelNotFoundException`, только если API говорит о модели
+   (`model_not_found` или сообщение о модели), иначе — подсказка проверить адрес; 429 — «rate
+   limit … retry later»; сеть — `LlmUnavailableException`. Каталог: `GET /models`; если список не
+   читается не из-за ключа или сети — модели определения и модель по умолчанию; модель из
+   определения находится, даже если API её не перечисляет. Окно: поле `/models` → окно модели в
+   определении → `fallbackContextLength` экземпляра → `harness.openai.fallback-context-length`.
+   Ключ и заголовки — только из определения (`OPENAI_API_KEY` окружения не читается); без ключа
+   отправляется `Bearer none`. Тексты ошибок CLI и RPC для нового вида называют экземпляр по id;
+   `describe` обработчиков провайдера разбит на методы (PMD). Native: сборка исключает
+   `reflect-config.json` SDK (`--exclude-config` в `harness-bootstrap`), модуль несёт
+   `reachability-metadata.json` (181 запись, из них 149 `com.openai`, плюс Kotlin и Jackson 2),
+   собранный tracing-агентом: `./gradlew :harness-adapter:openai:test -PnativeAgent`, отбор
+   описан в `build.gradle.kts` модуля. Тег `live-openai` исключён из обычных прогонов, как
+   `live`. Тестов 888 (+63: `OpenAiChatAdapterIT` 25, `OpenAiCompatibleFactoryIT`,
+   `OpenAiModelCatalogAdapterIT`, `OpenAiContextBudgetAdapterIT`, мапперы, `ToolCallCollector`,
+   `ToolArgumentsValidator`, тексты ошибок CLI); `clean check` зелёный. `live-openai` (3) прошёл
+   против OpenAI-совместимого API локальной Ollama (`qwen3.5:27b`, `/v1`), включая вызов
+   инструмента и ответ по его результату; с ключом OpenAI не запускался. Live (11 прошли, 4 Claude-теста снова пропущены без ключа:
+   Claude после подъёма Kotlin в бинарнике с `openai-java` против API не проверен). Native smoke
+   (12, новый — агентный ход через сохранённый OpenAI-совместимый провайдер: reasoning, два
+   `tool_calls` вперемешку, встроенный и MCP-инструмент) зелёный; образ 228,8 МБ (+9 МБ, как в
+   spike), старт `--version` — в пределах секунды.
 8. **Шаблоны провайдеров.** Каталог: Claude (Anthropic API), OpenAI, Google Gemini
    (OpenAI-совместимый endpoint), xAI Grok, Moonshot Kimi, DeepSeek, Mistral, OpenRouter,
    Groq, «Свой OpenAI-совместимый» (адрес обязателен). Для каждого — адрес, модель по

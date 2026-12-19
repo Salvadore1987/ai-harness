@@ -55,4 +55,32 @@ class LlmErrorHandlerTest {
     // Assert
     assertThat(message).isEqualTo("Ошибка Ollama: boom");
   }
+
+  @Test
+  void describe_OpenAiCompatibleUnreachable_NamesTheProviderAndItsAddress() {
+    // Arrange
+    LlmUnavailableException error = new LlmUnavailableException(ProviderId.of("grok-work"),
+        ProviderKind.OPENAI_COMPATIBLE, "https://api.x.ai/v1", new IllegalStateException());
+
+    // Act
+    String message = handler.describe(error);
+
+    // Assert
+    assertThat(message).isEqualTo("Провайдер grok-work недоступен на https://api.x.ai/v1. "
+        + "Проверьте сеть и адрес провайдера");
+  }
+
+  @Test
+  void describe_OpenAiCompatibleError_NamesTheProvider() {
+    // Arrange
+    LlmResponseException error = new LlmResponseException(ProviderId.of("grok-work"),
+        ProviderKind.OPENAI_COMPATIBLE, "rate limit of provider grok-work reached, retry later");
+
+    // Act
+    String message = handler.describe(error);
+
+    // Assert
+    assertThat(message).isEqualTo(
+        "Ошибка провайдера grok-work: rate limit of provider grok-work reached, retry later");
+  }
 }

@@ -25,4 +25,18 @@ class ModelErrorHandlerTest {
     assertThat(message)
         .isEqualTo("Модель claude-x не найдена в Claude API. Доступные модели: /list");
   }
+
+  @Test
+  void describe_UnknownModelOfOpenAiCompatibleProvider_NamesTheProvider() {
+    // Arrange
+    ModelNotFoundException error = new ModelNotFoundException(ProviderId.of("grok-work"),
+        ProviderKind.OPENAI_COMPATIBLE, "grok-9");
+
+    // Act
+    String message = handler.describe(error);
+
+    // Assert
+    assertThat(message).isEqualTo(
+        "Модель grok-9 не найдена у провайдера grok-work. Доступные модели: /list");
+  }
 }

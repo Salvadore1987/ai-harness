@@ -34,12 +34,23 @@ public class RpcProviderErrorHandler implements RpcExceptionHandler {
           : prefix + ": такой провайдер не настроен";
     }
     return switch (kind) {
-      case ANTHROPIC -> switch (unavailable.getReason()) {
-        case NOT_CONFIGURED -> prefix + ": задайте ANTHROPIC_API_KEY в окружении";
-        case CREDENTIALS_REJECTED -> prefix + ": Claude API отклонил ключ, проверьте "
-            + "ANTHROPIC_API_KEY";
-      };
+      case ANTHROPIC -> prefix + ": " + claudeHint(unavailable.getReason());
+      case OPENAI_COMPATIBLE -> prefix + ": " + openAiHint(unavailable.getReason());
       case OLLAMA -> prefix;
+    };
+  }
+
+  private static String claudeHint(ProviderUnavailableException.Reason reason) {
+    return switch (reason) {
+      case NOT_CONFIGURED -> "задайте ANTHROPIC_API_KEY в окружении";
+      case CREDENTIALS_REJECTED -> "Claude API отклонил ключ, проверьте ANTHROPIC_API_KEY";
+    };
+  }
+
+  private static String openAiHint(ProviderUnavailableException.Reason reason) {
+    return switch (reason) {
+      case NOT_CONFIGURED -> "у провайдера нет API-ключа";
+      case CREDENTIALS_REJECTED -> "провайдер отклонил API-ключ, проверьте его";
     };
   }
 }

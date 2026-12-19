@@ -81,5 +81,13 @@ harness:
     effort: ${HARNESS_ANTHROPIC_EFFORT:high}
     # Used when the Models API does not report max_input_tokens of a model.
     fallback-context-length: ${HARNESS_ANTHROPIC_FALLBACK_CONTEXT_LENGTH:${harness.context.num-ctx}}
+  # Defaults of every OpenAI-compatible provider; the providers themselves are added in the app.
+  openai:
+    # Output limit of one answer; 0 sends none, so that the limit of the model applies.
+    max-tokens: ${HARNESS_OPENAI_MAX_TOKENS:0}
+    # low | medium | high; sent only to the models a provider marks as reasoning.
+    reasoning-effort: ${HARNESS_OPENAI_REASONING_EFFORT:medium}
+    # Used when neither /models nor the provider configuration tells the window of a model.
+    fallback-context-length: ${HARNESS_OPENAI_FALLBACK_CONTEXT_LENGTH:${harness.context.num-ctx}}
   # Stdio MCP servers are read from <home>/mcp.json. Headers of a Streamable HTTP server,
   # usually set in config.yml: mcp.headers.<name>.Authorization: "Bearer ${GITHUB_TOKEN:}"

@@ -60,6 +60,10 @@ class NativeImageSmokeIT {
   private static final String DONE =
       "\"done\":true,\"done_reason\":\"stop\",\"prompt_eval_count\":20,\"eval_count\":3";
 
+  private static final String OPENAI_USAGE = "data: {\"id\":\"c1\","
+      + "\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"local-model\","
+      + "\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":3}}\n\n";
+
   @TempDir
   private Path home;
 
@@ -222,6 +226,48 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void printMode_AgentTurnWithOpenAiCompatibleProvider_StreamsToolCallsAndSendsResultsBack()
+      throws IOException {
+    // Arrange: a stored provider of the custom preset that needs no key
+    Files.writeString(home.resolve("providers.json"), """
+        {"version": 1, "providers": [{"id": "local-openai", "preset": "openai-compatible",
+          "baseUrl": "%s/v1", "defaultModel": "local-model"}]}
+        """.formatted(ollama.baseUrl()), StandardCharsets.UTF_8);
+    ollama.stubFor(get("/v1/models").willReturn(okJson("{\"object\":\"list\",\"data\":["
+        + "{\"id\":\"local-model\",\"object\":\"model\",\"context_length\":32768}]}")));
+    ollama.stubFor(post("/v1/chat/completions").inScenario("openai")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("called")
+        .willReturn(sse(openAiChunk("{\"reasoning_content\":\"Читаю файл\"}", null)
+            + openAiChunk("{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\","
+                + "\"type\":\"function\",\"function\":{\"name\":\"read_file\","
+                + "\"arguments\":\"{\\\"path\\\":\"}}]}", null)
+            + openAiChunk("{\"tool_calls\":[{\"index\":1,\"id\":\"call_2\","
+                + "\"type\":\"function\",\"function\":{\"name\":\"mcp__echo__echo\","
+                + "\"arguments\":\"{\\\"text\\\":\\\"hi\\\"}\"}}]}", null)
+            + openAiChunk("{\"tool_calls\":[{\"index\":0,"
+                + "\"function\":{\"arguments\":\"\\\"Calc.java\\\"}\"}}]}", null)
+            + openAiChunk("{}", "tool_calls") + OPENAI_USAGE + "data: [DONE]\n\n")));
+    ollama.stubFor(post("/v1/chat/completions").inScenario("openai")
+        .whenScenarioStateIs("called")
+        .willReturn(sse(openAiChunk("{\"content\":\"готово\"}", "stop") + OPENAI_USAGE
+            + "data: [DONE]\n\n")));
+
+    // Act
+    Result result = run(List.of("--provider", "local-openai", "--mode", "agent",
+        "-p", "прочитай Calc.java"), "", Map.of("HARNESS_MASTER_KEY_STORE", "file"));
+
+    // Assert
+    assertThat(result.exitCode()).isZero();
+    assertThat(result.stdout()).contains("готово");
+    ollama.verify(postRequestedFor(urlEqualTo("/v1/chat/completions"))
+        .withRequestBody(matchingJsonPath("$.tools[0].type", equalTo("function")))
+        .withRequestBody(matchingJsonPath("$.messages[2].tool_calls[1].id", equalTo("call_2")))
+        .withRequestBody(matchingJsonPath("$.messages[3].role", equalTo("tool")))
+        .withRequestBody(matchingJsonPath("$.messages[3].content", containing("class Calc {}")))
+        .withRequestBody(matchingJsonPath("$.messages[4].content", containing("echo: hi"))));
+  }
+
+  @Test
   void printMode_AgentTurnInTextJsonMode_ReadsTheToolBlock() {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("text-json")
@@ -327,6 +373,17 @@ class NativeImageSmokeIT {
   private static String answer(String text) {
     return String.format(CHUNK, "\"content\":\"" + text + "\"", "\"done\":false")
         + String.format(CHUNK, "\"content\":\"\"", DONE);
+  }
+
+  private static String openAiChunk(String delta, String finishReason) {
+    return "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,"
+        + "\"model\":\"local-model\",\"choices\":[{\"index\":0,\"delta\":" + delta
+        + ",\"finish_reason\":" + (finishReason == null ? "null" : "\"" + finishReason + "\"")
+        + "}]}\n\n";
+  }
+
+  private static ResponseDefinitionBuilder sse(String body) {
+    return aResponse().withHeader("Content-Type", "text/event-stream").withBody(body);
   }
 
   private static ResponseDefinitionBuilder stream(String body) {

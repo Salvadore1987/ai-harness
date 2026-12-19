@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
-import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * Describes failures of the provider server: unreachable or answering with an error.
@@ -28,6 +27,8 @@ public class LlmErrorHandler implements CliExceptionHandler {
             "Ollama недоступна на " + unavailable.getBaseUrl() + ". Запустите: ollama serve";
         case ANTHROPIC -> "Claude API недоступен на " + unavailable.getBaseUrl()
             + ". Проверьте сеть и ANTHROPIC_BASE_URL";
+        case OPENAI_COMPATIBLE -> "Провайдер " + unavailable.getProvider() + " недоступен на "
+            + unavailable.getBaseUrl() + ". Проверьте сеть и адрес провайдера";
       };
     }
     LlmResponseException response = (LlmResponseException) error;
@@ -37,13 +38,14 @@ public class LlmErrorHandler implements CliExceptionHandler {
           + ". Переключитесь на /mode chat, выберите модель с пометкой tools (/model) или "
           + "включите для неё текстовый протокол: harness.tool-call-modes в config.yml";
     }
-    return "Ошибка " + providerName(response.getKind()) + ": " + message;
+    return "Ошибка " + providerName(response) + ": " + message;
   }
 
-  private static String providerName(ProviderKind kind) {
-    return switch (kind) {
+  private static String providerName(LlmResponseException response) {
+    return switch (response.getKind()) {
       case OLLAMA -> "Ollama";
       case ANTHROPIC -> "Claude API";
+      case OPENAI_COMPATIBLE -> "провайдера " + response.getProvider();
     };
   }
 }

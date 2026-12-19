@@ -37,6 +37,8 @@ public class ModelErrorHandler implements CliExceptionHandler {
         case OLLAMA -> "Модель " + model + " не найдена. Выполните: ollama pull " + model;
         case ANTHROPIC ->
             "Модель " + model + " не найдена в Claude API. Доступные модели: /list";
+        case OPENAI_COMPATIBLE -> "Модель " + model + " не найдена у провайдера "
+            + notFound.getProvider() + ". Доступные модели: /list";
       };
     }
     if (error instanceof ModelNotRunningException notRunning) {

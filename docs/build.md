@@ -35,7 +35,7 @@ Gradle ставить не нужно — используется wrapper (`./g
 | `./gradlew :harness-bootstrap:bootJar` | `harness-bootstrap/build/libs/harness.jar` для запуска на JVM |
 | `./gradlew :harness-bootstrap:nativeCompile` | Бинарник `harness-bootstrap/build/native/nativeCompile/harness` |
 
-Тесты с тегами `live` и `native` по умолчанию исключены; `-PincludeTags=<тег>` запускает
+Тесты с тегами `live`, `live-openai` и `native` по умолчанию исключены; `-PincludeTags=<тег>` запускает
 **только** тесты с этим тегом.
 
 ## Модули
@@ -44,7 +44,8 @@ Gradle ставить не нужно — используется wrapper (`./g
 harness-bootstrap ──► harness-infrastructure ──────────► harness-application
         │                                                       ▲
         ├──────────► harness-adapter:ollama ────────────────────┤
-        └──────────► harness-adapter:anthropic ─────────────────┘
+        ├──────────► harness-adapter:anthropic ─────────────────┤
+        └──────────► harness-adapter:openai ────────────────────┘
 ```
 
 | Модуль | Плагины | Содержимое |
@@ -54,6 +55,7 @@ harness-bootstrap ──► harness-infrastructure ─────────�
 | `harness-adapter` | — | Родитель модулей LLM-провайдеров, без кода |
 | `harness-adapter:ollama` | `java-library`, `java-test-fixtures` | Провайдер Ollama (Spring AI): чат, каталог моделей, `/ps`, бюджет контекста, режимы вызова инструментов, `OllamaProperties` |
 | `harness-adapter:anthropic` | `java-library` | Провайдер Claude (Anthropic Java SDK): чат, каталог моделей, бюджет контекста, перевод ошибок, состояние thinking, `AnthropicProperties` |
+| `harness-adapter:openai` | `java-library` | OpenAI-совместимые провайдеры (OpenAI Java SDK): фабрика, чат с `tool_calls` и reasoning, каталог моделей, окно контекста, перевод ошибок, `OpenAiProperties`, свой `reachability-metadata.json` SDK |
 | `harness-bootstrap` | Spring Boot, GraalVM Native Build Tools, Spring AOT | Точка входа, `BeanConfig`, `application.yml`, Log4j2, `bootJar`, `nativeCompile` |
 
 Зависимость направлена только внутрь. Модуль провайдера зависит только от ядра — не от

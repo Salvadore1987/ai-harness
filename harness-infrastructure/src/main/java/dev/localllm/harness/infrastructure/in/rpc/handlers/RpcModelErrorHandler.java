@@ -35,6 +35,8 @@ public class RpcModelErrorHandler implements RpcExceptionHandler {
       return switch (kind) {
         case OLLAMA -> "Модель " + model + " не найдена. Выполните: ollama pull " + model;
         case ANTHROPIC -> "Модель " + model + " не найдена в Claude API";
+        case OPENAI_COMPATIBLE ->
+            "Модель " + model + " не найдена у провайдера " + notFound.getProvider();
       };
     }
     if (error instanceof ModelNotRunningException notRunning) {

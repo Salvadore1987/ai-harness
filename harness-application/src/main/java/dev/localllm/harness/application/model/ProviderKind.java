@@ -8,5 +8,10 @@ public enum ProviderKind {
   /** Local models served by Ollama. */
   OLLAMA,
   /** Claude models of the Anthropic Messages API. */
-  ANTHROPIC
+  ANTHROPIC,
+  /**
+   * APIs that speak the OpenAI Chat Completions protocol: OpenAI, Gemini, Grok, Kimi, DeepSeek,
+   * OpenRouter, a local vLLM and others.
+   */
+  OPENAI_COMPATIBLE
 }

@@ -374,6 +374,9 @@ harness:
 | `HARNESS_ANTHROPIC_MAX_TOKENS` | `64000` | Предел токенов ответа Claude (1–128000) |
 | `HARNESS_ANTHROPIC_EFFORT` | `high` | Глубина размышлений Claude: `low`, `medium`, `high`, `xhigh`, `max` |
 | `HARNESS_ANTHROPIC_FALLBACK_CONTEXT_LENGTH` | `HARNESS_NUM_CTX` | Окно Claude, если Models API не сообщил `max_input_tokens` |
+| `HARNESS_OPENAI_MAX_TOKENS` | `0` | Предел токенов ответа OpenAI-совместимых провайдеров; `0` — предел модели |
+| `HARNESS_OPENAI_REASONING_EFFORT` | `medium` | `reasoning_effort` для моделей, отмеченных как reasoning: `low`, `medium`, `high` |
+| `HARNESS_OPENAI_FALLBACK_CONTEXT_LENGTH` | `HARNESS_NUM_CTX` | Окно модели, о которой не сообщают ни `/models`, ни настройки провайдера |
 | `HARNESS_HOME` | `~/.harness` | Сессии, история ввода, логи, `config.yml`, `mcp.json` |
 
 Логи пишутся только в `~/.harness/logs/harness.log`: консоль занята диалогом. Ключ Claude API
@@ -385,6 +388,7 @@ harness:
 ./gradlew test                                         # unit, WireMock и ArchUnit, без Ollama и Claude API
 ./gradlew test -PincludeTags=live                      # против локальной Ollama с qwen3.5:27b
 ./gradlew :harness-adapter:anthropic:test -PincludeTags=live  # против Claude API, нужен ANTHROPIC_API_KEY
+./gradlew :harness-adapter:openai:test -PincludeTags=live-openai  # OPENAI_API_KEY, OPENAI_BASE_URL, HARNESS_OPENAI_MODEL
 ./gradlew :harness-bootstrap:test -PincludeTags=native # собирает образ и проверяет бинарник
 ```
 
@@ -396,6 +400,7 @@ harness:
 | `harness-infrastructure` | Адаптеры: CLI, консоль, хранение сессий, инструменты, MCP-клиент, маршрутизация провайдеров |
 | `harness-adapter:ollama` | Провайдер Ollama (Spring AI) |
 | `harness-adapter:anthropic` | Провайдер Claude (Anthropic Java SDK) |
+| `harness-adapter:openai` | OpenAI-совместимые провайдеры: OpenAI, Gemini, Grok, Kimi, DeepSeek, vLLM и др. (OpenAI Java SDK) |
 | `harness-bootstrap` | Точка входа, конфигурация Spring, сборка `bootJar` и native image |
 
 ## Desktop-приложение
