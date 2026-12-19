@@ -2,8 +2,8 @@
 
 | Файл | Содержание |
 |---|---|
-| [harness-desktop.pdf](harness-desktop.pdf) | Возможности Harness Desktop со скриншотами |
-| [harness-cli.pdf](harness-cli.pdf) | CLI: правила `INIT.md` и `/init`, память, skills, MCP |
+| [harness-desktop.pdf](harness-desktop.pdf) | Возможности Harness Desktop со скриншотами, включая вкладку «Провайдеры» |
+| [harness-cli.pdf](harness-cli.pdf) | CLI: правила `INIT.md` и `/init`, память, skills, MCP, `harness providers` |
 
 Скриншоты и вывод терминала в PDF — настоящие: собранное приложение и native-бинарник
 `harness`. Вместо Ollama отвечает демо-модель со сценариями (`src/demo-ollama.mjs`), поэтому
@@ -31,7 +31,7 @@ Chromium из Playwright; если браузер этой версии не с�
 | Шаг | Файлы |
 |---|---|
 | Учебный проект `calc`, `HARNESS_HOME` с skills, общим `INIT.md` и MCP-сервером `clock` | `src/setup-fixture.sh`, `src/clock-mcp.mjs` |
-| Демо-модель: Ollama API со сценариями (`/init`, правка файла, память, skill, MCP) | `src/demo-ollama.mjs` |
+| Демо-модель: Ollama API со сценариями (`/init`, правка файла, память, skill, MCP) и OpenAI-совместимый `/v1` для главы о провайдерах | `src/demo-ollama.mjs` |
 | CLI: сцены REPL в псевдотерминале, ANSI → HTML | `build.sh`, `src/ptyrun.py`, `src/ansi2html.py` |
 | Desktop: скриншоты через Playwright `_electron` | `harness-desktop/e2e/docs/screenshots.docs.ts`, `harness-desktop/playwright.docs.config.ts` |
 | Маскировка путей: `~/projects/calc`, `~/.harness`, `~` вместо домашней папки | `src/mask-paths.js`, `src/common.py` |

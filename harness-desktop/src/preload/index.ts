@@ -54,7 +54,15 @@ const api: HarnessApi = {
     export: method('session.export'),
   },
   turn: { send: method('turn.send'), cancel: method('turn.cancel') },
-  provider: { list: method('provider.list'), switch: method('provider.switch') },
+  provider: {
+    list: method('provider.list'),
+    switch: method('provider.switch'),
+    definitions: method('provider.definitions.list'),
+    presets: method('provider.presets.list'),
+    save: method('provider.save'),
+    delete: method('provider.delete'),
+    test: method('provider.test'),
+  },
   model: {
     list: method('model.list'),
     switch: method('model.switch'),

@@ -2,7 +2,7 @@ package dev.localllm.harness.application.dto.query;
 
 import java.nio.file.Path;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.SessionId;
 
@@ -21,7 +21,7 @@ public record ContextUsageCriteria(
     SessionId sessionId,
     Path workingDirectory,
     PromptMode mode,
-    LlmProvider provider,
+    ProviderId provider,
     String model,
     boolean memoryEnabled,
     boolean toolsSupported) {

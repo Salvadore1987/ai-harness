@@ -4,11 +4,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
 /**
@@ -17,12 +20,15 @@ import dev.localllm.harness.application.port.out.LlmProviderAdapters;
  */
 public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
 
-  private final LlmProvider provider;
+  private final ProviderId provider;
   private final boolean available;
   private final String defaultModel;
   private final FakeChatModelPort chatModel = new FakeChatModelPort();
   private final List<ModelInfo> models;
   private final int contextLength;
+  private @Nullable ProviderKind kind;
+  private @Nullable RuntimeException listFailure;
+  private int closeCount;
 
   /**
    * Creates the fake.
@@ -33,13 +39,44 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
    * @param contextLength context window of every model
    * @param models models of the provider
    */
-  public FakeLlmProviderAdapters(LlmProvider provider, boolean available, String defaultModel,
+  public FakeLlmProviderAdapters(ProviderId provider, boolean available, String defaultModel,
       int contextLength, ModelInfo... models) {
     this.provider = provider;
     this.available = available;
     this.defaultModel = defaultModel;
     this.contextLength = contextLength;
     this.models = List.of(models);
+  }
+
+  /**
+   * Speaks another protocol than the one its id suggests.
+   *
+   * @param ownKind kind of the provider
+   * @return this fake
+   */
+  public FakeLlmProviderAdapters ofKind(ProviderKind ownKind) {
+    this.kind = ownKind;
+    return this;
+  }
+
+  /**
+   * Makes listing the models fail.
+   *
+   * @param failure exception thrown by {@link #listModels}
+   * @return this fake
+   */
+  public FakeLlmProviderAdapters failListingWith(RuntimeException failure) {
+    this.listFailure = failure;
+    return this;
+  }
+
+  /**
+   * Tells how often the provider was closed.
+   *
+   * @return number of {@link #close} calls
+   */
+  public int closeCount() {
+    return closeCount;
   }
 
   /**
@@ -52,8 +89,27 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   }
 
   @Override
-  public LlmProvider provider() {
+  public ProviderId provider() {
     return provider;
+  }
+
+  /**
+   * Kind set by {@link #ofKind}, else that of a built-in provider: Anthropic for
+   * {@code anthropic}, Ollama for any other id.
+   *
+   * @return kind
+   */
+  @Override
+  public ProviderKind kind() {
+    if (kind != null) {
+      return kind;
+    }
+    return ProviderId.ANTHROPIC.equals(provider) ? ProviderKind.ANTHROPIC : ProviderKind.OLLAMA;
+  }
+
+  @Override
+  public String displayName() {
+    return provider.value();
   }
 
   @Override
@@ -78,6 +134,10 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
 
   @Override
   public List<ModelInfo> listModels() {
+    RuntimeException failure = listFailure;
+    if (failure != null) {
+      throw failure;
+    }
     return models;
   }
 
@@ -89,5 +149,10 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   @Override
   public int contextLength(String model) {
     return contextLength;
+  }
+
+  @Override
+  public void close() {
+    closeCount++;
   }
 }

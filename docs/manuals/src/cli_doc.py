@@ -18,7 +18,7 @@ body = f'''
 <div class="note">Все терминальные фрагменты в документе — реальный вывод бинарника <code>harness</code>. Проект-пример — небольшой калькулятор на Java <code>~/projects/calc</code>, модель — <code>qwen3.5:27b</code> в Ollama.</div>
 
 <h2>1. Обзор CLI</h2>
-<p>Harness — AI-агент для терминала. Он работает с локальными моделями Ollama и с моделями Claude, собирается в native image и стартует за десятые доли секунды. Есть два режима: <code>chat</code> — модель только отвечает, и <code>agent</code> — модель читает и правит файлы, запускает команды и вызывает инструменты MCP-серверов.</p>
+<p>Harness — AI-агент для терминала. Он работает с локальными моделями Ollama, с моделями Claude и с другими API-провайдерами (OpenAI, Gemini, Grok, Kimi, DeepSeek, любой OpenAI-совместимый сервер), собирается в native image и стартует за десятые доли секунды. Есть два режима: <code>chat</code> — модель только отвечает, и <code>agent</code> — модель читает и правит файлы, запускает команды и вызывает инструменты MCP-серверов.</p>
 <pre class="code">harness                                   # интерактивный режим (REPL)
 harness --mode agent                      # REPL в агентном режиме
 harness -p "Объясни, что такое CAP"       # один запрос, ответ в stdout
@@ -186,8 +186,17 @@ harness:
 <tr><td><code>HARNESS_MCP_REQUEST_TIMEOUT</code></td><td><code>30s</code></td><td>Таймаут запроса к MCP-серверу</td></tr>
 <tr><td><code>HARNESS_AGENT_MAX_ITERATIONS</code></td><td>25</td><td>Запросов к модели в одном агентном ходе</td></tr>
 <tr><td><code>HARNESS_TOOLS_MAX_OUTPUT_CHARS</code></td><td>8000</td><td>Предел вывода инструмента для модели</td></tr>
+<tr><td><code>HARNESS_MASTER_KEY_STORE</code></td><td><code>auto</code></td><td>Где мастер-ключ хранилища API-ключей: Keychain или <code>~/.harness/vault.key</code> (<code>file</code>)</td></tr>
 </table>
 <p>Логи пишутся только в <code>~/.harness/logs/harness.log</code>: консоль занята диалогом. Туда же попадают причины, по которым пропущен skill или не подключился MCP-сервер.</p>
+
+<h3>Провайдеры</h3>
+<p>Кроме <code>ollama</code> и <code>anthropic</code> из окружения, провайдеры добавляются по шаблонам командой <code>harness providers add</code>: шаблон задаёт адрес и модель по умолчанию, ключ вводится без эха или через <code>--api-key-stdin</code> и хранится зашифрованным в <code>~/.harness/vault.json</code>. Любой OpenAI-совместимый сервер — vLLM, LM Studio, Ollama через <code>/v1</code> — подключается шаблоном <code>openai-compatible</code>:</p>
+{term("providers-add", cmd="harness providers add lmstudio --preset openai-compatible --name 'LM Studio' --base-url http://localhost:1234/v1 --model qwen3.5:27b --no-key")}
+<p><code>harness providers test</code> запрашивает список моделей и короткий ответ модели по умолчанию, <code>list</code> показывает всех провайдеров с концом ключа и источником:</p>
+{term("providers-test", cmd="harness providers test lmstudio")}
+{term("providers-list", cmd="harness providers list")}
+<p>Дальше провайдер выбирается как обычно: <code>harness --provider lmstudio</code> или <code>/provider lmstudio</code> в REPL. <code>harness providers edit</code> меняет переданные значения, <code>remove</code> удаляет провайдера вместе с ключом; в REPL тот же список показывает <code>/providers</code>.</p>
 
 <h2>8. Шпаргалка команд</h2>
 <table>

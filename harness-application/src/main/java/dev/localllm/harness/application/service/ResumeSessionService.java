@@ -9,6 +9,7 @@ import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.exception.SessionNotFoundException;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
@@ -50,10 +51,10 @@ public class ResumeSessionService implements ResumeSessionUseCase {
     String reference = command.reference().strip();
     SessionInfo session = resolve(command, reference)
         .orElseThrow(() -> new SessionNotFoundException(reference));
-    boolean available = providerCatalogPort.listProviders().stream()
-        .anyMatch(info -> info.provider() == session.provider() && info.available());
-    if (!available) {
-      throw new ProviderUnavailableException(session.provider());
+    Optional<ProviderInfo> provider = providerCatalogPort.find(session.provider());
+    if (provider.filter(ProviderInfo::available).isEmpty()) {
+      throw new ProviderUnavailableException(
+          session.provider(), provider.map(ProviderInfo::kind).orElse(null));
     }
     return mapper.toResumedSession(session,
         sessionSettingsPort.memoryEnabled(session.sessionId()).orElse(null));

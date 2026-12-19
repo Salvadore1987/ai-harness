@@ -32,3 +32,16 @@ export class NdjsonDecoder {
 export function encodeLine(message: unknown): string {
   return `${JSON.stringify(message)}\n`;
 }
+
+/** JSON members that hold secrets: their values never reach a log. */
+const SECRET_MEMBER = /("apiKey"\s*:\s*)"(?:[^"\\]|\\.)*"/g;
+
+/**
+ * Masks the secrets of a protocol line, such as the `apiKey` of `provider.save`, before the line
+ * is written to a log. A line cut short keeps its unfinished secret out as well.
+ */
+export function redactSecrets(line: string): string {
+  return line
+    .replace(SECRET_MEMBER, '$1"***"')
+    .replace(/("apiKey"\s*:\s*)"(?:[^"\\]|\\.)*$/, '$1"***');
+}

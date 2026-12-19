@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { FAKE_MODEL, FakeOllama } from './fake-ollama';
+import { FakeOpenAi } from './fake-openai';
 
 const APP_DIR = resolve(__dirname, '..');
 
@@ -14,6 +15,8 @@ export const HARNESS_BIN =
 
 export interface AppFixture {
   ollama: FakeOllama;
+  /** OpenAI-compatible API for providers the tests add. */
+  openai: FakeOpenAi;
   /** Folder of the project the app opens, with a README in it. */
   project: string;
   /** `HARNESS_HOME` of the harness the app runs; the chats live in its `chats` folder. */
@@ -43,6 +46,14 @@ export const test = base.extend<AppFixture>({
     await ollama.start();
     await use(ollama);
     await ollama.stop();
+  },
+
+  // eslint-disable-next-line no-empty-pattern
+  openai: async ({}, use) => {
+    const openai = new FakeOpenAi();
+    await openai.start();
+    await use(openai);
+    await openai.stop();
   },
 
   // eslint-disable-next-line no-empty-pattern
@@ -87,6 +98,8 @@ export const test = base.extend<AppFixture>({
           HARNESS_PROVIDER: 'ollama',
           HARNESS_MODEL: FAKE_MODEL,
           ANTHROPIC_API_KEY: '',
+          // Keys of added providers: a master key file in the harness home, not the Keychain.
+          HARNESS_MASTER_KEY_STORE: 'file',
           HARNESS_DESKTOP_USER_DATA: userData,
           HARNESS_DESKTOP_LOGIN_SHELL: '0',
         },

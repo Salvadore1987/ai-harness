@@ -26,13 +26,15 @@ SDK приносит свой стек: Jackson 2, Kotlin stdlib, OkHttp. Ollama
 harness-bootstrap ──► harness-infrastructure ──────────► harness-application
         │                                                       ▲
         ├──────────► harness-adapter:ollama ────────────────────┤
-        └──────────► harness-adapter:anthropic ─────────────────┘
+        ├──────────► harness-adapter:anthropic ─────────────────┤
+        └──────────► harness-adapter:openai ────────────────────┘
 ```
 
 | Модуль | Пакет | Зависимости |
 |---|---|---|
 | `harness-adapter:ollama` | `dev.localllm.harness.adapter.ollama` (+ `config`, `dto`, `mapper`, `toolcall`) | ядро, Spring AI Ollama starter, MapStruct, Netty DNS resolver для macOS |
 | `harness-adapter:anthropic` | `dev.localllm.harness.adapter.anthropic` | ядро, `anthropic-java` |
+| `harness-adapter:openai` | `dev.localllm.harness.adapter.openai` (+ `config`, `mapper`, `toolcall`) | ядро, `openai-java` ([ADR-011](ADR-011-custom-providers-and-secrets.md)) |
 
 Каталог `harness-adapter/` — родительский Gradle-проект без кода. Его `build.gradle.kts`
 применяет к каждому подмодулю `java-library`, единственную проектную зависимость

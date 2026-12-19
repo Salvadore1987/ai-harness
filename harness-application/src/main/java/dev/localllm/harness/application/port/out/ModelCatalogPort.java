@@ -3,7 +3,7 @@ package dev.localllm.harness.application.port.out;
 import java.util.List;
 import java.util.Optional;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelInfo;
 
 /**
@@ -17,7 +17,7 @@ public interface ModelCatalogPort {
    * @param provider provider whose models are listed
    * @return installed models with their capabilities
    */
-  List<ModelInfo> listModels(LlmProvider provider);
+  List<ModelInfo> listModels(ProviderId provider);
 
   /**
    * Looks up one model of a provider.
@@ -26,5 +26,5 @@ public interface ModelCatalogPort {
    * @param name model tag
    * @return the model, or empty if the provider does not offer it
    */
-  Optional<ModelInfo> findModel(LlmProvider provider, String name);
+  Optional<ModelInfo> findModel(ProviderId provider, String name);
 }

@@ -30,7 +30,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
@@ -271,7 +271,7 @@ class AnthropicChatAdapterIT {
     // Act & Assert
     assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
         .isInstanceOfSatisfying(LlmResponseException.class,
-            error -> assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC))
+            error -> assertThat(error.getProvider()).isEqualTo(ProviderId.ANTHROPIC))
         .hasMessageContaining("ended without an answer");
   }
 
@@ -292,7 +292,7 @@ class AnthropicChatAdapterIT {
     stubMessages(ANSWER);
 
     // Act
-    adapter.stream(new ChatRequest(LlmProvider.ANTHROPIC, MODEL, history, true,
+    adapter.stream(new ChatRequest(ProviderId.ANTHROPIC, MODEL, history, true,
         List.of(READ_FILE)), chunk -> { });
 
     // Assert
@@ -351,7 +351,7 @@ class AnthropicChatAdapterIT {
     // Act & Assert
     assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
         .isInstanceOfSatisfying(ProviderUnavailableException.class, error -> {
-          assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+          assertThat(error.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
           assertThat(error.getReason()).isEqualTo(Reason.CREDENTIALS_REJECTED);
         })
         .hasMessageNotContaining(AnthropicTestSupport.API_KEY);
@@ -365,7 +365,7 @@ class AnthropicChatAdapterIT {
     // Act & Assert
     assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
         .isInstanceOfSatisfying(ModelNotFoundException.class, error -> {
-          assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+          assertThat(error.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
           assertThat(error.getModel()).isEqualTo(MODEL);
         });
   }
@@ -383,7 +383,7 @@ class AnthropicChatAdapterIT {
     // Act & Assert
     assertThatThrownBy(() -> adapter().stream(request(true), chunk -> { }))
         .isInstanceOfSatisfying(LlmResponseException.class,
-            error -> assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC))
+            error -> assertThat(error.getProvider()).isEqualTo(ProviderId.ANTHROPIC))
         .hasMessageContaining(expected)
         .hasMessageNotContaining(AnthropicTestSupport.API_KEY);
   }
@@ -397,7 +397,7 @@ class AnthropicChatAdapterIT {
     // Act & Assert
     assertThatThrownBy(() -> adapter.stream(request(true), chunk -> { }))
         .isInstanceOfSatisfying(LlmUnavailableException.class, error -> {
-          assertThat(error.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+          assertThat(error.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
           assertThat(error.getBaseUrl()).isEqualTo("http://localhost:1");
         });
   }
@@ -433,13 +433,13 @@ class AnthropicChatAdapterIT {
   }
 
   private static ChatRequest request(boolean thinking) {
-    return new ChatRequest(LlmProvider.ANTHROPIC, MODEL,
+    return new ChatRequest(ProviderId.ANTHROPIC, MODEL,
         List.of(new ChatMessage(Role.SYSTEM, "Be brief"), new ChatMessage(Role.USER, "hi")),
         thinking);
   }
 
   private static ChatRequest toolRequest() {
-    return new ChatRequest(LlmProvider.ANTHROPIC, MODEL,
+    return new ChatRequest(ProviderId.ANTHROPIC, MODEL,
         List.of(new ChatMessage(Role.USER, "what does Calc do?")), true, List.of(READ_FILE));
   }
 

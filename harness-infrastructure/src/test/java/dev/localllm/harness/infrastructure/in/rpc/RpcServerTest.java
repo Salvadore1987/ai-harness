@@ -22,10 +22,11 @@ class RpcServerTest {
     assertThat(session.messages()).hasSize(2)
         .allSatisfy(message -> assertThat(message.path("jsonrpc").asString()).isEqualTo("2.0"));
     JsonNode result = session.response(1).path("result");
-    assertThat(result.path("protocolVersion").asString()).isEqualTo("2");
+    assertThat(result.path("protocolVersion").asString()).isEqualTo("2.1");
     assertThat(result.path("harnessVersion").asString()).isEqualTo("0.1.0");
     assertThat(result.path("providers")).hasSize(2);
     assertThat(result.path("providers").get(0).path("provider").asString()).isEqualTo("ollama");
+    assertThat(result.path("providers").get(0).path("kind").asString()).isEqualTo("ollama");
     assertThat(result.path("providers").get(0).path("active").asBoolean()).isTrue();
     assertThat(result.path("providers").get(1).path("available").asBoolean()).isFalse();
     JsonNode state = result.path("state");

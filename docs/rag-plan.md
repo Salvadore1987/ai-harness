@@ -1,0 +1,128 @@
+# План: база знаний (RAG) с выгрузкой в другие системы
+
+Архитектурные решения — [ADR-012](adr/ADR-012-knowledge-base-rag.md); основа — [ADR-001](adr/ADR-001-architecture.md),
+native image — [ADR-002](adr/ADR-002-native-image.md), модули провайдеров —
+[ADR-005](adr/ADR-005-llm-adapter-modules.md), протокол desktop —
+[ADR-007](adr/ADR-007-desktop-stdio-json-rpc.md), память — [ADR-008](adr/ADR-008-long-term-memory.md),
+правила и skills — [ADR-010](adr/ADR-010-project-rules-and-skills.md). Общие правила и Definition of
+Done — как в [implementation-plan.md](implementation-plan.md). Выполненные задачи отмечаются ✅.
+
+План не зависит от [custom-providers-plan.md](custom-providers-plan.md): эмбеддинги идут через
+отдельный `EmbeddingPort`, а не через экземпляры провайдеров. Если шаг 6 того плана (фабрики)
+сделан раньше, реализация `EmbeddingPort` в `harness-adapter:ollama` берёт адрес из экземпляра
+`ollama`.
+
+## Цель
+
+Пользователь собирает **базу знаний** из папок, файлов и сохранённых разговоров, а модель
+находит в ней нужное по смыслу и отвечает со ссылками на источники — в CLI и desktop, в чате и
+в проекте, полностью локально. Коллекцию можно выгрузить в обменном формате (ZIP с JSONL и NumPy
+или один JSONL) и загрузить в Qdrant, Chroma, pgvector, LangChain, LlamaIndex или в другой
+harness.
+
+## Решения
+
+| Вопрос | Решение | Почему |
+|---|---|---|
+| Единица базы знаний | Коллекция: имя, область `global`/`project`, источники, модель эмбеддингов | Те же области, что у памяти: код одного проекта не протекает в другие |
+| Хранилище векторов | Свой файловый индекс: `chunks.jsonl` + `vectors.f32` (mmap), полный перебор, за `VectorIndexPort` | До ≈ 100 тыс. фрагментов поиск занимает миллисекунды; без JNI и тяжёлых зависимостей в native image |
+| Эмбеддинги | `EmbeddingPort`, реализация — Ollama (`OllamaEmbeddingModel` Spring AI), модель — по итогам spike (`qwen3-embedding:0.6b` или `nomic-embed-text`) | Тот же Ollama, что у чата; многоязычная модель нужна для русских текстов |
+| Как модель ищет | Инструмент `knowledge_search` в `chat` и `agent`; для моделей без инструментов — автоподстановка раздела `# Knowledge` | Модель с инструментами ищет, только когда нужно; без инструментов RAG всё равно работает |
+| Разговоры | «Добавить в базу знаний» в меню сессии, коллекция «Сохранённые разговоры» | Содержимое разговора не подходит для памяти (ADR-008), но его полезно находить |
+| Выгрузка | `bundle` (ZIP: `manifest.json`, `chunks.jsonl`, `vectors.npy`, `README.md`) и `jsonl` (вектор в строке); `--no-vectors` | Текст переносим всегда, векторы — только с той же моделью; описание модели в манифесте делает это проверяемым |
+| Загрузка | `knowledge.import`: та же модель — векторы как есть, другая — переэмбеддинг | Перенос между машинами и восстановление из резервной копии |
+| Секреты | Исключаются при индексации (`.env*`, ключи, `credentials`), выгрузка предупреждает, что содержит текст | Выгрузка уходит за пределы harness |
+
+## Вне рамок
+
+PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native image — отдельное решение); ANN-индекс
+(HNSW) и коллекции больше ≈ 100 тыс. фрагментов; эмбеддинги через облачные API (после
+[custom-providers-plan.md](custom-providers-plan.md)); реранкинг отдельной моделью; гибридный
+поиск BM25 + векторы; синхронизация коллекций между машинами (только выгрузка и загрузка);
+автоматическое слежение за файлами (индексация по команде и при открытии сессии проекта).
+
+## Задачи
+
+1. ✅ **ADR-012 «База знаний (RAG)».** Решения из таблицы выше: коллекции и области, файловый
+   индекс, `EmbeddingPort`, нарезка, `knowledge_search` и автоподстановка, переключатели,
+   форматы выгрузки и ограничения переноса векторов, коды ошибок.
+   *Итог:* [ADR-012](adr/ADR-012-knowledge-base-rag.md) в статусе «предложено»; принимается
+   после spike (шаг 2), раздел об эмбеддингах дополняется его итогами. В
+   [java-ai-harness.md](java-ai-harness.md) пункт «Отложено: RAG по коду» ссылается на этот план.
+2. **Spike эмбеддингов и перебора в native image.** Временный раннер: `OllamaEmbeddingModel`
+   против живого Ollama с `qwen3-embedding:0.6b` и `nomic-embed-text` — скорость пачками по 16,
+   32, 64 фрагмента, размерность, нужные префиксы; качество на 30 парах «вопрос — фрагмент» из
+   `docs/` этого репозитория (русский и английский, recall@5). Перебор по `MappedByteBuffer` на
+   20 и 100 тыс. векторов, запись `vectors.npy` и чтение его `numpy.load`. Всё — в native
+   image. Раннер удалить; модель по умолчанию, размер пачки и замеры записать в ADR-012, перевести
+   его в «принято».
+3. **Ядро: модель и порты.** `model/KnowledgeCollection` (id UUIDv7, имя-slug, область, `cwd`,
+   источники, `EmbeddingProfile`, параметры нарезки, `enabled`), `model/KnowledgeChunk`,
+   `model/KnowledgeSource` (папка, файл, сессия), `model/SearchHit`. Порты `EmbeddingPort`,
+   `VectorIndexPort`, `DocumentSourcePort`, `KnowledgeCatalogPort` (манифесты),
+   `KnowledgeSettingsPort`. `TextChunker` (Markdown по заголовкам, текст и код окнами строк с
+   перекрытием) и `KnowledgeCatalog` (видимость коллекций для сессии, как `MemoryCatalog`).
+   Исключения ADR-012, п. 9. Unit-тесты нарезки и видимости на фейках (AAA).
+4. **Инфраструктура: файловый индекс.** `out/knowledge/FileVectorIndexAdapter`: `manifest.json`,
+   `files.jsonl`, `chunks.jsonl` с надгробиями, `vectors.f32` (нормированные float32, mmap),
+   блокировка `.lock`, атомарное уплотнение, поиск перебором с top-k. DTO строк — records,
+   маппинг MapStruct. Тесты: запись и поиск, надгробия и уплотнение, повреждённая строка,
+   одновременная запись из двух процессов, порядок ординалов после уплотнения.
+5. **Эмбеддинги в `harness-adapter:ollama`.** `OllamaEmbeddingAdapter implements EmbeddingPort`:
+   пачки, префиксы и инструкции из `EmbeddingProfile`, нормировка, отмена, 404 модели →
+   `EmbeddingModelNotFoundException` с подсказкой `ollama pull`. Свойства
+   `harness.knowledge.embedding-model`, `batch-size`. ArchUnit: модуль по-прежнему видит только
+   ядро. WireMock IT и live IT с тегом `live`.
+6. **Источники и индексация.** `out/knowledge/FileDocumentSourceAdapter`: обход папки,
+   `.gitignore` и `.harnessignore`, постоянные исключения и маски секретов, текстовые
+   расширения, лимит размера, определение бинарных файлов. Источник «сессия» читает
+   `SessionTranscriptPort` (вопрос — ответ, без рассуждений и инструментов). Сценарии
+   `CreateCollectionUseCase`, `UpdateCollectionUseCase`, `DeleteCollectionUseCase`,
+   `IndexCollectionUseCase` (инкрементально по sha256, прогресс через порт, отмена, пауза, пока
+   идёт ход), `ListCollectionsQuery`, `AddSessionToKnowledgeUseCase`; Command/Query и мапперы
+   MapStruct. Тесты на временных папках: изменённый, новый и удалённый файл, `.gitignore`,
+   `.env` не индексируется.
+7. **Поиск и инструмент `knowledge_search`.** `SearchKnowledgeQuery` (видимые коллекции сессии,
+   проверка модели, слияние top-k по коллекциям); `KnowledgeTools` с `knowledge_search(query,
+   collection?, limit?)`; `TurnTools` — третья группа контекстных инструментов для `chat` и
+   `agent`; автоподстановка раздела `# Knowledge` в `SystemPromptBuilder` для моделей без
+   инструментов, лимит `harness.knowledge.max-chars`, вид `knowledge` в `context.usage`. Флаг
+   сессии `knowledgeEnabled` в строке `settings` JSONL, `ToggleKnowledgeUseCase`, resume берёт
+   последнее значение. Тесты: набор инструментов по флагам, раздел в промпте, live-тест
+   «ответь по документу» на `qwen3.5:27b` (модель вызывает `knowledge_search` до ответа).
+8. **Выгрузка и загрузка.** `ExportCollectionUseCase` (`bundle`/`jsonl`, `--no-vectors`, пути
+   относительно корня, без надгробий) и `ImportCollectionUseCase` (проверка версии, размерности и
+   числа строк; та же модель — векторы как есть, другая — переэмбеддинг; конфликт имени —
+   суффикс); `KnowledgeBundlePort` / `ZipKnowledgeBundleAdapter` (`java.util.zip`, запись NPY
+   v1.0 вручную). Генерация `README.md` архива из шаблона. `docs/knowledge-export.md` — рецепты
+   загрузки в Qdrant, Chroma, pgvector, LangChain, LlamaIndex. Тесты: круговой экспорт и импорт,
+   импорт с другой моделью, повреждённый архив; проверка формата скриптом на Python
+   (`numpy.load`, `qdrant-client` в режиме `:memory:`) — в `docs/knowledge-export.md` и ручном
+   сценарии, не в CI.
+9. **CLI.** REPL: `/kb`, `/kb on|off`, `/kb add [--project] <имя> <путь>…`, `/kb index <имя>`
+   (прогресс в строке статуса), `/kb search <запрос>`, `/kb export <имя> [файл] [--format jsonl]
+   [--no-vectors]`, `/kb import <файл>`, `/kb remove <имя>`; флаг `--no-knowledge`; подкоманды
+   `harness kb …` для скриптов; автодополнение имён коллекций. Строка `◆ База знаний: …` при
+   вызове инструмента. Обработчик `KnowledgeErrorHandler` в `in/cli/handlers/`.
+10. **RPC.** Методы `knowledge.*` и уведомления `knowledge.progress`, `knowledge.changed` из
+    ADR-012, п. 8; `SessionState.knowledgeEnabled`; протокол `3`. DTO в `in/rpc/dto/`, мапперы
+    MapStruct, `KnowledgeErrorHandler` в `in/rpc/handlers/`. `protocol.ts` обновлён; IT
+    `ServeStdioIT`: создать коллекцию, проиндексировать, найти, выгрузить, загрузить.
+11. **Desktop.** Настройки → вкладка «База знаний»: коллекции по областям, источники (выбор
+    папки или файла в системном диалоге), прогресс и отмена индексации, размер на диске,
+    «Переиндексировать», «Выгрузить…» (формат, с векторами или без, предупреждение о тексте
+    документов), «Загрузить…», удаление через `ConfirmDialog`. Switch «База знаний» в шапке и на
+    вкладке «Контекст»; пункт «Добавить в базу знаний» в меню сессии; карточки источников в
+    ответе (путь, строки, открыть файл). Unit-тесты store и e2e-сценарий «добавить папку →
+    спросить → увидеть источник».
+12. **Native image и приёмка.** `NativeHintsConfig`: `KnowledgeTools`, DTO манифеста и строк;
+    смоук-тест индексации, поиска, выгрузки и загрузки в native. Документация: `usage.md`,
+    `run.md`, `desktop.md`, README, PDF-руководства (`docs/manuals`), строка этапа в
+    `implementation-plan.md`. Definition of Done: `clean check`, live, native smoke, ручной
+    сценарий: проиндексировать `docs/` этого репозитория, задать вопрос в чате и в проекте,
+    сохранить разговор в базу знаний и найти его из нового чата, выгрузить коллекцию и загрузить
+    её в Qdrant скриптом из `docs/knowledge-export.md`.
+13. **По желанию: семантическая выборка памяти.** Записи `memory.jsonl` эмбеддятся при
+    сохранении; когда память не помещается в `harness.memory.max-chars`, в промпт попадают
+    записи, близкие к вопросу, а затем самые новые (ADR-008, п. 4, дополняется). Тесты выборки
+    на фейках.

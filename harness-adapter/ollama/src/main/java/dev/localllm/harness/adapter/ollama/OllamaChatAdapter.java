@@ -11,7 +11,6 @@ import org.springframework.ai.chat.client.AdvisorParams;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
-import org.springframework.stereotype.Component;
 import reactor.core.publisher.Sinks;
 
 import dev.localllm.harness.adapter.ollama.mapper.ChatResponseSpringAiMapper;
@@ -28,8 +27,9 @@ import dev.localllm.harness.application.model.TurnStatus;
 /**
  * Streams answers from Ollama through the Spring AI {@link ChatClient}.
  *
- * <p>Per-request options (model, thinking) are passed as a customizer, so the defaults from
- * {@code spring.ai.ollama.chat.*} such as {@code num-ctx} and {@code keep-alive} are kept.
+ * <p>Per-request options (model, thinking) are passed as a customizer, so the defaults of the chat
+ * model from {@code spring.ai.ollama.chat.*} such as {@code num-ctx} and {@code keep-alive} are
+ * kept.
  * Cancellation completes the stream through {@code takeUntilOther}, which disposes the HTTP
  * exchange.
  *
@@ -39,7 +39,6 @@ import dev.localllm.harness.application.model.TurnStatus;
  * The stream ends early when the mode reports the answer complete. An answer that ends without
  * a single token, a known failure of the MLX runner, is requested once more.
  */
-@Component
 public class OllamaChatAdapter {
 
   private static final Logger log = LoggerFactory.getLogger(OllamaChatAdapter.class);
@@ -53,7 +52,7 @@ public class OllamaChatAdapter {
   /**
    * Creates the adapter.
    *
-   * @param chatClientBuilder auto-configured builder bound to the Ollama chat model
+   * @param chatClientBuilder builder bound to the Ollama chat model of the provider
    * @param responseMapper converts streamed responses into chunks
    * @param errorTranslator translates client failures
    * @param toolCallModes selects how tools are passed to a model and its calls are read

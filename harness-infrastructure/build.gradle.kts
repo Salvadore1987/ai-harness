@@ -33,6 +33,8 @@ dependencies {
     testImplementation(testFixtures(project(":harness-adapter:ollama")))
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.wiremock.standalone)
+    // Log4j2 as in the application, so that tests can check what reaches the logs.
+    testImplementation(libs.spring.boot.starter.log4j2)
 }
 
 tasks.withType<JavaCompile>().configureEach {

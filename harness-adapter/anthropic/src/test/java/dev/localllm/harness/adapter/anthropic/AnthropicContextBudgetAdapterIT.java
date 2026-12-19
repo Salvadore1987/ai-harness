@@ -1,8 +1,12 @@
 package dev.localllm.harness.adapter.anthropic;
 
+import java.util.List;
+
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+
+import dev.localllm.harness.application.model.ProviderModel;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -66,9 +70,26 @@ class AnthropicContextBudgetAdapterIT {
     claude.verify(2, getRequestedFor(urlEqualTo("/v1/models/claude-opus-5-5")));
   }
 
-  private static AnthropicContextBudgetAdapter adapter() {
-    return new AnthropicContextBudgetAdapter(
+  @Test
+  void contextLength_WithoutMaxInputTokens_UsesTheWindowConfiguredForTheModel() {
+    // Arrange
+    claude.stubFor(get("/v1/models/claude-old").willReturn(okJson(
+        "{\"type\":\"model\",\"id\":\"claude-old\",\"display_name\":\"Old\","
+            + "\"created_at\":\"2025-01-01T00:00:00Z\"}")));
+    AnthropicContextBudgetAdapter adapter = new AnthropicContextBudgetAdapter(
         AnthropicTestSupport.client(claude.baseUrl()),
-        AnthropicTestSupport.properties(claude.baseUrl()));
+        List.of(new ProviderModel("claude-old", 200_000, false)),
+        AnthropicTestSupport.FALLBACK_CONTEXT_LENGTH);
+
+    // Act
+    int length = adapter.contextLength("claude-old");
+
+    // Assert
+    assertThat(length).isEqualTo(200_000);
+  }
+
+  private static AnthropicContextBudgetAdapter adapter() {
+    return new AnthropicContextBudgetAdapter(AnthropicTestSupport.client(claude.baseUrl()),
+        List.of(), AnthropicTestSupport.FALLBACK_CONTEXT_LENGTH);
   }
 }

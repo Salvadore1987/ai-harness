@@ -1,12 +1,13 @@
 # Harness
 
-AI-агент для терминала. Работает с локальными моделями Ollama и с моделями Claude через Claude
-API; провайдер выбирается прямо в консоли. Написан на Java 25, Spring Boot 4.1 и Spring AI 2.0. Собирается в GraalVM native image и стартует за 0.05–0.15 с.
+AI-агент для терминала. Работает с локальными моделями Ollama, с Claude API и с другими
+API-провайдерами (OpenAI, Gemini, Grok, Kimi, DeepSeek, любой OpenAI-совместимый сервер);
+провайдер выбирается прямо в консоли. Написан на Java 25, Spring Boot 4.1 и Spring AI 2.0. Собирается в GraalVM native image и стартует за 0.05–0.15 с.
 
 ## Возможности
 
-- **Два провайдера** — Ollama (локально) и Claude API; `/provider` переключает их без
-  перезапуска.
+- **Провайдеры** — Ollama (локально), Claude API и API-провайдеры по шаблонам с ключами в
+  зашифрованном хранилище; `/provider` переключает их без перезапуска.
 - **Чат в терминале** — потоковый вывод, режим размышлений модели, отмена генерации по Ctrl+C.
 - **Одиночный запрос** — `-p "вопрос"` печатает ответ в stdout и завершается.
 - **Сессии** — каждый диалог сохраняется, его можно продолжить позже.
@@ -27,6 +28,7 @@ API; провайдер выбирается прямо в консоли. На�
 - **Ollama** с моделью: `ollama pull qwen3.5:27b` — для провайдера `ollama`.
 - **Ключ Claude API** в `ANTHROPIC_API_KEY` — для провайдера `anthropic`. Без ключа harness
   работает, но провайдер `anthropic` недоступен.
+- **Ключи других API** — по желанию, добавляются `harness providers add` или в desktop.
 
 ## Сборка
 
@@ -58,6 +60,8 @@ harness --provider anthropic                         # REPL с Claude (нуже�
 harness list                                         # модели провайдера по умолчанию
 harness list --provider anthropic                    # модели Claude
 harness ps                                           # модели, загруженные в память Ollama
+harness providers                                    # настроенные провайдеры
+harness providers add                                # добавить провайдера по шаблону
 ```
 
 ### Опции
@@ -94,7 +98,8 @@ harness ps                                           # модели, загру�
 | `/context` | Сколько контекста занято |
 | `/save [файл]` | Сохранить последний ответ в файл |
 | `/export [файл] [--thinking] [--no-tools] [--memory]` | Вся сессия в Markdown |
-| `/provider [имя]` | Сменить провайдера (`ollama`, `anthropic`) в новой сессии; без имени — список провайдеров |
+| `/provider [id]` | Сменить провайдера в новой сессии (Tab дополняет id); без id — список провайдеров |
+| `/providers` | Настроенные провайдеры: вид, модель, конец ключа, источник, доступность |
 | `/model [имя]` | Сменить модель активного провайдера; без имени — список |
 | `/list [префикс]` | Модели активного провайдера; у загруженных в Ollama — PID процесса |
 | `/ps [префикс]` | Модели, загруженные в память Ollama (только Ollama) |
@@ -135,6 +140,45 @@ harness ps                                           # модели, загру�
 нативный вызов инструментов; режим `text-json` для Claude не поддерживается. Серверные
 инструменты Anthropic (web search, code execution) и prompt caching не используются. Почему так
 устроено — [ADR-006](docs/adr/ADR-006-runtime-llm-providers.md).
+
+Другие провайдеры добавляются по шаблонам. Шаблон задаёт адрес и модель по умолчанию, так что
+обычно достаточно ключа. Определения хранятся в `~/.harness/providers.json`, ключи — в
+зашифрованном хранилище ([ADR-011](docs/adr/ADR-011-custom-providers-and-secrets.md)):
+
+| Шаблон | Провайдер | Модель по умолчанию | Ключ |
+|---|---|---|---|
+| `anthropic` | Claude API | `claude-opus-5-5` | [platform.claude.com](https://platform.claude.com/keys/api-keys) |
+| `openai` | OpenAI | `gpt-6.3-astra` | [platform.openai.com](https://platform.openai.com/api-keys) |
+| `gemini` | Google Gemini | `gemini-4-carbon` | [aistudio.google.com](https://aistudio.google.com/apikey) |
+| `grok` | xAI Grok | `grok-4.7` | [console.x.ai](https://console.x.ai/team/default/api-keys) |
+| `kimi` | Moonshot Kimi | `kimi-k3.1-pro` | [platform.kimi.ai](https://platform.kimi.ai/console/api-keys) |
+| `deepseek` | DeepSeek | `deepseek-v4-pro` | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
+| `mistral` | Mistral AI | `mistral-large-4-0` | [console.mistral.ai](https://console.mistral.ai/api-keys) |
+| `openrouter` | OpenRouter | `anthropic/claude-sonnet-5.5` | [openrouter.ai](https://openrouter.ai/keys) |
+| `groq` | Groq | `openai/gpt-oss-120b` | [console.groq.com](https://console.groq.com/keys) |
+| `openai-compatible` | Любой OpenAI-совместимый API (vLLM, LM Studio, Ollama `/v1`…) | задаётся | не обязателен |
+
+Все, кроме Claude, работают через Chat Completions. Модели, которые вызывают инструменты только
+через Responses API OpenAI, в шаблоны не включены.
+
+Провайдеры настраиваются командами `harness providers`:
+
+```bash
+harness providers add                                 # спросит шаблон, id, ключ (ввод без эха)
+harness providers add --preset deepseek               # id по умолчанию — имя шаблона
+harness providers add work --preset openai-compatible --base-url http://vllm:8000/v1 \
+    --model qwen --context qwen=131072 --no-key       # свой сервер без ключа
+cat key.txt | harness providers add --preset openai --api-key-stdin
+harness providers list                                # id, вид, модель, ключ ••••1234, источник
+harness providers edit work --model deepseek-flash    # остальные значения не меняются
+harness providers edit work --set-key                 # новый ключ, ввод без эха
+harness providers test work                           # список моделей и короткий ответ
+harness providers remove work                         # спросит подтверждение; -y — без него
+```
+
+Ключ в аргументах не принимается: он попал бы в историю shell и в список процессов. Провайдеров
+окружения (`ollama`, `anthropic` из `ANTHROPIC_API_KEY`) команды не меняют; сохранённый
+провайдер с тем же id заменяет провайдера окружения. Стартовый провайдер удалить нельзя.
 
 ## Сессии
 
@@ -344,7 +388,7 @@ harness:
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `HARNESS_PROVIDER` | `ollama` | Провайдер на старте: `ollama` или `anthropic` |
+| `HARNESS_PROVIDER` | `ollama` | Провайдер на старте: `ollama`, `anthropic` или id добавленного провайдера |
 | `HARNESS_MODEL` | `qwen3.5:27b` | Модель Ollama по умолчанию |
 | `HARNESS_OLLAMA_BASE_URL` | `http://localhost:11434` | Адрес Ollama |
 | `HARNESS_NUM_CTX` | `65536` | Окно контекста Ollama; применяется при загрузке модели |
@@ -374,10 +418,14 @@ harness:
 | `HARNESS_ANTHROPIC_MAX_TOKENS` | `64000` | Предел токенов ответа Claude (1–128000) |
 | `HARNESS_ANTHROPIC_EFFORT` | `high` | Глубина размышлений Claude: `low`, `medium`, `high`, `xhigh`, `max` |
 | `HARNESS_ANTHROPIC_FALLBACK_CONTEXT_LENGTH` | `HARNESS_NUM_CTX` | Окно Claude, если Models API не сообщил `max_input_tokens` |
-| `HARNESS_HOME` | `~/.harness` | Сессии, история ввода, логи, `config.yml`, `mcp.json` |
+| `HARNESS_OPENAI_MAX_TOKENS` | `0` | Предел токенов ответа OpenAI-совместимых провайдеров; `0` — предел модели |
+| `HARNESS_OPENAI_REASONING_EFFORT` | `medium` | `reasoning_effort` для моделей, отмеченных как reasoning: `low`, `medium`, `high` |
+| `HARNESS_OPENAI_FALLBACK_CONTEXT_LENGTH` | `HARNESS_NUM_CTX` | Окно модели, о которой не сообщают ни `/models`, ни настройки провайдера |
+| `HARNESS_MASTER_KEY_STORE` | `auto` | Где мастер-ключ хранилища ключей: `keychain` — Keychain macOS, `file` — `~/.harness/vault.key`, `auto` — Keychain, если он есть, иначе файл |
+| `HARNESS_HOME` | `~/.harness` | Сессии, история ввода, логи, `config.yml`, `mcp.json`, `providers.json`, `vault.json` |
 
-Логи пишутся только в `~/.harness/logs/harness.log`: консоль занята диалогом. Ключ Claude API
-не попадает ни в логи, ни в сообщения об ошибках.
+Логи пишутся только в `~/.harness/logs/harness.log`: консоль занята диалогом. API-ключи не
+попадают ни в логи, ни в сообщения об ошибках, ни в ответы протокола desktop.
 
 ## Тесты
 
@@ -385,6 +433,7 @@ harness:
 ./gradlew test                                         # unit, WireMock и ArchUnit, без Ollama и Claude API
 ./gradlew test -PincludeTags=live                      # против локальной Ollama с qwen3.5:27b
 ./gradlew :harness-adapter:anthropic:test -PincludeTags=live  # против Claude API, нужен ANTHROPIC_API_KEY
+./gradlew :harness-adapter:openai:test -PincludeTags=live-openai  # OPENAI_API_KEY, OPENAI_BASE_URL, HARNESS_OPENAI_MODEL
 ./gradlew :harness-bootstrap:test -PincludeTags=native # собирает образ и проверяет бинарник
 ```
 
@@ -396,6 +445,7 @@ harness:
 | `harness-infrastructure` | Адаптеры: CLI, консоль, хранение сессий, инструменты, MCP-клиент, маршрутизация провайдеров |
 | `harness-adapter:ollama` | Провайдер Ollama (Spring AI) |
 | `harness-adapter:anthropic` | Провайдер Claude (Anthropic Java SDK) |
+| `harness-adapter:openai` | OpenAI-совместимые провайдеры: OpenAI, Gemini, Grok, Kimi, DeepSeek, vLLM и др. (OpenAI Java SDK) |
 | `harness-bootstrap` | Точка входа, конфигурация Spring, сборка `bootJar` и native image |
 
 ## Desktop-приложение
@@ -403,7 +453,7 @@ harness:
 Harness Desktop — графический клиент: сайдбар с чатами и проектами, чат со стримингом,
 размышлениями и карточками инструментов, правая панель с файлами сессии, контекстом и
 MCP-серверами, экспорт сессии в Markdown и PDF, память с переключателями, правила `INIT.md`
-и `/init`, skills в меню `/` и палитре. Чат начинается сразу после запуска, без папки, и всегда идёт в режиме `chat`;
+и `/init`, skills в меню `/` и палитре, вкладка «Провайдеры» для API-ключей. Чат начинается сразу после запуска, без папки, и всегда идёт в режиме `chat`;
 сессия проекта начинается в режиме `agent` и работает с файлами проекта. Приложение запускает `harness serve --stdio` дочерним процессом и общается с
 ним по JSON-RPC; логика остаётся в Java.
 

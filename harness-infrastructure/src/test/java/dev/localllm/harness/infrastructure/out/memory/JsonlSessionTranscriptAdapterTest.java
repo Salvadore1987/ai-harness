@@ -12,7 +12,7 @@ import org.mapstruct.factory.Mappers;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -44,7 +44,7 @@ class JsonlSessionTranscriptAdapterTest {
     // Arrange
     JsonlChatMemoryRepository repository = repository();
     ChatMemoryConversationAdapter conversation = conversation(repository);
-    repository.writeMeta(new SessionInfo(sessionId, Path.of("/work"), LlmProvider.OLLAMA,
+    repository.writeMeta(new SessionInfo(sessionId, Path.of("/work"), ProviderId.OLLAMA,
         "qwen3.5:27b", "q1", NOW, 0));
     conversation.append(sessionId, QUESTION);
     conversation.append(sessionId, CALL);

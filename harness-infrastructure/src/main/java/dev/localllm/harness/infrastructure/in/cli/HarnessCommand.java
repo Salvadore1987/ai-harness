@@ -14,7 +14,7 @@ import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.HarnessException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
@@ -47,10 +47,10 @@ public class HarnessCommand implements Callable<Integer> {
   private static final int SUCCESS = 0;
   private static final int FAILURE = 1;
 
-  @Option(names = "--provider", paramLabel = "PROVIDER", converter = LlmProviderConverter.class,
-      description = "ollama or anthropic, defaults to harness.provider; "
+  @Option(names = "--provider", paramLabel = "PROVIDER", converter = ProviderIdConverter.class,
+      description = "Provider id, such as ollama or anthropic; defaults to harness.provider; "
           + "--resume continues the provider of the session.")
-  private @Nullable LlmProvider provider;
+  private @Nullable ProviderId provider;
 
   @Option(names = "--model",
       description = "Model tag, defaults to the default model of the provider.")
@@ -161,7 +161,7 @@ public class HarnessCommand implements Callable<Integer> {
     try {
       if (reference == null) {
         ProviderResult selected = switchProviderUseCase.execute(mapper.toSwitchProviderCommand(
-            provider == null ? properties.provider() : provider));
+            provider == null ? properties.startProvider() : provider));
         session.applyProvider(selected);
         session.startNew(
             startSessionUseCase.execute(mapper.toStartSessionCommand(session)).sessionId());

@@ -30,11 +30,12 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -174,7 +175,7 @@ class SendMessageServiceTest {
   @Test
   void execute_WhenModelFails_LeavesHistoryUnchanged() {
     // Arrange
-    chatModel.failWith(new LlmUnavailableException(LlmProvider.OLLAMA, "http://localhost:11434",
+    chatModel.failWith(new LlmUnavailableException(ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434",
         new IllegalStateException("refused")));
 
     // Act & Assert
@@ -205,16 +206,16 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("ok"));
     SendMessageCommand command = new SendMessageCommand(
-        sessionId, CWD, LlmProvider.ANTHROPIC, "claude-opus-5-5", "Hi", true, true, false);
+        sessionId, CWD, ProviderId.ANTHROPIC, "claude-opus-5-5", "Hi", true, true, false);
 
     // Act
     service.execute(command);
 
     // Assert
     assertThat(chatModel.requests()).extracting(ChatRequest::provider, ChatRequest::model)
-        .containsExactly(tuple(LlmProvider.ANTHROPIC, "claude-opus-5-5"));
+        .containsExactly(tuple(ProviderId.ANTHROPIC, "claude-opus-5-5"));
     assertThat(catalog.find(sessionId)).map(SessionInfo::provider)
-        .contains(LlmProvider.ANTHROPIC);
+        .contains(ProviderId.ANTHROPIC);
   }
 
   @Test
@@ -227,7 +228,7 @@ class SendMessageServiceTest {
 
     // Assert
     assertThat(catalog.find(sessionId)).contains(
-        new SessionInfo(sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Explain the build", NOW, 0));
+        new SessionInfo(sessionId, CWD, ProviderId.OLLAMA, MODEL, "Explain the build", NOW, 0));
   }
 
   @Test
@@ -308,7 +309,7 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("Ок"));
     service.execute(new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", false, false, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false));
     chatModel.respondWith(new ChatChunk.Content("Ок"));
 
     // Act
@@ -331,7 +332,7 @@ class SendMessageServiceTest {
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Again", false, false, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Again", false, false, false));
 
     // Assert
     assertThat(chatModel.requests().getFirst().messages().getFirst().content())
@@ -342,7 +343,7 @@ class SendMessageServiceTest {
 
   private SendMessageCommand command(String text, boolean thinking) {
     return new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, thinking, true, false);
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, thinking, true, false);
   }
 
   @Test
@@ -409,7 +410,7 @@ class SendMessageServiceTest {
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, "Hi", false, false, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -420,6 +421,6 @@ class SendMessageServiceTest {
 
   private SendMessageCommand toolCommand(String text, boolean memoryEnabled) {
     return new SendMessageCommand(
-        sessionId, CWD, LlmProvider.OLLAMA, MODEL, text, false, memoryEnabled, true);
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, false, memoryEnabled, true);
   }
 }

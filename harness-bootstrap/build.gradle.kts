@@ -8,6 +8,7 @@ dependencies {
     implementation(project(":harness-infrastructure"))
     implementation(project(":harness-adapter:ollama"))
     implementation(project(":harness-adapter:anthropic"))
+    implementation(project(":harness-adapter:openai"))
     implementation(libs.spring.boot.starter)
     implementation(libs.spring.boot.starter.log4j2)
     // Constraint annotations of HarnessProperties records read while compiling BeanConfig.
@@ -36,6 +37,10 @@ graalvmNative {
         classpath(sourceSets.getByName("aot").runtimeClasspath)
         // JLine reaches the terminal through FFM.
         buildArgs.add("--enable-native-access=ALL-UNNAMED")
+        // The reflect-config.json of openai-java lacks entries the SDK needs and adds 114 MB to
+        // the image; harness-adapter:openai brings its own reachability-metadata.json (ADR-011).
+        buildArgs.addAll("--exclude-config", ".*openai-java-core-.*\\.jar",
+            "META-INF/native-image/reflect-config\\.json")
         javaLauncher.set(javaToolchains.launcherFor {
             languageVersion.set(JavaLanguageVersion.of(libs.versions.jdk.get()))
             nativeImageCapable.set(true)
@@ -70,6 +75,7 @@ val coveredProjects = listOf(
     project(":harness-infrastructure"),
     project(":harness-adapter:ollama"),
     project(":harness-adapter:anthropic"),
+    project(":harness-adapter:openai"),
     project
 )
 

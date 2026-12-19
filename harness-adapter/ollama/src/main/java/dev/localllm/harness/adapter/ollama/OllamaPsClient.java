@@ -4,18 +4,15 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.http.MediaType;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.adapter.ollama.dto.OllamaRunningModels;
 import dev.localllm.harness.adapter.ollama.dto.OllamaUnloadRequest;
 
 /**
  * Reads and unloads the loaded models: calls that Spring AI's {@code OllamaApi} does not cover.
  */
-@Component
 public class OllamaPsClient {
 
   private final RestClient restClient;
@@ -23,11 +20,11 @@ public class OllamaPsClient {
   /**
    * Creates the client.
    *
-   * @param restClientBuilder auto-configured HTTP client builder
-   * @param properties Ollama settings with the server address
+   * @param restClientBuilder HTTP client builder with the headers of the server; it is not changed
+   * @param baseUrl address of the server
    */
-  public OllamaPsClient(RestClient.Builder restClientBuilder, OllamaProperties properties) {
-    this.restClient = restClientBuilder.clone().baseUrl(properties.ollamaBaseUrl()).build();
+  public OllamaPsClient(RestClient.Builder restClientBuilder, String baseUrl) {
+    this.restClient = restClientBuilder.clone().baseUrl(baseUrl).build();
   }
 
   /**

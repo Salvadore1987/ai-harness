@@ -4,6 +4,7 @@ import { createCommandRunner } from './commands';
 import { createExportStore, type ExportState } from './export';
 import { createMemoryStore, type MemoryState } from './memory';
 import { createPanelStore, type PanelState } from './panel';
+import { createProvidersStore, type ProvidersState } from './providers';
 import { createSkillsStore, type SkillsState } from './skills';
 import { createWorkspaceStore, type WorkspaceState } from './workspace';
 
@@ -12,6 +13,7 @@ export const chat = createChatStore(window.harness, workspace);
 export const exporter = createExportStore(window.harness, workspace);
 export const memory = createMemoryStore(window.harness, workspace);
 export const skills = createSkillsStore(window.harness, workspace);
+export const providers = createProvidersStore(window.harness, workspace);
 export const commands = createCommandRunner(
   window.harness,
   workspace,
@@ -40,6 +42,10 @@ export function useMemory<T>(selector: (state: MemoryState) => T): T {
 
 export function usePanel<T>(selector: (state: PanelState) => T): T {
   return useStore(panel, selector);
+}
+
+export function useProviders<T>(selector: (state: ProvidersState) => T): T {
+  return useStore(providers, selector);
 }
 
 export function useSkills<T>(selector: (state: SkillsState) => T): T {

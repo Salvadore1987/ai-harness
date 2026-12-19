@@ -25,7 +25,7 @@ import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.RecordingTranscriptRendererPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
@@ -64,7 +64,7 @@ class ExportSessionServiceTest {
       Clock.fixed(NOW, ZoneOffset.UTC),
       Mappers.getMapper(TurnApplicationMapper.class));
   private final SessionId sessionId = SessionId.newId();
-  private final SessionInfo session = new SessionInfo(sessionId, CWD, LlmProvider.OLLAMA,
+  private final SessionInfo session = new SessionInfo(sessionId, CWD, ProviderId.OLLAMA,
       "qwen3.5:27b", "Что в build.gradle?", Instant.parse("2026-12-18T10:00:00Z"), 4);
 
   @Test

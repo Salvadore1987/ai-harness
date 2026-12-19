@@ -60,6 +60,12 @@ class NativeImageSmokeIT {
   private static final String DONE =
       "\"done\":true,\"done_reason\":\"stop\",\"prompt_eval_count\":20,\"eval_count\":3";
 
+  private static final String OPENAI_USAGE = "data: {\"id\":\"c1\","
+      + "\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"local-model\","
+      + "\"choices\":[],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":3,"
+      + "\"total_tokens\":23,\"prompt_tokens_details\":{\"cached_tokens\":4},"
+      + "\"completion_tokens_details\":{\"reasoning_tokens\":1}}}\n\n";
+
   @TempDir
   private Path home;
 
@@ -222,6 +228,88 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void printMode_AgentTurnWithOpenAiCompatibleProvider_StreamsToolCallsAndSendsResultsBack()
+      throws IOException {
+    // Arrange: a stored provider of the custom preset that needs no key
+    Files.writeString(home.resolve("providers.json"), """
+        {"version": 1, "providers": [{"id": "local-openai", "preset": "openai-compatible",
+          "baseUrl": "%s/v1", "defaultModel": "local-model"}]}
+        """.formatted(ollama.baseUrl()), StandardCharsets.UTF_8);
+    ollama.stubFor(get("/v1/models").willReturn(okJson("{\"object\":\"list\",\"data\":["
+        + "{\"id\":\"local-model\",\"object\":\"model\",\"context_length\":32768}]}")));
+    ollama.stubFor(post("/v1/chat/completions").inScenario("openai")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("called")
+        .willReturn(sse(openAiChunk("{\"reasoning_content\":\"Читаю файл\"}", null)
+            + openAiChunk("{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\","
+                + "\"type\":\"function\",\"function\":{\"name\":\"read_file\","
+                + "\"arguments\":\"{\\\"path\\\":\"}}]}", null)
+            + openAiChunk("{\"tool_calls\":[{\"index\":1,\"id\":\"call_2\","
+                + "\"type\":\"function\",\"function\":{\"name\":\"mcp__echo__echo\","
+                + "\"arguments\":\"{\\\"text\\\":\\\"hi\\\"}\"}}]}", null)
+            + openAiChunk("{\"tool_calls\":[{\"index\":0,"
+                + "\"function\":{\"arguments\":\"\\\"Calc.java\\\"}\"}}]}", null)
+            + openAiChunk("{}", "tool_calls") + OPENAI_USAGE + "data: [DONE]\n\n")));
+    ollama.stubFor(post("/v1/chat/completions").inScenario("openai")
+        .whenScenarioStateIs("called")
+        .willReturn(sse(openAiChunk("{\"content\":\"готово\"}", "stop") + OPENAI_USAGE
+            + "data: [DONE]\n\n")));
+
+    // Act: a tool turn, then a new process that continues the session
+    Result result = run(List.of("--provider", "local-openai", "--mode", "agent",
+        "-p", "прочитай Calc.java"), "", Map.of("HARNESS_MASTER_KEY_STORE", "file"));
+    Result resumed = run(List.of("--resume", "-p", "а ещё?"), "",
+        Map.of("HARNESS_MASTER_KEY_STORE", "file"));
+
+    // Assert
+    assertThat(result.exitCode()).isZero();
+    assertThat(result.stdout()).contains("готово");
+    assertThat(resumed.exitCode()).as(resumed.stderr()).isZero();
+    assertThat(resumed.stdout()).contains("готово").doesNotContain("Exception");
+    ollama.verify(postRequestedFor(urlEqualTo("/v1/chat/completions"))
+        .withRequestBody(matchingJsonPath("$.messages[5].role", equalTo("assistant")))
+        .withRequestBody(matchingJsonPath("$.messages[5].content", equalTo("готово")))
+        .withRequestBody(matchingJsonPath("$.messages[6].content", containing("а ещё?"))));
+    ollama.verify(postRequestedFor(urlEqualTo("/v1/chat/completions"))
+        .withRequestBody(matchingJsonPath("$.tools[0].type", equalTo("function")))
+        .withRequestBody(matchingJsonPath("$.messages[2].tool_calls[1].id", equalTo("call_2")))
+        .withRequestBody(matchingJsonPath("$.messages[3].role", equalTo("tool")))
+        .withRequestBody(matchingJsonPath("$.messages[3].content", containing("class Calc {}")))
+        .withRequestBody(matchingJsonPath("$.messages[4].content", containing("echo: hi"))));
+  }
+
+  @Test
+  void providersCommands_AddListTestRemove_StoreTheKeyOutsideTheConfiguration()
+      throws IOException {
+    // Arrange: a DeepSeek preset pointed at the stub, the key passed through stdin
+    ollama.stubFor(get("/v1/models").willReturn(okJson("{\"object\":\"list\",\"data\":["
+        + "{\"id\":\"deepseek-v4-pro\",\"object\":\"model\",\"context_window\":1048576}]}")));
+    ollama.stubFor(post("/v1/chat/completions").willReturn(sse(
+        openAiChunk("{\"reasoning_content\":\"short\"}", null)
+            + openAiChunk("{\"content\":\"OK\"}", "stop") + OPENAI_USAGE
+            + "data: [DONE]\n\n")));
+    Map<String, String> env = Map.of("HARNESS_MASTER_KEY_STORE", "file");
+
+    // Act
+    Result added = run(List.of("providers", "add", "work", "--preset", "deepseek",
+        "--base-url", ollama.baseUrl() + "/v1", "--api-key-stdin"), "sk-smoke-1234\n", env);
+    Result listed = run(List.of("providers", "list"), "", env);
+    Result tested = run(List.of("providers", "test", "work"), "", env);
+    Result removed = run(List.of("providers", "remove", "work", "--yes"), "", env);
+
+    // Assert
+    assertThat(added.exitCode()).as(added.stderr()).isZero();
+    assertThat(added.stdout()).contains("Провайдер work добавлен").doesNotContain("sk-smoke");
+    assertThat(listed.stdout()).containsPattern("work +openai +deepseek-v4-pro +••••1234");
+    assertThat(tested.exitCode()).as(tested.stdout()).isZero();
+    assertThat(tested.stdout()).contains("Провайдер work работает: моделей 1");
+    ollama.verify(postRequestedFor(urlEqualTo("/v1/chat/completions"))
+        .withHeader("Authorization", equalTo("Bearer sk-smoke-1234")));
+    assertThat(removed.stdout()).contains("Провайдер work удалён");
+    assertThat(Files.readString(home.resolve("providers.json"), StandardCharsets.UTF_8))
+        .doesNotContain("sk-smoke", "\"work\"");
+  }
+
+  @Test
   void printMode_AgentTurnInTextJsonMode_ReadsTheToolBlock() {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("text-json")
@@ -282,7 +370,7 @@ class NativeImageSmokeIT {
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
       stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"2\"}}\n"
+          + "\"params\":{\"protocolVersion\":\"2.1\"}}\n"
           + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session.start\","
           + "\"params\":{\"cwd\":\"" + cwd.toString().replace("\\", "\\\\") + "\"}}\n")
           .getBytes(StandardCharsets.UTF_8));
@@ -311,6 +399,59 @@ class NativeImageSmokeIT {
         .doesNotContain("MissingReflectionRegistrationError", "Exception");
   }
 
+  @Test
+  void serve_ProviderMethods_SaveListAndDeleteAProviderWithoutEchoingTheKey() throws Exception {
+    // Arrange
+    ProcessBuilder builder = new ProcessBuilder(BINARY.toString(), "serve", "--stdio");
+    builder.environment().put("HARNESS_HOME", home.toString());
+    builder.environment().put("HARNESS_OLLAMA_BASE_URL", ollama.baseUrl());
+    builder.environment().put("HARNESS_MASTER_KEY_STORE", "file");
+    Path err = home.resolve("serve-providers-stderr.txt");
+    builder.redirectError(err.toFile());
+    Process process = builder.start();
+    List<String> lines = new ArrayList<>();
+    String draft = "{\"provider\":\"work\",\"preset\":\"deepseek\","
+        + "\"apiKey\":\"sk-native-9876\"}";
+
+    // Act
+    try (BufferedReader stdout = new BufferedReader(
+        new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+      OutputStream stdin = process.getOutputStream();
+      send(stdin, 1, "initialize", "{\"protocolVersion\":\"2.1\"}");
+      readUntil(stdout, lines, "\"id\":1");
+      send(stdin, 2, "provider.presets.list", "{}");
+      readUntil(stdout, lines, "\"id\":2");
+      send(stdin, 3, "provider.save", "{\"mode\":\"create\",\"draft\":" + draft + "}");
+      readUntil(stdout, lines, "\"id\":3");
+      send(stdin, 4, "provider.definitions.list", "{}");
+      readUntil(stdout, lines, "\"id\":4");
+      send(stdin, 5, "provider.delete", "{\"provider\":\"work\"}");
+      readUntil(stdout, lines, "\"id\":5");
+      send(stdin, 6, "shutdown", "{}");
+      stdin.close();
+      readUntil(stdout, lines, "\"id\":6");
+    }
+    boolean exited = process.waitFor(60, TimeUnit.SECONDS);
+
+    // Assert
+    assertThat(exited).isTrue();
+    String output = String.join("\n", lines);
+    assertThat(output)
+        .contains("\"id\":\"deepseek\"", "\"keyHint\":\"9876\"", "\"source\":\"stored\"",
+            "\"method\":\"provider.changed\"", "\"action\":\"deleted\"",
+            "\"environmentRestored\":false")
+        .doesNotContain("sk-native", "\"error\"");
+    assertThat(Files.readString(err, StandardCharsets.UTF_8))
+        .doesNotContain("MissingReflectionRegistrationError", "Exception");
+  }
+
+  private static void send(OutputStream stdin, int id, String method, String params)
+      throws IOException {
+    stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"" + method
+        + "\",\"params\":" + params + "}\n").getBytes(StandardCharsets.UTF_8));
+    stdin.flush();
+  }
+
   private static void readUntil(BufferedReader stdout, List<String> lines, String marker)
       throws IOException {
     String line = stdout.readLine();
@@ -327,6 +468,17 @@ class NativeImageSmokeIT {
   private static String answer(String text) {
     return String.format(CHUNK, "\"content\":\"" + text + "\"", "\"done\":false")
         + String.format(CHUNK, "\"content\":\"\"", DONE);
+  }
+
+  private static String openAiChunk(String delta, String finishReason) {
+    return "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,"
+        + "\"model\":\"local-model\",\"choices\":[{\"index\":0,\"delta\":" + delta
+        + ",\"finish_reason\":" + (finishReason == null ? "null" : "\"" + finishReason + "\"")
+        + "}]}\n\n";
+  }
+
+  private static ResponseDefinitionBuilder sse(String body) {
+    return aResponse().withHeader("Content-Type", "text/event-stream").withBody(body);
   }
 
   private static ResponseDefinitionBuilder stream(String body) {

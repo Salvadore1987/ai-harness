@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import type { ProviderDefinition, ProviderPreset } from '@shared/protocol';
+import {
+  editProviderForm,
+  newProviderForm,
+  parseHeaders,
+  parseModels,
+  toProviderDraft,
+} from './providers';
+
+const DEEPSEEK: ProviderPreset = {
+  id: 'deepseek',
+  displayName: 'DeepSeek',
+  kind: 'openai-compatible',
+  baseUrl: 'https://api.deepseek.com',
+  defaultModel: 'deepseek-v4-pro',
+  keyRequired: true,
+  keysPage: 'https://platform.deepseek.com/api_keys',
+  models: [],
+};
+
+describe('newProviderForm', () => {
+  it('suggests the preset id, or the first free numbered one', () => {
+    // Act
+    const free = newProviderForm(DEEPSEEK, ['ollama']);
+    const taken = newProviderForm(DEEPSEEK, ['deepseek', 'deepseek-2']);
+
+    // Assert
+    expect(free.provider).toBe('deepseek');
+    expect(taken.provider).toBe('deepseek-3');
+    expect(taken.mode).toBe('create');
+  });
+});
+
+describe('editProviderForm', () => {
+  it('starts from the values the user set, never from a key', () => {
+    // Arrange
+    const definition: ProviderDefinition = {
+      provider: 'work',
+      displayName: 'Work',
+      kind: 'openai-compatible',
+      preset: 'deepseek',
+      baseUrl: 'https://api.deepseek.com',
+      defaultModel: 'deepseek-v4-pro',
+      models: [],
+      headers: { 'X-Team': 'core' },
+      fallbackContextLength: 65536,
+      source: 'stored',
+      hasKey: true,
+      keyHint: '1234',
+      overrides: {
+        displayName: 'Work',
+        baseUrl: null,
+        defaultModel: null,
+        models: [{ name: 'deepseek-flash', contextLength: 1048576, reasoning: true }],
+      },
+    };
+
+    // Act
+    const form = editProviderForm(definition);
+
+    // Assert
+    expect(form).toEqual({
+      mode: 'update',
+      preset: 'deepseek',
+      provider: 'work',
+      displayName: 'Work',
+      apiKey: '',
+      baseUrl: '',
+      defaultModel: '',
+      models: 'deepseek-flash 1048576 reasoning',
+      headers: 'X-Team: core',
+      fallbackContextLength: '65536',
+    });
+  });
+});
+
+describe('parsing', () => {
+  it('reads models and headers by line', () => {
+    // Act
+    const models = parseModels('deepseek-v4-pro 1048576 reasoning\n\n  local  \n');
+    const headers = parseHeaders('X-Team: core\nX-Trace: a:b');
+
+    // Assert
+    expect(models).toEqual({
+      ok: true,
+      value: [
+        { name: 'deepseek-v4-pro', contextLength: 1048576, reasoning: true },
+        { name: 'local', contextLength: null, reasoning: false },
+      ],
+    });
+    expect(headers).toEqual({ ok: true, value: { 'X-Team': 'core', 'X-Trace': 'a:b' } });
+  });
+
+  it('refuses lines it cannot read', () => {
+    // Act & Assert
+    expect(parseModels('model big').ok).toBe(false);
+    expect(parseHeaders('no colon').ok).toBe(false);
+    expect(parseHeaders('Bad Name: x').ok).toBe(false);
+  });
+});
+
+describe('toProviderDraft', () => {
+  it('turns empty fields into null so the preset applies', () => {
+    // Arrange
+    const form = { ...newProviderForm(DEEPSEEK, []), apiKey: ' sk-1 ', baseUrl: '  ' };
+
+    // Act
+    const draft = toProviderDraft(form);
+
+    // Assert
+    expect(draft).toEqual({
+      ok: true,
+      value: {
+        provider: 'deepseek',
+        preset: 'deepseek',
+        displayName: null,
+        baseUrl: null,
+        defaultModel: null,
+        models: [],
+        headers: {},
+        fallbackContextLength: null,
+        apiKey: 'sk-1',
+      },
+    });
+  });
+
+  it('refuses an id the harness would refuse and a context that is not a number', () => {
+    // Arrange
+    const base = newProviderForm(DEEPSEEK, []);
+
+    // Act & Assert
+    expect(toProviderDraft({ ...base, provider: 'Work DeepSeek' }).ok).toBe(false);
+    expect(toProviderDraft({ ...base, fallbackContextLength: '64k' }).ok).toBe(false);
+  });
+});

@@ -79,6 +79,9 @@ harness list --provider anthropic         # модели Claude
 harness ps                                # модели в памяти Ollama: размер, GPU, контекст, выгрузка
 ```
 
+`harness providers list|add|edit|remove|test` настраивает другие API — OpenAI, Gemini, Grok,
+Kimi, DeepSeek и любой OpenAI-совместимый сервер ([usage.md](usage.md#свои-провайдеры)).
+
 Подкоманды `list` и `ps` печатают таблицу и сразу выходят (код 0, при ошибке 1), сессию не
 открывают. Обе принимают префикс имени: `harness list qwen`. `list --provider P` показывает
 модели указанного провайдера, для недоступного — код 1; `ps` работает только с Ollama.
@@ -91,7 +94,7 @@ qwen3.5:27b                         20 GB 100% GPU          32768  через 9 
 
 | Опция | Назначение |
 |---|---|
-| `--provider ollama\|anthropic` | Провайдер новой сессии, по умолчанию `HARNESS_PROVIDER` (`ollama`); `--resume` продолжает провайдера сессии |
+| `--provider <id>` | Провайдер новой сессии: `ollama`, `anthropic` или добавленный `harness providers add`; по умолчанию `HARNESS_PROVIDER` (`ollama`); `--resume` продолжает провайдера сессии |
 | `--model <тег>` | Модель вместо модели по умолчанию провайдера (`qwen3.5:27b` у Ollama, `claude-opus-5-5` у Claude) |
 | `--cwd <каталог>` | Рабочая директория вместо текущей |
 | `--mode chat\|agent` | Режим на старте, по умолчанию `chat` |
@@ -131,8 +134,10 @@ harness:
     effort: high
 ```
 
-Ключ Claude API лучше держать в переменной окружения `ANTHROPIC_API_KEY`, а не в
-`config.yml`.
+Ключ Claude API лучше держать в переменной окружения `ANTHROPIC_API_KEY` или добавить командой
+`harness providers add --preset anthropic`, но не в `config.yml`. Ключи добавленных
+провайдеров шифруются; мастер-ключ — в Keychain macOS, а с `HARNESS_MASTER_KEY_STORE=file`
+(сервер, контейнер, CI) — в `~/.harness/vault.key`.
 
 Ограничение native image: включение и выключение компонентов (`@ConditionalOnProperty`,
 например `harness.cli.enabled` или `spring.ai.mcp.client.enabled`) зафиксировано при сборке
@@ -148,6 +153,9 @@ harness:
 |---|---|
 | `config.yml` | Настройки |
 | `mcp.json` | stdio MCP-серверы |
+| `providers.json` | Провайдеры, добавленные `harness providers` или в desktop; без ключей |
+| `vault.json` | Ключи этих провайдеров, зашифрованные AES-256-GCM |
+| `vault.key` | Мастер-ключ, только при `HARNESS_MASTER_KEY_STORE=file`; иначе он в Keychain |
 | `sessions/<id>.jsonl` | Сохранённые сессии |
 | `history` | История ввода REPL |
 | `logs/harness.log` | Лог; в консоль логи не пишутся |
@@ -163,6 +171,8 @@ harness:
 | Модель не найдена | `ollama pull <тег>`, тег совпадает с `--model` / `HARNESS_MODEL`; для Claude — `harness list --provider anthropic` |
 | «Провайдер anthropic недоступен» | Задайте `ANTHROPIC_API_KEY`; если ключ задан — Claude API его отклонил, проверьте ключ |
 | «Claude API недоступен на …» | Сеть и `ANTHROPIC_BASE_URL` |
+| «Провайдер … отклонил API-ключ» / «не отвечает» | `harness providers test <id>`, затем `harness providers edit <id> --set-key` или `--base-url` |
+| На Linux или в контейнере не сохраняется ключ провайдера | Нет Keychain: `HARNESS_MASTER_KEY_STORE=file` |
 | Настройка из `config.yml` не действует | Проверьте отступы YAML; условные компоненты не переключаются (см. выше) |
 
 Подробности ошибок — в `~/.harness/logs/harness.log`.

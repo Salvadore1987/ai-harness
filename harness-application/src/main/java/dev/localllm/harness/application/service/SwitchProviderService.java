@@ -4,8 +4,10 @@ import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
+import java.util.Optional;
 
 /**
  * Checks that a provider is available before the CLI switches to it.
@@ -29,10 +31,10 @@ public class SwitchProviderService implements SwitchProviderUseCase {
 
   @Override
   public ProviderResult execute(SwitchProviderCommand command) {
-    return providerCatalogPort.listProviders().stream()
-        .filter(info -> info.provider() == command.provider() && info.available())
-        .findFirst()
+    Optional<ProviderInfo> found = providerCatalogPort.find(command.provider());
+    return found.filter(ProviderInfo::available)
         .map(mapper::toProviderResult)
-        .orElseThrow(() -> new ProviderUnavailableException(command.provider()));
+        .orElseThrow(() -> new ProviderUnavailableException(
+            command.provider(), found.map(ProviderInfo::kind).orElse(null)));
   }
 }

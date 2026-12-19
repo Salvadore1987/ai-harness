@@ -27,7 +27,6 @@ import com.anthropic.models.messages.Usage;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
 import dev.localllm.harness.adapter.anthropic.dto.StoredTurn;
@@ -44,7 +43,8 @@ import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -71,11 +71,11 @@ import dev.localllm.harness.application.model.TurnStatus;
  * the signed thinking goes back to the API with the answer in later requests; the
  * {@link HistoryAssembler} sends it only while the request before it is unchanged.
  */
-@Component
 public class AnthropicChatAdapter {
 
   private static final Logger log = LoggerFactory.getLogger(AnthropicChatAdapter.class);
 
+  private final ProviderId provider;
   private final AnthropicClient client;
   private final AnthropicProperties properties;
   private final ChatMessageAnthropicMapper messageMapper;
@@ -90,7 +90,8 @@ public class AnthropicChatAdapter {
   /**
    * Creates the adapter.
    *
-   * @param client Claude API client
+   * @param provider provider the answers come from
+   * @param client Claude API client of the provider
    * @param properties Anthropic settings with the output limit and the effort
    * @param messageMapper converts the history into request messages
    * @param toolMapper converts the offered tools
@@ -101,6 +102,7 @@ public class AnthropicChatAdapter {
    * @param storedTurnCodec stores answers with thinking as provider state
    */
   public AnthropicChatAdapter(
+      ProviderId provider,
       AnthropicClient client,
       AnthropicProperties properties,
       ChatMessageAnthropicMapper messageMapper,
@@ -110,6 +112,7 @@ public class AnthropicChatAdapter {
       AnthropicErrorTranslator errorTranslator,
       HistoryAssembler historyAssembler,
       StoredTurnCodec storedTurnCodec) {
+    this.provider = provider;
     this.client = client;
     this.properties = properties;
     this.messageMapper = messageMapper;
@@ -208,11 +211,11 @@ public class AnthropicChatAdapter {
     return builder.build();
   }
 
-  private static TurnStatus endStatus(TurnAccumulator accumulator, String model) {
+  private TurnStatus endStatus(TurnAccumulator accumulator, String model) {
     StopReason stopReason = accumulator.stopReason();
     if (stopReason == null) {
       if (!accumulator.hasReceivedChunks()) {
-        throw new LlmResponseException(LlmProvider.ANTHROPIC,
+        throw new LlmResponseException(provider, ProviderKind.ANTHROPIC,
             "Claude API stream for model " + model + " ended without an answer");
       }
       log.error("Claude stream for model {} ended without a stop reason", model);
@@ -220,7 +223,7 @@ public class AnthropicChatAdapter {
     }
     if (StopReason.REFUSAL.equals(stopReason)) {
       throw new LlmResponseException(
-          LlmProvider.ANTHROPIC, refusalMessage(accumulator.refusal()));
+          provider, ProviderKind.ANTHROPIC, refusalMessage(accumulator.refusal()));
     }
     if (StopReason.MAX_TOKENS.equals(stopReason)
         || StopReason.MODEL_CONTEXT_WINDOW_EXCEEDED.equals(stopReason)) {

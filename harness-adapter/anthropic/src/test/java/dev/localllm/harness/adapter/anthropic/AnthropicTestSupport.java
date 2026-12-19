@@ -13,6 +13,7 @@ import dev.localllm.harness.adapter.anthropic.mapper.UsageAnthropicMapper;
 import dev.localllm.harness.adapter.anthropic.thinking.HistoryAssembler;
 import dev.localllm.harness.adapter.anthropic.thinking.StoredTurnCodec;
 import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
+import dev.localllm.harness.application.model.ProviderId;
 
 /**
  * Settings and clients of the Anthropic adapter tests against a mock server.
@@ -66,13 +67,14 @@ final class AnthropicTestSupport {
   static AnthropicChatAdapter chatAdapter(AnthropicClient client, AnthropicProperties properties) {
     ChatMessageAnthropicMapper messageMapper = Mappers.getMapper(ChatMessageAnthropicMapper.class);
     return new AnthropicChatAdapter(
+        ProviderId.ANTHROPIC,
         client,
         properties,
         messageMapper,
         Mappers.getMapper(ToolSpecAnthropicMapper.class),
         Mappers.getMapper(UsageAnthropicMapper.class),
         new ToolInputValidator(),
-        new AnthropicErrorTranslator(properties),
+        translator(properties),
         new HistoryAssembler(messageMapper, new StoredTurnCodec()),
         new StoredTurnCodec());
   }
@@ -88,6 +90,33 @@ final class AnthropicTestSupport {
       AnthropicClient client, AnthropicProperties properties) {
     return new AnthropicModelCatalogAdapter(client,
         Mappers.getMapper(ModelInfoAnthropicMapper.class),
-        new AnthropicErrorTranslator(properties));
+        translator(properties));
+  }
+
+  /**
+   * Error translator of the provider {@code anthropic} at the address of the settings.
+   *
+   * @param properties Anthropic settings
+   * @return translator
+   */
+  static AnthropicErrorTranslator translator(AnthropicProperties properties) {
+    return new AnthropicErrorTranslator(ProviderId.ANTHROPIC, properties.baseUrl());
+  }
+
+  /**
+   * Factory wired like in the application context.
+   *
+   * @param properties Anthropic settings
+   * @return factory
+   */
+  static AnthropicProviderFactory factory(AnthropicProperties properties) {
+    ChatMessageAnthropicMapper messageMapper = Mappers.getMapper(ChatMessageAnthropicMapper.class);
+    return new AnthropicProviderFactory(properties, messageMapper,
+        Mappers.getMapper(ToolSpecAnthropicMapper.class),
+        Mappers.getMapper(UsageAnthropicMapper.class),
+        Mappers.getMapper(ModelInfoAnthropicMapper.class),
+        new ToolInputValidator(),
+        new HistoryAssembler(messageMapper, new StoredTurnCodec()),
+        new StoredTurnCodec());
   }
 }

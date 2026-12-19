@@ -2,7 +2,7 @@ package dev.localllm.harness.infrastructure.in.rpc.method;
 
 import org.springframework.stereotype.Component;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.infrastructure.in.rpc.RpcConnection;
 import dev.localllm.harness.infrastructure.in.rpc.RpcMethod;
@@ -42,7 +42,7 @@ public class ProviderListMethod implements RpcMethod {
 
   @Override
   public Object invoke(RpcParams params) {
-    LlmProvider active = connection.withState(SessionState::getProvider);
+    ProviderId active = connection.withState(SessionState::getProvider);
     return mapper.toProviderListResult(
         listProvidersQuery.execute(mapper.toListProvidersCriteria(active)));
   }

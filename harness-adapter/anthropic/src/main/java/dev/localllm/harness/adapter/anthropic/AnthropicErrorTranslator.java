@@ -9,16 +9,15 @@ import com.anthropic.errors.NotFoundException;
 import com.anthropic.errors.RateLimitException;
 import com.anthropic.errors.UnauthorizedException;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Component;
 
-import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
 import dev.localllm.harness.application.exception.HarnessException;
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.exception.ProviderUnavailableException.Reason;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * Translates failures of the Anthropic SDK into harness exceptions.
@@ -29,21 +28,25 @@ import dev.localllm.harness.application.model.LlmProvider;
  * means the API cannot be reached. The asynchronous client wraps them, so the cause chain is
  * searched. The messages of SDK exceptions carry the status and the error body of the API, never
  * the API key.
+ *
+ * <p>Each provider has its own translator, so the errors name the provider and its address.
  */
-@Component
 public class AnthropicErrorTranslator {
 
   private static final int NOT_FOUND = 404;
 
+  private final ProviderId provider;
   private final String baseUrl;
 
   /**
    * Creates the translator.
    *
-   * @param properties Anthropic settings with the API address
+   * @param provider provider whose requests failed
+   * @param baseUrl address of its API
    */
-  public AnthropicErrorTranslator(AnthropicProperties properties) {
-    this.baseUrl = properties.baseUrl();
+  public AnthropicErrorTranslator(ProviderId provider, String baseUrl) {
+    this.provider = provider;
+    this.baseUrl = baseUrl;
   }
 
   /**
@@ -55,7 +58,7 @@ public class AnthropicErrorTranslator {
    */
   public HarnessException translateStreamFailure(Throwable error, String model) {
     if (findCause(error, NotFoundException.class) != null) {
-      return new ModelNotFoundException(LlmProvider.ANTHROPIC, model);
+      return new ModelNotFoundException(provider, ProviderKind.ANTHROPIC, model);
     }
     return translate(error, "Claude API request for model " + model + " failed");
   }
@@ -84,22 +87,23 @@ public class AnthropicErrorTranslator {
   private HarnessException translate(Throwable error, String context) {
     if (findCause(error, UnauthorizedException.class) != null) {
       return new ProviderUnavailableException(
-          LlmProvider.ANTHROPIC, Reason.CREDENTIALS_REJECTED, error);
+          provider, ProviderKind.ANTHROPIC, Reason.CREDENTIALS_REJECTED, error);
     }
     if (isConnectionFailure(error)) {
-      return new LlmUnavailableException(LlmProvider.ANTHROPIC, baseUrl, error);
+      return new LlmUnavailableException(provider, ProviderKind.ANTHROPIC, baseUrl,
+          error);
     }
     if (findCause(error, RateLimitException.class) != null) {
-      return new LlmResponseException(LlmProvider.ANTHROPIC,
+      return new LlmResponseException(provider, ProviderKind.ANTHROPIC,
           "Claude API rate limit reached, retry later: " + error.getMessage(), error);
     }
     AnthropicServiceException response = findCause(error, AnthropicServiceException.class);
     if (response != null) {
-      return new LlmResponseException(LlmProvider.ANTHROPIC,
+      return new LlmResponseException(provider, ProviderKind.ANTHROPIC,
           "Claude API answered " + response.statusCode() + ": " + response.getMessage(), error);
     }
     return new LlmResponseException(
-        LlmProvider.ANTHROPIC, context + ": " + error.getMessage(), error);
+        provider, ProviderKind.ANTHROPIC, context + ": " + error.getMessage(), error);
   }
 
   private static boolean isConnectionFailure(Throwable error) {

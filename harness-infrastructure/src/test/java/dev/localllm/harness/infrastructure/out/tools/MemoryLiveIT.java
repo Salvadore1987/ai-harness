@@ -25,7 +25,7 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.PromptPolicy;
@@ -106,7 +106,7 @@ class MemoryLiveIT {
             .toolObjects(new FileTools(), memoryTools).build()),
         McpTestSupport.noServers(), Mappers.getMapper(ToolSpecSpringAiMapper.class), properties);
     InMemoryConversationPort conversation = new InMemoryConversationPort();
-    ChatModelPort chatModel = new RoutingChatModelAdapter(new LlmProviderRegistry(List.of(
+    ChatModelPort chatModel = new RoutingChatModelAdapter(LlmProviderRegistry.of(List.of(
         OllamaTestSupport.providerAdapters(OllamaTestSupport.chatAdapter(BASE_URL), BASE_URL))));
     ConversationCompactor compactor = new ConversationCompactor(conversation, chatModel,
         new ContextMeter(new FixedContextBudgetPort(OllamaTestProperties.NUM_CTX),
@@ -123,7 +123,7 @@ class MemoryLiveIT {
   }
 
   private SendMessageCommand command(String text) {
-    return new SendMessageCommand(sessionId, cwd, LlmProvider.OLLAMA, OllamaTestSupport.MODEL,
+    return new SendMessageCommand(sessionId, cwd, ProviderId.OLLAMA, OllamaTestSupport.MODEL,
         text, false, true, true);
   }
 }

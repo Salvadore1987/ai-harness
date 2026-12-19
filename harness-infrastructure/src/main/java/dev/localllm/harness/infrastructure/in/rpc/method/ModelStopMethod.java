@@ -3,7 +3,7 @@ package dev.localllm.harness.infrastructure.in.rpc.method;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.ModelNotRunningException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.infrastructure.in.rpc.RpcConnection;
 import dev.localllm.harness.infrastructure.in.rpc.RpcMethod;
@@ -46,7 +46,7 @@ public class ModelStopMethod implements RpcMethod {
   public Object invoke(RpcParams params) {
     String target =
         RpcParams.required(params.read(ModelStopParams.class).target(), "target").strip();
-    if (connection.withState(SessionState::getProvider) != LlmProvider.OLLAMA) {
+    if (!ProviderId.OLLAMA.equals(connection.withState(SessionState::getProvider))) {
       throw new ModelNotRunningException(target);
     }
     return mapper.toStoppedModelDto(stopModelUseCase.execute(mapper.toStopModelCommand(target)));

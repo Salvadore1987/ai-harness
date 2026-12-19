@@ -31,7 +31,7 @@ import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
 import dev.localllm.harness.application.dto.query.ListSkillsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
@@ -252,7 +252,7 @@ public interface ReplCliMapper {
    * @return switch command
    */
   @Mapping(target = "provider", source = "provider")
-  SwitchProviderCommand toSwitchProviderCommand(LlmProvider provider);
+  SwitchProviderCommand toSwitchProviderCommand(ProviderId provider);
 
   /**
    * Builds the provider list criteria marking the provider of the session.
@@ -284,7 +284,7 @@ public interface ReplCliMapper {
    */
   @Mapping(target = "provider", source = "provider")
   @Mapping(target = "namePrefix", source = "namePrefix")
-  ListModelsCriteria toListModelsCriteria(LlmProvider provider, String namePrefix);
+  ListModelsCriteria toListModelsCriteria(ProviderId provider, String namePrefix);
 
   /**
    * Builds the loaded model list criteria.

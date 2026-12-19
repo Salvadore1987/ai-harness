@@ -13,7 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
@@ -134,7 +134,7 @@ class MarkdownTranscriptAdapterTest {
   }
 
   private static SessionTranscript transcript(String title, List<TranscriptEntry> entries) {
-    SessionInfo session = new SessionInfo(SESSION_ID, Path.of("/work/app"), LlmProvider.OLLAMA,
+    SessionInfo session = new SessionInfo(SESSION_ID, Path.of("/work/app"), ProviderId.OLLAMA,
         "qwen3.5:27b", title, STARTED, entries.size());
     return new SessionTranscript(session, entries, EXPORTED, List.of());
   }

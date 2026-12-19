@@ -1,13 +1,13 @@
 package dev.localllm.harness.infrastructure.in.cli.handlers;
 
-import java.util.Locale;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 
 /**
  * Describes a provider that cannot be used in this run and what makes it available.
@@ -24,15 +24,33 @@ public class ProviderErrorHandler implements CliExceptionHandler {
   @Override
   public String describe(Throwable error) {
     ProviderUnavailableException unavailable = (ProviderUnavailableException) error;
-    LlmProvider provider = unavailable.getProvider();
-    String prefix = "Провайдер " + provider.name().toLowerCase(Locale.ROOT) + " недоступен";
-    return switch (provider) {
-      case ANTHROPIC -> switch (unavailable.getReason()) {
-        case NOT_CONFIGURED -> prefix + ": задайте ANTHROPIC_API_KEY";
-        case CREDENTIALS_REJECTED -> prefix + ": Claude API отклонил ключ, проверьте "
-            + "ANTHROPIC_API_KEY";
-      };
+    ProviderId provider = unavailable.getProvider();
+    String prefix = "Провайдер " + provider + " недоступен";
+    ProviderKind kind = unavailable.getKind();
+    if (kind == null) {
+      // Without its key the environment has no Claude API provider at all.
+      return ProviderId.ANTHROPIC.equals(provider)
+          ? prefix + ": задайте ANTHROPIC_API_KEY"
+          : prefix + ": такой провайдер не настроен";
+    }
+    return switch (kind) {
+      case ANTHROPIC -> prefix + ": " + claudeHint(unavailable.getReason());
+      case OPENAI_COMPATIBLE -> prefix + ": " + openAiHint(unavailable.getReason());
       case OLLAMA -> prefix;
+    };
+  }
+
+  private static String claudeHint(ProviderUnavailableException.Reason reason) {
+    return switch (reason) {
+      case NOT_CONFIGURED -> "задайте ANTHROPIC_API_KEY";
+      case CREDENTIALS_REJECTED -> "Claude API отклонил ключ, проверьте ANTHROPIC_API_KEY";
+    };
+  }
+
+  private static String openAiHint(ProviderUnavailableException.Reason reason) {
+    return switch (reason) {
+      case NOT_CONFIGURED -> "у провайдера нет API-ключа";
+      case CREDENTIALS_REJECTED -> "провайдер отклонил API-ключ, проверьте его";
     };
   }
 }

@@ -2,7 +2,7 @@ package dev.localllm.harness.infrastructure.in.rpc.method;
 
 import org.springframework.stereotype.Component;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.infrastructure.in.rpc.RpcConnection;
 import dev.localllm.harness.infrastructure.in.rpc.RpcMethod;
@@ -43,7 +43,7 @@ public class ModelListMethod implements RpcMethod {
   @Override
   public Object invoke(RpcParams params) {
     String prefix = params.read(PrefixParams.class).prefix();
-    LlmProvider provider = connection.withState(SessionState::getProvider);
+    ProviderId provider = connection.withState(SessionState::getProvider);
     return mapper.toModelListResult(listModelsQuery.execute(
         mapper.toListModelsCriteria(provider, prefix == null ? "" : prefix)));
   }

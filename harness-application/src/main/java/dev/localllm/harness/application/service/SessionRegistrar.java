@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
@@ -47,7 +47,7 @@ public class SessionRegistrar {
    * @param firstMessage text of the first user message
    * @param memoryEnabled memory switch of the session
    */
-  public void registerIfNew(SessionId sessionId, Path workingDirectory, LlmProvider provider,
+  public void registerIfNew(SessionId sessionId, Path workingDirectory, ProviderId provider,
       String model, String firstMessage, boolean memoryEnabled) {
     if (sessionCatalogPort.find(sessionId).isEmpty()) {
       sessionCatalogPort.register(new SessionInfo(sessionId, workingDirectory, provider, model,

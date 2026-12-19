@@ -13,9 +13,10 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.model.ProviderInfo;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.infrastructure.out.routing.mapper.ProviderInfoMapper;
 
@@ -27,12 +28,12 @@ class ProviderRoutingTest {
   private static final String CLAUDE = "claude-opus-5-5";
 
   private final FakeLlmProviderAdapters ollama = new FakeLlmProviderAdapters(
-      LlmProvider.OLLAMA, true, "qwen3.5:27b", 65536, FakeModelCatalogPort.QWEN);
+      ProviderId.OLLAMA, true, "qwen3.5:27b", 65536, FakeModelCatalogPort.QWEN);
   private final FakeLlmProviderAdapters anthropic = new FakeLlmProviderAdapters(
-      LlmProvider.ANTHROPIC, true, CLAUDE, 1_000_000,
+      ProviderId.ANTHROPIC, true, CLAUDE, 1_000_000,
       new ModelInfo(CLAUDE, "", "", Set.of()));
   private final FakeLlmProviderAdapters anthropicWithoutKey = new FakeLlmProviderAdapters(
-      LlmProvider.ANTHROPIC, false, CLAUDE, 1_000_000);
+      ProviderId.ANTHROPIC, false, CLAUDE, 1_000_000);
 
   @Test
   void stream_ForProvider_GoesToItsAdapters() {
@@ -41,7 +42,7 @@ class ProviderRoutingTest {
     RoutingChatModelAdapter router = new RoutingChatModelAdapter(registry(ollama, anthropic));
 
     // Act
-    ChatCompletion completion = router.stream(request(LlmProvider.ANTHROPIC, CLAUDE), chunk -> { });
+    ChatCompletion completion = router.stream(request(ProviderId.ANTHROPIC, CLAUDE), chunk -> { });
 
     // Assert
     assertThat(completion.content()).isEqualTo("from claude");
@@ -56,7 +57,7 @@ class ProviderRoutingTest {
     RoutingChatModelAdapter router = new RoutingChatModelAdapter(registry(ollama, anthropic));
 
     // Act
-    router.stream(request(LlmProvider.OLLAMA, "qwen3.5:27b"), chunk -> router.cancelActive());
+    router.stream(request(ProviderId.OLLAMA, "qwen3.5:27b"), chunk -> router.cancelActive());
     router.cancelActive();
 
     // Assert
@@ -69,7 +70,7 @@ class ProviderRoutingTest {
     // Arrange
     RoutingChatModelAdapter router =
         new RoutingChatModelAdapter(registry(ollama, anthropicWithoutKey));
-    ChatRequest request = request(LlmProvider.ANTHROPIC, CLAUDE);
+    ChatRequest request = request(ProviderId.ANTHROPIC, CLAUDE);
 
     // Act & Assert
     assertThatThrownBy(() -> router.stream(request, chunk -> { }))
@@ -83,7 +84,7 @@ class ProviderRoutingTest {
     RoutingModelCatalogAdapter catalog = new RoutingModelCatalogAdapter(registry(ollama));
 
     // Act & Assert
-    assertThatThrownBy(() -> catalog.listModels(LlmProvider.ANTHROPIC))
+    assertThatThrownBy(() -> catalog.listModels(ProviderId.ANTHROPIC))
         .isInstanceOf(ProviderUnavailableException.class);
   }
 
@@ -94,9 +95,9 @@ class ProviderRoutingTest {
         new RoutingModelCatalogAdapter(registry(ollama, anthropic));
 
     // Act & Assert
-    assertThat(catalog.findModel(LlmProvider.OLLAMA, "qwen3.5:27b")).isPresent();
-    assertThat(catalog.findModel(LlmProvider.ANTHROPIC, "qwen3.5:27b")).isEmpty();
-    assertThat(catalog.listModels(LlmProvider.ANTHROPIC)).extracting(ModelInfo::name)
+    assertThat(catalog.findModel(ProviderId.OLLAMA, "qwen3.5:27b")).isPresent();
+    assertThat(catalog.findModel(ProviderId.ANTHROPIC, "qwen3.5:27b")).isEmpty();
+    assertThat(catalog.listModels(ProviderId.ANTHROPIC)).extracting(ModelInfo::name)
         .containsExactly(CLAUDE);
   }
 
@@ -107,7 +108,7 @@ class ProviderRoutingTest {
         new RoutingContextBudgetAdapter(registry(ollama, anthropic));
 
     // Act
-    int contextLength = budget.contextLength(LlmProvider.ANTHROPIC, CLAUDE);
+    int contextLength = budget.contextLength(ProviderId.ANTHROPIC, CLAUDE);
 
     // Assert
     assertThat(contextLength).isEqualTo(1_000_000);
@@ -124,27 +125,28 @@ class ProviderRoutingTest {
 
     // Assert
     assertThat(result).containsExactly(
-        new ProviderInfo(LlmProvider.OLLAMA, true, "qwen3.5:27b"),
-        new ProviderInfo(LlmProvider.ANTHROPIC, false, CLAUDE));
+        new ProviderInfo(ProviderId.OLLAMA, ProviderKind.OLLAMA, "ollama", true, "qwen3.5:27b"),
+        new ProviderInfo(
+            ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, "anthropic", false, CLAUDE));
   }
 
   @Test
   void registry_WithTwoModulesForOneProvider_FailsAtStartup() {
     // Arrange
     FakeLlmProviderAdapters secondOllama =
-        new FakeLlmProviderAdapters(LlmProvider.OLLAMA, true, "llama3:8b", 8192);
+        new FakeLlmProviderAdapters(ProviderId.OLLAMA, true, "llama3:8b", 8192);
 
     // Act & Assert
     assertThatThrownBy(() -> registry(ollama, secondOllama))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("OLLAMA");
+        .hasMessageContaining("ollama");
   }
 
   private static LlmProviderRegistry registry(FakeLlmProviderAdapters... adapters) {
-    return new LlmProviderRegistry(List.of(adapters));
+    return LlmProviderRegistry.of(List.of(adapters));
   }
 
-  private static ChatRequest request(LlmProvider provider, String model) {
+  private static ChatRequest request(ProviderId provider, String model) {
     return new ChatRequest(provider, model, List.of(new ChatMessage(Role.USER, "hi")), false);
   }
 }

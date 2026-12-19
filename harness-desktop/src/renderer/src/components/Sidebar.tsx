@@ -52,6 +52,7 @@ export function Sidebar() {
       onExport={() =>
         exporter.getState().open({ sessionId: item.sessionId, cwd: item.cwd, title: item.title })
       }
+      onRemember={() => void commands.rememberSession(item.sessionId, item.cwd)}
       onDelete={() => actions.requestDelete(item.sessionId, item.cwd)}
     />
   );

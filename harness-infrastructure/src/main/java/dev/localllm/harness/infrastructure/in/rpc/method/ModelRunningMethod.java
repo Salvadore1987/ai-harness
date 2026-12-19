@@ -4,7 +4,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.ListRunningModelsQuery;
 import dev.localllm.harness.infrastructure.in.rpc.RpcConnection;
 import dev.localllm.harness.infrastructure.in.rpc.RpcMethod;
@@ -46,7 +46,7 @@ public class ModelRunningMethod implements RpcMethod {
   @Override
   public Object invoke(RpcParams params) {
     String prefix = params.read(PrefixParams.class).prefix();
-    if (connection.withState(SessionState::getProvider) != LlmProvider.OLLAMA) {
+    if (!ProviderId.OLLAMA.equals(connection.withState(SessionState::getProvider))) {
       return mapper.toRunningModelListResult(List.of());
     }
     return mapper.toRunningModelListResult(listRunningModelsQuery.execute(

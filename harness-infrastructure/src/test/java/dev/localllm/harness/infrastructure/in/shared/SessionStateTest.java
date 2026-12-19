@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +26,7 @@ class SessionStateTest {
     assertThat(state.getWorkingDirectory()).isEqualTo(Path.of("b").toAbsolutePath());
     assertThat(state.getSessionId()).isNull();
     assertThat(state.getMode()).isEqualTo(SessionMode.CHAT);
-    assertThat(state.getProvider()).isEqualTo(LlmProvider.OLLAMA);
+    assertThat(state.getProvider()).isEqualTo(ProviderId.OLLAMA);
   }
 
   @Test
@@ -52,7 +52,7 @@ class SessionStateTest {
     SessionState state = new SessionState("qwen3:14b", false, CWD);
     SessionId id = SessionId.newId();
     SessionSummaryResult resumed = new SessionSummaryResult(
-        id, "Обзор ADR", LlmProvider.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4, null);
+        id, "Обзор ADR", ProviderId.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4, null);
 
     // Act
     state.resume(resumed);
@@ -60,7 +60,7 @@ class SessionStateTest {
     // Assert
     assertThat(state.getSessionId()).isEqualTo(id);
     assertThat(state.getTitle()).isEqualTo("Обзор ADR");
-    assertThat(state.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(state.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
   }
 
   @Test
@@ -69,10 +69,10 @@ class SessionStateTest {
     SessionState state = new SessionState("qwen3:14b", false, CWD);
 
     // Act
-    state.applyProvider(new ProviderResult(LlmProvider.ANTHROPIC, "claude-opus-5-5"));
+    state.applyProvider(new ProviderResult(ProviderId.ANTHROPIC, "claude-opus-5-5"));
 
     // Assert
-    assertThat(state.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(state.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(state.getModel()).isEqualTo("claude-opus-5-5");
   }
 
@@ -80,7 +80,7 @@ class SessionStateTest {
   void copyIn_OtherDirectory_KeepsSettingsWithoutSessionAndStaysIndependent() {
     // Arrange
     SessionState state = new SessionState("qwen3:14b", true, CWD);
-    state.applyProvider(new ProviderResult(LlmProvider.ANTHROPIC, "claude-opus-5-5"));
+    state.applyProvider(new ProviderResult(ProviderId.ANTHROPIC, "claude-opus-5-5"));
     state.setMode(SessionMode.AGENT);
     state.startNew(SessionId.newId());
 
@@ -91,7 +91,7 @@ class SessionStateTest {
     // Assert
     assertThat(copy.getWorkingDirectory()).isEqualTo(Path.of("/work/other"));
     assertThat(copy.getSessionId()).isNull();
-    assertThat(copy.getProvider()).isEqualTo(LlmProvider.ANTHROPIC);
+    assertThat(copy.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(copy.getModel()).isEqualTo("claude-opus-5-5");
     assertThat(copy.isThinkingEnabled()).isTrue();
     assertThat(state.getMode()).isEqualTo(SessionMode.AGENT);
@@ -121,7 +121,7 @@ class SessionStateTest {
 
     // Act
     state.resume(new SessionSummaryResult(
-        SessionId.newId(), "Старая", LlmProvider.OLLAMA, "qwen3:14b", Instant.EPOCH, 2, null));
+        SessionId.newId(), "Старая", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2, null));
 
     // Assert
     assertThat(state.isMemoryEnabled()).isFalse();
@@ -134,7 +134,7 @@ class SessionStateTest {
 
     // Act
     state.resume(new SessionSummaryResult(
-        SessionId.newId(), "Без памяти", LlmProvider.OLLAMA, "qwen3:14b", Instant.EPOCH, 2,
+        SessionId.newId(), "Без памяти", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2,
         false));
 
     // Assert

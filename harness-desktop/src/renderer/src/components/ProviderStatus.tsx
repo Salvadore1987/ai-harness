@@ -32,7 +32,7 @@ export function ProviderStatus() {
   return (
     <Indicator
       dot={available ? 'bg-ok' : 'bg-danger'}
-      title={name}
+      title={summary?.displayName ?? name}
       subtitle={`${shortModelName(model)} · ${available ? 'доступен' : 'недоступен'}`}
       tooltip={model}
     />

@@ -89,6 +89,8 @@ export interface WorkspaceState {
 
   /** Asks to confirm, then switches the provider in a new session (`provider.switch`). */
   requestProviderSwitch(provider: Provider): void;
+  /** Shows the confirmation dialog for an action of another store. */
+  requestConfirm(request: ConfirmRequest): void;
   switchModel(model: string): Promise<void>;
   setMode(mode: Mode): Promise<void>;
   setThinking(enabled: boolean): Promise<void>;
@@ -118,9 +120,14 @@ export interface WorkspaceState {
 
 export type WorkspaceStore = StoreApi<WorkspaceState>;
 
-export type SettingsTab = 'general' | 'memory' | 'skills';
+export type SettingsTab = 'general' | 'providers' | 'memory' | 'skills';
 
 type ContextState = Pick<WorkspaceState, 'prefs' | 'chatsDirectory'>;
+
+/** Name of a provider for people: its display name, or the id when it is not known. */
+export function providerName(providers: readonly ProviderSummary[], provider: Provider): string {
+  return providers.find((item) => item.provider === provider)?.displayName ?? provider;
+}
 
 /** Folder of new sessions: the active project, or the chats folder without one. */
 export function contextCwd(state: ContextState): string | null {
@@ -487,7 +494,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         }
         set({
           confirm: {
-            title: `Переключиться на ${provider}?`,
+            title: `Переключиться на ${providerName(get().providers, provider)}?`,
             message:
               'Смена провайдера начинает новую сессию с его моделью по умолчанию. Текущая сессия сохранится в списке.',
             confirmLabel: 'Переключить',
@@ -503,6 +510,10 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
             },
           },
         });
+      },
+
+      requestConfirm(request) {
+        set({ confirm: request });
       },
 
       async switchModel(model) {

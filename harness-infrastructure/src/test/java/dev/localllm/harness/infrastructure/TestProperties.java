@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 
-import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 
 /**
@@ -26,7 +25,7 @@ public final class TestProperties {
    * @return settings
    */
   public static HarnessProperties create(Path home, boolean persistThinking) {
-    return new HarnessProperties(LlmProvider.OLLAMA, "qwen3.5:27b", home,
+    return new HarnessProperties("ollama", "qwen3.5:27b", home,
         new HarnessProperties.Thinking(true, HarnessProperties.ThinkingDisplay.STREAM,
             persistThinking),
         new HarnessProperties.Context(0.8, 0.25, 3.5),
@@ -35,6 +34,7 @@ public final class TestProperties {
             Duration.ofSeconds(30)),
         new HarnessProperties.Mcp(Map.of()),
         new HarnessProperties.Instructions(8000), new HarnessProperties.Memory(true, 4000),
-        new HarnessProperties.Skills(4000));
+        new HarnessProperties.Skills(4000),
+        new HarnessProperties.Secrets(HarnessProperties.MasterKeyStore.FILE));
   }
 }

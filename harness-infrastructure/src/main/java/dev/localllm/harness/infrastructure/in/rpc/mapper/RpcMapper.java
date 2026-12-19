@@ -64,7 +64,8 @@ import dev.localllm.harness.application.dto.result.ToolCallResult;
 import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionScope;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSectionKind;
@@ -130,7 +131,7 @@ public interface RpcMapper {
    * @return criteria
    */
   @Mapping(target = "activeProvider", source = "activeProvider")
-  ListProvidersCriteria toListProvidersCriteria(LlmProvider activeProvider);
+  ListProvidersCriteria toListProvidersCriteria(ProviderId activeProvider);
 
   /**
    * Builds the command that starts a session.
@@ -210,7 +211,7 @@ public interface RpcMapper {
    * @return command
    */
   @Mapping(target = "provider", source = "provider")
-  SwitchProviderCommand toSwitchProviderCommand(LlmProvider provider);
+  SwitchProviderCommand toSwitchProviderCommand(ProviderId provider);
 
   /**
    * Builds the command that validates a model of the provider of the conversation.
@@ -232,7 +233,7 @@ public interface RpcMapper {
    */
   @Mapping(target = "provider", source = "provider")
   @Mapping(target = "namePrefix", source = "namePrefix")
-  ListModelsCriteria toListModelsCriteria(LlmProvider provider, String namePrefix);
+  ListModelsCriteria toListModelsCriteria(ProviderId provider, String namePrefix);
 
   /**
    * Builds the query for the loaded models.
@@ -931,8 +932,18 @@ public interface RpcMapper {
    * @param provider provider
    * @return lower-case name
    */
-  default String toWireName(LlmProvider provider) {
-    return provider.name().toLowerCase(Locale.ROOT);
+  default String toWireName(ProviderId provider) {
+    return provider.value();
+  }
+
+  /**
+   * Wire name of a protocol of providers.
+   *
+   * @param kind protocol
+   * @return {@code ollama}, {@code anthropic} or {@code openai-compatible}
+   */
+  default String toWireName(ProviderKind kind) {
+    return kind.name().toLowerCase(Locale.ROOT).replace('_', '-');
   }
 
   /**
@@ -1022,14 +1033,13 @@ public interface RpcMapper {
    * @return provider
    * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} for another name
    */
-  default LlmProvider toProvider(String name) {
-    for (LlmProvider provider : LlmProvider.values()) {
-      if (toWireName(provider).equalsIgnoreCase(name.strip())) {
-        return provider;
-      }
+  default ProviderId toProvider(String name) {
+    try {
+      return ProviderId.of(name);
+    } catch (IllegalArgumentException e) {
+      throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
+          "Неизвестный провайдер " + name + ". Доступны: ollama, anthropic", null);
     }
-    throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
-        "Неизвестный провайдер " + name + ". Доступны: ollama, anthropic", null);
   }
 
   /**

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.adapter.anthropic.dto.StoredBlock;
 import dev.localllm.harness.adapter.anthropic.dto.StoredTurn;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderState;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,9 +32,9 @@ class StoredTurnCodecTest {
   @Test
   void decode_StateOfAnotherProviderOrUnreadable_ReturnsEmpty() {
     // Act
-    Optional<StoredTurn> foreign = codec.decode(new ProviderState(LlmProvider.OLLAMA, "{}"));
-    Optional<StoredTurn> broken = codec.decode(new ProviderState(LlmProvider.ANTHROPIC, "{"));
-    Optional<StoredTurn> newer = codec.decode(new ProviderState(LlmProvider.ANTHROPIC,
+    Optional<StoredTurn> foreign = codec.decode(new ProviderState(ProviderId.OLLAMA, "{}"));
+    Optional<StoredTurn> broken = codec.decode(new ProviderState(ProviderId.ANTHROPIC, "{"));
+    Optional<StoredTurn> newer = codec.decode(new ProviderState(ProviderId.ANTHROPIC,
         "{\"version\":99,\"prefix\":\"a\",\"blocks\":[]}"));
 
     // Assert

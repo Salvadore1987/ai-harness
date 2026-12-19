@@ -488,6 +488,11 @@ interface SessionSummary {        // SessionSummaryResult
 | `turn.cancel` | `{turnId}` | `{cancelled: boolean}` | `CancelTurnUseCase` |
 | `provider.list` | — | `{providers: ProviderSummary[]}` | `ListProvidersQuery` |
 | `provider.switch` | `{provider}` | `SessionState` (новая сессия) | `SwitchProviderUseCase` + `StartSessionUseCase` |
+| `provider.definitions.list` | `{kind?}` | `{providers: ProviderDefinition[]}` (ключ — только `hasKey`, `keyHint`) | `ListProviderDefinitionsQuery` |
+| `provider.presets.list` | `{kind?}` | `{presets: ProviderPreset[]}` | `ListProviderPresetsQuery` |
+| `provider.save` | `{mode: 'create'\|'update', draft: ProviderDraft}` (единственное место с `apiKey`) | `ProviderDefinition`, затем `provider.changed` | `SaveProviderUseCase` |
+| `provider.delete` | `{provider}` | `{provider, environmentRestored}`, затем `provider.changed` | `DeleteProviderUseCase` (провайдер сессии — `300011`) |
+| `provider.test` | `{draft: ProviderDraft}` (без ключа — сохранённый) | `{provider, models, reply}` | `TestProviderUseCase` (неудача — `500004`) |
 | `model.list` | `{prefix?}` | `{models: ModelSummary[]}` | `ListModelsQuery` |
 | `model.switch` | `{model}` | `SessionState` | `SwitchModelUseCase` |
 | `model.running` | `{prefix?}` | `{models: RunningModel[]}` | `ListRunningModelsQuery` (только ollama) |
@@ -521,8 +526,17 @@ interface SessionSummary {        // SessionSummaryResult
 - `session.delete` работает и без начатой сессии; неизвестная сессия — `300003`, `sessionId` не
   UUID — `-32602`, текущая сессия — `300006`. Во время хода — `200002`.
 
+Методы `provider.definitions.list`, `provider.presets.list`, `provider.save`, `provider.delete`,
+`provider.test` работают и без сессии (протокол 2.1, ADR-011). Типы `ProviderDefinition`,
+`ProviderPreset`, `ProviderDraft` — в `harness-desktop/src/shared/protocol.ts`; `kind` —
+`ollama`, `anthropic` или `openai-compatible`. Ошибки настроек: `200007` (с причиной в тексте),
+`200008` (id занят), `200009` (провайдер окружения), `300010` (не найден).
+
 ```ts
-interface ProviderSummary { provider: Provider; available: boolean; active: boolean; defaultModel: string }
+interface ProviderSummary {
+  provider: Provider; kind: ProviderKind; displayName: string;
+  available: boolean; active: boolean; defaultModel: string;
+}
 interface ModelSummary {
   name: string; parameterSize: string; quantization: string;
   thinkingSupported: boolean; toolsSupported: boolean; pid: number | null;

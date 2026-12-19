@@ -1,5 +1,5 @@
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
-import type { Mode, Provider } from '@shared/protocol';
+import type { Mode } from '@shared/protocol';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, skillCall, type SlashInput } from '../lib/slash';
 import type { ChatStore } from './chat';
@@ -14,7 +14,6 @@ import {
   type WorkspaceStore,
 } from './workspace';
 
-const PROVIDERS: readonly Provider[] = ['ollama', 'anthropic'];
 const MODES: readonly Mode[] = ['chat', 'agent'];
 const numbers = new Intl.NumberFormat('ru-RU');
 
@@ -28,6 +27,24 @@ export interface CommandRunner {
    * project, or in a new one.
    */
   initProject(project: string): Promise<void>;
+  /**
+   * «Запомнить» of a session: opens it, turns its memory on and asks the model to save the
+   * lasting facts of the conversation with `memory_save`.
+   */
+  rememberSession(sessionId: string, cwd: string): Promise<void>;
+}
+
+/** Request of «Запомнить»: the model saves the facts itself, one `memory_save` call each. */
+export function rememberPrompt(project: boolean): string {
+  return [
+    'Запомни главное из этого разговора: вызови memory_save для каждого устойчивого факта',
+    'обо мне, моих предпочтениях и моей работе — по одному короткому предложению на факт.',
+    project
+      ? 'Факты, которые касаются только этого проекта, сохраняй со scope project, остальные — global.'
+      : 'Сохраняй со scope global.',
+    'Не сохраняй секреты, разовые детали и то, что уже есть в памяти.',
+    'Если сохранять нечего, так и скажи.',
+  ].join(' ');
 }
 
 /**
@@ -90,17 +107,26 @@ export function createCommandRunner(
           'Провайдеры',
           ws().providers.map(
             (item) =>
-              `${item.active ? '●' : '○'} ${item.provider.padEnd(10)} ${item.available ? 'доступен' : 'недоступен'}, модель по умолчанию ${shortModelName(item.defaultModel)}`,
+              `${item.active ? '●' : '○'} ${item.provider.padEnd(14)} ${item.displayName}, ${item.available ? 'доступен' : 'недоступен'}, модель по умолчанию ${shortModelName(item.defaultModel)}`,
           ),
         );
         return;
       }
-      const provider = PROVIDERS.find((item) => item === argument.toLowerCase());
-      if (provider === undefined) {
-        fail(`Неизвестный провайдер «${argument}»`, [`Доступны: ${PROVIDERS.join(', ')}`]);
+      const wanted = argument.toLowerCase();
+      if (!ws().providers.some((item) => item.provider === wanted)) {
+        await ws().refreshProviders();
+      }
+      const summary = ws().providers.find((item) => item.provider === wanted);
+      if (summary === undefined) {
+        fail(`Неизвестный провайдер «${argument}»`, [
+          `Доступны: ${ws()
+            .providers.map((item) => item.provider)
+            .join(', ')}`,
+          'Добавить провайдера — Настройки → Провайдеры',
+        ]);
         return;
       }
-      ws().requestProviderSwitch(provider);
+      ws().requestProviderSwitch(summary.provider);
     },
     '/model': async (argument) => {
       if (argument === '') {
@@ -426,6 +452,32 @@ export function createCommandRunner(
         }
       } catch (error) {
         fail(`/init: ${describe(error)}`);
+      }
+    },
+
+    async rememberSession(sessionId, cwd) {
+      if (chat.getState().activeKey !== null) {
+        chat.getState().notify({ tone: 'error', text: 'Дождитесь конца хода' });
+        return;
+      }
+      try {
+        await ws().resumeSession(sessionId, cwd);
+        const session = ws().session;
+        if (session?.sessionId !== sessionId || session.cwd !== cwd) {
+          return;
+        }
+        if (!session.toolsSupported) {
+          fail('Запомнить: модель не умеет вызывать инструменты', [
+            `${session.model} не может вызвать memory_save; выберите модель с поддержкой tools`,
+          ]);
+          return;
+        }
+        if (!session.memoryEnabled) {
+          await ws().setMemory(true);
+        }
+        await chat.getState().send(rememberPrompt(!isChatSession(ws())));
+      } catch (error) {
+        fail(`Запомнить: ${describe(error)}`);
       }
     },
   };

@@ -2,7 +2,7 @@ package dev.localllm.harness.infrastructure.in.rpc.method;
 
 import org.springframework.stereotype.Component;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.infrastructure.in.rpc.RpcConnection;
@@ -55,10 +55,10 @@ public class ProviderSwitchMethod implements RpcMethod {
 
   @Override
   public Object invoke(RpcParams params) {
-    LlmProvider requested = mapper.toProvider(
+    ProviderId requested = mapper.toProvider(
         RpcParams.required(params.read(ProviderSwitchParams.class).provider(), "provider"));
     return connection.withIdleSession(name(), current -> {
-      if (requested == current.getProvider()) {
+      if (requested.equals(current.getProvider())) {
         return mapper.toSessionStateDto(current);
       }
       SessionState next = current.copy();

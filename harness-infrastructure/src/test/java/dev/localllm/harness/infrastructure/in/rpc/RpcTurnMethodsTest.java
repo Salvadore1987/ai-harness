@@ -18,7 +18,8 @@ import tools.jackson.databind.JsonNode;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ToolCall;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,7 +112,7 @@ class RpcTurnMethodsTest {
     // Arrange
     start();
     context.chatModel.failWith(new LlmUnavailableException(
-        LlmProvider.OLLAMA, "http://localhost:11434", new ConnectException("refused")));
+        ProviderId.OLLAMA, ProviderKind.OLLAMA, "http://localhost:11434", new ConnectException("refused")));
 
     // Act
     String turnId = context.result("turn.send", "{\"text\":\"Привет\"}")

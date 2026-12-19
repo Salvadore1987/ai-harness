@@ -99,7 +99,7 @@ Ollama, MCP и описание инструментов (`ToolCallback`) бер
 
 ### High-Level Design
 
-Гексагональная архитектура, **вариант B** корпоративного стандарта (без DDD): Gradle-модули `harness-application` (ядро), `harness-infrastructure` (адаптеры CLI, памяти, MCP, инструментов, консоли), `harness-adapter:ollama` и `harness-adapter:anthropic` (LLM-провайдеры, зависят только от ядра), `harness-bootstrap` (сборка и wiring). Обоснование и отклонения — в [ADR-001](adr/ADR-001-architecture.md), вынос провайдеров — в [ADR-005](adr/ADR-005-llm-adapter-modules.md), выбор провайдера в runtime — в [ADR-006](adr/ADR-006-runtime-llm-providers.md). Spring AI — инфраструктура и живёт только в адаптерах. Ядро не зависит от `org.springframework.ai`, JLine, Jackson и Reactor. Поэтому:
+Гексагональная архитектура, **вариант B** корпоративного стандарта (без DDD): Gradle-модули `harness-application` (ядро), `harness-infrastructure` (адаптеры CLI, памяти, MCP, инструментов, консоли), `harness-adapter:ollama`, `harness-adapter:anthropic` и `harness-adapter:openai` (LLM-провайдеры, зависят только от ядра), `harness-bootstrap` (сборка и wiring). Обоснование и отклонения — в [ADR-001](adr/ADR-001-architecture.md), вынос провайдеров — в [ADR-005](adr/ADR-005-llm-adapter-modules.md), выбор провайдера в runtime — в [ADR-006](adr/ADR-006-runtime-llm-providers.md). Spring AI — инфраструктура и живёт только в адаптерах. Ядро не зависит от `org.springframework.ai`, JLine, Jackson и Reactor. Поэтому:
 - агентный цикл тестируется без Spring;
 - стратегия вызова инструментов меняется без изменения ядра.
 
@@ -178,6 +178,13 @@ harness-adapter:ollama   dev.localllm.harness.adapter.ollama
 
 harness-adapter:anthropic   dev.localllm.harness.adapter.anthropic
 └── (каркас: Anthropic Java SDK; адаптер Claude — provider-plan, шаги 7–8)
+
+harness-adapter:openai   dev.localllm.harness.adapter.openai
+├── OpenAiCompatibleFactory, OpenAiProviderAdapters, OpenAiChatAdapter, OpenAiModelCatalogAdapter,
+│   OpenAiContextBudgetAdapter, OpenAiErrorTranslator
+├── mapper       ChatMessageOpenAiMapper, ToolSpecOpenAiMapper, UsageOpenAiMapper, ModelInfoOpenAiMapper
+├── toolcall     ToolCallCollector, ToolArgumentsValidator, CollectedToolCalls
+└── config       OpenAiProperties (harness.openai.*), OpenAiConfig + OpenAiNativeHints
 
 harness-bootstrap   dev.localllm.harness.bootstrap
 ├── HarnessApplication
@@ -581,4 +588,4 @@ harness:
 - ✅ **Стриминг в нативном режиме** — решено на M3: стрим работает, блокирующий `call()` не нужен. В Spring AI 2.0.2 инструменты исполняет `ToolCallingAdvisor`, который `ChatClient` регистрирует сам; harness отключает его параметром `AdvisorParams.toolCallingAdvisorAutoRegister(false)`.
 - ✅ **MCP-клиент Spring AI 2.0.2** — сверено на M5 (MCP Java SDK 2.1.0): автоконфигурация по умолчанию инициализирует клиентов синхронно при создании бина, отсутствующий `servers-configuration` роняет контекст, а `SyncMcpToolCallbackProvider` на всех клиентов падает, если недоступен один. Поэтому клиенты создаются с `initialized: false`, общий провайдер выключен, `McpConnector` инициализирует каждый сервер на своём виртуальном потоке и строит провайдер на сервер. Без серверов стартер не меняет время старта (2.8 с на запуск и выход REPL и до, и после), с двумя stdio-серверами +0.2 с.
 - **Отсутствие разрешений** — сознательное решение. Если позже понадобится защита, `ToolExecutor` можно обернуть декоратором `PermissionGate` без изменения ядра.
-- **Отложено:** RAG по коду (Spring AI `VectorStore` + `nomic-embed-text`), несколько вызовов инструментов за один ответ в текстовом режиме, Windows, TUI.
+- **Отложено:** RAG по коду (Spring AI `VectorStore` + `nomic-embed-text`; запланировано как база знаний — [rag-plan.md](rag-plan.md), [ADR-012](adr/ADR-012-knowledge-base-rag.md)), несколько вызовов инструментов за один ответ в текстовом режиме, Windows, TUI.

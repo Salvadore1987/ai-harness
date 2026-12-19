@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
+import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,7 +78,7 @@ class RpcModelMethodsTest {
   }
 
   @Test
-  void providerSwitch_UnknownProvider_AnswersInvalidParams() {
+  void providerSwitch_UnknownProvider_AnswersProviderUnavailable() {
     // Arrange
     start();
 
@@ -85,8 +86,23 @@ class RpcModelMethodsTest {
     JsonNode error = context.error("provider.switch", "{\"provider\":\"openai\"}");
 
     // Assert
+    assertThat(error.path("data").path("harnessCode").asString())
+        .isEqualTo(ProviderUnavailableException.CODE);
+    assertThat(error.path("message").asString())
+        .isEqualTo("Провайдер openai недоступен: такой провайдер не настроен");
+  }
+
+  @Test
+  void providerSwitch_MalformedId_AnswersInvalidParams() {
+    // Arrange
+    start();
+
+    // Act
+    JsonNode error = context.error("provider.switch", "{\"provider\":\"no such\"}");
+
+    // Assert
     assertThat(error.path("code").asInt()).isEqualTo(RpcProtocol.INVALID_PARAMS);
-    assertThat(error.path("message").asString()).contains("openai", "ollama, anthropic");
+    assertThat(error.path("message").asString()).contains("no such");
   }
 
   @Test

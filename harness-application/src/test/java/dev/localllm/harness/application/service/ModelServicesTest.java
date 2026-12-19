@@ -21,10 +21,12 @@ import dev.localllm.harness.application.exception.ModelNotFoundException;
 import dev.localllm.harness.application.exception.ModelNotRunningException;
 import dev.localllm.harness.application.exception.ThinkingNotSupportedException;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
+import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelInfo;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.RunningModelInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,16 +34,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ModelServicesTest {
 
-  private static final LlmProvider OLLAMA = LlmProvider.OLLAMA;
+  private static final ProviderId OLLAMA = ProviderId.OLLAMA;
 
   private final TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
+  private final FakeProviderCatalogPort providers = new FakeProviderCatalogPort(
+      FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC);
   private final FakeModelCatalogPort catalog = new FakeModelCatalogPort(
       FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA);
 
   @Test
   void switchModel_WhenInstalled_ReturnsSummaryWithCapabilities() {
     // Arrange
-    SwitchModelService service = new SwitchModelService(catalog, mapper);
+    SwitchModelService service = new SwitchModelService(catalog, providers, mapper);
 
     // Act
     ModelSummaryResult result = service.execute(new SwitchModelCommand(OLLAMA, "qwen3.5:27b"));
@@ -54,18 +58,20 @@ class ModelServicesTest {
   @Test
   void switchModel_WhenMissing_ThrowsModelNotFound() {
     // Arrange
-    SwitchModelService service = new SwitchModelService(catalog, mapper);
+    SwitchModelService service = new SwitchModelService(catalog, providers, mapper);
 
     // Act & Assert
     assertThatThrownBy(() -> service.execute(new SwitchModelCommand(OLLAMA, "llama9:1t")))
-        .isInstanceOf(ModelNotFoundException.class)
-        .hasMessageContaining("llama9:1t");
+        .isInstanceOfSatisfying(ModelNotFoundException.class, error -> {
+          assertThat(error.getModel()).isEqualTo("llama9:1t");
+          assertThat(error.getKind()).isEqualTo(ProviderKind.OLLAMA);
+        });
   }
 
   @Test
   void toggleThinking_EnableOnThinkingModel_ReturnsEnabled() {
     // Arrange
-    ToggleThinkingService service = new ToggleThinkingService(catalog, mapper);
+    ToggleThinkingService service = new ToggleThinkingService(catalog, providers, mapper);
 
     // Act
     ThinkingToggleResult result =
@@ -78,7 +84,7 @@ class ModelServicesTest {
   @Test
   void toggleThinking_EnableOnModelWithoutThinking_ThrowsNotSupported() {
     // Arrange
-    ToggleThinkingService service = new ToggleThinkingService(catalog, mapper);
+    ToggleThinkingService service = new ToggleThinkingService(catalog, providers, mapper);
     ToggleThinkingCommand command =
         new ToggleThinkingCommand(OLLAMA, "codellama:7b-instruct", true);
 
@@ -90,7 +96,7 @@ class ModelServicesTest {
   @Test
   void toggleThinking_EnableOnUnknownModel_ThrowsModelNotFound() {
     // Arrange
-    ToggleThinkingService service = new ToggleThinkingService(catalog, mapper);
+    ToggleThinkingService service = new ToggleThinkingService(catalog, providers, mapper);
 
     // Act & Assert
     assertThatThrownBy(() -> service.execute(new ToggleThinkingCommand(OLLAMA, "missing", true)))
@@ -100,7 +106,7 @@ class ModelServicesTest {
   @Test
   void toggleThinking_Disable_ReturnsDisabledForAnyModel() {
     // Arrange
-    ToggleThinkingService service = new ToggleThinkingService(catalog, mapper);
+    ToggleThinkingService service = new ToggleThinkingService(catalog, providers, mapper);
 
     // Act
     ThinkingToggleResult result =
@@ -136,7 +142,7 @@ class ModelServicesTest {
 
     // Act
     List<ModelSummaryResult> result =
-        service.execute(new ListModelsCriteria(LlmProvider.ANTHROPIC, ""));
+        service.execute(new ListModelsCriteria(ProviderId.ANTHROPIC, ""));
 
     // Assert
     assertThat(result).isEmpty();
@@ -145,8 +151,8 @@ class ModelServicesTest {
   @Test
   void switchModel_ToModelOfAnotherProvider_ThrowsModelNotFound() {
     // Arrange
-    SwitchModelService service = new SwitchModelService(catalog, mapper);
-    SwitchModelCommand command = new SwitchModelCommand(LlmProvider.ANTHROPIC, "qwen3.5:27b");
+    SwitchModelService service = new SwitchModelService(catalog, providers, mapper);
+    SwitchModelCommand command = new SwitchModelCommand(ProviderId.ANTHROPIC, "qwen3.5:27b");
 
     // Act & Assert
     assertThatThrownBy(() -> service.execute(command))

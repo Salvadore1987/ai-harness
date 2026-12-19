@@ -13,7 +13,7 @@ import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
 /**
  * Streams from the provider named in the request; cancellation goes to the provider of the
- * stream that is running.
+ * stream that is running, even if it has been replaced in the meantime.
  */
 @Component
 public class RoutingChatModelAdapter implements ChatModelPort {
@@ -32,13 +32,14 @@ public class RoutingChatModelAdapter implements ChatModelPort {
 
   @Override
   public ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunkConsumer) {
-    LlmProviderAdapters provider = registry.available(request.provider());
-    streaming.set(provider);
-    try {
-      return provider.stream(request, chunkConsumer);
-    } finally {
-      streaming.compareAndSet(provider, null);
-    }
+    return registry.withAvailable(request.provider(), provider -> {
+      streaming.set(provider);
+      try {
+        return provider.stream(request, chunkConsumer);
+      } finally {
+        streaming.compareAndSet(provider, null);
+      }
+    });
   }
 
   @Override

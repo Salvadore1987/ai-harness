@@ -1,0 +1,1264 @@
+{
+  "reflection": [
+    {
+      "type": "com.fasterxml.jackson.core.type.TypeReference"
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.deser.BeanDeserializerModifier[]"
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.deser.Deserializers[]"
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.deser.KeyDeserializers[]"
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.deser.ValueInstantiators[]"
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.ext.Java7SupportImpl",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.ser.BeanSerializerModifier[]"
+    },
+    {
+      "type": "com.fasterxml.jackson.databind.ser.Serializers[]"
+    },
+    {
+      "type": "com.openai.core.Enum"
+    },
+    {
+      "type": "com.openai.core.JsonArray",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonArray$Companion"
+    },
+    {
+      "type": "com.openai.core.JsonBoolean",
+      "methods": [
+        {
+          "name": "value",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonBoolean$Companion"
+    },
+    {
+      "type": "com.openai.core.JsonField"
+    },
+    {
+      "type": "com.openai.core.JsonField$Deserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonField$IsMissing",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonField$Visitor"
+    },
+    {
+      "type": "com.openai.core.JsonMissing$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonNumber",
+      "methods": [
+        {
+          "name": "value",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonNumber$Companion"
+    },
+    {
+      "type": "com.openai.core.JsonObject",
+      "methods": [
+        {
+          "name": "values",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonObject$Companion"
+    },
+    {
+      "type": "com.openai.core.JsonString",
+      "methods": [
+        {
+          "name": "value",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonString$Companion"
+    },
+    {
+      "type": "com.openai.core.JsonValue"
+    },
+    {
+      "type": "com.openai.core.JsonValue$Deserializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.JsonValue$Visitor"
+    },
+    {
+      "type": "com.openai.core.KnownValue",
+      "fields": [
+        {
+          "name": "value"
+        }
+      ]
+    },
+    {
+      "type": "com.openai.core.KnownValue$Companion"
+    },
+    {
+      "type": "com.openai.core.Params"
+    },
+    {
+      "type": "com.openai.core.http.Headers"
+    },
+    {
+      "type": "com.openai.core.http.QueryParams"
+    },
+    {
+      "type": "com.openai.models.ChatModel",
+      "methods": [
+        {
+          "name": "_value",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.ChatModel$Companion"
+    },
+    {
+      "type": "com.openai.models.ChatModel$Known"
+    },
+    {
+      "type": "com.openai.models.ChatModel$Value"
+    },
+    {
+      "type": "com.openai.models.ErrorObject",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.ErrorObject$Builder"
+    },
+    {
+      "type": "com.openai.models.ErrorObject$Companion"
+    },
+    {
+      "type": "com.openai.models.ErrorObject$Misalignment"
+    },
+    {
+      "type": "com.openai.models.FunctionDefinition",
+      "methods": [
+        {
+          "name": "_description",
+          "parameterTypes": []
+        },
+        {
+          "name": "_name",
+          "parameterTypes": []
+        },
+        {
+          "name": "_parameters",
+          "parameterTypes": []
+        },
+        {
+          "name": "_strict",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.FunctionDefinition$Builder"
+    },
+    {
+      "type": "com.openai.models.FunctionDefinition$Companion"
+    },
+    {
+      "type": "com.openai.models.FunctionParameters",
+      "fields": [
+        {
+          "name": "additionalProperties"
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.FunctionParameters$Builder"
+    },
+    {
+      "type": "com.openai.models.FunctionParameters$Companion"
+    },
+    {
+      "type": "com.openai.models.ReasoningEffort",
+      "methods": [
+        {
+          "name": "_value",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.ReasoningEffort$Companion"
+    },
+    {
+      "type": "com.openai.models.ReasoningEffort$Known"
+    },
+    {
+      "type": "com.openai.models.ReasoningEffort$Value"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionAssistantMessageParam",
+      "methods": [
+        {
+          "name": "_audio",
+          "parameterTypes": []
+        },
+        {
+          "name": "_content",
+          "parameterTypes": []
+        },
+        {
+          "name": "_functionCall",
+          "parameterTypes": []
+        },
+        {
+          "name": "_name",
+          "parameterTypes": []
+        },
+        {
+          "name": "_refusal",
+          "parameterTypes": []
+        },
+        {
+          "name": "_role",
+          "parameterTypes": []
+        },
+        {
+          "name": "_toolCalls",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionAssistantMessageParam$Audio"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionAssistantMessageParam$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionAssistantMessageParam$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionAssistantMessageParam$Content"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionAssistantMessageParam$FunctionCall"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionAudioParam"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonValue",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        },
+        {
+          "name": "putAdditionalProperty",
+          "parameterTypes": [
+            "java.lang.String",
+            "com.openai.core.JsonValue"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$Audio"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$FunctionCall"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$Role",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField"
+          ]
+        },
+        {
+          "name": "_value",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$Role$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$Role$Known"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$Role$Value"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        },
+        {
+          "name": "_function",
+          "parameterTypes": []
+        },
+        {
+          "name": "_id",
+          "parameterTypes": []
+        },
+        {
+          "name": "_index",
+          "parameterTypes": []
+        },
+        {
+          "name": "_type",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Function",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField"
+          ]
+        },
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        },
+        {
+          "name": "_arguments",
+          "parameterTypes": []
+        },
+        {
+          "name": "_name",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Function$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Function$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Type",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField"
+          ]
+        },
+        {
+          "name": "_value",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Type$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Type$Known"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Delta$ToolCall$Type$Value"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$FinishReason",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$FinishReason$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$FinishReason$Known"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$FinishReason$Value"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Choice$Logprobs"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$Moderation"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionChunk$ServiceTier"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams",
+      "methods": [
+        {
+          "name": "model",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Body",
+      "methods": [
+        {
+          "name": "_audio",
+          "parameterTypes": []
+        },
+        {
+          "name": "_frequencyPenalty",
+          "parameterTypes": []
+        },
+        {
+          "name": "_functionCall",
+          "parameterTypes": []
+        },
+        {
+          "name": "_functions",
+          "parameterTypes": []
+        },
+        {
+          "name": "_logitBias",
+          "parameterTypes": []
+        },
+        {
+          "name": "_logprobs",
+          "parameterTypes": []
+        },
+        {
+          "name": "_maxCompletionTokens",
+          "parameterTypes": []
+        },
+        {
+          "name": "_maxTokens",
+          "parameterTypes": []
+        },
+        {
+          "name": "_messages",
+          "parameterTypes": []
+        },
+        {
+          "name": "_metadata",
+          "parameterTypes": []
+        },
+        {
+          "name": "_modalities",
+          "parameterTypes": []
+        },
+        {
+          "name": "_model",
+          "parameterTypes": []
+        },
+        {
+          "name": "_moderation",
+          "parameterTypes": []
+        },
+        {
+          "name": "_n",
+          "parameterTypes": []
+        },
+        {
+          "name": "_parallelToolCalls",
+          "parameterTypes": []
+        },
+        {
+          "name": "_prediction",
+          "parameterTypes": []
+        },
+        {
+          "name": "_presencePenalty",
+          "parameterTypes": []
+        },
+        {
+          "name": "_promptCacheKey",
+          "parameterTypes": []
+        },
+        {
+          "name": "_promptCacheOptions",
+          "parameterTypes": []
+        },
+        {
+          "name": "_promptCacheRetention",
+          "parameterTypes": []
+        },
+        {
+          "name": "_reasoningEffort",
+          "parameterTypes": []
+        },
+        {
+          "name": "_responseFormat",
+          "parameterTypes": []
+        },
+        {
+          "name": "_safetyIdentifier",
+          "parameterTypes": []
+        },
+        {
+          "name": "_seed",
+          "parameterTypes": []
+        },
+        {
+          "name": "_serviceTier",
+          "parameterTypes": []
+        },
+        {
+          "name": "_stop",
+          "parameterTypes": []
+        },
+        {
+          "name": "_store",
+          "parameterTypes": []
+        },
+        {
+          "name": "_streamOptions",
+          "parameterTypes": []
+        },
+        {
+          "name": "_temperature",
+          "parameterTypes": []
+        },
+        {
+          "name": "_toolChoice",
+          "parameterTypes": []
+        },
+        {
+          "name": "_tools",
+          "parameterTypes": []
+        },
+        {
+          "name": "_topLogprobs",
+          "parameterTypes": []
+        },
+        {
+          "name": "_topP",
+          "parameterTypes": []
+        },
+        {
+          "name": "_user",
+          "parameterTypes": []
+        },
+        {
+          "name": "_verbosity",
+          "parameterTypes": []
+        },
+        {
+          "name": "_webSearchOptions",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Body$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Body$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Function"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$FunctionCall"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$LogitBias"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Metadata"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Modality"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Moderation"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$PromptCacheOptions"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$PromptCacheRetention"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$ResponseFormat"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$ServiceTier"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Stop"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$Verbosity"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionCreateParams$WebSearchOptions"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionFunctionTool",
+      "methods": [
+        {
+          "name": "_function",
+          "parameterTypes": []
+        },
+        {
+          "name": "_type",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionFunctionTool$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionFunctionTool$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall",
+      "methods": [
+        {
+          "name": "_function",
+          "parameterTypes": []
+        },
+        {
+          "name": "_id",
+          "parameterTypes": []
+        },
+        {
+          "name": "_type",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall$Function",
+      "methods": [
+        {
+          "name": "_arguments",
+          "parameterTypes": []
+        },
+        {
+          "name": "_name",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall$Function$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall$Function$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageParam"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageParam$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageToolCall"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionMessageToolCall$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionPredictionContent"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionStreamOptions",
+      "methods": [
+        {
+          "name": "_includeObfuscation",
+          "parameterTypes": []
+        },
+        {
+          "name": "_includeUsage",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionStreamOptions$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionStreamOptions$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionSystemMessageParam",
+      "methods": [
+        {
+          "name": "_content",
+          "parameterTypes": []
+        },
+        {
+          "name": "_name",
+          "parameterTypes": []
+        },
+        {
+          "name": "_role",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionSystemMessageParam$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionSystemMessageParam$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionSystemMessageParam$Content"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionSystemMessageParam$Content$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionTool"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionTool$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionToolChoiceOption"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionToolMessageParam",
+      "methods": [
+        {
+          "name": "_content",
+          "parameterTypes": []
+        },
+        {
+          "name": "_role",
+          "parameterTypes": []
+        },
+        {
+          "name": "_toolCallId",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionToolMessageParam$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionToolMessageParam$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionToolMessageParam$Content"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionToolMessageParam$Content$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionUserMessageParam",
+      "methods": [
+        {
+          "name": "_content",
+          "parameterTypes": []
+        },
+        {
+          "name": "_name",
+          "parameterTypes": []
+        },
+        {
+          "name": "_role",
+          "parameterTypes": []
+        },
+        {
+          "name": "additionalProperties",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionUserMessageParam$Builder"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionUserMessageParam$Companion"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionUserMessageParam$Content"
+    },
+    {
+      "type": "com.openai.models.chat.completions.ChatCompletionUserMessageParam$Content$Serializer",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.completions.CompletionUsage",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.completions.CompletionUsage$Builder"
+    },
+    {
+      "type": "com.openai.models.completions.CompletionUsage$Companion"
+    },
+    {
+      "type": "com.openai.models.completions.CompletionUsage$CompletionTokensDetails"
+    },
+    {
+      "type": "com.openai.models.completions.CompletionUsage$PromptTokensDetails"
+    },
+    {
+      "type": "com.openai.models.models.Model",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonValue",
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonField",
+            "int",
+            "kotlin.jvm.internal.DefaultConstructorMarker"
+          ]
+        },
+        {
+          "name": "putAdditionalProperty",
+          "parameterTypes": [
+            "java.lang.String",
+            "com.openai.core.JsonValue"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.models.Model$Builder"
+    },
+    {
+      "type": "com.openai.models.models.Model$Companion"
+    },
+    {
+      "type": "com.openai.models.models.ModelListPageResponse",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.openai.core.JsonField",
+            "com.openai.core.JsonValue"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.openai.models.models.ModelListPageResponse$Builder"
+    },
+    {
+      "type": "com.openai.models.models.ModelListPageResponse$Companion"
+    },
+    {
+      "type": "com.openai.models.models.ModelListParams"
+    },
+    {
+      "type": "com.openai.models.models.ModelListParams$Builder"
+    },
+    {
+      "type": "com.openai.models.models.ModelListParams$Companion"
+    },
+    {
+      "type": "kotlin.Any"
+    },
+    {
+      "type": "kotlin.Boolean"
+    },
+    {
+      "type": "kotlin.Double"
+    },
+    {
+      "type": "kotlin.Function1"
+    },
+    {
+      "type": "kotlin.Int"
+    },
+    {
+      "type": "kotlin.Long"
+    },
+    {
+      "type": "kotlin.Metadata",
+      "methods": [
+        {
+          "name": "bv",
+          "parameterTypes": []
+        },
+        {
+          "name": "d1",
+          "parameterTypes": []
+        },
+        {
+          "name": "d2",
+          "parameterTypes": []
+        },
+        {
+          "name": "k",
+          "parameterTypes": []
+        },
+        {
+          "name": "mv",
+          "parameterTypes": []
+        },
+        {
+          "name": "pn",
+          "parameterTypes": []
+        },
+        {
+          "name": "xi",
+          "parameterTypes": []
+        },
+        {
+          "name": "xs",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "kotlin.Nothing"
+    },
+    {
+      "type": "kotlin.Number"
+    },
+    {
+      "type": "kotlin.SafePublicationLazyImpl"
+    },
+    {
+      "type": "kotlin.String"
+    },
+    {
+      "type": "kotlin.Unit"
+    },
+    {
+      "type": "kotlin.collections.List"
+    },
+    {
+      "type": "kotlin.collections.Map"
+    },
+    {
+      "type": "kotlin.collections.MutableMap"
+    },
+    {
+      "type": "kotlin.coroutines.Continuation"
+    },
+    {
+      "type": "kotlin.jvm.internal.DefaultConstructorMarker"
+    },
+    {
+      "type": "kotlin.reflect.jvm.ReflectJvmMapping"
+    },
+    {
+      "type": "kotlin.reflect.jvm.internal.ReflectionFactoryImpl",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "kotlin.reflect.jvm.internal.impl.km.jvm.internal.JvmMetadataExtensions"
+    },
+    {
+      "type": "kotlin.reflect.jvm.internal.impl.load.java.ErasedOverridabilityCondition"
+    },
+    {
+      "type": "kotlin.reflect.jvm.internal.impl.load.java.FieldOverridabilityCondition"
+    },
+    {
+      "type": "kotlin.reflect.jvm.internal.impl.load.java.JavaIncompatibilityRulesOverridabilityCondition"
+    },
+    {
+      "type": "kotlinx.coroutines.BuildersKt"
+    }
+  ],
+  "resources": [
+    {
+      "glob": "META-INF/services/kotlin.reflect.jvm.internal.impl.km.internal.extensions.MetadataExtensions"
+    },
+    {
+      "glob": "META-INF/services/kotlin.reflect.jvm.internal.impl.resolve.ExternalOverridabilityCondition"
+    },
+    {
+      "glob": "META-INF/services/kotlin.reflect.jvm.internal.impl.util.ModuleVisibilityHelper"
+    },
+    {
+      "glob": "kotlin/collections/collections.kotlin_builtins"
+    },
+    {
+      "glob": "kotlin/kotlin.kotlin_builtins"
+    }
+  ]
+}

@@ -176,7 +176,7 @@ describe('HarnessProcess', () => {
     expect(statuses.map((s) => s.state)).toEqual(['starting', 'failed']);
     expect(harness.status).toMatchObject({
       reason:
-        'Harness работает с протоколом 1, приложению нужен 2. Обновите harness или приложение',
+        'Harness работает с протоколом 1, приложению нужен 2.1. Обновите harness или приложение',
     });
   });
 

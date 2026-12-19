@@ -1,10 +1,11 @@
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { BinaryInfo, BinarySource } from '@shared/api';
-import type { Provider } from '@shared/protocol';
 import { useWorkspace, workspace } from '../store';
 import type { SettingsTab } from '../store/workspace';
 import { MemorySettings } from './settings/MemorySettings';
+import { ProvidersSettings } from './settings/ProvidersSettings';
+import { SelectBox } from './SelectBox';
 import { SkillsSettings } from './settings/SkillsSettings';
 
 const SOURCES: Readonly<Record<BinarySource, string>> = {
@@ -16,6 +17,7 @@ const SOURCES: Readonly<Record<BinarySource, string>> = {
 
 const TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'Общие' },
+  { id: 'providers', label: 'Провайдеры' },
   { id: 'memory', label: 'Память' },
   { id: 'skills', label: 'Skills' },
 ];
@@ -23,8 +25,8 @@ const TABS: readonly { id: SettingsTab; label: string }[] = [
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
 
 /**
- * Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme), «Память» and
- * «Skills».
+ * Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme), «Провайдеры»,
+ * «Память» and «Skills».
  */
 export function SettingsDialog() {
   const open = useWorkspace((state) => state.settingsOpen);
@@ -43,6 +45,23 @@ function SettingsForm() {
   const [pathError, setPathError] = useState<string | null>(null);
   const ids = { title: useId(), binary: useId(), provider: useId(), theme: useId() };
   const close = () => workspace.getState().setSettingsOpen(false);
+
+  // Esc closes the settings wherever the focus is: a tab that replaces its content (a saved
+  // provider form) leaves the focus on the page. An open confirmation takes Esc first.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        workspace.getState().confirm === null
+      ) {
+        event.preventDefault();
+        workspace.getState().setSettingsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,13 +109,7 @@ function SettingsForm() {
         role="dialog"
         aria-modal="true"
         aria-labelledby={ids.title}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            close();
-          }
-        }}
-        className="flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
+        className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
       >
         <div className="flex items-center justify-between">
           <h2 id={ids.title} className="text-base font-semibold">
@@ -132,7 +145,9 @@ function SettingsForm() {
           ))}
         </div>
 
-        {tab === 'memory' ? (
+        {tab === 'providers' ? (
+          <ProvidersSettings />
+        ) : tab === 'memory' ? (
           <MemorySettings />
         ) : tab === 'skills' ? (
           <SkillsSettings />
@@ -196,28 +211,30 @@ function SettingsForm() {
               <label htmlFor={ids.provider} className="text-xs text-subtle">
                 Провайдер при запуске
               </label>
-              <select
+              <SelectBox
                 id={ids.provider}
                 value={settings.startupProvider ?? ''}
                 onChange={(event) =>
                   void workspace.getState().updateSettings({
-                    startupProvider:
-                      event.target.value === '' ? null : (event.target.value as Provider),
+                    startupProvider: event.target.value === '' ? null : event.target.value,
                   })
                 }
-                className="rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-2 text-fg outline-none focus:border-muted"
+                className="py-2 text-fg"
               >
                 <option value="">как в конфигурации harness</option>
-                {(['ollama', 'anthropic'] as const).map((provider) => {
-                  const summary = providers.find((item) => item.provider === provider);
-                  return (
-                    <option key={provider} value={provider}>
-                      {provider}
-                      {summary?.available === false ? ' (недоступен)' : ''}
+                {providers.map((summary) => (
+                  <option key={summary.provider} value={summary.provider}>
+                    {summary.displayName} ({summary.provider})
+                    {summary.available ? '' : ', недоступен'}
+                  </option>
+                ))}
+                {settings.startupProvider !== null &&
+                  !providers.some((item) => item.provider === settings.startupProvider) && (
+                    <option value={settings.startupProvider}>
+                      {settings.startupProvider} (не настроен)
                     </option>
-                  );
-                })}
-              </select>
+                  )}
+              </SelectBox>
               <span className="text-[12px] text-muted">
                 Первая сессия после запуска приложения начинается с этим провайдером.
               </span>
@@ -237,23 +254,16 @@ function SettingsForm() {
 
             <div className="flex items-center justify-between">
               <label htmlFor={ids.theme}>Тема</label>
-              <select
+              <SelectBox
                 id={ids.theme}
                 value={settings.theme}
                 disabled
                 title="Светлая тема пока не поддерживается"
-                className="rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-1.5 text-subtle"
+                className="py-1.5 text-subtle"
               >
                 <option value="dark">Тёмная</option>
-              </select>
+              </SelectBox>
             </div>
-
-            <p className="rounded-lg bg-[#1b1b1b] px-3 py-2.5 text-[12.5px] text-subtle">
-              Ключ API здесь не хранится. Задайте{' '}
-              <span className="font-mono text-fg-soft">ANTHROPIC_API_KEY</span> в окружении
-              (например, в ~/.zshrc): приложение читает его из login-shell при запуске, после
-              изменения перезапустите приложение.
-            </p>
           </>
         )}
       </div>

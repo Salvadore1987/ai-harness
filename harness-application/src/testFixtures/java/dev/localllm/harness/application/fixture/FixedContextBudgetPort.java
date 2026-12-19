@@ -1,6 +1,6 @@
 package dev.localllm.harness.application.fixture;
 
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
 
 /**
@@ -29,7 +29,7 @@ public final class FixedContextBudgetPort implements ContextBudgetPort {
   }
 
   @Override
-  public int contextLength(LlmProvider provider, String model) {
+  public int contextLength(ProviderId provider, String model) {
     return contextLength;
   }
 }

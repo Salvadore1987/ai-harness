@@ -5,7 +5,7 @@ import java.util.List;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.ContextUsage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
 
@@ -74,7 +74,7 @@ public class ContextMeter {
    * @param model model tag
    * @return tail budget in tokens
    */
-  public int tailBudget(LlmProvider provider, String model) {
+  public int tailBudget(ProviderId provider, String model) {
     return (int) (contextBudgetPort.contextLength(provider, model) * policy.keepTailShare());
   }
 
@@ -86,7 +86,7 @@ public class ContextMeter {
    * @param model model tag
    * @return estimated usage
    */
-  public ContextUsage measure(List<ChatMessage> messages, LlmProvider provider, String model) {
+  public ContextUsage measure(List<ChatMessage> messages, ProviderId provider, String model) {
     int used = estimateTokens(messages);
     int budget = contextBudgetPort.contextLength(provider, model);
     int percent = budget <= 0 ? 0 : (int) ((long) used * PERCENT / budget);

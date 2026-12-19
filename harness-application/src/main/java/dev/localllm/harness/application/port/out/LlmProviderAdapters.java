@@ -7,25 +7,41 @@ import java.util.function.Consumer;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ModelInfo;
 
 /**
  * Everything the harness needs from one LLM provider: chat, models, context window and whether
  * the provider can be used.
  *
- * <p>Each provider module implements this interface once. The adapters of {@link ChatModelPort},
+ * <p>A provider module creates an implementation for every configured provider of its kind
+ * through its {@link LlmProviderFactory}. The adapters of {@link ChatModelPort},
  * {@link ModelCatalogPort}, {@link ContextBudgetPort} and {@link ProviderCatalogPort} route every
  * call to the implementation of the requested provider, so the methods here take no provider.
  */
-public interface LlmProviderAdapters {
+public interface LlmProviderAdapters extends AutoCloseable {
 
   /**
    * The provider these adapters serve.
    *
    * @return provider
    */
-  LlmProvider provider();
+  ProviderId provider();
+
+  /**
+   * Protocol the provider speaks.
+   *
+   * @return kind
+   */
+  ProviderKind kind();
+
+  /**
+   * Name of the provider for people, such as {@code Claude API}.
+   *
+   * @return display name
+   */
+  String displayName();
 
   /**
    * Whether requests can be sent to the provider in this run, for example whether its API key
@@ -78,4 +94,12 @@ public interface LlmProviderAdapters {
    * @return context window in tokens
    */
   int contextLength(String model);
+
+  /**
+   * Releases the clients of the provider once it has been replaced and its last turn has ended.
+   * Nothing is sent to the provider afterwards.
+   */
+  @Override
+  default void close() {
+  }
 }

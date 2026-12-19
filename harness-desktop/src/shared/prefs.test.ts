@@ -185,9 +185,9 @@ describe('normalizeSettings', () => {
     });
   });
 
-  it('drops a relative binary path and an unknown provider', () => {
+  it('drops a relative binary path and a provider id the harness would refuse', () => {
     // Arrange
-    const raw = { harnessBinary: 'bin/harness', startupProvider: 'openai', showThinking: 'no' };
+    const raw = { harnessBinary: 'bin/harness', startupProvider: 'Open AI!', showThinking: 'no' };
 
     // Act
     const settings = normalizeSettings(raw);

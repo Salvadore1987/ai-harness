@@ -35,9 +35,23 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSwitchParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.PrefixParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProjectInitResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderChangedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDefinitionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDefinitionListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDeleteParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDeleteResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDraftDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderKindParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderModelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOverridesDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSaveParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSwitchParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderTestParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderTestResultDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.PurgeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcErrorData;
@@ -84,6 +98,11 @@ import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlMemoryLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlProviderState;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlToolCall;
+import dev.localllm.harness.infrastructure.out.provider.dto.ProvidersFile;
+import dev.localllm.harness.infrastructure.out.provider.dto.StoredProvider;
+import dev.localllm.harness.infrastructure.out.provider.dto.StoredProviderModel;
+import dev.localllm.harness.infrastructure.out.secret.dto.VaultEntry;
+import dev.localllm.harness.infrastructure.out.secret.dto.VaultFile;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
 import dev.localllm.harness.infrastructure.out.tools.HttpTools;
@@ -114,6 +133,7 @@ public class NativeHintsConfig {
         HarnessProperties.Mcp.class,
         HarnessProperties.Instructions.class, HarnessProperties.Memory.class,
         HarnessProperties.Skills.class,
+        HarnessProperties.Secrets.class,
     };
 
     /** Spring AI calls the {@code @Tool} methods and creates their result converter. */
@@ -126,7 +146,9 @@ public class NativeHintsConfig {
     /** Read and written by Jackson. */
     private static final Class<?>[] JSON_TYPES = {
         JsonlLine.class, JsonlToolCall.class, JsonlProviderState.class, McpServersFile.class,
-        JsonlMemoryLine.class, MemoryAddParams.class, MemoryDeleteParams.class,
+        JsonlMemoryLine.class, ProvidersFile.class, StoredProvider.class,
+        StoredProviderModel.class, VaultFile.class, VaultEntry.class,
+        MemoryAddParams.class, MemoryDeleteParams.class,
         MemoryDeleteResult.class, MemoryEntryDto.class, MemoryExportParams.class,
         MemoryExportResult.class, MemoryToggleDto.class, MemoryToggleParams.class,
         MemoryChangedParams.class,
@@ -140,6 +162,12 @@ public class NativeHintsConfig {
         ModeSetParams.class, ModelListResult.class, ModelStopParams.class, ModelSummaryDto.class,
         ModelSwitchParams.class, PrefixParams.class, ProviderListResult.class,
         ProviderSwitchParams.class, PurgeResult.class, RunningModelDto.class,
+        ProviderChangedParams.class, ProviderDefinitionDto.class,
+        ProviderDefinitionListResult.class, ProviderDeleteParams.class, ProviderDeleteResult.class,
+        ProviderDraftDto.class, ProviderKindParams.class, ProviderModelDto.class,
+        ProviderOverridesDto.class, ProviderPresetDto.class,
+        ProviderPresetListResult.class, ProviderSaveParams.class, ProviderTestParams.class,
+        ProviderTestResultDto.class,
         RunningModelListResult.class, SavedAnswerDto.class, SessionDirectoryParams.class,
         SessionDeleteParams.class, SessionDeleteResult.class, SessionExportParams.class,
         SessionExportResult.class,

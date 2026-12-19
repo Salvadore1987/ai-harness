@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -385,7 +385,7 @@ class RpcSessionMethodsTest {
   void sessionExport_CurrentSessionWithoutPath_ReturnsMarkdownWithoutFile() {
     // Arrange
     SessionId id = new SessionId(UUID.fromString(start().path("sessionId").asString()));
-    context.catalog.register(new SessionInfo(id, project, LlmProvider.OLLAMA, "qwen3.5:27b",
+    context.catalog.register(new SessionInfo(id, project, ProviderId.OLLAMA, "qwen3.5:27b",
         "Вопрос", Instant.parse("2026-12-18T10:00:00Z"), 2));
     context.conversation.append(id, new ChatMessage(Role.USER, "Вопрос"));
     context.conversation.append(id, ChatMessage.assistant("Ответ", List.of()));
@@ -453,7 +453,7 @@ class RpcSessionMethodsTest {
   }
 
   private SessionInfo register(String title, String createdAt, String model) {
-    SessionInfo info = new SessionInfo(SessionId.newId(), project, LlmProvider.OLLAMA, model,
+    SessionInfo info = new SessionInfo(SessionId.newId(), project, ProviderId.OLLAMA, model,
         title, Instant.parse(createdAt), 2);
     context.catalog.register(info);
     return info;

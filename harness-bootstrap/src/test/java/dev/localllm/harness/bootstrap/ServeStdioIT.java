@@ -62,7 +62,7 @@ class ServeStdioIT {
         assertThat(message.path("jsonrpc").asString()).isEqualTo("2.0"));
     assertThat(messages).anySatisfy(message -> {
       assertThat(message.path("id").asInt()).isEqualTo(1);
-      assertThat(message.path("result").path("protocolVersion").asString()).isEqualTo("2");
+      assertThat(message.path("result").path("protocolVersion").asString()).isEqualTo("2.1");
     });
     assertThat(messages).anySatisfy(message ->
         assertThat(message.path("error").path("code").asInt()).isEqualTo(-32_700));

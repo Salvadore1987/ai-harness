@@ -13,7 +13,7 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -25,7 +25,7 @@ import dev.localllm.harness.application.port.out.ConversationPort;
  * Replaces the older part of a history with a summary written by the model.
  *
  * <p>The most recent messages stay verbatim as long as they fit into
- * {@link ContextMeter#tailBudget(LlmProvider, String)}; the kept tail never starts with a tool
+ * {@link ContextMeter#tailBudget(ProviderId, String)}; the kept tail never starts with a tool
  * result, so a result is never separated from the call it answers. Files attached as
  * {@code <file>} blocks are replaced by their {@code @path} in the transcript given to the
  * summarizer. If the model cannot write the summary, the older messages are dropped without
@@ -71,7 +71,7 @@ public class ConversationCompactor {
    * @param model model writing the summary
    * @return outcome of the compaction
    */
-  public CompactionOutcome compact(SessionId sessionId, LlmProvider provider, String model) {
+  public CompactionOutcome compact(SessionId sessionId, ProviderId provider, String model) {
     List<ChatMessage> history = conversationPort.history(sessionId);
     int tokensBefore = contextMeter.estimateTokens(history);
     int keep = tailSize(history, contextMeter.tailBudget(provider, model));
@@ -94,7 +94,7 @@ public class ConversationCompactor {
    * @return outcome of the compaction, or empty if none was needed
    */
   public Optional<CompactionOutcome> compactIfNeeded(
-      SessionId sessionId, LlmProvider provider, String model) {
+      SessionId sessionId, ProviderId provider, String model) {
     ContextUsage usage =
         contextMeter.measure(conversationPort.history(sessionId), provider, model);
     if (!contextMeter.isOverThreshold(usage)) {
@@ -120,7 +120,7 @@ public class ConversationCompactor {
     return history.size() - start;
   }
 
-  private String summarize(LlmProvider provider, String model, List<ChatMessage> older) {
+  private String summarize(ProviderId provider, String model, List<ChatMessage> older) {
     ChatRequest request = new ChatRequest(provider, model, List.of(
         new ChatMessage(Role.SYSTEM, SUMMARY_INSTRUCTIONS),
         new ChatMessage(Role.USER, transcript(older))), false);

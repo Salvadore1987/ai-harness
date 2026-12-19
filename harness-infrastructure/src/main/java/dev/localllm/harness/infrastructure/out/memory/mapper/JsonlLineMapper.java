@@ -16,6 +16,7 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
@@ -50,14 +51,15 @@ public interface JsonlLineMapper {
 
   /**
    * Restores session metadata from its meta line. A file written before providers existed has
-   * no provider and belongs to Ollama.
+   * no provider and belongs to Ollama; files of older versions name the provider in upper case,
+   * such as {@code OLLAMA}, and are read as the id {@code ollama}.
    *
    * @param line meta line
    * @param messageCount number of message lines in the file
    * @return session metadata
    */
   @Mapping(target = "workingDirectory", source = "line.cwd")
-  @Mapping(target = "provider", source = "line.provider", defaultValue = "OLLAMA")
+  @Mapping(target = "provider", source = "line.provider", defaultValue = "ollama")
   @Mapping(target = "messageCount", source = "messageCount")
   SessionInfo toSessionInfo(JsonlLine line, int messageCount);
 
@@ -244,5 +246,25 @@ public interface JsonlLineMapper {
    */
   default Path toPath(String value) {
     return Path.of(value);
+  }
+
+  /**
+   * Stored form of a provider id.
+   *
+   * @param provider provider id
+   * @return the id as text, such as {@code ollama}
+   */
+  default String toStoredProvider(ProviderId provider) {
+    return provider.value();
+  }
+
+  /**
+   * Reads a stored provider; the upper-case names of older versions become ids.
+   *
+   * @param provider stored provider, such as {@code ollama} or {@code OLLAMA}
+   * @return provider id
+   */
+  default ProviderId toProviderId(String provider) {
+    return ProviderId.of(provider);
   }
 }

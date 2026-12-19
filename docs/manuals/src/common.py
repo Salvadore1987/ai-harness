@@ -5,6 +5,9 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 D = os.path.realpath(os.environ['HARNESS_DOCS_WORK'])
 PATHS = [(f'{D}/cli-fx/calc', '~/projects/calc'), (f'{D}/cli-fx/home', '~/.harness'),
          (os.path.expanduser('~'), '~')]
+# The demo model's random port reads as the usual address of LM Studio.
+if os.path.exists(f'{D}/port.txt'):
+    PATHS.append((open(f'{D}/port.txt').read().strip(), 'http://localhost:1234'))
 
 def term(scene, title='zsh — harness', drop_banner=False, cmd=None):
     out = subprocess.run(['python3', f'{SRC}/ansi2html.py', f'{D}/cli/{scene}.bin'], capture_output=True, text=True).stdout

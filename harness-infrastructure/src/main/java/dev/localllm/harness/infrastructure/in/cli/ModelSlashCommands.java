@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
@@ -147,11 +147,11 @@ public class ModelSlashCommands {
   }
 
   private boolean runsModelsLocally(SessionState session, String command) {
-    if (session.getProvider() == LlmProvider.OLLAMA) {
+    if (ProviderId.OLLAMA.equals(session.getProvider())) {
       return true;
     }
     println(command + " не поддерживается провайдером "
-        + LlmProviderConverter.displayName(session.getProvider())
+        + session.getProvider().value()
         + ": модели работают на стороне API");
     return false;
   }

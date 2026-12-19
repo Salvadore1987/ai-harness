@@ -33,7 +33,8 @@ public class ListProvidersQueryService implements ListProvidersQuery {
   @Override
   public List<ProviderSummaryResult> execute(ListProvidersCriteria criteria) {
     return providerCatalogPort.listProviders().stream()
-        .sorted(Comparator.comparing(ProviderInfo::provider))
+        .sorted(Comparator.comparing(ProviderInfo::kind)
+            .thenComparing(info -> info.provider().value()))
         .map(info -> mapper.toProviderSummary(info, criteria.activeProvider()))
         .toList();
   }

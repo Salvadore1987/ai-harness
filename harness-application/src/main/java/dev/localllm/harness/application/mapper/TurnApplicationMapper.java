@@ -46,7 +46,7 @@ import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionFile;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.ModelCapability;
@@ -128,8 +128,8 @@ public interface TurnApplicationMapper {
   @Mapping(target = "provider", source = "info.provider")
   @Mapping(target = "available", source = "info.available")
   @Mapping(target = "defaultModel", source = "info.defaultModel")
-  @Mapping(target = "active", expression = "java(info.provider() == activeProvider)")
-  ProviderSummaryResult toProviderSummary(ProviderInfo info, LlmProvider activeProvider);
+  @Mapping(target = "active", expression = "java(info.provider().equals(activeProvider))")
+  ProviderSummaryResult toProviderSummary(ProviderInfo info, ProviderId activeProvider);
 
   /**
    * Converts a loaded model into its result.

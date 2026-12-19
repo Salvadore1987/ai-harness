@@ -20,7 +20,8 @@ public class SlashCommandDispatcher {
 
   /** Names of the supported commands, used for completion. */
   public static final List<String> COMMANDS = List.of("/help", "/exit", "/clear", "/sessions",
-      "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/model",
+      "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/providers",
+      "/model",
       "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init", "/memory", "/remember",
       "/forget", "/skills", "/skill");
 
@@ -36,7 +37,8 @@ public class SlashCommandDispatcher {
       /save [файл]          сохранить последний ответ в файл дословно, без перегенерации
       /export [файл]        вся сессия в markdown; --thinking — с размышлениями,
                             --no-tools — без вызовов инструментов, --memory — с памятью
-      /provider [имя]       ollama или anthropic, в новой сессии; без имени — список
+      /provider [id]        сменить провайдера, в новой сессии; без id — список (Tab — id)
+      /providers            настроенные провайдеры: вид, модель, ключ, источник, статус
       /model [имя]          сменить модель провайдера; без имени — список установленных
       /list [префикс]       модели текущего провайдера
       /ps [префикс]         модели, загруженные в память Ollama (только для ollama)
@@ -60,6 +62,7 @@ public class SlashCommandDispatcher {
 
   private final Map<String, BiConsumer<SessionState, String>> handlers;
   private final SkillSlashCommands skillCommands;
+  private final ProviderSlashCommands providerCommands;
   private final CliErrorReporter errorReporter;
   private final Terminal terminal;
 
@@ -100,6 +103,7 @@ public class SlashCommandDispatcher {
         Map.entry("/save", sessionCommands::save),
         Map.entry("/export", sessionCommands::export),
         Map.entry("/provider", providerCommands::provider),
+        Map.entry("/providers", (session, argument) -> providerCommands.providers(session)),
         Map.entry("/model", modelCommands::model),
         Map.entry("/list", modelCommands::list),
         Map.entry("/ps", modelCommands::ps),
@@ -114,6 +118,7 @@ public class SlashCommandDispatcher {
         Map.entry("/skills", (session, argument) -> skillCommands.skills(session)),
         Map.entry("/skill", skillCommands::skill));
     this.skillCommands = skillCommands;
+    this.providerCommands = providerCommands;
     this.errorReporter = errorReporter;
     this.terminal = terminal;
   }
@@ -160,6 +165,19 @@ public class SlashCommandDispatcher {
     return completions;
   }
 
+
+  /**
+   * Completions of the argument of a command: the provider ids for {@code /provider}.
+   *
+   * @param session CLI state
+   * @param command the first word, such as {@code /provider}
+   * @return candidates; empty for a command without completed arguments
+   */
+  public List<String> argumentCompletions(SessionState session, String command) {
+    return "/provider".equals(command.toLowerCase(Locale.ROOT))
+        ? providerCommands.completions(session)
+        : List.of();
+  }
 
   private void println(String text) {
     terminal.writer().println(text);

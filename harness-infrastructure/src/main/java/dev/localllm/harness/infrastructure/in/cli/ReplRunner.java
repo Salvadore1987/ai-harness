@@ -140,12 +140,13 @@ public class ReplRunner {
   private Completer completer(SessionState session) {
     return new AggregateCompleter(
         new SlashCommandCompleter(() -> dispatcher.completions(session)),
+        new SlashArgumentCompleter(command -> dispatcher.argumentCompletions(session, command)),
         new FileMentionCompleter(session.getWorkingDirectory()));
   }
 
   private void printBanner(SessionState session) {
     String title = session.getTitle();
-    hint("harness · " + LlmProviderConverter.displayName(session.getProvider())
+    hint("harness · " + session.getProvider().value()
         + " · модель " + session.getModel()
         + " · режим " + session.getMode().name().toLowerCase(Locale.ROOT)
         + " · размышления " + (session.isThinkingEnabled() ? "on" : "off")

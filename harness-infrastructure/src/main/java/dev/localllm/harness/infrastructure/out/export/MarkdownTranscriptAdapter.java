@@ -123,7 +123,7 @@ public class MarkdownTranscriptAdapter implements TranscriptRendererPort {
     return String.join("\n",
         "| | |",
         "|---|---|",
-        row("Провайдер", session.provider().name().toLowerCase(Locale.ROOT)),
+        row("Провайдер", session.provider().value()),
         row("Модель", code(session.model())),
         row("Папка", code(session.workingDirectory().toString())),
         row("Начата", timeFormat.format(session.createdAt())),

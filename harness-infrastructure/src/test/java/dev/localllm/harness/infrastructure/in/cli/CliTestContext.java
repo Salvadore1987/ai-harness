@@ -4,11 +4,13 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.mapstruct.factory.Mappers;
 import picocli.CommandLine;
 
+import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
@@ -28,8 +30,8 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.LlmProvider;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.service.AddMemoryService;
@@ -86,6 +88,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.ProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SkillErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
+import dev.localllm.harness.infrastructure.in.cli.mapper.ProviderCliMapper;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
@@ -120,9 +123,10 @@ final class CliTestContext {
   final TurnCancellation cancellation = new TurnCancellation();
   final DisplayOptions displayOptions = new DisplayOptions();
   final FakeProviderCatalogPort providers;
+  final List<ProviderDefinitionResult> definitions = new ArrayList<>();
   final FakeModelCatalogPort models =
       new FakeModelCatalogPort(FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA)
-          .withModels(LlmProvider.ANTHROPIC, FakeModelCatalogPort.CLAUDE);
+          .withModels(ProviderId.ANTHROPIC, FakeModelCatalogPort.CLAUDE);
   final FakeRunningModelsPort runningModels =
       new FakeRunningModelsPort(FakeRunningModelsPort.QWEN);
   final ReplCliMapper mapper = Mappers.getMapper(ReplCliMapper.class);
@@ -194,6 +198,8 @@ final class CliTestContext {
   ProviderSlashCommands providerCommands() {
     return new ProviderSlashCommands(
         new ListProvidersQueryService(providers, applicationMapper),
+        criteria -> List.copyOf(definitions), new ProviderTablePrinter(),
+        Mappers.getMapper(ProviderCliMapper.class),
         new SwitchProviderService(providers, applicationMapper),
         new StartSessionService(applicationMapper),
         modelCommands(), mapper, terminal.terminal());
@@ -216,9 +222,9 @@ final class CliTestContext {
 
   ModelSlashCommands modelCommands() {
     return new ModelSlashCommands(
-        new SwitchModelService(models, applicationMapper),
+        new SwitchModelService(models, providers, applicationMapper),
         new StopModelService(runningModels, applicationMapper),
-        new ToggleThinkingService(models, applicationMapper),
+        new ToggleThinkingService(models, providers, applicationMapper),
         modelListPrinter(), mapper, terminal.terminal());
   }
 
@@ -264,7 +270,7 @@ final class CliTestContext {
         new StartSessionService(applicationMapper),
         new ResumeSessionService(catalog, providers, sessionSettings,
             applicationMapper),
-        new SwitchModelService(models, applicationMapper),
+        new SwitchModelService(models, providers, applicationMapper),
         new SwitchProviderService(providers, applicationMapper),
         mapper, turnExecutor(),
         new ReplRunner(terminal.terminal(), turnExecutor(), dispatcher(), properties),

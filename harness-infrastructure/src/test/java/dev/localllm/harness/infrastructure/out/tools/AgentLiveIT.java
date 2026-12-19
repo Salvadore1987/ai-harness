@@ -37,7 +37,7 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.InitOutcome;
-import dev.localllm.harness.application.model.LlmProvider;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -184,7 +184,7 @@ class AgentLiveIT {
 
     // Act
     InitProjectResult result = service.execute(new InitProjectCommand(SessionId.newId(), cwd,
-        LlmProvider.OLLAMA, OllamaTestSupport.MODEL, false, true, false));
+        ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false));
 
     // Assert
     TurnResult turn = result.turn();
@@ -202,7 +202,7 @@ class AgentLiveIT {
   private AgentLoopService service(OllamaChatAdapter chatAdapter,
       RecordingTurnOutputPort output, McpConnector mcpConnector) {
     InMemoryConversationPort conversation = new InMemoryConversationPort();
-    ChatModelPort chatModel = new RoutingChatModelAdapter(new LlmProviderRegistry(
+    ChatModelPort chatModel = new RoutingChatModelAdapter(LlmProviderRegistry.of(
         List.of(OllamaTestSupport.providerAdapters(chatAdapter, BASE_URL))));
     HarnessProperties properties = TestProperties.create(cwd.resolve("home"), false);
     ContextMeter meter = new ContextMeter(
@@ -226,7 +226,7 @@ class AgentLiveIT {
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {
-    return new RunAgentTurnCommand(SessionId.newId(), cwd, LlmProvider.OLLAMA,
+    return new RunAgentTurnCommand(SessionId.newId(), cwd, ProviderId.OLLAMA,
         OllamaTestSupport.MODEL, text, thinking, false);
   }
 
