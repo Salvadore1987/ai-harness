@@ -1,6 +1,7 @@
 package dev.localllm.harness.application.port.out;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ToolCall;
@@ -59,4 +60,12 @@ public interface TurnOutputPort {
    * @param change the change
    */
   void onMemoryChanged(MemoryChangeResult change);
+
+  /**
+   * Called while a knowledge collection is indexed, after each document; not part of a turn.
+   *
+   * @param progress documents done so far
+   */
+  default void onKnowledgeProgress(KnowledgeProgressResult progress) {
+  }
 }

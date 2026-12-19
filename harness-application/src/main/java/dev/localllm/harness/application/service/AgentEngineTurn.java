@@ -113,7 +113,15 @@ public class AgentEngineTurn {
    * @return result of the turn
    */
   public TurnResult run(ToolTurn turn, List<ToolSpec> tools) {
-    cancellation.reset();
+    cancellation.start();
+    try {
+      return runTurn(turn, tools);
+    } finally {
+      cancellation.finish();
+    }
+  }
+
+  private TurnResult runTurn(ToolTurn turn, List<ToolSpec> tools) {
     String systemPrompt = systemPromptBuilder.build(new PromptContext(turn.mode(),
         turn.workingDirectory(), turn.memoryEnabled(), TurnTools.hasMemoryTools(tools),
         TurnTools.hasSkillTool(tools))).text();

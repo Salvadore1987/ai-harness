@@ -135,6 +135,7 @@ public class NativeHintsConfig {
         HarnessProperties.Tools.class,
         HarnessProperties.Mcp.class,
         HarnessProperties.Instructions.class, HarnessProperties.Memory.class,
+        HarnessProperties.Knowledge.class,
         HarnessProperties.Skills.class,
         HarnessProperties.Secrets.class,
     };

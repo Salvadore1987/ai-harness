@@ -101,7 +101,7 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    до первого эмбеддинга шлёт пробный текст). Отмена — прерывание потока: перед следующей пачкой
    бросается `CancellationException`. Нулевой вектор не нормируется. WireMock IT
    `OllamaEmbeddingAdapterIT` и live-тест в `OllamaLiveIT`.
-6. **Источники и индексация.** `out/knowledge/FileDocumentSourceAdapter`: обход папки,
+6. ✅ **Источники и индексация.** `out/knowledge/FileDocumentSourceAdapter`: обход папки,
    `.gitignore` и `.harnessignore`, постоянные исключения и маски секретов, текстовые
    расширения, лимит размера, определение бинарных файлов. Источник «сессия» читает
    `SessionTranscriptPort` (вопрос — ответ, без рассуждений и инструментов). Сценарии
@@ -110,6 +110,20 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    идёт ход), `ListCollectionsQuery`, `AddSessionToKnowledgeUseCase`; Command/Query и мапперы
    MapStruct. Тесты на временных папках: изменённый, новый и удалённый файл, `.gitignore`,
    `.env` не индексируется.
+   *Итог:* `FileDocumentSourceAdapter` (+ `IgnoreRules`: комментарии, `!`, `/` в конце и в начале,
+   `*`, `?`, `[…]`, `**`; правила подпапок; правила выше корня источника не читаются), лимит
+   `harness.knowledge.max-file-bytes`, бинарный файл — нулевой байт в первых 8000. Маска `id_*`
+   сужена до ключей SSH (`id_rsa*`, `id_ed25519*`…), иначе пропадали файлы вроде `id_utils.py`.
+   Новый метод `DocumentSourcePort.locate` отличает папку от файла, отсутствующий путь —
+   `KnowledgeSourceNotFoundException` (`300014`). Ключ документа в индексе — абсолютный путь
+   файла или id сессии. Индексацию ведёт `KnowledgeIndexer`: одна на коллекцию, синхронная (фон
+   и виртуальный поток — у RPC в шаге 10), отмена флагом между документами
+   (`CancelIndexingUseCase`), пауза, пока `TurnCancellation.isTurnRunning()` (ход отмечают
+   `ToolLoop` и `AgentEngineTurn`), смена модели эмбеддингов — полная переиндексация с новым
+   профилем. Прогресс — `TurnOutputPort.onKnowledgeProgress` (по умолчанию ничего не делает,
+   роутер передаёт дальше; CLI и RPC — в шагах 9–10). Удаление источника сразу убирает его
+   документы из индекса. Сессии попадают в глобальную коллекцию `conversations`; метаданные
+   сессии (название, дата) во фрагменты пока не пишутся.
 7. **Поиск и инструмент `knowledge_search`.** `SearchKnowledgeQuery` (видимые коллекции сессии,
    проверка модели, слияние top-k по коллекциям); `KnowledgeTools` с `knowledge_search(query,
    collection?, limit?)`; `TurnTools` — третья группа контекстных инструментов для `chat` и

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ToolCall;
@@ -22,6 +23,7 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
   private final List<ToolCall> toolCalls = new ArrayList<>();
   private final List<ToolResult> toolResults = new ArrayList<>();
   private final List<MemoryChangeResult> memoryChanges = new ArrayList<>();
+  private final List<KnowledgeProgressResult> knowledgeProgress = new ArrayList<>();
 
   @Override
   public void onThinking(String text) {
@@ -56,6 +58,20 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
   @Override
   public void onMemoryChanged(MemoryChangeResult change) {
     memoryChanges.add(change);
+  }
+
+  @Override
+  public void onKnowledgeProgress(KnowledgeProgressResult progress) {
+    knowledgeProgress.add(progress);
+  }
+
+  /**
+   * Indexing progress reported so far.
+   *
+   * @return progress in order
+   */
+  public List<KnowledgeProgressResult> knowledgeProgress() {
+    return List.copyOf(knowledgeProgress);
   }
 
   /**

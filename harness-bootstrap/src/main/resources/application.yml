@@ -62,6 +62,8 @@ harness:
     # Text put before every document and query, such as "search_document: " for nomic-embed-text.
     document-prefix: ${HARNESS_KNOWLEDGE_DOCUMENT_PREFIX:}
     query-instruction: ${HARNESS_KNOWLEDGE_QUERY_INSTRUCTION:}
+    # Largest file a folder or file source indexes; bigger files are skipped.
+    max-file-bytes: ${HARNESS_KNOWLEDGE_MAX_FILE_BYTES:1048576}
   skills:
     # Characters of the skills list (name and description) in the system prompt.
     max-chars: ${HARNESS_SKILLS_MAX_CHARS:4000}

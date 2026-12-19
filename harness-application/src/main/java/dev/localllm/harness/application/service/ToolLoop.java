@@ -110,7 +110,15 @@ public class ToolLoop {
    *     sending calls that cannot be read
    */
   public TurnResult run(ToolTurn command, List<ToolSpec> tools) {
-    cancellation.reset();
+    cancellation.start();
+    try {
+      return runTurn(command, tools);
+    } finally {
+      cancellation.finish();
+    }
+  }
+
+  private TurnResult runTurn(ToolTurn command, List<ToolSpec> tools) {
     Set<String> toolNames = tools.stream().map(ToolSpec::name).collect(Collectors.toSet());
     TurnProgress progress = new TurnProgress(new ChatMessage(Role.USER, command.text()));
     for (int step = 0; step < policy.maxIterations(); step++) {

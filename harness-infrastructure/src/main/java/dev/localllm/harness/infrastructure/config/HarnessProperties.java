@@ -32,6 +32,7 @@ import dev.localllm.harness.application.model.ProviderId;
  * @param instructions limits of the {@code INIT.md} rules
  * @param memory long-term memory switch and limit
  * @param skills limit of the skills list
+ * @param knowledge limits of the knowledge base indexing
  * @param secrets where the master key of the API keys is kept
  */
 @ConfigurationProperties("harness")
@@ -48,6 +49,7 @@ public record HarnessProperties(
     @DefaultValue @NotNull @Valid Instructions instructions,
     @DefaultValue @NotNull @Valid Memory memory,
     @DefaultValue @NotNull @Valid Skills skills,
+    @DefaultValue @NotNull @Valid Knowledge knowledge,
     @DefaultValue @NotNull @Valid Secrets secrets) {
 
   /**
@@ -233,6 +235,14 @@ public record HarnessProperties(
    *     are left out
    */
   public record Skills(@DefaultValue("4000") @Min(0) int maxChars) {
+  }
+
+  /**
+   * Knowledge base; its embedding model is bound by {@code OllamaProperties}.
+   *
+   * @param maxFileBytes largest file a folder or file source indexes; bigger files are skipped
+   */
+  public record Knowledge(@DefaultValue("1048576") @Min(1) long maxFileBytes) {
   }
 
   /**
