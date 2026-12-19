@@ -181,6 +181,24 @@ class ClaudeCodeEngineTest {
   }
 
   @Test
+  void runTurn_HarnessServerPending_AsksAgainUntilItIsConnected() {
+    // Arrange
+    String pending = startupOk().replace("\"status\":\"connected\"", "\"status\":\"pending\"");
+    claude.then(pending).then(startupOk())
+        .then(ClaudeCodeFixtures.segments("multi-turn-tools").getFirst());
+
+    // Act
+    ChatCompletion completion = engine.runTurn(request("Echo alpha", null), GATEWAY, output);
+
+    // Assert
+    assertThat(completion.content()).isEqualTo("The echo tool returned: ECHO:alpha");
+    assertThat(claude.stdin()).hasSize(3);
+    assertThat(claude.stdin().subList(0, 2))
+        .allSatisfy(line -> assertThat(line).contains("\"mcp_status\""));
+    assertThat(claude.starts()).hasSize(1);
+  }
+
+  @Test
   void runTurn_NoAnswerToMcpStatus_IsUnavailableAfterTheTimeout() {
     // Arrange
     claude.then("");

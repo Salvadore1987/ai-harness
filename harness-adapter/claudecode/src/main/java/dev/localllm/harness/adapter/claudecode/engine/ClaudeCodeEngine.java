@@ -83,7 +83,10 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
   private static final Logger log = LoggerFactory.getLogger(ClaudeCodeEngine.class);
 
   private static final String CONNECTED = "connected";
+  private static final String PENDING = "pending";
   private static final String MCP_STATUS = "mcp_status";
+  /** Pause between two {@code mcp_status} while the server {@code harness} is pending. */
+  private static final Duration STATUS_POLL = Duration.ofMillis(200);
   private static final String ERROR_DURING_EXECUTION = "error_during_execution";
   private static final String ERROR_MAX_TURNS = "error_max_turns";
 
@@ -362,24 +365,55 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
     return session;
   }
 
-  /** Asks {@code mcp_status} and waits until the server {@code harness} is connected. */
+  /**
+   * Asks {@code mcp_status} until the server {@code harness} leaves {@code pending}: Claude Code
+   * answers at once, while it may still be connecting. The server must end up connected before
+   * the startup timeout.
+   */
   private void awaitHarnessServer(EngineSession session) {
-    String requestId = session.nextRequestId();
+    Instant deadline = Instant.now().plus(settings.startupTimeout());
     try {
-      session.process().send(writer.controlRequest(requestId, MCP_STATUS));
-      Instant deadline = Instant.now().plus(settings.startupTimeout());
-      StreamEvent event = nextAtStart(session, deadline);
-      while (!(event instanceof StreamEvent.ControlResponse response
-          && requestId.equals(response.requestId()))) {
-        event = nextAtStart(session, deadline);
+      while (!connected(askHarnessStatus(session, deadline), deadline)) {
+        Thread.sleep(STATUS_POLL);
       }
-      checkHarnessServer(response);
     } catch (UncheckedIOException e) {
       throw unavailable("claude exited at start" + stderr(session), e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw unavailable("the start of claude was interrupted", e);
     }
+  }
+
+  /**
+   * Whether the server {@code harness} is connected; {@code false} while it is pending and there
+   * is time to ask again. Any other state, or no time left, fails the start.
+   */
+  private boolean connected(McpServerStatusDto harness, Instant deadline) {
+    if (CONNECTED.equals(harness.status())) {
+      return true;
+    }
+    if (!PENDING.equals(harness.status())) {
+      throw unavailable("the MCP server harness is " + harness.status()
+          + (harness.error() == null ? "" : ": " + harness.error()), null);
+    }
+    if (Instant.now().plus(STATUS_POLL).isAfter(deadline)) {
+      throw unavailable("the MCP server harness did not connect in "
+          + settings.startupTimeout().toSeconds() + " s", null);
+    }
+    return false;
+  }
+
+  /** Sends one {@code mcp_status} and returns the state of the server {@code harness}. */
+  private McpServerStatusDto askHarnessStatus(EngineSession session, Instant deadline)
+      throws InterruptedException {
+    String requestId = session.nextRequestId();
+    session.process().send(writer.controlRequest(requestId, MCP_STATUS));
+    StreamEvent event = nextAtStart(session, deadline);
+    while (!(event instanceof StreamEvent.ControlResponse response
+        && requestId.equals(response.requestId()))) {
+      event = nextAtStart(session, deadline);
+    }
+    return harnessServer(response);
   }
 
   /** The next event before the deadline; the end of the stream or the deadline fail the start. */
@@ -397,18 +431,14 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
     return event;
   }
 
-  private void checkHarnessServer(StreamEvent.ControlResponse response) {
+  private McpServerStatusDto harnessServer(StreamEvent.ControlResponse response) {
     if (!response.success()) {
       throw unavailable("mcp_status failed: " + response.error(), null);
     }
-    McpServerStatusDto harness = reader.mcpStatus(response).mcpServers().stream()
+    return reader.mcpStatus(response).mcpServers().stream()
         .filter(server -> HARNESS_SERVER.equals(server.name()))
         .findFirst()
         .orElseThrow(() -> unavailable("Claude Code did not load the MCP server harness", null));
-    if (!CONNECTED.equals(harness.status())) {
-      throw unavailable("the MCP server harness is " + harness.status()
-          + (harness.error() == null ? "" : ": " + harness.error()), null);
-    }
   }
 
   private void discard(SessionId sessionId, EngineSession session) {
