@@ -2,17 +2,22 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import dev.localllm.harness.application.dto.result.IndexingResult;
 import dev.localllm.harness.application.exception.IndexingInProgressException;
 import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.model.EmbeddingProfile;
+import dev.localllm.harness.application.model.IndexedChunk;
 import dev.localllm.harness.application.model.KnowledgeChunk;
 import dev.localllm.harness.application.model.KnowledgeCollection;
 import dev.localllm.harness.application.model.KnowledgeCollectionId;
@@ -33,7 +38,9 @@ import dev.localllm.harness.application.port.out.VectorIndexPort;
  * active one. While a turn runs, the indexing waits between documents, so the model server
  * serves the turn first. A cancelled indexing stops after the current document.
  *
- * <p>A document is keyed in the index by its absolute path, or by the session id.
+ * <p>A document is keyed in the index by its absolute path, or by the session id. Documents of
+ * an imported bundle are keyed by their path in it; they have no file to read again, so an
+ * indexing keeps them, and a change of the embedding model embeds their text from the index.
  */
 public class KnowledgeIndexer {
 
@@ -147,8 +154,65 @@ public class KnowledgeIndexer {
     }
   }
 
+  /**
+   * Makes new vectors for chunks with the active model, waiting while a turn runs.
+   *
+   * @param collection collection the progress is reported for
+   * @param chunks chunks to embed
+   * @return the chunks with their new vectors, grouped by document
+   * @throws CancellationException if the thread is interrupted
+   */
+  public List<IndexedChunk> embed(KnowledgeCollection collection, List<IndexedChunk> chunks) {
+    return embed(collection, chunks, new AtomicBoolean());
+  }
+
+  /**
+   * Puts chunks that have vectors into an index.
+   *
+   * @param id the collection
+   * @param chunks chunks of whole documents
+   */
+  public void store(KnowledgeCollectionId id, List<IndexedChunk> chunks) {
+    byDocument(chunks).forEach((key, document) -> vectorIndexPort.put(id, key,
+        document.getFirst().sha256(), document.stream().map(IndexedChunk::chunk).toList(),
+        document.stream().map(chunk -> Objects.requireNonNull(chunk.vector())).toList()));
+  }
+
+  private List<IndexedChunk> embed(KnowledgeCollection collection, List<IndexedChunk> chunks,
+      AtomicBoolean cancelled) {
+    Map<String, List<IndexedChunk>> documents = byDocument(chunks);
+    List<IndexedChunk> embedded = new ArrayList<>(chunks.size());
+    int done = 0;
+    for (List<IndexedChunk> document : documents.values()) {
+      if (!awaitNoTurn(cancelled)) {
+        throw new CancellationException("Embedding of " + collection.name() + " is cancelled");
+      }
+      List<float[]> vectors = embeddingPort.embedDocuments(
+          document.stream().map(chunk -> chunk.chunk().text()).toList());
+      for (int i = 0; i < document.size(); i++) {
+        IndexedChunk chunk = document.get(i);
+        embedded.add(
+            new IndexedChunk(chunk.id(), chunk.sha256(), chunk.chunk(), vectors.get(i)));
+      }
+      done++;
+      turnOutputPort.onKnowledgeProgress(
+          mapper.toProgressResult(collection, done, documents.size()));
+    }
+    return embedded;
+  }
+
+  private static Map<String, List<IndexedChunk>> byDocument(List<IndexedChunk> chunks) {
+    return chunks.stream().collect(Collectors.groupingBy(
+        chunk -> chunk.chunk().source(), LinkedHashMap::new, Collectors.toList()));
+  }
+
   private IndexingResult run(KnowledgeCollection collection, AtomicBoolean cancelled) {
-    KnowledgeCollection target = withActiveModel(collection);
+    KnowledgeCollection target;
+    try {
+      target = withActiveModel(collection, cancelled);
+    } catch (CancellationException e) {
+      return mapper.toIndexingResult(collection.name(), 0, 0, 0, 0, true);
+    }
     KnowledgeCollectionId id = target.id();
     Map<String, String> indexed = new HashMap<>(vectorIndexPort.documents(id));
     Map<String, Pending> current = new LinkedHashMap<>();
@@ -156,6 +220,14 @@ public class KnowledgeIndexer {
       for (SourceDocument document : documentSourcePort.documents(source)) {
         current.putIfAbsent(key(source, document), new Pending(source, document));
       }
+    }
+    // Last, so a file or session that is also a source of its own is read again.
+    for (KnowledgeSource source : imported(target)) {
+      indexed.forEach((key, sha256) -> {
+        if (belongsTo(key, source)) {
+          current.putIfAbsent(key, new Pending(source, new SourceDocument(key, sha256)));
+        }
+      });
     }
     int removed = 0;
     for (String key : indexed.keySet()) {
@@ -194,17 +266,33 @@ public class KnowledgeIndexer {
   }
 
   /** A collection made with another model is dropped and indexed again with the active one. */
-  private KnowledgeCollection withActiveModel(KnowledgeCollection collection) {
+  private KnowledgeCollection withActiveModel(KnowledgeCollection collection,
+      AtomicBoolean cancelled) {
     EmbeddingProfile active = embeddingPort.profile();
     if (active.equals(collection.embedding())) {
       return collection;
     }
+    List<KnowledgeSource> imported = imported(collection);
+    // Embedded before the drop: the index holds the only copy of the imported text.
+    List<IndexedChunk> kept = imported.isEmpty() ? List.of() : embed(collection,
+        vectorIndexPort.chunks(collection.id(), collection.embedding().dimensions()).stream()
+            .filter(chunk -> imported.stream()
+                .anyMatch(source -> belongsTo(chunk.chunk().source(), source)))
+            .toList(),
+        cancelled);
     vectorIndexPort.drop(collection.id());
     KnowledgeCollection updated = new KnowledgeCollection(collection.id(), collection.name(),
         collection.scope(), collection.project(), collection.sources(), active,
         collection.chunking(), collection.enabled());
     catalogPort.save(updated);
+    store(updated.id(), kept);
     return updated;
+  }
+
+  private static List<KnowledgeSource> imported(KnowledgeCollection collection) {
+    return collection.sources().stream()
+        .filter(source -> source.kind() == KnowledgeSourceKind.IMPORTED)
+        .toList();
   }
 
   /** Waits while a turn runs; {@code false} once the indexing is cancelled. */
@@ -226,10 +314,19 @@ public class KnowledgeIndexer {
         : source.location();
   }
 
-  private static boolean belongsTo(String key, KnowledgeSource source) {
-    return source.kind() == KnowledgeSourceKind.FOLDER
-        ? Path.of(key).startsWith(Path.of(source.location()))
-        : key.equals(source.location());
+  /**
+   * Tells whether a document comes from a source.
+   *
+   * @param key key of the document in the index
+   * @param source the source
+   * @return {@code true} if it does
+   */
+  static boolean belongsTo(String key, KnowledgeSource source) {
+    return switch (source.kind()) {
+      case FOLDER -> Path.of(key).startsWith(Path.of(source.location()));
+      case FILE, SESSION -> key.equals(source.location());
+      case IMPORTED -> key.equals(source.location()) || key.startsWith(source.location() + "/");
+    };
   }
 
   private record Pending(KnowledgeSource source, SourceDocument document) {

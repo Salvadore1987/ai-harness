@@ -25,6 +25,8 @@ public class KnowledgeCatalog {
 
   private static final Pattern SLUG = Pattern.compile("[a-z0-9-]{1,48}");
 
+  private static final int MAX_NAME = 48;
+
   private static final Comparator<KnowledgeCollection> BY_PROJECT = Comparator.comparing(
       (KnowledgeCollection collection) -> Objects.toString(collection.project(), ""));
 
@@ -123,12 +125,33 @@ public class KnowledgeCatalog {
       throw new InvalidCollectionNameException(
           stripped + " is not 1-48 lowercase letters, digits and dashes");
     }
-    boolean taken = catalogPort.findAll().stream()
-        .anyMatch(collection -> collection.name().equals(stripped)
-            && collection.scope() == scope && Objects.equals(collection.project(), project));
-    if (taken) {
+    if (isTaken(stripped, scope, project)) {
       throw new InvalidCollectionNameException(stripped + " is taken");
     }
     return stripped;
+  }
+
+  /**
+   * Chooses the name of an imported collection: its own, or with a number if that is taken.
+   *
+   * @param name wanted name
+   * @param scope scope of the new collection
+   * @param project project of a {@link KnowledgeScope#PROJECT} collection
+   * @return free name
+   * @throws InvalidCollectionNameException if the wanted name is not a slug
+   */
+  public String freeName(String name, KnowledgeScope scope, @Nullable Path project) {
+    String candidate = name;
+    for (int number = 2; isTaken(candidate, scope, project); number++) {
+      String suffix = "-" + number;
+      candidate = name.substring(0, Math.min(name.length(), MAX_NAME - suffix.length())) + suffix;
+    }
+    return name(candidate, scope, project);
+  }
+
+  private boolean isTaken(String name, KnowledgeScope scope, @Nullable Path project) {
+    return catalogPort.findAll().stream()
+        .anyMatch(collection -> collection.name().equals(name)
+            && collection.scope() == scope && Objects.equals(collection.project(), project));
   }
 }

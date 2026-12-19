@@ -5,7 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 
+import dev.localllm.harness.application.model.IndexedChunk;
 import dev.localllm.harness.application.model.KnowledgeChunk;
 import dev.localllm.harness.application.model.KnowledgeCollectionId;
 import dev.localllm.harness.application.model.SearchHit;
@@ -18,7 +20,7 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
 
   private final Map<KnowledgeCollectionId, Map<String, String>> documents =
       new ConcurrentHashMap<>();
-  private final Map<KnowledgeCollectionId, Map<String, List<KnowledgeChunk>>> chunks =
+  private final Map<KnowledgeCollectionId, Map<String, List<IndexedChunk>>> chunks =
       new ConcurrentHashMap<>();
 
   private final Map<KnowledgeCollectionId, List<SearchHit>> hits = new ConcurrentHashMap<>();
@@ -33,7 +35,10 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
       List<KnowledgeChunk> documentChunks, List<float[]> vectors) {
     documents.computeIfAbsent(collection, id -> new LinkedHashMap<>()).put(path, sha256);
     chunks.computeIfAbsent(collection, id -> new LinkedHashMap<>())
-        .put(path, List.copyOf(documentChunks));
+        .put(path, IntStream.range(0, documentChunks.size())
+            .mapToObj(i -> new IndexedChunk(
+                path + "#" + i, sha256, documentChunks.get(i), vectors.get(i)))
+            .toList());
   }
 
   @Override
@@ -45,6 +50,13 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
   @Override
   public List<SearchHit> search(KnowledgeCollectionId collection, float[] query, int limit) {
     return hits.getOrDefault(collection, List.of()).stream().limit(limit).toList();
+  }
+
+  @Override
+  public List<IndexedChunk> chunks(KnowledgeCollectionId collection, int dimensions) {
+    return chunks.getOrDefault(collection, Map.of()).values().stream()
+        .flatMap(List::stream)
+        .toList();
   }
 
   @Override
@@ -73,6 +85,8 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
    * @return its chunks; empty if it is not indexed
    */
   public List<KnowledgeChunk> chunks(KnowledgeCollectionId collection, String path) {
-    return chunks.getOrDefault(collection, Map.of()).getOrDefault(path, List.of());
+    return chunks.getOrDefault(collection, Map.of()).getOrDefault(path, List.of()).stream()
+        .map(IndexedChunk::chunk)
+        .toList();
   }
 }

@@ -106,6 +106,7 @@ public class FileDocumentSourceAdapter implements DocumentSourcePort {
         yield text.isBlank() ? List.of()
             : List.of(new SourceDocument(source.location(), sha256(bytes(text))));
       }
+      case IMPORTED -> List.of();
     };
   }
 
@@ -122,6 +123,7 @@ public class FileDocumentSourceAdapter implements DocumentSourcePort {
       }
       case FILE -> text(Path.of(source.location()));
       case SESSION -> session(source.location());
+      case IMPORTED -> throw new IllegalArgumentException(path + " exists only in the index");
     };
   }
 

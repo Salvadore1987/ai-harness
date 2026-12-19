@@ -9,5 +9,7 @@ public enum KnowledgeSourceKind {
   /** A single file. */
   FILE,
   /** A saved session: its questions and answers. */
-  SESSION
+  SESSION,
+  /** Documents of an imported bundle; they exist only in the index and are never read again. */
+  IMPORTED
 }

@@ -19,8 +19,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
@@ -35,6 +37,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.model.IndexedChunk;
 import dev.localllm.harness.application.model.KnowledgeChunk;
 import dev.localllm.harness.application.model.KnowledgeCollectionId;
 import dev.localllm.harness.application.model.SearchHit;
@@ -164,6 +167,38 @@ public class FileVectorIndexAdapter implements VectorIndexPort {
       }
       hits.sort(Comparator.comparingDouble(SearchHit::score).reversed());
       return hits;
+    });
+  }
+
+  // shortcut: the whole collection goes to the heap (about 100 MB at 20k chunks of 1024
+  // dimensions); stream the chunks if exports of much larger collections are needed.
+  @Override
+  public List<IndexedChunk> chunks(KnowledgeCollectionId collection, int dimensions) {
+    Path folder = folder(collection);
+    return locked(folder, () -> {
+      Map<Integer, String> hashes = new TreeMap<>();
+      for (JsonlFileLine line : readFiles(folder).values()) {
+        // readFiles keeps only lines that have both.
+        String sha256 = Objects.requireNonNull(line.sha256());
+        Objects.requireNonNull(line.ordinals())
+            .forEach(ordinal -> hashes.put(ordinal, sha256));
+      }
+      if (hashes.isEmpty() || !Files.isRegularFile(folder.resolve(VECTORS))) {
+        return List.of();
+      }
+      FloatBuffer vectors = map(folder.resolve(VECTORS));
+      int rows = vectors.capacity() / dimensions;
+      Map<Integer, JsonlChunkLine> lines = readChunks(folder, hashes.keySet());
+      List<IndexedChunk> chunks = new ArrayList<>(hashes.size());
+      hashes.forEach((ordinal, sha256) -> {
+        JsonlChunkLine line = lines.get(ordinal);
+        if (line != null && ordinal < rows) {
+          float[] vector = new float[dimensions];
+          vectors.get(ordinal * dimensions, vector);
+          chunks.add(new IndexedChunk(line.id(), sha256, fileMapper.toChunk(line), vector));
+        }
+      });
+      return chunks;
     });
   }
 

@@ -20,11 +20,13 @@ import dev.localllm.harness.application.port.in.DeleteCollectionUseCase;
 import dev.localllm.harness.application.port.in.DeleteMemoryUseCase;
 import dev.localllm.harness.application.port.in.DeleteSessionUseCase;
 import dev.localllm.harness.application.port.in.ExpandSkillQuery;
+import dev.localllm.harness.application.port.in.ExportCollectionUseCase;
 import dev.localllm.harness.application.port.in.ExportMemoryUseCase;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
 import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
+import dev.localllm.harness.application.port.in.ImportCollectionUseCase;
 import dev.localllm.harness.application.port.in.IndexCollectionUseCase;
 import dev.localllm.harness.application.port.in.InitProjectUseCase;
 import dev.localllm.harness.application.port.in.ListCollectionsQuery;
@@ -62,6 +64,7 @@ import dev.localllm.harness.application.port.out.ConversationPort;
 import dev.localllm.harness.application.port.out.DocumentSourcePort;
 import dev.localllm.harness.application.port.out.EmbeddingPort;
 import dev.localllm.harness.application.port.out.InstructionsPort;
+import dev.localllm.harness.application.port.out.KnowledgeBundlePort;
 import dev.localllm.harness.application.port.out.KnowledgeCatalogPort;
 import dev.localllm.harness.application.port.out.KnowledgeSettingsPort;
 import dev.localllm.harness.application.port.out.MemoryPort;
@@ -92,11 +95,13 @@ import dev.localllm.harness.application.service.DeleteCollectionService;
 import dev.localllm.harness.application.service.DeleteMemoryService;
 import dev.localllm.harness.application.service.DeleteSessionService;
 import dev.localllm.harness.application.service.ExpandSkillQueryService;
+import dev.localllm.harness.application.service.ExportCollectionService;
 import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.ForgetModelMemoryService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
+import dev.localllm.harness.application.service.ImportCollectionService;
 import dev.localllm.harness.application.service.IndexCollectionService;
 import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.KnowledgeCatalog;
@@ -1058,5 +1063,46 @@ public class BeanConfig {
       KnowledgeCatalogPort catalogPort, SessionTranscriptPort transcriptPort,
       EmbeddingPort embeddingPort, KnowledgeIndexer indexer) {
     return new AddSessionToKnowledgeService(catalogPort, transcriptPort, embeddingPort, indexer);
+  }
+
+  /**
+   * Exports a collection for another system.
+   *
+   * @param knowledgeCatalog finds the collection
+   * @param vectorIndexPort reads its chunks
+   * @param indexer refuses a collection being indexed
+   * @param bundlePort writes the file
+   * @param answerFilePort tells directories from files
+   * @param clock time of the export
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ExportCollectionUseCase exportCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      VectorIndexPort vectorIndexPort, KnowledgeIndexer indexer, KnowledgeBundlePort bundlePort,
+      AnswerFilePort answerFilePort, Clock clock, KnowledgeApplicationMapper mapper) {
+    return new ExportCollectionService(knowledgeCatalog, vectorIndexPort, indexer, bundlePort,
+        answerFilePort, clock, mapper);
+  }
+
+  /**
+   * Creates a collection from an exported bundle.
+   *
+   * @param knowledgeCatalog finds the project and a free name
+   * @param catalogPort stores the collection
+   * @param vectorIndexPort drops an index that could not be completed
+   * @param embeddingPort the active embedding model
+   * @param bundlePort reads the file
+   * @param indexer embeds and stores the chunks
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ImportCollectionUseCase importCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      KnowledgeCatalogPort catalogPort, VectorIndexPort vectorIndexPort,
+      EmbeddingPort embeddingPort, KnowledgeBundlePort bundlePort, KnowledgeIndexer indexer,
+      KnowledgeApplicationMapper mapper) {
+    return new ImportCollectionService(knowledgeCatalog, catalogPort, vectorIndexPort,
+        embeddingPort, bundlePort, indexer, mapper);
   }
 }

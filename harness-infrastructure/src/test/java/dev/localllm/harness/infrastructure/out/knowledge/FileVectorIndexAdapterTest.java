@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import dev.localllm.harness.application.model.IndexedChunk;
 import dev.localllm.harness.application.model.KnowledgeChunk;
 import dev.localllm.harness.application.model.KnowledgeCollectionId;
 import dev.localllm.harness.application.model.SearchHit;
@@ -89,6 +90,28 @@ class FileVectorIndexAdapterTest {
     assertThat(index.search(collection, axis(3), 1))
         .extracting(hit -> hit.chunk().source()).containsExactly("a.md");
     assertThat(file("compact.done")).doesNotExist();
+  }
+
+  @Test
+  void chunks_ReindexedAndRemovedDocuments_ReturnsLiveOnesWithTheirVectors() {
+    // Arrange
+    FileVectorIndexAdapter index = adapter();
+    index.put(collection, "a.md", "old", List.of(chunk("a.md", "old")), List.of(axis(0)));
+    index.put(collection, "b.md", "sha-b", List.of(chunk("b.md", "beta")), List.of(axis(1)));
+    index.put(collection, "c.md", "sha-c", List.of(chunk("c.md", "gone")), List.of(axis(2)));
+    index.put(collection, "a.md", "new", List.of(chunk("a.md", "alpha")), List.of(axis(3)));
+    index.remove(collection, "c.md");
+
+    // Act
+    List<IndexedChunk> chunks = index.chunks(collection, DIMENSIONS);
+
+    // Assert
+    assertThat(chunks).extracting(IndexedChunk::chunk)
+        .containsExactly(chunk("b.md", "beta"), chunk("a.md", "alpha"));
+    assertThat(chunks).extracting(IndexedChunk::sha256).containsExactly("sha-b", "new");
+    assertThat(chunks.getFirst().vector()).containsExactly(axis(1));
+    assertThat(chunks.getLast().vector()).containsExactly(axis(3));
+    assertThat(index.chunks(KnowledgeCollectionId.newId(), DIMENSIONS)).isEmpty();
   }
 
   @Test

@@ -3,6 +3,7 @@ package dev.localllm.harness.application.port.out;
 import java.util.List;
 import java.util.Map;
 
+import dev.localllm.harness.application.model.IndexedChunk;
 import dev.localllm.harness.application.model.KnowledgeChunk;
 import dev.localllm.harness.application.model.KnowledgeCollectionId;
 import dev.localllm.harness.application.model.SearchHit;
@@ -49,6 +50,15 @@ public interface VectorIndexPort {
    * @return hits, closest first
    */
   List<SearchHit> search(KnowledgeCollectionId collection, float[] query, int limit);
+
+  /**
+   * Reads every chunk of the indexed documents with its vector.
+   *
+   * @param collection the collection
+   * @param dimensions length of its vectors
+   * @return chunks in the order they were indexed
+   */
+  List<IndexedChunk> chunks(KnowledgeCollectionId collection, int dimensions);
 
   /**
    * Deletes the whole index of a collection; an unknown collection is ignored.

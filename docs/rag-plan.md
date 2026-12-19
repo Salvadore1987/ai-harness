@@ -144,7 +144,7 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    `harness.knowledge.enabled`; `ToggleKnowledgeUseCase` вызовут CLI и RPC (шаги 9–10). Вид
    `knowledge` сразу добавлен в `protocol.ts` и разбивку контекста desktop. Live-тест —
    `KnowledgeLiveIT`.
-8. **Выгрузка и загрузка.** `ExportCollectionUseCase` (`bundle`/`jsonl`, `--no-vectors`, пути
+8. ✅ **Выгрузка и загрузка.** `ExportCollectionUseCase` (`bundle`/`jsonl`, `--no-vectors`, пути
    относительно корня, без надгробий) и `ImportCollectionUseCase` (проверка версии, размерности и
    числа строк; та же модель — векторы как есть, другая — переэмбеддинг; конфликт имени —
    суффикс); `KnowledgeBundlePort` / `ZipKnowledgeBundleAdapter` (`java.util.zip`, запись NPY
@@ -153,6 +153,17 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    импорт с другой моделью, повреждённый архив; проверка формата скриптом на Python
    (`numpy.load`, `qdrant-client` в режиме `:memory:`) — в `docs/knowledge-export.md` и ручном
    сценарии, не в CI.
+   *Итог:* `ExportCollectionService`, `ImportCollectionService`, `ZipKnowledgeBundleAdapter` (+
+   `NpyMatrix`), новый метод `VectorIndexPort.chunks`. Вместо путей «относительно корня» у каждого
+   источника короткое имя: общего корня у источников нет. Загруженные документы живут только в
+   индексе, поэтому появился вид источника `IMPORTED`: иначе первая же переиндексация удалила бы
+   их. Другая модель или архив без векторов — переэмбеддинг без вопроса, `reembedded` в результате
+   (спросить заранее могут CLI и desktop). `jsonl` обратно не загружается. Версии harness в
+   манифесте нет: приложение её не знает, совместимость держит версия формата. Выгрузка держит
+   коллекцию в памяти (≈ 100 МБ на 20 тыс. фрагментов) — пометка `shortcut:`. README архива —
+   шапка и `docs/knowledge-export.md`, который сборка кладёт в ресурсы; hints ресурса и DTO архива
+   уже в `NativeHintsConfig`. Рецепты NumPy, Qdrant, Chroma, LangChain и LlamaIndex выполнены на
+   архиве с `qwen3-embedding:0.6b`; pgvector не запускался (нет PostgreSQL) — проверить в шаге 12.
 9. **CLI.** REPL: `/kb`, `/kb on|off`, `/kb add [--project] <имя> <путь>…`, `/kb index <имя>`
    (прогресс в строке статуса), `/kb search <запрос>`, `/kb export <имя> [файл] [--format jsonl]
    [--no-vectors]`, `/kb import <файл>`, `/kb remove <имя>`; флаг `--no-knowledge`; подкоманды

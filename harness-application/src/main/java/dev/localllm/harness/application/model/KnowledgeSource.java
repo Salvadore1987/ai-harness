@@ -6,7 +6,8 @@ import java.nio.file.Path;
  * Where a collection takes its documents from.
  *
  * @param kind what the source points at
- * @param location absolute path of a folder or file; session id of a session
+ * @param location absolute path of a folder or file; session id of a session; name of the source
+ *     in the bundle it was imported from
  */
 public record KnowledgeSource(KnowledgeSourceKind kind, String location) {
 

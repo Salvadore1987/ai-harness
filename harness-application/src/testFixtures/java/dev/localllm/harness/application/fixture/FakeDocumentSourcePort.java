@@ -71,6 +71,7 @@ public final class FakeDocumentSourcePort implements DocumentSourcePort {
       case FILE, SESSION -> files.containsKey(source.location())
           ? List.of(new SourceDocument(source.location(), files.get(source.location())))
           : List.of();
+      case IMPORTED -> List.of();
     };
   }
 
@@ -79,6 +80,7 @@ public final class FakeDocumentSourcePort implements DocumentSourcePort {
     return switch (source.kind()) {
       case FOLDER -> folders.getOrDefault(source.location(), Map.of()).getOrDefault(path, "");
       case FILE, SESSION -> files.getOrDefault(source.location(), "");
+      case IMPORTED -> "";
     };
   }
 }

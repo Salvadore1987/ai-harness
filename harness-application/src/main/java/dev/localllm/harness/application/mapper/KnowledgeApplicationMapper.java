@@ -7,6 +7,8 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.command.ToggleKnowledgeCommand;
+import dev.localllm.harness.application.dto.result.ExportedCollectionResult;
+import dev.localllm.harness.application.dto.result.ImportedCollectionResult;
 import dev.localllm.harness.application.dto.result.IndexingResult;
 import dev.localllm.harness.application.dto.result.KnowledgeCollectionResult;
 import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
@@ -70,6 +72,30 @@ public interface KnowledgeApplicationMapper {
    */
   IndexingResult toIndexingResult(String collection, int indexed, int removed, int unchanged,
       int chunks, boolean cancelled);
+
+  /**
+   * Describes an exported collection.
+   *
+   * @param collection collection name
+   * @param file written file
+   * @param chunks exported chunks
+   * @param vectors whether the vectors were exported
+   * @return the result
+   */
+  ExportedCollectionResult toExportedCollectionResult(String collection, Path file, int chunks,
+      boolean vectors);
+
+  /**
+   * Describes an imported collection.
+   *
+   * @param collection name it got
+   * @param documents imported documents
+   * @param chunks imported chunks
+   * @param reembedded whether the vectors were made anew
+   * @return the result
+   */
+  ImportedCollectionResult toImportedCollectionResult(String collection, int documents,
+      int chunks, boolean reembedded);
 
   /**
    * Describes a found fragment.
