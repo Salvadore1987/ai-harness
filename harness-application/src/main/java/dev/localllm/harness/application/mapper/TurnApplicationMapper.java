@@ -16,6 +16,7 @@ import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.EngineUsageResult;
 import dev.localllm.harness.application.dto.result.ExpandedSkillResult;
 import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
@@ -44,6 +45,7 @@ import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.ProviderId;
@@ -285,6 +287,7 @@ public interface TurnApplicationMapper {
    * @param usage measured usage
    * @param sections tokens of the request parts
    * @param instructions rules files in the system prompt
+   * @param engine what the agent engine reported; {@code null} for an estimate
    * @return usage result
    */
   @Mapping(target = "usedTokens", source = "usage.usedTokens")
@@ -292,8 +295,18 @@ public interface TurnApplicationMapper {
   @Mapping(target = "percent", source = "usage.percent")
   @Mapping(target = "sections", source = "sections")
   @Mapping(target = "instructions", source = "instructions")
+  @Mapping(target = "engine", source = "engine")
   ContextUsageResult toContextUsageResult(ContextUsage usage,
-      List<ContextSectionResult> sections, List<InstructionFileResult> instructions);
+      List<ContextSectionResult> sections, List<InstructionFileResult> instructions,
+      @Nullable EngineUsageResult engine);
+
+  /**
+   * Describes what an agent engine reported about the context.
+   *
+   * @param usage counters of the engine
+   * @return the result
+   */
+  EngineUsageResult toEngineUsageResult(EngineUsage usage);
 
   /**
    * Describes the estimated tokens of one part of the request.

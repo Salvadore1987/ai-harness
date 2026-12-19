@@ -225,10 +225,38 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    13 на поддельном `claude`, значения свойств из `application.yml` в `HarnessApplicationIT`);
    `clean check` зелёный.
    Native-сборка с модулем и вызовы настоящего `claude` — в приёмке (шаг 9).
-7. **CLI и RPC.** `/provider claude-code` и `harness providers add --preset claude-code`;
+7. ✅ **CLI и RPC.** `/provider claude-code` и `harness providers add --preset claude-code`;
    `/compact` и `/ps` для этого вида — понятные сообщения; `/context` показывает данные
    `result`. RPC без новых методов: тот же `turn.*` поток событий; `provider.test` для
    этого вида запускает пробный ход. Обработчики ошибок в `handlers/`.
+   *Итог и отличия от плана:* `/compact` для этого вида не «понятное сообщение», а настоящее
+   сжатие: `AgentEnginePort` получил `compact` и `usage` (по умолчанию «не сжато» и пусто),
+   `CompactSessionService` для провайдера-движка отдаёт `/compact` в сессию Claude Code (в
+   живой процесс или в процесс с `--resume` без инструментов), история harness остаётся как
+   есть; сессия, которой Claude Code ещё не знает, не сжимается. До/после берутся из
+   `compact_boundary`. `/context` для провайдера-движка показывает данные последнего `result`:
+   токены запроса, окно и `maxOutputTokens` из `modelUsage` (модель — самая дорогая в ходе),
+   стоимость, накопленную с запуска harness (`EngineUsage` в памяти движка, после сжатия
+   токены — `post_tokens`); до первого хода и после смены провайдера — прежняя оценка.
+   `ContextUsageResult` и RPC `ContextUsageDto` получили `engine` (`null` — оценка harness).
+   `/ps` и `/stop` для Claude Code объясняют, что модель запускает `claude`, а не harness
+   (вид берётся из списка провайдеров). Сообщение «нечего сжимать» стало общим: «история ещё
+   короткая». В CLI у `providers add/edit` появились `--option ИМЯ=ЗНАЧЕНИЕ` и
+   `--remove-option ИМЯ`; интерактивный `add` спрашивает опции-выбор (Enter — по умолчанию),
+   ключ спрашивает, только если шаблон или выбранный вариант его требует (для подписки — не
+   спрашивает), и после добавления Claude Code с подпиской печатает подсказку про лицензию и
+   переход на `auth=api-key`. RPC: опции в `ProviderDraftDto` (`null` — сохранить хранимые),
+   `ProviderDefinitionDto`, `ProviderOverridesDto`, `ProviderPresetDto` (`ProviderOptionDto`,
+   `ProviderOptionChoiceDto`, тип на проводе `text`/`choice`/`positive-integer`), вид
+   `claude-code` в `protocol.ts`; новые DTO в `NativeHintsConfig`. `provider.test` уже шёл
+   через `stream` (пробный chat-ход из шага 6); ошибки движка там стали понятными
+   (`FAILED` с «the agent engine did not start …» / «the trial turn failed …»). Обработчики
+   `AgentEngineErrorHandler` и `RpcAgentEngineErrorHandler` в `handlers/` (500005/500006): для
+   Claude Code — что проверить (`claude --version`, `claude /login`, ключ, путь через
+   `--option executable=`). Форма опций в десктопе — шаг 8. Тестов 1080
+   (`ContextServicesTest` +5, `ClaudeCodeEngineTest` +4 на записях `multi-turn-tools` и
+   `resume-compact`, `RoutingAgentEngineAdapterTest` +2, CLI +6, обработчики +6, RPC-мапперы
+   +4, `FactoryProviderConnectionAdapterTest` +2); `clean check` и проверки десктопа зелёные.
 8. **Desktop.** Шаблон «Claude Code» в форме добавления провайдера: путь к `claude` с кнопкой
    «Найти», выбор авторизации с подсказкой про лицензию, проверка версии. В ленте хода вызовы
    инструментов отображаются как у других провайдеров. e2e на поддельном `claude`.

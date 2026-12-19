@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.EngineUsageResult;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.dto.result.PurgedSessionsResult;
 import dev.localllm.harness.application.dto.result.SavedAnswerResult;
@@ -170,7 +171,7 @@ public class SessionSlashCommands {
     CompactionResult result =
         compactSessionUseCase.execute(mapper.toCompactSessionCommand(session));
     if (!result.compacted()) {
-      println("Сжимать нечего: вся история помещается в хвост, который остаётся дословно");
+      println("Сжимать нечего: история ещё короткая");
       return;
     }
     println(String.format(Locale.ROOT, "История сжата%s: ~%d → ~%d токенов",
@@ -186,6 +187,15 @@ public class SessionSlashCommands {
   public void context(SessionState session) {
     ContextUsageResult usage =
         getContextUsageQuery.execute(mapper.toContextUsageCriteria(session));
+    EngineUsageResult engine = usage.engine();
+    if (engine != null) {
+      println(String.format(Locale.ROOT, "Контекст: %d из %d токенов (%d %%), по данным "
+          + "Claude Code после последнего хода, модель %s", usage.usedTokens(),
+          usage.budgetTokens(), usage.percent(), engine.model()));
+      println(String.format(Locale.ROOT, "  стоимость с запуска harness: $%.4f",
+          engine.totalCostUsd()));
+      return;
+    }
     println(String.format(Locale.ROOT, "Контекст: ~%d из %d токенов (%d %%)",
         usage.usedTokens(), usage.budgetTokens(), usage.percent()));
     println("  " + usage.sections().stream()

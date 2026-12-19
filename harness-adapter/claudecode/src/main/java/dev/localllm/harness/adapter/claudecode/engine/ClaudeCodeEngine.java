@@ -3,7 +3,10 @@ package dev.localllm.harness.adapter.claudecode.engine;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -16,6 +19,7 @@ import com.fasterxml.uuid.Generators;
 
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeSettings;
 import dev.localllm.harness.adapter.claudecode.dto.McpServerStatusDto;
+import dev.localllm.harness.adapter.claudecode.dto.ModelUsageDto;
 import dev.localllm.harness.adapter.claudecode.dto.ResultEventDto;
 import dev.localllm.harness.adapter.claudecode.mapper.ClaudeCodeMapper;
 import dev.localllm.harness.adapter.claudecode.process.ClaudeCodeProcess;
@@ -27,11 +31,15 @@ import dev.localllm.harness.application.exception.AgentEngineFailedException;
 import dev.localllm.harness.application.exception.AgentEngineUnavailableException;
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
@@ -57,6 +65,18 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  */
 public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
 
+  private static final ToolGateway NO_TOOLS = new ToolGateway() {
+    @Override
+    public List<ToolSpec> tools() {
+      return List.of();
+    }
+
+    @Override
+    public ToolResult call(ToolCall call) {
+      return ToolResult.rejected(call, "the compaction calls no tools");
+    }
+  };
+
   /** Name of the MCP server in the configuration; its tools are {@code mcp__harness__*}. */
   static final String HARNESS_SERVER = "harness";
 
@@ -74,6 +94,7 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
   private final StreamJsonWriter writer;
   private final ClaudeCodeMapper mapper;
   private final Map<SessionId, EngineSession> sessions = new ConcurrentHashMap<>();
+  private final Map<SessionId, EngineUsage> usages = new ConcurrentHashMap<>();
   private final Object startLock = new Object();
 
   /**
@@ -125,6 +146,43 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
     }
   }
 
+  /**
+   * Sends {@code /compact} to the Claude Code session: to the running process, or to a process
+   * that resumes the stored session. A session Claude Code does not know yet is not compacted.
+   */
+  @Override
+  public CompactionOutcome compact(AgentEngineRequest request) {
+    EngineSession running = live(request.sessionId());
+    if (running == null && stateOf(request.engineState()) == null) {
+      return new CompactionOutcome(false, false, 0, 0);
+    }
+    EngineSession session = running != null ? running : session(request, NO_TOOLS);
+    session.turn().lock();
+    try {
+      session.startTurn();
+      session.process().send(writer.userMessage(request.text()));
+      return awaitCompaction(request, session);
+    } catch (UncheckedIOException e) {
+      discard(request.sessionId(), session);
+      throw failed(e.getMessage() + stderr(session), e);
+    } catch (InterruptedException e) {
+      session.interrupt(writer);
+      Thread.currentThread().interrupt();
+      throw failed("the compaction was interrupted", e);
+    } finally {
+      session.turn().unlock();
+    }
+  }
+
+  /**
+   * Counters of the last turn of a session; the cost is summed over the turns since the start of
+   * the harness.
+   */
+  @Override
+  public Optional<EngineUsage> usage(SessionId sessionId) {
+    return Optional.ofNullable(usages.get(sessionId));
+  }
+
   @Override
   public void cancel(SessionId sessionId) {
     EngineSession session = sessions.get(sessionId);
@@ -162,8 +220,10 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
         case StreamEvent.SessionInit init -> session.claudeSessionId(init.sessionId());
         case StreamEvent.Result result -> {
           session.claudeSessionId(result.result().sessionId());
-          return complete(result.result(), session, collector,
+          ChatCompletion completion = complete(result.result(), session, collector,
               Duration.between(started, Instant.now()));
+          record(request, result.result(), completion.usage().promptTokens());
+          return completion;
         }
         case StreamEvent.ControlResponse _ -> {
           // The answer to an interrupt; the turn still ends with its result.
@@ -171,6 +231,62 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
         default -> collector.accept(event);
       }
     }
+  }
+
+  private CompactionOutcome awaitCompaction(AgentEngineRequest request, EngineSession session)
+      throws InterruptedException {
+    StreamEvent.CompactBoundary boundary = null;
+    while (true) {
+      StreamEvent event = session.process().next();
+      switch (event) {
+        case StreamEvent.EndOfStream _ -> {
+          discard(request.sessionId(), session);
+          throw failed("claude exited before the compaction ended" + stderr(session), null);
+        }
+        case StreamEvent.SessionInit init -> session.claudeSessionId(init.sessionId());
+        case StreamEvent.CompactBoundary compacted -> boundary = compacted;
+        case StreamEvent.Result result -> {
+          session.claudeSessionId(result.result().sessionId());
+          if (result.result().isError()) {
+            throw failed(failure(result.result()), null);
+          }
+          if (boundary == null) {
+            return new CompactionOutcome(false, false, 0, 0);
+          }
+          int after = boundary.postTokens();
+          usages.computeIfPresent(request.sessionId(), (id, usage) -> new EngineUsage(
+              usage.provider(), usage.model(), after, usage.contextWindow(),
+              usage.maxOutputTokens(), usage.totalCostUsd() + result.result().totalCostUsd()));
+          return new CompactionOutcome(true, true, boundary.preTokens(), after);
+        }
+        default -> {
+          // The compaction streams no answer.
+        }
+      }
+    }
+  }
+
+  private @Nullable EngineSession live(SessionId sessionId) {
+    EngineSession session = sessions.get(sessionId);
+    return session != null && session.process().isAlive() ? session : null;
+  }
+
+  /** Keeps the counters of a finished turn for {@link #usage}. */
+  private void record(AgentEngineRequest request, ResultEventDto result, int usedTokens) {
+    Map<String, ModelUsageDto> models = result.modelUsage() == null
+        ? Map.of() : result.modelUsage();
+    Map.Entry<String, ModelUsageDto> main = models.entrySet().stream()
+        .max(Comparator.comparingDouble(entry -> entry.getValue().costUSD()))
+        .orElse(null);
+    usages.merge(request.sessionId(), new EngineUsage(provider,
+            main == null ? request.model() : main.getKey(), usedTokens,
+            main == null ? 0 : main.getValue().contextWindow(),
+            main == null ? 0 : main.getValue().maxOutputTokens(), result.totalCostUsd()),
+        (previous, current) -> new EngineUsage(current.provider(), current.model(),
+            current.usedTokens() > 0 ? current.usedTokens() : previous.usedTokens(),
+            current.contextWindow() > 0 ? current.contextWindow() : previous.contextWindow(),
+            current.maxOutputTokens() > 0 ? current.maxOutputTokens() : previous.maxOutputTokens(),
+            previous.totalCostUsd() + current.totalCostUsd()));
   }
 
   private ChatCompletion complete(ResultEventDto result, EngineSession session,

@@ -16,6 +16,7 @@ function definition(provider: string, source: 'stored' | 'environment'): Provide
     models: [],
     headers: {},
     fallbackContextLength: null,
+    options: {},
     source,
     hasKey: true,
     keyHint: '5678',
@@ -32,6 +33,7 @@ const PRESET: ProviderPreset = {
   keyRequired: true,
   keysPage: null,
   models: [],
+  options: [],
 };
 
 const DRAFT: ProviderDraft = { provider: 'work', preset: 'deepseek', apiKey: 'sk-5678' };

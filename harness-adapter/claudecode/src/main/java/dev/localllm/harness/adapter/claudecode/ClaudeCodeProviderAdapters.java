@@ -23,6 +23,8 @@ import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.model.ProviderCapabilities;
@@ -255,6 +257,17 @@ public class ClaudeCodeProviderAdapters implements LlmProviderAdapters {
     public ChatCompletion runTurn(AgentEngineRequest request, ToolGateway tools,
         TurnOutputPort output) {
       return engine().runTurn(request, tools, output);
+    }
+
+    @Override
+    public CompactionOutcome compact(AgentEngineRequest request) {
+      return engine().compact(request);
+    }
+
+    @Override
+    public Optional<EngineUsage> usage(SessionId sessionId) {
+      ClaudeCodeEngine current = started();
+      return current == null ? Optional.empty() : current.usage(sessionId);
     }
 
     @Override

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,9 @@ import dev.localllm.harness.application.exception.InvalidProviderDefinitionExcep
 import dev.localllm.harness.application.exception.ProviderNotFoundException;
 import dev.localllm.harness.application.exception.ReadOnlyProviderException;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.dto.result.ProviderOverridesResult;
+import dev.localllm.harness.application.model.ProviderSource;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderModel;
 import dev.localllm.harness.application.port.in.ListProviderDefinitionsQuery;
 import dev.localllm.harness.application.port.in.ListProviderPresetsQuery;
@@ -141,6 +145,61 @@ class ProvidersCommandTest {
     assertThat(draft.headers()).containsExactly(Map.entry("X-Team", "core"));
     assertThat(draft.fallbackContextLength()).isEqualTo(32_768);
     assertThat(draft.apiKey()).isNull();
+  }
+
+  @Test
+  void add_InteractiveClaudeCode_AsksTheChoicesNoKeyForASubscriptionAndWarnsAboutTheLicense() {
+    // Arrange
+    FakeConsolePrompt prompt = FakeConsolePrompt.answering("", "", "high");
+
+    // Act
+    int exitCode = run(add(prompt), "--preset", "claude-code");
+
+    // Assert
+    assertThat(exitCode).isZero();
+    ProviderDraft draft = saved.get().draft();
+    assertThat(draft.provider()).isEqualTo(ProviderId.of("claude-code"));
+    assertThat(draft.options()).containsExactly(Map.entry("effort", "high"));
+    assertThat(draft.apiKey()).isNull();
+    assertThat(prompt.secretQuestions()).isEmpty();
+    assertThat(terminal.plainText())
+        .contains("вход по подписке (claude /login)", "claude из PATH")
+        .contains("Подписку можно использовать только лично");
+  }
+
+  @Test
+  void add_ClaudeCodeWithApiKeyOption_AsksForTheKey() {
+    // Arrange
+    FakeConsolePrompt prompt = FakeConsolePrompt.answering("cc", "", "sk-ant-typed");
+
+    // Act
+    run(add(prompt), "--preset", "claude-code", "--option", "auth=api-key",
+        "--option", "executable=/opt/claude/bin/claude");
+
+    // Assert
+    ProviderDraft draft = saved.get().draft();
+    assertThat(draft.options()).containsEntry("auth", "api-key")
+        .containsEntry("executable", "/opt/claude/bin/claude");
+    assertThat(draft.apiKey()).isNotNull();
+    assertThat(draft.apiKey().reveal()).isEqualTo("sk-ant-typed");
+    assertThat(terminal.plainText()).contains("вход по API-ключу", "/opt/claude/bin/claude")
+        .doesNotContain("Подписку можно", "sk-ant-typed");
+  }
+
+  @Test
+  void edit_RemoveOption_KeepsTheOtherStoredOptions() {
+    // Arrange
+    definitions.add(new ProviderDefinitionResult(ProviderId.of("claude-code"), "Claude Code",
+        ProviderKind.CLAUDE_CODE, "claude-code", URI.create("https://api.anthropic.com"), "opus",
+        List.of(), Map.of(), null, Map.of("auth", "api-key", "effort", "high"),
+        ProviderSource.STORED, true, "1234", new ProviderOverridesResult(null, null, null,
+            List.of(), Map.of("auth", "api-key", "effort", "high"))));
+
+    // Act
+    run(edit(FakeConsolePrompt.answering()), "claude-code", "--remove-option", "effort");
+
+    // Assert
+    assertThat(saved.get().draft().options()).containsExactly(Map.entry("auth", "api-key"));
   }
 
   @Test
@@ -361,9 +420,12 @@ class ProvidersCommandTest {
   private ProviderDefinitionResult save(SaveProviderCommand command) {
     saved.set(command);
     ProviderDefinitionResult stored = ProviderCliFixtures.work();
+    boolean claudeCode = "claude-code".equals(command.draft().preset());
     return new ProviderDefinitionResult(command.draft().provider(), stored.displayName(),
-        stored.kind(), command.draft().preset(), stored.baseUrl(), stored.defaultModel(),
-        stored.models(), command.draft().headers(), null, Map.of(), stored.source(),
+        claudeCode ? ProviderKind.CLAUDE_CODE : stored.kind(), command.draft().preset(),
+        stored.baseUrl(), claudeCode ? "opus" : stored.defaultModel(), stored.models(),
+        command.draft().headers(), null,
+        Objects.requireNonNullElse(command.draft().options(), Map.of()), stored.source(),
         command.draft().apiKey() != null, "1234", stored.overrides());
   }
 

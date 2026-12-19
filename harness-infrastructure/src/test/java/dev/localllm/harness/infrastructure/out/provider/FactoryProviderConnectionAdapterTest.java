@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.Test;
 
+import dev.localllm.harness.application.exception.AgentEngineFailedException;
+import dev.localllm.harness.application.exception.AgentEngineUnavailableException;
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
@@ -109,6 +111,10 @@ class FactoryProviderConnectionAdapterTest {
         Arguments.of("no model", new ModelNotFoundException(CLAUDE_WORK, ProviderKind.ANTHROPIC,
             "claude-opus-5-5"), Reason.MODEL_NOT_FOUND),
         Arguments.of("error answer", new LlmResponseException(CLAUDE_WORK,
-            ProviderKind.ANTHROPIC, "Claude API answered 500"), Reason.FAILED));
+            ProviderKind.ANTHROPIC, "Claude API answered 500"), Reason.FAILED),
+        Arguments.of("engine not started", new AgentEngineUnavailableException(CLAUDE_WORK,
+            ProviderKind.CLAUDE_CODE, "claude is not found", null), Reason.FAILED),
+        Arguments.of("trial turn failed", new AgentEngineFailedException(CLAUDE_WORK,
+            ProviderKind.CLAUDE_CODE, "error_during_execution", null), Reason.FAILED));
   }
 }

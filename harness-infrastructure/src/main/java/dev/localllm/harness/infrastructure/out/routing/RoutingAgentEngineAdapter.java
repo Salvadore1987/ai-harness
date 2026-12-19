@@ -1,6 +1,7 @@
 package dev.localllm.harness.infrastructure.out.routing;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
@@ -8,6 +9,8 @@ import org.springframework.stereotype.Component;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
@@ -46,6 +49,24 @@ public class RoutingAgentEngineAdapter implements AgentEnginePort {
         running.remove(request.sessionId(), engine);
       }
     });
+  }
+
+  @Override
+  public CompactionOutcome compact(AgentEngineRequest request) {
+    return registry.withAvailable(request.provider(),
+        provider -> engineOf(provider).compact(request));
+  }
+
+  /**
+   * Asks the engines of the providers created so far; only an engine that ran a turn of the
+   * session has its counters.
+   */
+  @Override
+  public Optional<EngineUsage> usage(SessionId sessionId) {
+    return registry.all().stream()
+        .flatMap(provider -> provider.agentEngine().stream())
+        .flatMap(engine -> engine.usage(sessionId).stream())
+        .findFirst();
   }
 
   @Override

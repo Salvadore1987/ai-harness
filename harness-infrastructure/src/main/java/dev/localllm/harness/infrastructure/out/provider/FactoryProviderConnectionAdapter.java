@@ -7,6 +7,8 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
+import dev.localllm.harness.application.exception.AgentEngineFailedException;
+import dev.localllm.harness.application.exception.AgentEngineUnavailableException;
 import dev.localllm.harness.application.exception.HarnessException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
@@ -76,6 +78,14 @@ public class FactoryProviderConnectionAdapter implements ProviderConnectionPort 
     if (error instanceof ModelNotFoundException missing) {
       return new ProviderConnectionException(definition.provider(), Reason.MODEL_NOT_FOUND,
           "model " + missing.getModel() + " is not offered", error);
+    }
+    if (error instanceof AgentEngineUnavailableException engine) {
+      return new ProviderConnectionException(definition.provider(), Reason.FAILED,
+          "the agent engine did not start: " + engine.getDetail(), error);
+    }
+    if (error instanceof AgentEngineFailedException engine) {
+      return new ProviderConnectionException(definition.provider(), Reason.FAILED,
+          "the trial turn failed: " + engine.getDetail(), error);
     }
     return new ProviderConnectionException(definition.provider(), Reason.FAILED,
         Objects.requireNonNullElse(error.getMessage(), "the provider answered with an error"),

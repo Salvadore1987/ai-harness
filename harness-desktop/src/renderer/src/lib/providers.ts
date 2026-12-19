@@ -13,6 +13,7 @@ const KINDS: Readonly<Record<ProviderKind, string>> = {
   ollama: 'Ollama',
   anthropic: 'Anthropic',
   'openai-compatible': 'OpenAI-совместимый',
+  'claude-code': 'Claude Code',
 };
 
 export function kindLabel(kind: ProviderKind): string {

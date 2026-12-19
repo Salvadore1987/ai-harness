@@ -12,6 +12,8 @@ import dev.localllm.harness.application.fixture.FakeLlmProviderAdapters;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ProviderCapabilities;
 import dev.localllm.harness.application.model.ProviderId;
@@ -76,6 +78,33 @@ class RoutingAgentEngineAdapterTest {
     // Act & Assert
     assertThatThrownBy(() -> router.runTurn(request, NO_TOOLS, output))
         .isInstanceOf(ProviderUnavailableException.class);
+  }
+
+  @Test
+  void compact_ForEngineProvider_GoesToItsEngine() {
+    // Arrange
+    engine.compactWith(new CompactionOutcome(true, true, 900, 100));
+    RoutingAgentEngineAdapter router = new RoutingAgentEngineAdapter(registry());
+
+    // Act
+    CompactionOutcome outcome = router.compact(request(CLAUDE_CODE));
+
+    // Assert
+    assertThat(outcome).isEqualTo(new CompactionOutcome(true, true, 900, 100));
+    assertThat(engine.compactions()).hasSize(1);
+  }
+
+  @Test
+  void usage_SessionOfAnEngine_ReturnsWhatItReported() {
+    // Arrange
+    EngineUsage reported =
+        new EngineUsage(CLAUDE_CODE, "claude-sonnet-5-5", 1200, 200_000, 64_000, 0.01);
+    engine.reportUsage(sessionId, reported);
+    RoutingAgentEngineAdapter router = new RoutingAgentEngineAdapter(registry());
+
+    // Act & Assert
+    assertThat(router.usage(sessionId)).hasValue(reported);
+    assertThat(router.usage(SessionId.newId())).isEmpty();
   }
 
   @Test

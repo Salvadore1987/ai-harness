@@ -27,6 +27,7 @@ import dev.localllm.harness.application.exception.InvalidProviderDefinitionExcep
 import dev.localllm.harness.application.exception.InvalidProviderDefinitionException.Problem;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.model.ProviderOptionType;
 import dev.localllm.harness.application.model.ProviderModel;
 import dev.localllm.harness.application.model.ProviderSource;
 import dev.localllm.harness.application.model.Secret;
@@ -230,7 +231,7 @@ public interface RpcProviderMapper {
             : draft.defaultModel(),
         toModels(Objects.requireNonNullElse(draft.models(), List.of())),
         Objects.requireNonNullElse(draft.headers(), Map.of()), draft.fallbackContextLength(),
-        null, apiKey == null || apiKey.isBlank() ? null : Secret.of(apiKey.strip()));
+        draft.options(), apiKey == null || apiKey.isBlank() ? null : Secret.of(apiKey.strip()));
   }
 
   /**
@@ -295,10 +296,20 @@ public interface RpcProviderMapper {
    * Wire name of a protocol of providers.
    *
    * @param kind protocol
-   * @return {@code ollama}, {@code anthropic} or {@code openai-compatible}
+   * @return {@code ollama}, {@code anthropic}, {@code openai-compatible} or {@code claude-code}
    */
   default String toWireName(ProviderKind kind) {
     return kind.name().toLowerCase(Locale.ROOT).replace('_', '-');
+  }
+
+  /**
+   * Wire name of the type of an option.
+   *
+   * @param type type of the option
+   * @return {@code text}, {@code choice} or {@code positive-integer}
+   */
+  default String toWireName(ProviderOptionType type) {
+    return type.name().toLowerCase(Locale.ROOT).replace('_', '-');
   }
 
   /**

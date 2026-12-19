@@ -2,6 +2,7 @@ package dev.localllm.harness.application.fixture;
 
 import java.util.List;
 
+import dev.localllm.harness.application.model.ProviderCapabilities;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.ProviderKind;
@@ -25,6 +26,11 @@ public final class FakeProviderCatalogPort implements ProviderCatalogPort {
   public static final ProviderInfo ANTHROPIC_UNAVAILABLE =
       new ProviderInfo(ProviderId.ANTHROPIC, ProviderKind.ANTHROPIC, "Claude API", false,
           "claude-opus-5-5");
+
+  /** Claude Code: drives the agent loop itself. */
+  public static final ProviderInfo CLAUDE_CODE =
+      new ProviderInfo(new ProviderId("claude-code"), ProviderKind.CLAUDE_CODE, "Claude Code",
+          true, "opus", ProviderCapabilities.AGENT_ENGINE);
 
   private final List<ProviderInfo> providers;
 

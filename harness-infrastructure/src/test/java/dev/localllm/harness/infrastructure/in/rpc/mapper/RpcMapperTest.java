@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.application.dto.command.SaveAnswerCommand;
+import dev.localllm.harness.application.dto.result.ContextUsageResult;
+import dev.localllm.harness.application.dto.result.EngineUsageResult;
 import dev.localllm.harness.application.dto.result.HistoryMessageResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
 import dev.localllm.harness.application.dto.result.RunningModelResult;
@@ -18,6 +20,8 @@ import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocolException;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.EngineUsageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionListResult;
@@ -173,5 +177,29 @@ class RpcMapperTest {
     assertThatThrownBy(() -> mapper.toSessionId("0193"))
         .isInstanceOfSatisfying(RpcProtocolException.class,
             error -> assertThat(error.getCode()).isEqualTo(RpcProtocol.INVALID_PARAMS));
+  }
+
+  @Test
+  void toContextUsageDto_EngineReported_SendsItsModelWindowAndCost() {
+    // Arrange
+    ContextUsageResult usage = new ContextUsageResult(250_000, 1_000_000, 25, List.of(),
+        List.of(), new EngineUsageResult("claude-opus-5-5", 1_000_000, 64_000, 0.42));
+
+    // Act
+    ContextUsageDto dto = mapper.toContextUsageDto(usage);
+
+    // Assert
+    assertThat(dto.usedTokens()).isEqualTo(250_000);
+    assertThat(dto.engine())
+        .isEqualTo(new EngineUsageDto("claude-opus-5-5", 1_000_000, 64_000, 0.42));
+  }
+
+  @Test
+  void toContextUsageDto_Estimate_SendsNoEngine() {
+    // Arrange
+    ContextUsageResult usage = new ContextUsageResult(10, 1000, 1, List.of(), List.of(), null);
+
+    // Act & Assert
+    assertThat(mapper.toContextUsageDto(usage).engine()).isNull();
   }
 }

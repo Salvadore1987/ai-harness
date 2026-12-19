@@ -83,6 +83,7 @@ import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.config.RpcConfig;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcAgentEngineErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcAgentErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcErrorReporter;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcFallbackErrorHandler;
@@ -154,7 +155,7 @@ final class RpcTestContext {
       List.of(new RpcProtocolErrorHandler(), new RpcLlmErrorHandler(), new RpcModelErrorHandler(),
           new RpcSessionErrorHandler(), new RpcAgentErrorHandler(), new RpcProviderErrorHandler(),
           new RpcProjectErrorHandler(), new RpcMemoryErrorHandler(), new RpcSkillErrorHandler(),
-          new RpcFallbackErrorHandler()),
+          new RpcAgentEngineErrorHandler(), new RpcFallbackErrorHandler()),
       envelopes);
   final FakeProviderCatalogPort providers;
   final FakeModelCatalogPort models =
@@ -279,7 +280,8 @@ final class RpcTestContext {
         new SessionPurgeMethod(
             new PurgeSessionsService(catalog, applicationMapper), connection, mapper),
         new SessionDeleteMethod(new DeleteSessionService(catalog), connection, mapper),
-        new SessionCompactMethod(new CompactSessionService(compactor, applicationMapper),
+        new SessionCompactMethod(
+            new CompactSessionService(compactor, engineTurn, applicationMapper),
             connection, mapper),
         new ProviderListMethod(listProviders, connection, mapper),
         new ProviderSwitchMethod(switchProvider, start, settings, connection, mapper),
@@ -297,7 +299,8 @@ final class RpcTestContext {
         new ModeSetMethod(settings, connection, mapper),
         new ToolsListMethod(new ListToolsQueryService(tools, applicationMapper), mapper),
         new ContextUsageMethod(
-            new GetContextUsageQueryService(conversation, meter, promptBuilder, applicationMapper),
+            new GetContextUsageQueryService(conversation, meter, promptBuilder, engineTurn,
+                applicationMapper),
             connection, mapper),
         new AnswerSaveMethod(
             new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),

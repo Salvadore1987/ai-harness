@@ -9,6 +9,8 @@ import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.port.in.ListProvidersQuery;
 import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
@@ -26,6 +28,7 @@ public class ModelSlashCommands {
   private final SwitchModelUseCase switchModelUseCase;
   private final StopModelUseCase stopModelUseCase;
   private final ToggleThinkingUseCase toggleThinkingUseCase;
+  private final ListProvidersQuery listProvidersQuery;
   private final ModelListPrinter modelListPrinter;
   private final ReplCliMapper mapper;
   private final Terminal terminal;
@@ -36,6 +39,7 @@ public class ModelSlashCommands {
    * @param switchModelUseCase validates the model for {@code /model}
    * @param stopModelUseCase unloads the model for {@code /stop}
    * @param toggleThinkingUseCase validates the thinking state for {@code /think}
+   * @param listProvidersQuery tells the kind of the provider for {@code /ps} and {@code /stop}
    * @param modelListPrinter prints the installed and the loaded models
    * @param mapper builds commands from the CLI state
    * @param terminal terminal to print to
@@ -44,12 +48,14 @@ public class ModelSlashCommands {
       SwitchModelUseCase switchModelUseCase,
       StopModelUseCase stopModelUseCase,
       ToggleThinkingUseCase toggleThinkingUseCase,
+      ListProvidersQuery listProvidersQuery,
       ModelListPrinter modelListPrinter,
       ReplCliMapper mapper,
       Terminal terminal) {
     this.switchModelUseCase = switchModelUseCase;
     this.stopModelUseCase = stopModelUseCase;
     this.toggleThinkingUseCase = toggleThinkingUseCase;
+    this.listProvidersQuery = listProvidersQuery;
     this.modelListPrinter = modelListPrinter;
     this.mapper = mapper;
     this.terminal = terminal;
@@ -150,9 +156,14 @@ public class ModelSlashCommands {
     if (ProviderId.OLLAMA.equals(session.getProvider())) {
       return true;
     }
-    println(command + " не поддерживается провайдером "
-        + session.getProvider().value()
-        + ": модели работают на стороне API");
+    boolean claudeCode = listProvidersQuery.execute(mapper.toListProvidersCriteria(session))
+        .stream()
+        .anyMatch(provider -> provider.provider().equals(session.getProvider())
+            && provider.kind() == ProviderKind.CLAUDE_CODE);
+    println(command + " не поддерживается провайдером " + session.getProvider().value()
+        + (claudeCode
+            ? ": модель запускает Claude Code (claude), локально harness моделей не загружает"
+            : ": модели работают на стороне API"));
     return false;
   }
 

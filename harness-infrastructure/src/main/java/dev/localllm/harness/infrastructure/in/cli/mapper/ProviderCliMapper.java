@@ -132,7 +132,8 @@ public interface ProviderCliMapper {
       @Nullable Secret apiKey) {
     return new ProviderDraft(provider, preset, options.getDisplayName(), options.getBaseUrl(),
         options.getDefaultModel(), withOptions(List.of(), options),
-        withOptions(Map.of(), options), options.getFallbackContextLength(), null, apiKey);
+        withOptions(Map.of(), options), options.getFallbackContextLength(),
+        options.getKindOptions(), apiKey);
   }
 
   /**
@@ -153,7 +154,7 @@ public interface ProviderCliMapper {
         either(options.getDefaultModel(), stored.defaultModel()),
         withOptions(stored.models(), options), withOptions(stored.headers(), options),
         either(options.getFallbackContextLength(), stored.fallbackContextLength()),
-        null, apiKey);
+        kindOptions(stored.options(), options), apiKey);
   }
 
   /**
@@ -169,11 +170,11 @@ public interface ProviderCliMapper {
     if (overrides == null) {
       return new ProviderDraft(definition.provider(), preset, definition.displayName(),
           definition.baseUrl(), definition.defaultModel(), List.of(), definition.headers(),
-          definition.fallbackContextLength(), null, null);
+          definition.fallbackContextLength(), definition.options(), null);
     }
     return new ProviderDraft(definition.provider(), preset, overrides.displayName(),
         overrides.baseUrl(), overrides.defaultModel(), toModels(overrides.models()),
-        definition.headers(), definition.fallbackContextLength(), null, null);
+        definition.headers(), definition.fallbackContextLength(), overrides.options(), null);
   }
 
   private static <T> @Nullable T either(@Nullable T given, @Nullable T stored) {
@@ -191,6 +192,18 @@ public interface ProviderCliMapper {
         new ProviderModel(name, null, true),
         (old, added) -> new ProviderModel(name, old.contextLength(), true)));
     return List.copyOf(byName.values());
+  }
+
+  /** Stored values changed by the command; {@code null} keeps them when it changes none. */
+  private static @Nullable Map<String, String> kindOptions(
+      @Nullable Map<String, String> stored, ProviderOptions options) {
+    if (!options.changesKindOptions()) {
+      return stored;
+    }
+    Map<String, String> merged = new LinkedHashMap<>(stored == null ? Map.of() : stored);
+    merged.putAll(options.getKindOptions());
+    options.getRemovedOptions().forEach(merged::remove);
+    return merged;
   }
 
   private static Map<String, String> withOptions(Map<String, String> headers,

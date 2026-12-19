@@ -1,9 +1,13 @@
 package dev.localllm.harness.application.port.out;
 
+import java.util.Optional;
+
 import dev.localllm.harness.application.exception.AgentEngineFailedException;
 import dev.localllm.harness.application.exception.AgentEngineUnavailableException;
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
@@ -48,4 +52,29 @@ public interface AgentEnginePort {
    * @param sessionId session that is closed
    */
   void close(SessionId sessionId);
+
+  /**
+   * Compacts what the engine keeps of a session, such as the Claude Code history; the history of
+   * the harness stays as it is.
+   *
+   * @param request the session: its directory, provider, model and stored engine state; the text
+   *     is the command of the engine, such as {@code /compact}
+   * @return outcome with the tokens before and after; not compacted if the engine keeps nothing
+   *     for the session yet
+   * @throws AgentEngineUnavailableException if the engine cannot be started
+   * @throws AgentEngineFailedException if the engine fails to compact
+   */
+  default CompactionOutcome compact(AgentEngineRequest request) {
+    return new CompactionOutcome(false, false, 0, 0);
+  }
+
+  /**
+   * Tells how full the context of a session was after its last turn in this run.
+   *
+   * @param sessionId the session
+   * @return what the engine reported; empty if no turn of the session ran since the start
+   */
+  default Optional<EngineUsage> usage(SessionId sessionId) {
+    return Optional.empty();
+  }
 }

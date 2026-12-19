@@ -640,13 +640,14 @@ public class BeanConfig {
    * Manual compaction use case.
    *
    * @param compactor history compaction
+   * @param engineTurn compaction of a provider that drives the agent loop
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
-  public CompactSessionUseCase compactSessionUseCase(
-      ConversationCompactor compactor, TurnApplicationMapper mapper) {
-    return new CompactSessionService(compactor, mapper);
+  public CompactSessionUseCase compactSessionUseCase(ConversationCompactor compactor,
+      AgentEngineTurn engineTurn, TurnApplicationMapper mapper) {
+    return new CompactSessionService(compactor, engineTurn, mapper);
   }
 
   /**
@@ -779,15 +780,16 @@ public class BeanConfig {
    * @param conversationPort conversation history storage
    * @param contextMeter token estimates
    * @param systemPromptBuilder system prompt of the next turn
+   * @param engineTurn context reported by the agent engine of a provider
    * @param mapper result mapper
    * @return the query
    */
   @Bean
   public GetContextUsageQuery getContextUsageQuery(ConversationPort conversationPort,
       ContextMeter contextMeter, SystemPromptBuilder systemPromptBuilder,
-      TurnApplicationMapper mapper) {
+      AgentEngineTurn engineTurn, TurnApplicationMapper mapper) {
     return new GetContextUsageQueryService(
-        conversationPort, contextMeter, systemPromptBuilder, mapper);
+        conversationPort, contextMeter, systemPromptBuilder, engineTurn, mapper);
   }
 
   /**

@@ -17,6 +17,7 @@ const DEEPSEEK: ProviderPreset = {
   keyRequired: true,
   keysPage: 'https://platform.deepseek.com/api_keys',
   models: [],
+  options: [],
 };
 
 describe('newProviderForm', () => {
@@ -45,6 +46,7 @@ describe('editProviderForm', () => {
       models: [],
       headers: { 'X-Team': 'core' },
       fallbackContextLength: 65536,
+      options: {},
       source: 'stored',
       hasKey: true,
       keyHint: '1234',
@@ -53,6 +55,7 @@ describe('editProviderForm', () => {
         baseUrl: null,
         defaultModel: null,
         models: [{ name: 'deepseek-flash', contextLength: 1048576, reasoning: true }],
+        options: {},
       },
     };
 

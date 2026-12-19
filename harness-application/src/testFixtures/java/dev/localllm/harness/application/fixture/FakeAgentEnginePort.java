@@ -2,12 +2,17 @@ package dev.localllm.harness.application.fixture;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -31,6 +36,9 @@ public final class FakeAgentEnginePort implements AgentEnginePort {
   private final List<ToolResult> results = new ArrayList<>();
   private final List<SessionId> cancelled = new ArrayList<>();
   private final List<SessionId> closed = new ArrayList<>();
+  private final List<AgentEngineRequest> compactions = new ArrayList<>();
+  private final Map<SessionId, EngineUsage> usages = new HashMap<>();
+  private CompactionOutcome compaction = new CompactionOutcome(false, false, 0, 0);
   private String answer = "";
   private String thinking = "";
   private TurnStatus status = TurnStatus.COMPLETED;
@@ -129,6 +137,49 @@ public final class FakeAgentEnginePort implements AgentEnginePort {
     output.onContent(answer);
     return new ChatCompletion(answer, status, usage, Duration.ofMillis(5), List.of(), null,
         engineState);
+  }
+
+  /**
+   * Sets the outcome of the next compactions.
+   *
+   * @param outcome outcome to return
+   * @return this fake
+   */
+  public FakeAgentEnginePort compactWith(CompactionOutcome outcome) {
+    compaction = outcome;
+    return this;
+  }
+
+  /**
+   * Reports the usage of a session, as after a turn.
+   *
+   * @param sessionId the session
+   * @param usage what the engine reports
+   * @return this fake
+   */
+  public FakeAgentEnginePort reportUsage(SessionId sessionId, EngineUsage usage) {
+    usages.put(sessionId, usage);
+    return this;
+  }
+
+  /**
+   * Compactions the engine was asked for.
+   *
+   * @return requests in order
+   */
+  public List<AgentEngineRequest> compactions() {
+    return List.copyOf(compactions);
+  }
+
+  @Override
+  public CompactionOutcome compact(AgentEngineRequest request) {
+    compactions.add(request);
+    return compaction;
+  }
+
+  @Override
+  public Optional<EngineUsage> usage(SessionId sessionId) {
+    return Optional.ofNullable(usages.get(sessionId));
   }
 
   @Override

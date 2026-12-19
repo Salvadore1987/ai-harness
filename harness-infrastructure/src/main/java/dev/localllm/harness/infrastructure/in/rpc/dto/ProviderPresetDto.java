@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param keyRequired whether an API key is required
  * @param keysPage page where the user creates a key; {@code null} if there is none
  * @param models models with known context windows
+ * @param options settings only providers of this kind have
  */
 public record ProviderPresetDto(
     String id,
@@ -24,5 +25,6 @@ public record ProviderPresetDto(
     @Nullable String defaultModel,
     boolean keyRequired,
     @Nullable String keysPage,
-    List<ProviderModelDto> models) {
+    List<ProviderModelDto> models,
+    List<ProviderOptionDto> options) {
 }

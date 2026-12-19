@@ -18,11 +18,14 @@ import picocli.CommandLine.Parameters;
 
 import dev.localllm.harness.application.dto.command.SaveProviderCommand;
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
+import dev.localllm.harness.application.dto.result.ProviderOptionChoiceResult;
+import dev.localllm.harness.application.dto.result.ProviderOptionResult;
 import dev.localllm.harness.application.dto.result.ProviderPresetResult;
 import dev.localllm.harness.application.exception.InvalidProviderDefinitionException;
 import dev.localllm.harness.application.exception.InvalidProviderDefinitionException.Problem;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.model.ProviderOptionType;
 import dev.localllm.harness.application.model.Secret;
 import dev.localllm.harness.application.port.in.ListProviderPresetsQuery;
 import dev.localllm.harness.application.port.in.SaveProviderUseCase;
@@ -41,6 +44,12 @@ import dev.localllm.harness.infrastructure.in.cli.mapper.ProviderCliMapper;
     mixinStandardHelpOptions = true,
     description = "Add a provider from a preset; asks for what the options leave out.")
 public class ProvidersAddCommand implements Callable<Integer> {
+
+  /** Options of the Claude Code preset this command names for people (ADR-013). */
+  private static final String AUTH_OPTION = "auth";
+  private static final String EFFORT_OPTION = "effort";
+  private static final String EXECUTABLE_OPTION = "executable";
+  private static final String API_KEY_AUTH = "api-key";
 
   @Parameters(arity = "0..1", paramLabel = "ID", converter = ProviderIdConverter.class,
       description = "Provider id; defaults to the preset id.")
@@ -91,14 +100,19 @@ public class ProvidersAddCommand implements Callable<Integer> {
     ProviderPresetResult selected = chosen.get();
     ProviderId id = provider != null ? provider : askId(selected);
     askMissingValues(selected);
+    askChoices(selected);
     Secret apiKey = apiKey(selected);
     ProviderDefinitionResult saved = saveProviderUseCase.execute(mapper.toSaveCommand(
         SaveProviderCommand.Mode.CREATE,
         mapper.toNewDraft(id, selected.id(), options, apiKey)));
     PrintWriter writer = terminal.writer();
-    writer.println("Провайдер " + saved.provider() + " добавлен: " + saved.displayName() + ", "
-        + saved.baseUrl() + ", модель " + saved.defaultModel()
-        + (saved.hasKey() ? ", ключ ••••" + saved.keyHint() : ", без ключа"));
+    if (saved.kind() == ProviderKind.CLAUDE_CODE) {
+      describeClaudeCode(saved, writer);
+    } else {
+      writer.println("Провайдер " + saved.provider() + " добавлен: " + saved.displayName()
+          + ", " + saved.baseUrl() + ", модель " + saved.defaultModel()
+          + (saved.hasKey() ? ", ключ ••••" + saved.keyHint() : ", без ключа"));
+    }
     writer.println("Проверить: harness providers test " + saved.provider()
         + ". Выбрать: harness --provider " + saved.provider() + " или /provider "
         + saved.provider());
@@ -186,6 +200,87 @@ public class ProvidersAddCommand implements Callable<Integer> {
     }
   }
 
+  /**
+   * Asks the choice options of the kind the command leaves out, such as the sign-in mode of
+   * Claude Code; Enter keeps the default of the preset.
+   */
+  private void askChoices(ProviderPresetResult selected) {
+    if (!prompt.interactive()) {
+      return;
+    }
+    for (ProviderOptionResult option : selected.options()) {
+      if (option.type() == ProviderOptionType.CHOICE
+          && !options.getKindOptions().containsKey(option.name())) {
+        askChoice(option);
+      }
+    }
+  }
+
+  private void askChoice(ProviderOptionResult option) {
+    List<String> values = option.choices().stream()
+        .map(ProviderOptionChoiceResult::value).toList();
+    String question = optionLabel(option.name()) + " (" + String.join(", ", values) + ")"
+        + (option.defaultValue() == null ? ", Enter — не задавать" : " [" + option.defaultValue()
+            + "]") + ": ";
+    while (true) {
+      String answer = prompt.ask(question);
+      if (answer.isEmpty()) {
+        return;
+      }
+      if (values.contains(answer)) {
+        options.putKindOption(option.name(), answer);
+        return;
+      }
+      println("Допустимо: " + String.join(", ", values));
+    }
+  }
+
+  private static String optionLabel(String name) {
+    return switch (name) {
+      case AUTH_OPTION -> "Вход";
+      case EFFORT_OPTION -> "Глубина размышлений";
+      default -> name;
+    };
+  }
+
+  /**
+   * Whether the provider takes a key: the preset requires one, or the chosen options do; a
+   * preset whose key depends on an option takes none until such a value is chosen.
+   */
+  private boolean takesKey(ProviderPresetResult selected) {
+    if (selected.keyRequired()) {
+      return true;
+    }
+    boolean keyByChoice = false;
+    for (ProviderOptionResult option : selected.options()) {
+      String value = options.getKindOptions().getOrDefault(option.name(), option.defaultValue());
+      for (ProviderOptionChoiceResult choice : option.choices()) {
+        if (choice.requiresKey()) {
+          keyByChoice = true;
+          if (choice.value().equals(value)) {
+            return true;
+          }
+        }
+      }
+    }
+    return !keyByChoice;
+  }
+
+  private void describeClaudeCode(ProviderDefinitionResult saved, PrintWriter writer) {
+    String auth = saved.options().getOrDefault(AUTH_OPTION, "");
+    String executable = saved.options().get(EXECUTABLE_OPTION);
+    writer.println("Провайдер " + saved.provider() + " добавлен: " + saved.displayName()
+        + ", модель " + saved.defaultModel() + ", claude "
+        + (executable == null ? "из PATH" : executable)
+        + (API_KEY_AUTH.equals(auth)
+            ? ", вход по API-ключу ••••" + saved.keyHint() : ", вход по подписке (claude /login)"));
+    if (!API_KEY_AUTH.equals(auth)) {
+      writer.println("Подписку можно использовать только лично, со своим неизменённым claude. "
+          + "Если harness пользуются другие люди, нужен вход по ключу: "
+          + "harness providers edit " + saved.provider() + " --option auth=api-key --set-key");
+    }
+  }
+
   private static URI address(String text) {
     try {
       return URI.create(text);
@@ -198,7 +293,8 @@ public class ProvidersAddCommand implements Callable<Integer> {
     if (options.isApiKeyFromStdin()) {
       return secret(prompt.readStandardInput());
     }
-    if (noKey || selected.kind() == ProviderKind.OLLAMA || !prompt.interactive()) {
+    if (noKey || selected.kind() == ProviderKind.OLLAMA || !prompt.interactive()
+        || !takesKey(selected)) {
       return null;
     }
     StringBuilder question = new StringBuilder("API-ключ");

@@ -77,6 +77,7 @@ import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
+import dev.localllm.harness.infrastructure.in.cli.handlers.AgentEngineErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.AnswerErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ExportErrorHandler;
@@ -136,7 +137,7 @@ final class CliTestContext {
       List.of(new LlmErrorHandler(), new ModelErrorHandler(), new SessionErrorHandler(),
           new ToolErrorHandler(), new AnswerErrorHandler(), new ProviderErrorHandler(),
           new ExportErrorHandler(), new ProjectErrorHandler(), new MemoryErrorHandler(),
-          new SkillErrorHandler(),
+          new SkillErrorHandler(), new AgentEngineErrorHandler(),
           new FallbackErrorHandler()),
       terminal.terminal());
   final HarnessProperties properties =
@@ -145,6 +146,7 @@ final class CliTestContext {
   private final TurnApplicationMapper applicationMapper =
       Mappers.getMapper(TurnApplicationMapper.class);
   private final ContextMeter meter = new ContextMeter(budget, POLICY);
+  private final FakeAgentEnginePort engine = new FakeAgentEnginePort();
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
   final FakeInstructionsPort instructions = new FakeInstructionsPort();
@@ -214,8 +216,9 @@ final class CliTestContext {
             applicationMapper),
         new ListSessionsQueryService(catalog, applicationMapper),
         new PurgeSessionsService(catalog, applicationMapper),
-        new CompactSessionService(compactor, applicationMapper),
-        new GetContextUsageQueryService(conversation, meter, promptBuilder, applicationMapper),
+        new CompactSessionService(compactor, engineTurn(), applicationMapper),
+        new GetContextUsageQueryService(conversation, meter, promptBuilder, engineTurn(),
+            applicationMapper),
         new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
         new ExportSessionService(catalog, transcripts, new MarkdownTranscriptAdapter(),
             answerFiles, memoryCatalog, CLOCK, applicationMapper),
@@ -227,6 +230,7 @@ final class CliTestContext {
         new SwitchModelService(models, providers, applicationMapper),
         new StopModelService(runningModels, applicationMapper),
         new ToggleThinkingService(models, providers, applicationMapper),
+        new ListProvidersQueryService(providers, applicationMapper),
         modelListPrinter(), mapper, terminal.terminal());
   }
 
@@ -251,13 +255,24 @@ final class CliTestContext {
         terminal.terminal());
   }
 
+  /**
+   * Engine path of the turns: a provider of this run that drives the agent loop, such as
+   * {@link FakeProviderCatalogPort#CLAUDE_CODE}, runs its turns in {@link #engine()}.
+   */
+  AgentEngineTurn engineTurn() {
+    return new AgentEngineTurn(providers, engine, conversation, registrar, tools, output,
+        promptBuilder, cancellation, applicationMapper);
+  }
+
+  FakeAgentEnginePort engine() {
+    return engine;
+  }
+
   TurnExecutor turnExecutor() {
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog());
-    AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
-        new FakeAgentEnginePort(),
-        conversation, registrar, tools, output, promptBuilder, cancellation, applicationMapper);
+    AgentEngineTurn engineTurn = engineTurn();
     AgentLoopService agent =
         new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);
     return new TurnExecutor(

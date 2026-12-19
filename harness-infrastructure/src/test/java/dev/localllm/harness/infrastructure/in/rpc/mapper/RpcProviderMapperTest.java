@@ -17,6 +17,13 @@ import dev.localllm.harness.application.dto.result.ProviderModelResult;
 import dev.localllm.harness.application.dto.result.ProviderOverridesResult;
 import dev.localllm.harness.application.exception.InvalidProviderDefinitionException;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOptionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOptionChoiceDto;
+import dev.localllm.harness.application.model.ProviderOptionType;
+import dev.localllm.harness.application.dto.result.ProviderPresetResult;
+import dev.localllm.harness.application.dto.result.ProviderOptionResult;
+import dev.localllm.harness.application.dto.result.ProviderOptionChoiceResult;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderModel;
 import dev.localllm.harness.application.model.ProviderSource;
@@ -36,7 +43,7 @@ class RpcProviderMapperTest {
     ProviderDraftDto draft = new ProviderDraftDto("Work", "deepseek", "Work DeepSeek",
         "https://api.deepseek.com", "deepseek-flash",
         List.of(new ProviderModelDto("deepseek-flash", 1_048_576, true)),
-        Map.of("X-Team", "core"), 65_536, " sk-1234 ");
+        Map.of("X-Team", "core"), 65_536, null, " sk-1234 ");
 
     // Act
     SaveProviderCommand command = mapper.toSaveCommand("Create", draft);
@@ -55,10 +62,46 @@ class RpcProviderMapperTest {
   }
 
   @Test
+  void toDraft_KindOptions_PassesThemOrKeepsTheStoredOnesWhenLeftOut() {
+    // Arrange
+    ProviderDraftDto withOptions = new ProviderDraftDto("claude-code", "claude-code", null, null,
+        null, null, null, null, Map.of("auth", "api-key", "effort", "high"), null);
+    ProviderDraftDto without = new ProviderDraftDto("claude-code", "claude-code", null, null,
+        null, null, null, null, null, null);
+
+    // Act
+    ProviderDraft given = mapper.toDraft(withOptions);
+    ProviderDraft kept = mapper.toDraft(without);
+
+    // Assert
+    assertThat(given.options()).containsOnly(Map.entry("auth", "api-key"),
+        Map.entry("effort", "high"));
+    assertThat(kept.options()).isNull();
+  }
+
+  @Test
+  void toPresetDto_PresetWithOptions_SendsTheirTypesChoicesAndDefaults() {
+    // Arrange
+    ProviderPresetResult preset = new ProviderPresetResult("claude-code", "Claude Code",
+        ProviderKind.CLAUDE_CODE, URI.create("https://api.anthropic.com"), "opus", false, null,
+        List.of(), List.of(new ProviderOptionResult("auth", ProviderOptionType.CHOICE,
+            List.of(new ProviderOptionChoiceResult("subscription", false),
+                new ProviderOptionChoiceResult("api-key", true)), "subscription")));
+
+    // Act
+    ProviderPresetDto dto = mapper.toPresetDto(preset);
+
+    // Assert
+    assertThat(dto.options()).containsExactly(new ProviderOptionDto("auth", "choice",
+        List.of(new ProviderOptionChoiceDto("subscription", false),
+            new ProviderOptionChoiceDto("api-key", true)), "subscription"));
+  }
+
+  @Test
   void toDraft_EmptyValues_FollowThePresetAndKeepTheStoredKey() {
     // Arrange
     ProviderDraftDto draft =
-        new ProviderDraftDto("work", "deepseek", null, " ", "", null, null, null, "");
+        new ProviderDraftDto("work", "deepseek", null, " ", "", null, null, null, null, "");
 
     // Act
     ProviderDraft converted = mapper.toDraft(draft);
@@ -75,11 +118,11 @@ class RpcProviderMapperTest {
   void toSaveCommand_InvalidModeIdOrMissingPreset_AreInvalidParams() {
     // Arrange
     ProviderDraftDto valid = new ProviderDraftDto("work", "deepseek", null, null, null, null,
-        null, null, null);
-    ProviderDraftDto badId = new ProviderDraftDto("bad id!", "deepseek", null, null, null,
         null, null, null, null);
+    ProviderDraftDto badId = new ProviderDraftDto("bad id!", "deepseek", null, null, null,
+        null, null, null, null, null);
     ProviderDraftDto noPreset = new ProviderDraftDto("work", null, null, null, null, null,
-        null, null, null);
+        null, null, null, null);
 
     // Act & Assert
     assertThatThrownBy(() -> mapper.toSaveCommand("replace", valid))
@@ -96,7 +139,7 @@ class RpcProviderMapperTest {
   void toDraft_AddressThatIsNotAUri_IsAnInvalidAddress() {
     // Arrange
     ProviderDraftDto draft = new ProviderDraftDto("work", "deepseek", null, "http://bad host",
-        null, null, null, null, null);
+        null, null, null, null, null, null);
 
     // Act & Assert
     assertThatThrownBy(() -> mapper.toDraft(draft))
@@ -109,7 +152,7 @@ class RpcProviderMapperTest {
   void toString_DraftWithKey_MasksTheKey() {
     // Arrange
     ProviderDraftDto draft = new ProviderDraftDto("work", "deepseek", null, null, null, null,
-        null, null, "sk-secret");
+        null, null, null, "sk-secret");
 
     // Act
     String text = draft.toString();

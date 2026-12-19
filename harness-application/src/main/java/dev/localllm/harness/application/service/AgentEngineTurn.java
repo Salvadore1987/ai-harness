@@ -1,6 +1,8 @@
 package dev.localllm.harness.application.service;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
@@ -11,11 +13,15 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
+import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSpec;
@@ -37,6 +43,9 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * never compacted here: the engine compacts its own.
  */
 public class AgentEngineTurn {
+
+  /** Command of the engine that compacts its history. */
+  static final String COMPACT_COMMAND = "/compact";
 
   private final ProviderCatalogPort providerCatalogPort;
   private final AgentEnginePort agentEnginePort;
@@ -129,13 +138,48 @@ public class AgentEngineTurn {
     return result;
   }
 
+  /**
+   * Compacts the history the engine keeps for a session, as {@code /compact} of Claude Code.
+   *
+   * @param sessionId the session
+   * @param workingDirectory directory of the session, where the engine keeps its history
+   * @param provider provider of the session, one that drives the agent loop
+   * @param model model of the session
+   * @return outcome with the tokens before and after, as the engine counts them
+   */
+  public CompactionOutcome compact(SessionId sessionId, Path workingDirectory,
+      ProviderId provider, String model) {
+    return agentEnginePort.compact(new AgentEngineRequest(sessionId, workingDirectory, provider,
+        model, PromptMode.CHAT, false, "", COMPACT_COMMAND, engineState(sessionId, provider)));
+  }
+
+  /**
+   * Tells how full the context of a session is, as the engine of its provider reported it.
+   *
+   * @param sessionId the session
+   * @param provider provider of the session
+   * @return what the engine reported with the last turn of this provider; empty for a provider
+   *     without an engine or before the first turn since the start
+   */
+  public Optional<EngineUsage> usage(SessionId sessionId, ProviderId provider) {
+    if (!drives(provider)) {
+      return Optional.empty();
+    }
+    return agentEnginePort.usage(sessionId)
+        .filter(usage -> usage.provider().equals(provider));
+  }
+
   /** State of the engine stored with the last answer of the same provider in the session. */
   private @Nullable ProviderState engineState(ToolTurn turn) {
-    List<ChatMessage> history = conversationPort.history(turn.sessionId());
+    return engineState(turn.sessionId(), turn.provider());
+  }
+
+  private @Nullable ProviderState engineState(SessionId sessionId, ProviderId provider) {
+    List<ChatMessage> history = conversationPort.history(sessionId);
     for (ChatMessage message : history.reversed()) {
       ProviderState state = message.providerState();
       if (message.role() == Role.ASSISTANT && state != null
-          && state.provider().equals(turn.provider())) {
+          && state.provider().equals(provider)) {
         return state;
       }
     }

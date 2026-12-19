@@ -7,10 +7,13 @@ import java.util.Map;
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
 import dev.localllm.harness.application.dto.result.ProviderModelResult;
 import dev.localllm.harness.application.dto.result.ProviderOverridesResult;
+import dev.localllm.harness.application.dto.result.ProviderOptionChoiceResult;
+import dev.localllm.harness.application.dto.result.ProviderOptionResult;
 import dev.localllm.harness.application.dto.result.ProviderPresetResult;
 import dev.localllm.harness.application.dto.result.ProviderSummaryResult;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.model.ProviderOptionType;
 import dev.localllm.harness.application.model.ProviderSource;
 
 /**
@@ -31,8 +34,18 @@ final class ProviderCliFixtures {
   static final ProviderPresetResult CUSTOM_PRESET = new ProviderPresetResult("openai-compatible",
       "Свой OpenAI-совместимый", ProviderKind.OPENAI_COMPATIBLE, null, null, false, null,
       List.of(), List.of());
+  static final ProviderPresetResult CLAUDE_CODE_PRESET = new ProviderPresetResult("claude-code",
+      "Claude Code", ProviderKind.CLAUDE_CODE, URI.create("https://api.anthropic.com"), "opus",
+      false, null, List.of(), List.of(
+          new ProviderOptionResult("executable", ProviderOptionType.TEXT, List.of(), null),
+          new ProviderOptionResult("auth", ProviderOptionType.CHOICE, List.of(
+              new ProviderOptionChoiceResult("subscription", false),
+              new ProviderOptionChoiceResult("api-key", true)), "subscription"),
+          new ProviderOptionResult("effort", ProviderOptionType.CHOICE, List.of(
+              new ProviderOptionChoiceResult("low", false),
+              new ProviderOptionChoiceResult("high", false)), null)));
   static final List<ProviderPresetResult> PRESETS =
-      List.of(OLLAMA_PRESET, DEEPSEEK_PRESET, CUSTOM_PRESET);
+      List.of(OLLAMA_PRESET, DEEPSEEK_PRESET, CUSTOM_PRESET, CLAUDE_CODE_PRESET);
 
   private ProviderCliFixtures() {
   }

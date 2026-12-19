@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -31,6 +32,8 @@ import dev.localllm.harness.application.exception.AgentEngineUnavailableExceptio
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderState;
@@ -45,6 +48,7 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 @DisabledOnOs(OS.WINDOWS)
 class ClaudeCodeEngineTest {
@@ -309,6 +313,78 @@ class ClaudeCodeEngineTest {
   private AgentEngineRequest request(String text, @Nullable ProviderState state) {
     return new AgentEngineRequest(sessionId, directory, PROVIDER, "haiku", PromptMode.AGENT,
         true, "System prompt", text, state);
+  }
+
+  @Test
+  void usage_AfterATurn_ReportsTheModelWindowAndCost() {
+    // Arrange
+    claude.then(startupOk()).then(ClaudeCodeFixtures.segments("multi-turn-tools"));
+    ChatCompletion first = engine.runTurn(request("Echo alpha", null), GATEWAY, output);
+    engine.runTurn(request("Call fail", first.providerState()), GATEWAY, output);
+
+    // Act
+    Optional<EngineUsage> usage = engine.usage(sessionId);
+
+    // Assert
+    assertThat(usage).hasValueSatisfying(reported -> {
+      assertThat(reported.provider()).isEqualTo(PROVIDER);
+      assertThat(reported.model()).isEqualTo("claude-haiku-5-5");
+      assertThat(reported.contextWindow()).isEqualTo(1_000_000);
+      assertThat(reported.maxOutputTokens()).isEqualTo(128_000);
+      assertThat(reported.usedTokens()).isPositive();
+      assertThat(reported.totalCostUsd()).isCloseTo(0.00020357 + 0.0002867, within(1e-9));
+    });
+    assertThat(engine.usage(SessionId.newId())).isEmpty();
+  }
+
+  @Test
+  void compact_RunningSession_SendsCompactAndReportsTheTokens() {
+    // Arrange
+    claude.then(startupOk()).then(ClaudeCodeFixtures.segments("multi-turn-tools").getFirst())
+        .then(ClaudeCodeFixtures.segments("resume-compact").get(1));
+    ChatCompletion first = engine.runTurn(request("Echo alpha", null), GATEWAY, output);
+
+    // Act
+    CompactionOutcome outcome = engine.compact(compactRequest(first.providerState()));
+
+    // Assert
+    assertThat(outcome).isEqualTo(new CompactionOutcome(true, true, 2640, 1177));
+    assertThat(claude.starts()).hasSize(1);
+    assertThat(claude.stdin().getLast()).contains("\"content\":\"/compact\"");
+    assertThat(engine.usage(sessionId)).hasValueSatisfying(
+        usage -> assertThat(usage.usedTokens()).isEqualTo(1177));
+  }
+
+  @Test
+  void compact_StoredSessionWithoutProcess_ResumesItWithoutTools() {
+    // Arrange
+    claude.then(ClaudeCodeFixtures.segments("resume-compact").get(1));
+    ProviderState stored = new ProviderState(PROVIDER, "74ac1210-e76e-4692-8c6e-271f985eb72d");
+
+    // Act
+    CompactionOutcome outcome = engine.compact(compactRequest(stored));
+
+    // Assert
+    assertThat(outcome.compacted()).isTrue();
+    assertThat(claude.starts().getFirst())
+        .containsSubsequence("--resume", "74ac1210-e76e-4692-8c6e-271f985eb72d")
+        .doesNotContain("--mcp-config");
+    assertThat(servers.servers()).isEmpty();
+  }
+
+  @Test
+  void compact_SessionClaudeCodeDoesNotKnow_CompactsNothingAndStartsNothing() {
+    // Act
+    CompactionOutcome outcome = engine.compact(compactRequest(null));
+
+    // Assert
+    assertThat(outcome.compacted()).isFalse();
+    assertThat(claude.starts()).isEmpty();
+  }
+
+  private AgentEngineRequest compactRequest(@Nullable ProviderState state) {
+    return new AgentEngineRequest(sessionId, directory, PROVIDER, "haiku", PromptMode.CHAT,
+        false, "", "/compact", state);
   }
 
   private AgentEngineRequest chatRequest(String text) {
