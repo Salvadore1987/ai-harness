@@ -21,6 +21,7 @@ import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.exception.ActiveSessionDeletionException;
 import dev.localllm.harness.application.exception.ProviderUnavailableException;
 import dev.localllm.harness.application.exception.SessionNotFoundException;
+import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -294,18 +295,21 @@ class SessionServicesTest {
   }
 
   @Test
-  void cancelTurn_Always_CancelsActiveStreamAndRequestsLoopStop() {
+  void cancelTurn_Always_CancelsActiveStreamEngineTurnAndRequestsLoopStop() {
     // Arrange
     FakeChatModelPort chatModel = new FakeChatModelPort();
     TurnCancellation cancellation = new TurnCancellation();
-    CancelTurnService service = new CancelTurnService(chatModel, cancellation);
+    FakeAgentEnginePort engine = new FakeAgentEnginePort();
+    CancelTurnService service = new CancelTurnService(chatModel, cancellation, engine);
+    SessionId session = SessionId.newId();
 
     // Act
-    service.execute(new CancelTurnCommand(SessionId.newId()));
+    service.execute(new CancelTurnCommand(session));
 
     // Assert
     assertThat(chatModel.cancelCount()).isEqualTo(1);
     assertThat(cancellation.isRequested()).isTrue();
+    assertThat(engine.cancelled()).containsExactly(session);
   }
 
   private SessionInfo register(Path cwd, String title, String createdAt) {

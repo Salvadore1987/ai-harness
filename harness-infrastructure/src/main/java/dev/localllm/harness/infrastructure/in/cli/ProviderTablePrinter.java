@@ -63,6 +63,7 @@ public class ProviderTablePrinter {
       case OLLAMA -> "ollama";
       case ANTHROPIC -> "anthropic";
       case OPENAI_COMPATIBLE -> "openai";
+      case CLAUDE_CODE -> "claude-code";
     };
   }
 

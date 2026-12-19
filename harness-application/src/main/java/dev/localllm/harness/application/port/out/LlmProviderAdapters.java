@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.ProviderCapabilities;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ModelInfo;
@@ -57,6 +58,26 @@ public interface LlmProviderAdapters extends AutoCloseable {
    * @return model name
    */
   String defaultModel();
+
+  /**
+   * How the harness runs the turns of this provider.
+   *
+   * @return capabilities; {@link ProviderCapabilities#AGENT_ENGINE} only together with an
+   *     {@link #agentEngine()}
+   */
+  default ProviderCapabilities capabilities() {
+    return ProviderCapabilities.STANDARD;
+  }
+
+  /**
+   * Engine that runs whole turns of this provider, for a provider that drives the agent loop
+   * itself.
+   *
+   * @return the engine; empty if the harness runs the turns itself
+   */
+  default Optional<AgentEnginePort> agentEngine() {
+    return Optional.empty();
+  }
 
   /**
    * Generates the next assistant message, as {@link ChatModelPort#stream}.

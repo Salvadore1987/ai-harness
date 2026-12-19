@@ -39,6 +39,8 @@ public class ModelErrorHandler implements CliExceptionHandler {
             "Модель " + model + " не найдена в Claude API. Доступные модели: /list";
         case OPENAI_COMPATIBLE -> "Модель " + model + " не найдена у провайдера "
             + notFound.getProvider() + ". Доступные модели: /list";
+        case CLAUDE_CODE ->
+            "Модель " + model + " не найдена в Claude Code. Доступные модели: /list";
       };
     }
     if (error instanceof ModelNotRunningException notRunning) {

@@ -29,6 +29,9 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * <p>While the memory is on and the model can call tools, the turn runs through
  * {@link ToolLoop} with the context tools only ({@code memory_save}, {@code memory_forget}): the
  * chat still never touches files or commands.
+ *
+ * <p>A provider that drives the agent loop itself gets the chat turn through
+ * {@link AgentEngineTurn}, without tools.
  */
 public class SendMessageService implements SendMessageUseCase {
 
@@ -39,6 +42,7 @@ public class SendMessageService implements SendMessageUseCase {
   private final ConversationCompactor compactor;
   private final SystemPromptBuilder systemPromptBuilder;
   private final ToolLoop toolLoop;
+  private final AgentEngineTurn engineTurn;
   private final TurnTools turnTools;
   private final TurnApplicationMapper mapper;
 
@@ -52,6 +56,7 @@ public class SendMessageService implements SendMessageUseCase {
    * @param compactor compacts the history when it gets too long
    * @param systemPromptBuilder puts the rules of the {@code INIT.md} files in front of the history
    * @param toolLoop runs the turn when the model gets the context tools
+   * @param engineTurn runs the turn of a provider that drives the agent loop itself
    * @param turnTools selects the context tools
    * @param mapper converts outcomes into results
    */
@@ -63,6 +68,7 @@ public class SendMessageService implements SendMessageUseCase {
       ConversationCompactor compactor,
       SystemPromptBuilder systemPromptBuilder,
       ToolLoop toolLoop,
+      AgentEngineTurn engineTurn,
       TurnTools turnTools,
       TurnApplicationMapper mapper) {
     this.conversationPort = conversationPort;
@@ -72,12 +78,16 @@ public class SendMessageService implements SendMessageUseCase {
     this.compactor = compactor;
     this.systemPromptBuilder = systemPromptBuilder;
     this.toolLoop = toolLoop;
+    this.engineTurn = engineTurn;
     this.turnTools = turnTools;
     this.mapper = mapper;
   }
 
   @Override
   public TurnResult execute(SendMessageCommand command) {
+    if (engineTurn.drives(command.provider())) {
+      return engineTurn.run(mapper.toToolTurn(command, PromptMode.CHAT), List.of());
+    }
     List<ToolSpec> tools = turnTools.select(PromptMode.CHAT, command.workingDirectory(),
         command.memoryEnabled(), command.toolsSupported());
     if (!tools.isEmpty()) {

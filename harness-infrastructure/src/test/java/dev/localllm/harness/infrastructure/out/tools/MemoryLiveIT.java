@@ -14,7 +14,9 @@ import dev.localllm.harness.adapter.ollama.fixture.OllamaTestProperties;
 import dev.localllm.harness.adapter.ollama.fixture.OllamaTestSupport;
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
+import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
@@ -34,6 +36,7 @@ import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.service.AddMemoryService;
+import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.DeleteMemoryService;
@@ -118,8 +121,11 @@ class MemoryLiveIT {
         new PromptPolicy(8000, 4000, 4000));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         prompt, new TurnCancellation(), new AgentPolicy(5, 2), mapper);
+    AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
+        new FakeAgentEnginePort(), conversation, registrar, tools, output, prompt,
+        new TurnCancellation(), mapper);
     return new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
-        loop, new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
+        loop, engineTurn, new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
   }
 
   private SendMessageCommand command(String text) {

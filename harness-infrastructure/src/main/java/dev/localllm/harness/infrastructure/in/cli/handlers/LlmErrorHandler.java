@@ -29,6 +29,7 @@ public class LlmErrorHandler implements CliExceptionHandler {
             + ". Проверьте сеть и ANTHROPIC_BASE_URL";
         case OPENAI_COMPATIBLE -> "Провайдер " + unavailable.getProvider() + " недоступен на "
             + unavailable.getBaseUrl() + ". Проверьте сеть и адрес провайдера";
+        case CLAUDE_CODE -> "Claude Code (" + unavailable.getProvider() + ") недоступен";
       };
     }
     LlmResponseException response = (LlmResponseException) error;
@@ -46,6 +47,7 @@ public class LlmErrorHandler implements CliExceptionHandler {
       case OLLAMA -> "Ollama";
       case ANTHROPIC -> "Claude API";
       case OPENAI_COMPATIBLE -> "провайдера " + response.getProvider();
+      case CLAUDE_CODE -> "Claude Code";
     };
   }
 }

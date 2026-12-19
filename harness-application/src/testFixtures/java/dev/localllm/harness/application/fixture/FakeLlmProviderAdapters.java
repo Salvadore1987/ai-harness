@@ -9,9 +9,11 @@ import org.jspecify.annotations.Nullable;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.ProviderCapabilities;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.LlmProviderAdapters;
 
 /**
@@ -28,6 +30,7 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   private final int contextLength;
   private @Nullable ProviderKind kind;
   private @Nullable RuntimeException listFailure;
+  private @Nullable FakeAgentEnginePort agentEngine;
   private int closeCount;
 
   /**
@@ -56,6 +59,17 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
    */
   public FakeLlmProviderAdapters ofKind(ProviderKind ownKind) {
     this.kind = ownKind;
+    return this;
+  }
+
+  /**
+   * Makes the provider drive the agent loop with the given engine.
+   *
+   * @param engine engine of the provider
+   * @return this fake
+   */
+  public FakeLlmProviderAdapters withAgentEngine(FakeAgentEnginePort engine) {
+    this.agentEngine = engine;
     return this;
   }
 
@@ -149,6 +163,16 @@ public final class FakeLlmProviderAdapters implements LlmProviderAdapters {
   @Override
   public int contextLength(String model) {
     return contextLength;
+  }
+
+  @Override
+  public ProviderCapabilities capabilities() {
+    return agentEngine == null ? ProviderCapabilities.STANDARD : ProviderCapabilities.AGENT_ENGINE;
+  }
+
+  @Override
+  public Optional<AgentEnginePort> agentEngine() {
+    return Optional.ofNullable(agentEngine);
   }
 
   @Override

@@ -16,6 +16,7 @@ import org.mapstruct.factory.Mappers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
@@ -38,6 +39,7 @@ import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.service.AddMemoryService;
+import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
@@ -197,8 +199,12 @@ final class RpcTestContext {
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
   private final TurnTools turnTools = new TurnTools(tools, skills.catalog());
+  private final AgentEngineTurn engineTurn = new AgentEngineTurn(
+      new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
+      conversation, registrar, tools, turnOutput, promptBuilder, cancellation,
+      applicationMapper);
   private final AgentLoopService agent =
-      new AgentLoopService(toolLoop, turnTools, applicationMapper);
+      new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);
   private final LocateProjectRulesQueryService locateRules =
       new LocateProjectRulesQueryService(instructions);
   private final InitProjectService initProject =
@@ -227,10 +233,10 @@ final class RpcTestContext {
     if (current == null) {
       current = new RpcTurns(connection,
           new SendMessageService(conversation, registrar, chatModel, turnOutput, compactor,
-              promptBuilder, toolLoop, turnTools, applicationMapper),
+              promptBuilder, toolLoop, engineTurn, turnTools, applicationMapper),
           agent, initProject,
           new ExpandSkillQueryService(skills.catalog(), applicationMapper),
-          new CancelTurnService(chatModel, cancellation),
+          new CancelTurnService(chatModel, cancellation, new FakeAgentEnginePort()),
           new FileMentionExpander(), turnOutput, notifier, notificationMapper, errorReporter,
           mapper);
       turns = current;

@@ -37,6 +37,7 @@ public class RpcModelErrorHandler implements RpcExceptionHandler {
         case ANTHROPIC -> "Модель " + model + " не найдена в Claude API";
         case OPENAI_COMPATIBLE ->
             "Модель " + model + " не найдена у провайдера " + notFound.getProvider();
+        case CLAUDE_CODE -> "Модель " + model + " не найдена в Claude Code";
       };
     }
     if (error instanceof ModelNotRunningException notRunning) {

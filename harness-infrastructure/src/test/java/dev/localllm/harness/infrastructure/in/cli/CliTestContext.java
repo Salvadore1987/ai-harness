@@ -11,6 +11,7 @@ import org.mapstruct.factory.Mappers;
 import picocli.CommandLine;
 
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
+import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
@@ -35,6 +36,7 @@ import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.service.AddMemoryService;
+import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
@@ -253,15 +255,19 @@ final class CliTestContext {
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog());
-    AgentLoopService agent = new AgentLoopService(toolLoop, turnTools, applicationMapper);
+    AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
+        new FakeAgentEnginePort(),
+        conversation, registrar, tools, output, promptBuilder, cancellation, applicationMapper);
+    AgentLoopService agent =
+        new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);
     return new TurnExecutor(
         new SendMessageService(conversation, registrar, chatModel, output, compactor,
-            promptBuilder, toolLoop, turnTools, applicationMapper),
+            promptBuilder, toolLoop, engineTurn, turnTools, applicationMapper),
         agent,
         new InitProjectService(instructions, new LocateProjectRulesQueryService(instructions),
             agent, applicationMapper),
         new ExpandSkillQueryService(skills.catalog(), applicationMapper),
-        new CancelTurnService(chatModel, cancellation),
+        new CancelTurnService(chatModel, cancellation, new FakeAgentEnginePort()),
         mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }
 

@@ -103,13 +103,28 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    thinking — через `showThinkingSummaries`. MCP-сервер — MCP Java SDK на
    `com.sun.net.httpserver`: образ +0,5 МБ, старт не изменился; Tomcat — +12,8 МБ к нему и
    не работает в native без своих метаданных.
-3. **Ядро: движок агента.** `ProviderKind.CLAUDE_CODE`; `ProviderCapabilities.drivesAgentLoop`;
+3. ✅ **Ядро: движок агента.** `ProviderKind.CLAUDE_CODE`; `ProviderCapabilities.drivesAgentLoop`;
    порт `AgentEnginePort` (`runTurn(AgentEngineRequest, ToolGateway, TurnOutputPort)` →
    `TurnResult`, `cancel`, `close(sessionId)`); `ToolGateway` — узкий интерфейс над
    `ToolExecutorPort`, который также отправляет `onToolCall`/`onToolResult` в ленту.
    `AgentLoopService` и `SendMessageService` при `drivesAgentLoop` отдают ход движку, иначе
    работают как сейчас. `ProviderState` хранит `session_id` движка. Исключения
    `AgentEngineUnavailableException`, `AgentEngineFailedException`. Unit-тесты на фейке движка.
+   *Итог:* `LlmProviderAdapters` получил `capabilities()` и `agentEngine()` (по умолчанию —
+   обычный провайдер без движка), `ProviderInfo` — поле `capabilities`. `runTurn` возвращает
+   `ChatCompletion` (текст, статус, usage, `ProviderState` движка): имя `TurnResult` занято
+   DTO результата хода. Путь движка — `AgentEngineTurn`: системный промпт
+   `SystemPromptBuilder`, состояние движка из последнего ответа того же провайдера в истории,
+   `TurnToolGateway` (неизвестный инструмент и вызов после отмены — ошибка без исполнения);
+   история harness хранит сообщение пользователя, каждый вызов с результатом и ответ с
+   `ProviderState`; сообщение пользователя пишется при первом вызове или в конце хода, так
+   что ход, упавший до начала, историю не меняет; автокомпакции нет — сжимает движок. Чат
+   уходит в движок без инструментов. `CancelTurnService` вызывает `AgentEnginePort.cancel`.
+   В инфраструктуре — `RoutingAgentEngineAdapter` (ход — движку провайдера, отмена — движку
+   идущего хода сессии, `close` — всем движкам), коды ошибок `500005`/`500006`, ветки
+   `CLAUDE_CODE` в сообщениях об ошибках CLI и RPC. `effort` в запрос не входит — берётся из
+   настроек экземпляра (шаг 6); вызовы `close(sessionId)` из жизненного цикла сессии —
+   вместе с процессом (шаги 5, 7).
 4. **MCP-сервер harness.** `infrastructure/out/mcpserver/HarnessMcpServer`: Streamable HTTP на
    `127.0.0.1:0`, проверка Bearer-токена, список инструментов из `ToolExecutorPort.available()`
    (имена и JSON Schema через MapStruct из `ToolSpec`), вызов → `ToolGateway` в контексте

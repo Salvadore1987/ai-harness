@@ -48,19 +48,20 @@ harness.
 
 ```text
 AgentEnginePort
-  TurnResult runTurn(AgentEngineRequest request, ToolGateway tools, TurnOutputPort output)
+  ChatCompletion runTurn(AgentEngineRequest request, ToolGateway tools, TurnOutputPort output)
   void cancel(SessionId sessionId)
   void close(SessionId sessionId)
 ```
 
-- `AgentEngineRequest` — сессия, рабочий каталог, модель, effort, режим (агент или чат),
+- `AgentEngineRequest` — сессия, рабочий каталог, модель, режим (агент или чат),
   системный промпт `SystemPromptBuilder`, сообщение пользователя, `ProviderState` движка;
 - `ToolGateway` — узкий интерфейс над `ToolExecutorPort`: список инструментов и вызов в
   контексте сессии и рабочего каталога хода. Каждый вызов он же отправляет в ленту
   (`onToolCall`/`onToolResult`), поэтому CLI и desktop показывают инструменты как у других
   провайдеров;
-- `TurnResult` — текст ответа, usage, `ProviderState` движка (`session_id` Claude Code),
-  причина завершения.
+- результат — `ChatCompletion`: текст ответа, usage, `ProviderState` движка (`session_id`
+  Claude Code), причина завершения (имя `TurnResult` занято DTO результата хода);
+- `effort` в запрос не входит: это настройка экземпляра провайдера, движок читает её сам.
 
 `AgentLoopService` и `SendMessageService` выбирают путь по `drivesAgentLoop`; путь остальных
 провайдеров не меняется. Ошибки — `AgentEngineUnavailableException` (нет `claude`, не вошёл,
