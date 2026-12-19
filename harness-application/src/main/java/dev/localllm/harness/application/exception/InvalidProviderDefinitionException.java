@@ -63,6 +63,8 @@ public class InvalidProviderDefinitionException extends HarnessException {
     HEADERS,
     /** The fallback context window is not positive. */
     CONTEXT_LENGTH,
+    /** The preset has no option of this name, or the option does not take the value. */
+    OPTIONS,
     /** The provider needs an API key and none is given or stored. */
     KEY_REQUIRED
   }

@@ -22,13 +22,15 @@ final class ProviderCliFixtures {
   static final ProviderId WORK = ProviderId.of("work-deepseek");
 
   static final ProviderPresetResult OLLAMA_PRESET = new ProviderPresetResult("ollama", "Ollama",
-      ProviderKind.OLLAMA, URI.create("http://localhost:11434"), null, false, null, List.of());
+      ProviderKind.OLLAMA, URI.create("http://localhost:11434"), null, false, null, List.of(),
+      List.of());
   static final ProviderPresetResult DEEPSEEK_PRESET = new ProviderPresetResult("deepseek",
       "DeepSeek", ProviderKind.OPENAI_COMPATIBLE, URI.create("https://api.deepseek.com"),
-      "deepseek-v4-pro", true, URI.create("https://platform.deepseek.com/api_keys"), List.of());
+      "deepseek-v4-pro", true, URI.create("https://platform.deepseek.com/api_keys"), List.of(),
+      List.of());
   static final ProviderPresetResult CUSTOM_PRESET = new ProviderPresetResult("openai-compatible",
       "Свой OpenAI-совместимый", ProviderKind.OPENAI_COMPATIBLE, null, null, false, null,
-      List.of());
+      List.of(), List.of());
   static final List<ProviderPresetResult> PRESETS =
       List.of(OLLAMA_PRESET, DEEPSEEK_PRESET, CUSTOM_PRESET);
 
@@ -38,7 +40,7 @@ final class ProviderCliFixtures {
   static ProviderDefinitionResult ollama() {
     return new ProviderDefinitionResult(OLLAMA, "Ollama", ProviderKind.OLLAMA, null,
         URI.create("http://localhost:11434"), "qwen3.5:27b", List.of(), Map.of(), null,
-        ProviderSource.ENVIRONMENT, false, "", null);
+        Map.of(), ProviderSource.ENVIRONMENT, false, "", null);
   }
 
   static ProviderDefinitionResult work() {
@@ -46,9 +48,9 @@ final class ProviderCliFixtures {
         "deepseek", URI.create("https://api.deepseek.com"), "deepseek-v4-pro",
         List.of(new ProviderModelResult("deepseek-v4-pro", 1_048_576, true),
             new ProviderModelResult("own-model", 32_768, false)),
-        Map.of("X-Team", "core"), null, ProviderSource.STORED, true, "1234",
+        Map.of("X-Team", "core"), null, Map.of(), ProviderSource.STORED, true, "1234",
         new ProviderOverridesResult("Work DeepSeek", null, null,
-            List.of(new ProviderModelResult("own-model", 32_768, false))));
+            List.of(new ProviderModelResult("own-model", 32_768, false)), Map.of()));
   }
 
   static List<ProviderSummaryResult> summaries() {

@@ -28,8 +28,10 @@ public interface ProviderConfigurationMapper {
    * Takes the values the user entered for a stored provider; the API key is not part of them.
    *
    * @param draft configuration as entered
-   * @return the settings, not yet checked
+   * @return the settings, not yet checked, without option values: a draft without them keeps
+   *     those of the stored provider, which only the caller knows
    */
+  @Mapping(target = "options", ignore = true)
   ProviderSettings toSettings(ProviderDraft draft);
 
   /**
@@ -51,6 +53,7 @@ public interface ProviderConfigurationMapper {
   @Mapping(target = "models", expression = "java(preset.modelsWith(settings.models()))")
   @Mapping(target = "headers", source = "settings.headers")
   @Mapping(target = "fallbackContextLength", source = "settings.fallbackContextLength")
+  @Mapping(target = "options", expression = "java(preset.optionsWith(settings.options()))")
   @Mapping(target = "source", constant = "STORED")
   @Mapping(target = "settings", source = "settings")
   ProviderDefinition toDefinition(ProviderSettings settings, ProviderPreset preset);
@@ -72,6 +75,7 @@ public interface ProviderConfigurationMapper {
   @Mapping(target = "models", source = "definition.models")
   @Mapping(target = "headers", source = "definition.headers")
   @Mapping(target = "fallbackContextLength", source = "definition.fallbackContextLength")
+  @Mapping(target = "options", source = "definition.options")
   @Mapping(target = "source", source = "definition.source")
   @Mapping(target = "hasKey", source = "hasKey")
   @Mapping(target = "keyHint", source = "keyHint")

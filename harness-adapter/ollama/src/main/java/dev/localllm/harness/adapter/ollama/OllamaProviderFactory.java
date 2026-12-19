@@ -81,14 +81,14 @@ public class OllamaProviderFactory implements LlmProviderFactory {
   @Override
   public List<ProviderPreset> presets() {
     return List.of(new ProviderPreset(PRESET, DISPLAY_NAME, ProviderKind.OLLAMA, LOCAL_SERVER,
-        null, false, null, false, List.of()));
+        null, false, null, false, List.of(), List.of()));
   }
 
   @Override
   public Optional<ProviderDefinition> environmentProvider() {
     return Optional.of(new ProviderDefinition(ProviderId.OLLAMA, DISPLAY_NAME,
         ProviderKind.OLLAMA, null, URI.create(properties.ollamaBaseUrl()), properties.model(),
-        List.of(), Map.of(), null, ProviderSource.ENVIRONMENT, null));
+        List.of(), Map.of(), null, Map.of(), ProviderSource.ENVIRONMENT, null));
   }
 
   @Override

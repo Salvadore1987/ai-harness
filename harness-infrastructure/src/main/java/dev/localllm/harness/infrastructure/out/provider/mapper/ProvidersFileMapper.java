@@ -28,7 +28,7 @@ public interface ProvidersFileMapper {
   StoredProvider toStored(ProviderSettings settings);
 
   /**
-   * Restores a provider from its entry; missing models and headers read as none.
+   * Restores a provider from its entry; missing models, headers and options read as none.
    *
    * @param stored the entry
    * @return the settings
@@ -38,6 +38,7 @@ public interface ProvidersFileMapper {
   @Mapping(target = "provider", source = "id")
   @Mapping(target = "models", source = "models", defaultExpression = "java(List.of())")
   @Mapping(target = "headers", source = "headers", defaultExpression = "java(Map.of())")
+  @Mapping(target = "options", source = "options", defaultExpression = "java(Map.of())")
   ProviderSettings toSettings(StoredProvider stored);
 
   /**

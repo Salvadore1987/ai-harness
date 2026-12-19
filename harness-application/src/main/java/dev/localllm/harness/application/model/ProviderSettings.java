@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
  * @param models own models and own context windows of preset models
  * @param headers additional HTTP headers in their order
  * @param fallbackContextLength context window of an unknown model; {@code null} for the default
+ * @param options own values of the options of the kind, by option name
  */
 public record ProviderSettings(
     ProviderId provider,
@@ -31,7 +32,8 @@ public record ProviderSettings(
     @Nullable String defaultModel,
     List<ProviderModel> models,
     Map<String, String> headers,
-    @Nullable Integer fallbackContextLength) {
+    @Nullable Integer fallbackContextLength,
+    Map<String, String> options) {
 
   /**
    * Checks the required values, trims the names and makes the collections immutable; the headers
@@ -45,6 +47,7 @@ public record ProviderSettings(
    * @param models own models
    * @param headers additional headers
    * @param fallbackContextLength context window of an unknown model
+   * @param options own option values; {@code null} for none
    * @throws NullPointerException if the id or the preset is missing
    */
   public ProviderSettings {
@@ -54,5 +57,7 @@ public record ProviderSettings(
     defaultModel = defaultModel == null ? null : defaultModel.strip();
     models = List.copyOf(models);
     headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+    options = options == null
+        ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(options));
   }
 }

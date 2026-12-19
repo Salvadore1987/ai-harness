@@ -21,6 +21,8 @@ import dev.localllm.harness.application.model.Secret;
  * @param models models with their context windows
  * @param headers additional HTTP headers
  * @param fallbackContextLength context window of an unknown model; {@code null} for the default
+ * @param options values of the options of the kind, by option name; {@code null} to keep those
+ *     of the stored provider
  * @param apiKey API key; {@code null} to keep the stored one
  */
 public record ProviderDraft(
@@ -32,5 +34,6 @@ public record ProviderDraft(
     List<ProviderModel> models,
     Map<String, String> headers,
     @Nullable Integer fallbackContextLength,
+    @Nullable Map<String, String> options,
     @Nullable Secret apiKey) {
 }

@@ -131,7 +131,7 @@ class LlmProviderRegistryTest {
   void reload_RemovedStoredProvider_BringsBackTheEnvironmentOneWithItsKey() {
     // Arrange
     stored.save(new ProviderSettings(ProviderId.ANTHROPIC, "anthropic", "My Claude", null, null,
-        List.of(), Map.of(), null));
+        List.of(), Map.of(), null, Map.of()));
     secrets.put(ProviderId.ANTHROPIC, Secret.of(WORK_KEY));
     LlmProviderRegistry registry = registry(ollamaFactory, claudeFactory);
     FakeLlmProviderAdapters storedOne = created(ProviderId.ANTHROPIC, registry);
@@ -171,7 +171,7 @@ class LlmProviderRegistryTest {
   void withAvailable_ProviderWithoutKey_ThrowsUnavailableOfItsKind() {
     // Arrange
     stored.save(new ProviderSettings(CLAUDE_WORK, "anthropic", null, null, null, List.of(),
-        Map.of(), null));
+        Map.of(), null, Map.of()));
     LlmProviderRegistry registry = registry(ollamaFactory, claudeFactory);
 
     // Act & Assert
@@ -222,7 +222,7 @@ class LlmProviderRegistryTest {
 
   private void storeClaudeWork(String displayName, String key) {
     stored.save(new ProviderSettings(CLAUDE_WORK, "anthropic", displayName, null, null,
-        List.of(), Map.of(), null));
+        List.of(), Map.of(), null, Map.of()));
     secrets.put(CLAUDE_WORK, Secret.of(key));
   }
 

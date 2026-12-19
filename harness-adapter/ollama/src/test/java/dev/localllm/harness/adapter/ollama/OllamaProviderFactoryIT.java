@@ -116,7 +116,7 @@ class OllamaProviderFactoryIT {
     OllamaProviderFactory factory = OllamaTestSupport.factory(ollama.baseUrl());
     ProviderDefinition claude = new ProviderDefinition(ProviderId.ANTHROPIC, "Claude API",
         ProviderKind.ANTHROPIC, null, URI.create("https://api.anthropic.com"), "claude-opus-5-5",
-        List.of(), Map.of(), null, ProviderSource.ENVIRONMENT, null);
+        List.of(), Map.of(), null, Map.of(), ProviderSource.ENVIRONMENT, null);
 
     // Act & Assert
     assertThatThrownBy(() -> factory.create(claude, Optional.empty()))
@@ -128,6 +128,6 @@ class OllamaProviderFactoryIT {
     return OllamaTestSupport.factory("http://localhost:11434").create(new ProviderDefinition(
         GPU_BOX, "GPU box", ProviderKind.OLLAMA, OllamaProviderFactory.PRESET,
         URI.create(baseUrl), "llama3:8b", List.of(new ProviderModel("llama3:8b", 8192, false)),
-        Map.of("X-Team", "research"), null, ProviderSource.STORED, null), key);
+        Map.of("X-Team", "research"), null, Map.of(), ProviderSource.STORED, null), key);
   }
 }

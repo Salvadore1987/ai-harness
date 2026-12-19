@@ -64,7 +64,7 @@ public final class OpenAiPresets {
               reasoning("openai/gpt-oss-20b", 131_072),
               plain("llama-3.3-70b-versatile", 131_072))),
       new OpenAiPreset(new ProviderPreset(CUSTOM, "Свой OpenAI-совместимый",
-          ProviderKind.OPENAI_COMPATIBLE, null, null, false, null, false, List.of()),
+          ProviderKind.OPENAI_COMPATIBLE, null, null, false, null, false, List.of(), List.of()),
           false, true, List.of()));
 
   private OpenAiPresets() {
@@ -96,7 +96,7 @@ public final class OpenAiPresets {
       List<ProviderModel> models) {
     return new OpenAiPreset(new ProviderPreset(id, displayName, ProviderKind.OPENAI_COMPATIBLE,
         URI.create(baseUrl), defaultModel, true, URI.create(keysPage), maxCompletionTokens,
-        models), replaysReasoning, streamUsage, reasoningEfforts);
+        models, List.of()), replaysReasoning, streamUsage, reasoningEfforts);
   }
 
   private static ProviderModel reasoning(String name, @Nullable Integer contextLength) {

@@ -67,7 +67,8 @@ class OpenAiLiveIT {
     model = Objects.requireNonNullElse(System.getenv("HARNESS_OPENAI_MODEL"), "gpt-5-mini");
     ProviderDefinition definition = new ProviderDefinition(PROVIDER, "OpenAI (live)",
         ProviderKind.OPENAI_COMPATIBLE, OpenAiCompatibleFactory.CUSTOM_PRESET,
-        URI.create(baseUrl), model, List.of(), Map.of(), null, ProviderSource.STORED, null);
+        URI.create(baseUrl), model, List.of(), Map.of(), null, Map.of(), ProviderSource.STORED,
+        null);
     provider = OpenAiTestSupport.factory()
         .create(definition, Optional.of(Secret.of(System.getenv("OPENAI_API_KEY"))));
   }

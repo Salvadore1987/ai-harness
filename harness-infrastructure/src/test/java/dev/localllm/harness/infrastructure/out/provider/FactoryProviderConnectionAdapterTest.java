@@ -36,7 +36,7 @@ class FactoryProviderConnectionAdapterTest {
   private static final ProviderDefinition DEFINITION = new ProviderDefinition(CLAUDE_WORK,
       "Claude at work", ProviderKind.ANTHROPIC, "anthropic",
       URI.create("https://api.anthropic.com"), "claude-opus-5-5", List.of(), Map.of(), null,
-      ProviderSource.STORED, null);
+      Map.of(), ProviderSource.STORED, null);
 
   private final FakeLlmProviderFactory factory = new FakeLlmProviderFactory(ProviderKind.ANTHROPIC);
   private final FactoryProviderConnectionAdapter adapter =

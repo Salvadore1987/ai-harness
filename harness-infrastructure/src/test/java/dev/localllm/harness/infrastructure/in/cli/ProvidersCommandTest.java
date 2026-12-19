@@ -363,7 +363,7 @@ class ProvidersCommandTest {
     ProviderDefinitionResult stored = ProviderCliFixtures.work();
     return new ProviderDefinitionResult(command.draft().provider(), stored.displayName(),
         stored.kind(), command.draft().preset(), stored.baseUrl(), stored.defaultModel(),
-        stored.models(), command.draft().headers(), null, stored.source(),
+        stored.models(), command.draft().headers(), null, Map.of(), stored.source(),
         command.draft().apiKey() != null, "1234", stored.overrides());
   }
 

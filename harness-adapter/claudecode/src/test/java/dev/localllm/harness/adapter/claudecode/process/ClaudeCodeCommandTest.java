@@ -96,7 +96,7 @@ class ClaudeCodeCommandTest {
       String effort, Integer maxTurns) {
     ClaudeCodeSettings settings = new ClaudeCodeSettings(CLAUDE, auth,
         auth == ClaudeCodeAuth.API_KEY ? "sk-stored" : null, effort, maxTurns,
-        Duration.ofSeconds(30));
+        Duration.ofSeconds(30), Map.of());
     return new LaunchSpec(settings, "sonnet", mode, Path.of("/work"), "prompt",
         "{\"headers\":{\"Authorization\":\"Bearer secret-token\"}}", "0195-session", resume);
   }

@@ -31,6 +31,7 @@ public class RpcProviderConfigErrorHandler implements RpcExceptionHandler {
       Problem.MODELS, "у модели нет имени, имя повторяется или окно не больше нуля",
       Problem.HEADERS, "неверное имя заголовка или перевод строки в значении",
       Problem.CONTEXT_LENGTH, "запасное окно должно быть больше нуля",
+      Problem.OPTIONS, "у шаблона нет такой настройки или она не принимает это значение",
       Problem.KEY_REQUIRED, "провайдеру нужен API-ключ"));
 
   @Override

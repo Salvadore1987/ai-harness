@@ -2,10 +2,12 @@ package dev.localllm.harness.application.model;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
@@ -23,6 +25,7 @@ import org.jspecify.annotations.Nullable;
  * @param maxCompletionTokens whether the API takes {@code max_completion_tokens} instead of
  *     {@code max_tokens}
  * @param models models of the provider with known context windows
+ * @param options settings only providers of this kind have, such as the path to a program
  */
 public record ProviderPreset(
     String id,
@@ -33,10 +36,11 @@ public record ProviderPreset(
     boolean keyRequired,
     @Nullable URI keysPage,
     boolean maxCompletionTokens,
-    List<ProviderModel> models) {
+    List<ProviderModel> models,
+    List<ProviderOption> options) {
 
   /**
-   * Makes the model list immutable.
+   * Makes the lists immutable.
    *
    * @param id preset id
    * @param displayName name for people
@@ -47,9 +51,53 @@ public record ProviderPreset(
    * @param keysPage page of the API keys
    * @param maxCompletionTokens name of the token limit parameter
    * @param models known models
+   * @param options settings of the kind
    */
   public ProviderPreset {
     models = List.copyOf(models);
+    options = List.copyOf(options);
+  }
+
+  /**
+   * Looks up an option of the preset.
+   *
+   * @param name option name
+   * @return the option; empty if the preset has none of this name
+   */
+  public Optional<ProviderOption> option(String name) {
+    return options.stream().filter(option -> option.name().equals(name)).findFirst();
+  }
+
+  /**
+   * Completes the option values of a provider with the default values of the preset.
+   *
+   * @param own values set for the provider
+   * @return the values in effect, in the order of the options; options without a value are left
+   *     out
+   */
+  public Map<String, String> optionsWith(Map<String, String> own) {
+    Map<String, String> values = new LinkedHashMap<>();
+    for (ProviderOption option : options) {
+      String value = own.getOrDefault(option.name(), option.defaultValue());
+      if (value != null) {
+        values.put(option.name(), value);
+      }
+    }
+    return Collections.unmodifiableMap(values);
+  }
+
+  /**
+   * Whether a provider of this preset needs an API key: the preset requires one, or a chosen
+   * option value does.
+   *
+   * @param values option values in effect
+   * @return {@code true} if a key is required
+   */
+  public boolean keyRequired(Map<String, String> values) {
+    return keyRequired || values.entrySet().stream().anyMatch(entry -> option(entry.getKey())
+        .flatMap(option -> option.choice(entry.getValue()))
+        .map(ProviderOptionChoice::requiresKey)
+        .orElse(false));
   }
 
   /**
@@ -79,6 +127,19 @@ public record ProviderPreset(
         Objects.equals(settings.baseUrl(), baseUrl) ? null : settings.baseUrl(),
         Objects.equals(settings.defaultModel(), defaultModel) ? null : settings.defaultModel(),
         settings.models().stream().filter(model -> !models.contains(model)).toList(),
-        settings.headers(), settings.fallbackContextLength());
+        settings.headers(), settings.fallbackContextLength(), ownOptionsOf(settings.options()));
+  }
+
+  private Map<String, String> ownOptionsOf(Map<String, String> values) {
+    Map<String, String> own = new LinkedHashMap<>();
+    values.forEach((name, value) -> {
+      boolean preset = option(name)
+          .map(option -> value.equals(option.defaultValue()))
+          .orElse(false);
+      if (!preset) {
+        own.put(name, value);
+      }
+    });
+    return own;
   }
 }

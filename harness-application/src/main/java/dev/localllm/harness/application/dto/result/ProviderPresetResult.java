@@ -18,6 +18,7 @@ import dev.localllm.harness.application.model.ProviderKind;
  * @param keyRequired whether an API key is required
  * @param keysPage page where the user creates a key; {@code null} if there is none
  * @param models models with known context windows
+ * @param options settings only providers of this kind have
  */
 public record ProviderPresetResult(
     String id,
@@ -27,5 +28,6 @@ public record ProviderPresetResult(
     @Nullable String defaultModel,
     boolean keyRequired,
     @Nullable URI keysPage,
-    List<ProviderModelResult> models) {
+    List<ProviderModelResult> models,
+    List<ProviderOptionResult> options) {
 }

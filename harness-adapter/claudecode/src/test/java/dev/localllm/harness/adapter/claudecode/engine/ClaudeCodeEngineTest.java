@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -299,7 +300,8 @@ class ClaudeCodeEngineTest {
 
   private ClaudeCodeEngine engine(ClaudeCodeAuth auth) {
     ClaudeCodeSettings settings = new ClaudeCodeSettings(claude.executable(), auth,
-        auth == ClaudeCodeAuth.API_KEY ? "sk-test" : null, null, null, Duration.ofSeconds(2));
+        auth == ClaudeCodeAuth.API_KEY ? "sk-test" : null, null, null, Duration.ofSeconds(2),
+        Map.of());
     return new ClaudeCodeEngine(PROVIDER, settings, servers, new StreamJsonReader(),
         new StreamJsonWriter(), Mappers.getMapper(ClaudeCodeMapper.class));
   }

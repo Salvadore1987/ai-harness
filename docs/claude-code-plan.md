@@ -182,11 +182,42 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    молчание сервера `harness`, выход при старте и посреди хода, ошибка API, чат, отмена,
    перезапуск при смене модели, закрытие сессии.
 
-6. **Фабрика и настройки экземпляра.** `ClaudeCodeFactory` для реестра из
+6. ✅ **Фабрика и настройки экземпляра.** `ClaudeCodeFactory` для реестра из
    custom-providers-plan: определение экземпляра — путь к `claude`, `auth`
    (`subscription`/`api-key`), модель по умолчанию, `effort`, `maxTurns`, окна моделей.
    Доступность: `claude --version` выполняется, для `api-key` ключ есть в хранилище. Каталог
    моделей из таблицы решений. Шаблон «Claude Code» в каталоге шаблонов.
+   *Итог и отличия от плана:* у определения провайдера не было места для настроек одного вида,
+   поэтому в ядре появились **опции вида**: шаблон объявляет `ProviderOption` (имя, тип
+   `TEXT`/`CHOICE`/`POSITIVE_INTEGER`, варианты `ProviderOptionChoice`, значение по умолчанию),
+   а `ProviderSettings`, `ProviderDefinition`, `ProviderDraft` и результаты use case'ов несут
+   `options` (имя → значение). Ядро проверяет значения (`Problem.OPTIONS`, `200007`: нет такой
+   опции, значение не подходит), хранит только отличные от шаблона, дополняет их значениями по
+   умолчанию; вариант с `requiresKey` делает ключ обязательным (`api-key` без ключа →
+   `KEY_REQUIRED`). Черновик без опций (`null`) сохраняет опции хранимого провайдера того же
+   шаблона — так CLI и RPC, ещё не знающие опций (шаги 7–8), не стирают их при изменении.
+   `providers.json` пишет `options`; запись без них читается как без опций. Модуль подключён в
+   `harness-bootstrap`. Шаблон `claude-code`: модель по умолчанию `opus`, алиасы `opus`,
+   `sonnet`, `haiku`, `opus[1m]`, `sonnet[1m]` с окном 1M (у всех текущих моделей Claude, как
+   в шаблоне Claude API), ключ не обязателен, адрес — `https://api.anthropic.com`; опции
+   `executable`, `auth` (`subscription` по умолчанию, `api-key` требует ключ), `effort`
+   (`low`…`max`), `maxTurns`. Адрес, отличный от адреса Claude API, и заголовки определения
+   уходят в процесс как `ANTHROPIC_BASE_URL` и `ANTHROPIC_CUSTOM_HEADERS` (раньше они бы
+   молча игнорировались). `ClaudeInstallation`: заданный путь (с `~/`) берётся как есть, иначе
+   `PATH` harness, затем `$SHELL -l -c 'command -v claude'` (последняя строка вывода);
+   `claude --version` с таймаутом 10 с. `ClaudeCodeProviderAdapters` при создании ничего не
+   запускает: доступность проверяется при первом `isAvailable` (найденный `claude` запоминается,
+   неудача перепроверяется через 30 с), движок создаётся с первым ходом, без `claude` или без
+   ключа в `api-key` ход падает с `AgentEngineUnavailableException`. `listModels` — модели
+   определения и модель по умолчанию (у CLI нет списка), окно — из определения, иначе запасное
+   200 000 (настоящее приходит в `result`). `stream` (одиночный запрос: проверка провайдера,
+   сжатие) — chat-ход Claude Code в своей сессии, которая закрывается после ответа; системные
+   сообщения становятся системным промптом, история из нескольких сообщений уходит одной
+   расшифровкой. Отдельных свойств `harness.claude-code.*` нет: таймаут старта (30 с) и
+   запасное окно — константы. Тестов 1048 (`ProviderConfigurationServicesTest` +13,
+   `JsonProviderDefinitionAdapterTest` +2, `ClaudeInstallationTest` 9, `ClaudeCodeFactoryTest`
+   7, `ClaudeCodeProviderAdaptersTest` 11 на поддельном `claude`); `clean check` зелёный.
+   Native-сборка с модулем и вызовы настоящего `claude` — в приёмке (шаг 9).
 7. **CLI и RPC.** `/provider claude-code` и `harness providers add --preset claude-code`;
    `/compact` и `/ps` для этого вида — понятные сообщения; `/context` показывает данные
    `result`. RPC без новых методов: тот же `turn.*` поток событий; `provider.test` для

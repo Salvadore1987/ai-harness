@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
  * @param models own models and own context windows of preset models
  * @param headers additional HTTP headers in their order
  * @param fallbackContextLength context window of an unknown model
+ * @param options own values of the options of the kind, by option name
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -31,5 +32,6 @@ public record StoredProvider(
     @Nullable String defaultModel,
     @Nullable List<StoredProviderModel> models,
     @Nullable Map<String, String> headers,
-    @Nullable Integer fallbackContextLength) {
+    @Nullable Integer fallbackContextLength,
+    @Nullable Map<String, String> options) {
 }

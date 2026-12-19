@@ -25,6 +25,8 @@ import org.jspecify.annotations.Nullable;
  * @param headers additional HTTP headers sent with every request
  * @param fallbackContextLength context window of a model nothing else tells about;
  *     {@code null} to use the default of the protocol
+ * @param options values of the options of the kind in effect, by option name, such as the path
+ *     to {@code claude}
  * @param source where the configuration comes from
  * @param settings what the user set; {@code null} for a provider built from the environment
  */
@@ -38,11 +40,13 @@ public record ProviderDefinition(
     List<ProviderModel> models,
     Map<String, String> headers,
     @Nullable Integer fallbackContextLength,
+    Map<String, String> options,
     ProviderSource source,
     @Nullable ProviderSettings settings) {
 
   /**
-   * Trims the names and makes the collections immutable; the headers keep their order.
+   * Trims the names and makes the collections immutable; the headers and options keep their
+   * order.
    *
    * @param provider id
    * @param displayName name for people
@@ -53,6 +57,7 @@ public record ProviderDefinition(
    * @param models known models
    * @param headers additional headers
    * @param fallbackContextLength context window of an unknown model
+   * @param options option values of the kind
    * @param source origin of the configuration
    * @param settings values set by the user
    */
@@ -61,5 +66,6 @@ public record ProviderDefinition(
     defaultModel = defaultModel.strip();
     models = List.copyOf(models);
     headers = Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+    options = Collections.unmodifiableMap(new LinkedHashMap<>(options));
   }
 }

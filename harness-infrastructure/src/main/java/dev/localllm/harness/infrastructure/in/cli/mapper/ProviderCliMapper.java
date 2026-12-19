@@ -132,7 +132,7 @@ public interface ProviderCliMapper {
       @Nullable Secret apiKey) {
     return new ProviderDraft(provider, preset, options.getDisplayName(), options.getBaseUrl(),
         options.getDefaultModel(), withOptions(List.of(), options),
-        withOptions(Map.of(), options), options.getFallbackContextLength(), apiKey);
+        withOptions(Map.of(), options), options.getFallbackContextLength(), null, apiKey);
   }
 
   /**
@@ -153,7 +153,7 @@ public interface ProviderCliMapper {
         either(options.getDefaultModel(), stored.defaultModel()),
         withOptions(stored.models(), options), withOptions(stored.headers(), options),
         either(options.getFallbackContextLength(), stored.fallbackContextLength()),
-        apiKey);
+        null, apiKey);
   }
 
   /**
@@ -169,11 +169,11 @@ public interface ProviderCliMapper {
     if (overrides == null) {
       return new ProviderDraft(definition.provider(), preset, definition.displayName(),
           definition.baseUrl(), definition.defaultModel(), List.of(), definition.headers(),
-          definition.fallbackContextLength(), null);
+          definition.fallbackContextLength(), null, null);
     }
     return new ProviderDraft(definition.provider(), preset, overrides.displayName(),
         overrides.baseUrl(), overrides.defaultModel(), toModels(overrides.models()),
-        definition.headers(), definition.fallbackContextLength(), null);
+        definition.headers(), definition.fallbackContextLength(), null, null);
   }
 
   private static <T> @Nullable T either(@Nullable T given, @Nullable T stored) {

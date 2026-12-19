@@ -73,13 +73,15 @@ final class ClaudeCodeCommand {
   }
 
   /**
-   * Adjusts the inherited environment to the sign-in mode: the subscription removes the API key,
-   * {@code api-key} sets it. The key never goes into the arguments, which {@code ps} shows.
+   * Adjusts the inherited environment to the sign-in mode and adds the variables of the provider:
+   * the subscription removes the API key, {@code api-key} sets it. The key never goes into the
+   * arguments, which {@code ps} shows.
    *
    * @param spec the process
    * @param environment environment of the process builder, changed in place
    */
   static void environment(LaunchSpec spec, Map<String, String> environment) {
+    environment.putAll(spec.settings().environment());
     environment.remove(API_KEY_VARIABLE);
     String key = spec.settings().apiKey();
     if (spec.settings().auth() == ClaudeCodeAuth.API_KEY && key != null) {

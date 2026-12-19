@@ -23,6 +23,7 @@ import dev.localllm.harness.application.model.ProviderSource;
  * @param models known models, of the preset and of the provider
  * @param headers additional HTTP headers
  * @param fallbackContextLength context window of an unknown model; {@code null} for the default
+ * @param options values of the options of the kind in effect, by option name
  * @param source where the configuration comes from
  * @param hasKey whether an API key is configured
  * @param keyHint last four characters of the key; empty if there is no key or it is short
@@ -38,6 +39,7 @@ public record ProviderDefinitionResult(
     List<ProviderModelResult> models,
     Map<String, String> headers,
     @Nullable Integer fallbackContextLength,
+    Map<String, String> options,
     ProviderSource source,
     boolean hasKey,
     String keyHint,

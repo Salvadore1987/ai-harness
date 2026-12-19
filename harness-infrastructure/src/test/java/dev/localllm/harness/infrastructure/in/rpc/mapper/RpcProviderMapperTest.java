@@ -124,8 +124,8 @@ class RpcProviderMapperTest {
     ProviderDefinitionResult definition = new ProviderDefinitionResult(ProviderId.of("work"),
         "Work", ProviderKind.OPENAI_COMPATIBLE, "deepseek", URI.create("https://api.deepseek.com"),
         "deepseek-v4-pro", List.of(new ProviderModelResult("deepseek-v4-pro", 1_048_576, true)),
-        Map.of(), null, ProviderSource.STORED, true, "1234",
-        new ProviderOverridesResult("Work", null, null, List.of()));
+        Map.of(), null, Map.of(), ProviderSource.STORED, true, "1234",
+        new ProviderOverridesResult("Work", null, null, List.of(), Map.of()));
 
     // Act
     ProviderDefinitionDto dto = mapper.toDefinitionDto(definition);

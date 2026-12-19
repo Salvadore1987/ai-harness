@@ -230,7 +230,7 @@ public interface RpcProviderMapper {
             : draft.defaultModel(),
         toModels(Objects.requireNonNullElse(draft.models(), List.of())),
         Objects.requireNonNullElse(draft.headers(), Map.of()), draft.fallbackContextLength(),
-        apiKey == null || apiKey.isBlank() ? null : Secret.of(apiKey.strip()));
+        null, apiKey == null || apiKey.isBlank() ? null : Secret.of(apiKey.strip()));
   }
 
   /**
