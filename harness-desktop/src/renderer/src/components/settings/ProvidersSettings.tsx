@@ -112,11 +112,7 @@ function ProviderList({
           />
         ))}
       </ul>
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-[12px] text-muted">
-          Ключи хранятся в harness зашифрованными; ANTHROPIC_API_KEY и другие переменные окружения
-          по-прежнему работают.
-        </span>
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={onAdd}
