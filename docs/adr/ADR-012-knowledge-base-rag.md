@@ -97,7 +97,7 @@
 
 ### 3. Эмбеддинги — порт `EmbeddingPort`, по умолчанию Ollama
 
-- `EmbeddingPort { embedDocuments(List<String>); embedQuery(String); model(); dimensions() }`
+- `EmbeddingPort { embedDocuments(List<String>); embedQuery(String); profile() }`
   объявлен в `harness-application/port/out`.
 - Реализация — в `harness-adapter:ollama`: `OllamaEmbeddingModel` из Spring AI (тот же стартер,
   что у чата), `POST /api/embed` пачками по `harness.knowledge.batch-size` (по умолчанию 32).
@@ -105,7 +105,9 @@
   измерения, ≈ 640 МБ, `ollama pull qwen3-embedding:0.6b`), без префикса документа и без
   инструкции запроса. Альтернатива с близким качеством — `bge-m3`.
 - Префиксы и инструкции модели (например `search_query:` / `search_document:` у nomic) — часть
-  описания модели в `EmbeddingProfile`, сохраняются в `manifest.json` и в выгрузке.
+  описания модели в `EmbeddingProfile`, сохраняются в `manifest.json` и в выгрузке. Задаются
+  свойствами `harness.knowledge.document-prefix` и `query-instruction`; размерность адаптер
+  узнаёт из первого ответа модели.
 - Модель и размерность фиксируются в коллекции при создании. Поиск отказывает, если активная
   модель эмбеддингов другая; смена модели — переиндексация коллекции.
 - Anthropic эмбеддингов не даёт. После ADR-011 к `EmbeddingPort` можно подключить

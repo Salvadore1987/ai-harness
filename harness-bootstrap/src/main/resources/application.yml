@@ -55,6 +55,13 @@ harness:
     enabled: ${HARNESS_MEMORY_ENABLED:true}
     # Characters of the memory entries in the system prompt; the newest entries are kept.
     max-chars: ${HARNESS_MEMORY_MAX_CHARS:4000}
+  knowledge:
+    # Ollama model that embeds the knowledge base; changing it means reindexing the collections.
+    embedding-model: ${HARNESS_KNOWLEDGE_EMBEDDING_MODEL:qwen3-embedding:0.6b}
+    batch-size: ${HARNESS_KNOWLEDGE_BATCH_SIZE:32}
+    # Text put before every document and query, such as "search_document: " for nomic-embed-text.
+    document-prefix: ${HARNESS_KNOWLEDGE_DOCUMENT_PREFIX:}
+    query-instruction: ${HARNESS_KNOWLEDGE_QUERY_INSTRUCTION:}
   skills:
     # Characters of the skills list (name and description) in the system prompt.
     max-chars: ${HARNESS_SKILLS_MAX_CHARS:4000}

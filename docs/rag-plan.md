@@ -89,11 +89,18 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    `compact.done`, оборванное уплотнение доделывается при следующем обращении. Счётчики в
    манифест не пишутся (считаются из индекса). Поиск читает весь `chunks.jsonl` ради текста
    top-k — пометка `shortcut:` в коде. Одновременная запись проверена вторым процессом JVM.
-5. **Эмбеддинги в `harness-adapter:ollama`.** `OllamaEmbeddingAdapter implements EmbeddingPort`:
+5. ✅ **Эмбеддинги в `harness-adapter:ollama`.** `OllamaEmbeddingAdapter implements EmbeddingPort`:
    пачки, префиксы и инструкции из `EmbeddingProfile`, нормировка, отмена, 404 модели →
    `EmbeddingModelNotFoundException` с подсказкой `ollama pull`. Свойства
    `harness.knowledge.embedding-model`, `batch-size`. ArchUnit: модуль по-прежнему видит только
    ядро. WireMock IT и live IT с тегом `live`.
+   *Итог:* `OllamaEmbeddingAdapter` — бин в `OllamaConfig` поверх `OllamaEmbeddingModel` с адресом
+   `harness.ollama-base-url`. Свойства `harness.knowledge.embedding-model`, `batch-size`,
+   `document-prefix`, `query-instruction` (`OllamaProperties.Knowledge`, по умолчанию
+   `qwen3-embedding:0.6b`, 32, пусто). Размерность узнаётся из первого ответа модели (`profile()`
+   до первого эмбеддинга шлёт пробный текст). Отмена — прерывание потока: перед следующей пачкой
+   бросается `CancellationException`. Нулевой вектор не нормируется. WireMock IT
+   `OllamaEmbeddingAdapterIT` и live-тест в `OllamaLiveIT`.
 6. **Источники и индексация.** `out/knowledge/FileDocumentSourceAdapter`: обход папки,
    `.gitignore` и `.harnessignore`, постоянные исключения и маски секретов, текстовые
    расширения, лимит размера, определение бинарных файлов. Источник «сессия» читает

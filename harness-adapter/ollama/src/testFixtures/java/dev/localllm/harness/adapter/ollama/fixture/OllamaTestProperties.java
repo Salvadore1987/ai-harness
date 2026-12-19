@@ -13,6 +13,9 @@ public final class OllamaTestProperties {
   /** Context window configured in tests. */
   public static final int NUM_CTX = 65536;
 
+  /** Embedding model configured in tests. */
+  public static final String EMBEDDING_MODEL = "qwen3-embedding:0.6b";
+
   private OllamaTestProperties() {
   }
 
@@ -38,6 +41,7 @@ public final class OllamaTestProperties {
   public static OllamaProperties create(String baseUrl, Map<String, ToolCallModeType> modes,
       ToolCallModeType defaultMode) {
     return new OllamaProperties(OllamaTestSupport.MODEL, baseUrl,
-        new OllamaProperties.Context(NUM_CTX), modes, defaultMode);
+        new OllamaProperties.Context(NUM_CTX), modes, defaultMode,
+        new OllamaProperties.Knowledge(EMBEDDING_MODEL, 32, "", ""));
   }
 }

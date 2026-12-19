@@ -1,9 +1,13 @@
 package dev.localllm.harness.adapter.ollama.config;
 
+import java.util.Map;
+
 import io.micrometer.observation.ObservationRegistry;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.model.ollama.autoconfigure.OllamaChatProperties;
 import org.springframework.ai.model.ollama.autoconfigure.OllamaInitializationProperties;
+import org.springframework.ai.ollama.OllamaEmbeddingModel;
+import org.springframework.ai.ollama.api.OllamaEmbeddingOptions;
 import org.springframework.ai.ollama.management.ModelManagementOptions;
 import org.springframework.ai.ollama.management.PullModelStrategy;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
@@ -21,6 +25,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import dev.localllm.harness.adapter.ollama.OllamaClients;
+import dev.localllm.harness.adapter.ollama.OllamaEmbeddingAdapter;
 import dev.localllm.harness.adapter.ollama.OllamaErrorTranslator;
 import dev.localllm.harness.adapter.ollama.OllamaPsClient;
 import dev.localllm.harness.adapter.ollama.dto.OllamaRunningModels;
@@ -97,6 +102,26 @@ public class OllamaConfig {
   }
 
   /**
+   * Embeds the knowledge base with the embedding model of the local server.
+   *
+   * @param clients builds the Spring AI clients of a server
+   * @param properties Ollama settings with the server address and the embedding model
+   * @param errorTranslator translates the failures of the local server
+   * @return the embedding port
+   */
+  @Bean
+  public OllamaEmbeddingAdapter ollamaEmbeddingAdapter(OllamaClients clients,
+      OllamaProperties properties, OllamaErrorTranslator errorTranslator) {
+    OllamaEmbeddingModel model = OllamaEmbeddingModel.builder()
+        .ollamaApi(clients.api(properties.ollamaBaseUrl(), Map.of()))
+        .options(OllamaEmbeddingOptions.builder()
+            .model(properties.knowledge().embeddingModel())
+            .build())
+        .build();
+    return new OllamaEmbeddingAdapter(model, properties.knowledge(), errorTranslator);
+  }
+
+  /**
    * Reflection that Spring AOT does not register on its own.
    */
   static class OllamaNativeHints implements RuntimeHintsRegistrar {
@@ -105,6 +130,7 @@ public class OllamaConfig {
     private static final Class<?>[] VALIDATED_PROPERTIES = {
         OllamaProperties.class,
         OllamaProperties.Context.class,
+        OllamaProperties.Knowledge.class,
     };
 
     @Override
