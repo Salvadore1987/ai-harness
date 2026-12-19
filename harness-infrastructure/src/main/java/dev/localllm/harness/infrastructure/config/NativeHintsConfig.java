@@ -35,9 +35,23 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSwitchParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.PrefixParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProjectInitResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderChangedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDefinitionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDefinitionListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDeleteParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDeleteResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDraftDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderKindParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderModelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOverridesDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSaveParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSwitchParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderTestParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderTestResultDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.PurgeResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcErrorData;
@@ -148,6 +162,12 @@ public class NativeHintsConfig {
         ModeSetParams.class, ModelListResult.class, ModelStopParams.class, ModelSummaryDto.class,
         ModelSwitchParams.class, PrefixParams.class, ProviderListResult.class,
         ProviderSwitchParams.class, PurgeResult.class, RunningModelDto.class,
+        ProviderChangedParams.class, ProviderDefinitionDto.class,
+        ProviderDefinitionListResult.class, ProviderDeleteParams.class, ProviderDeleteResult.class,
+        ProviderDraftDto.class, ProviderKindParams.class, ProviderModelDto.class,
+        ProviderOverridesDto.class, ProviderPresetDto.class,
+        ProviderPresetListResult.class, ProviderSaveParams.class, ProviderTestParams.class,
+        ProviderTestResultDto.class,
         RunningModelListResult.class, SavedAnswerDto.class, SessionDirectoryParams.class,
         SessionDeleteParams.class, SessionDeleteResult.class, SessionExportParams.class,
         SessionExportResult.class,

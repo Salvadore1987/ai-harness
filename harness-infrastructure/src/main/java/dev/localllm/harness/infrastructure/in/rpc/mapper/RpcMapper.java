@@ -65,6 +65,7 @@ import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSectionKind;
@@ -933,6 +934,16 @@ public interface RpcMapper {
    */
   default String toWireName(ProviderId provider) {
     return provider.value();
+  }
+
+  /**
+   * Wire name of a protocol of providers.
+   *
+   * @param kind protocol
+   * @return {@code ollama}, {@code anthropic} or {@code openai-compatible}
+   */
+  default String toWireName(ProviderKind kind) {
+    return kind.name().toLowerCase(Locale.ROOT).replace('_', '-');
   }
 
   /**

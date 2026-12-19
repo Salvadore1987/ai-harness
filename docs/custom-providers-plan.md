@@ -325,11 +325,26 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    шаблон его вида. REPL: `/providers` (та же таблица, ключ `••••1234`), Tab дополняет id в
    `/provider`. Обработчики: `ProviderConfigErrorHandler`, `ProviderConnectionErrorHandler`,
    `InputErrorHandler`. Native smoke проверяет `add → list → test → remove` с ключом через stdin.
-10. **RPC.** Методы `provider.definitions.list`, `provider.presets.list`, `provider.save`,
+10. ✅ **RPC.** Методы `provider.definitions.list`, `provider.presets.list`, `provider.save`,
     `provider.delete`, `provider.test`; уведомление `provider.changed`. DTO в `in/rpc/dto/`
     (ключ только во входном `provider.save`, в ответах — `hasKey`, `keyHint`), мапперы
     MapStruct, обработчики в `in/rpc/handlers/`. NDJSON-лог desktop маскирует параметр ключа.
     `protocol.ts` обновлён; IT `ServeStdioIT` на полный цикл добавления провайдера.
+
+    *Итог и отличия от плана:* методы — по классу на метод в `in/rpc/method/`, DTO в
+    `in/rpc/dto/`, маппер `RpcProviderMapper` (MapStruct, отдельно от разросшегося `RpcMapper`),
+    обработчики `RpcProviderConfigErrorHandler` и `RpcProviderConnectionErrorHandler`. Ключ есть
+    только в `ProviderDraftDto.apiKey` (`provider.save` и `provider.test`, пустой — сохранённый),
+    а `toString()` черновика его маскирует. `provider.changed {provider, action}` уходит после
+    `save` и `delete`. Протокол стал 2.1: новые методы и `kind`, `displayName` в
+    `ProviderSummary`; `Provider` в `protocol.ts` — строка (id). Desktop пишет в лог только
+    строки от harness, их пропускает `redactSecrets` (маска `apiKey`, в том числе обрезанного).
+    Полный цикл (presets → test → save → list → повторный save `200008` → delete, уведомления,
+    отсутствие ключа в выводе и в `providers.json`) проверяет отдельный `ServeProvidersIT`:
+    он шлёт запросы по одному, потому что сервер исполняет их параллельно. Список провайдеров
+    в настройках desktop (`startupProvider`, `/provider` в композере) остаётся на шаг 11.
+    Новые DTO добавлены в `NativeHintsConfig`; native smoke проверяет `serve` с
+    `provider.presets.list → save → definitions.list → delete` (14 из 14).
 11. **Desktop: вкладка «Провайдеры».** В `SettingsDialog` — вкладка со списком экземпляров
     (статус, модель, источник), «Добавить»: выбор шаблона → форма (название, ключ с маской,
     адрес, модель по умолчанию, дополнительные поля в «Расширенных») → «Проверить

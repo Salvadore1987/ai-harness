@@ -1,7 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { BinaryInfo, BinarySource } from '@shared/api';
-import type { Provider } from '@shared/protocol';
 import { useWorkspace, workspace } from '../store';
 import type { SettingsTab } from '../store/workspace';
 import { MemorySettings } from './settings/MemorySettings';
@@ -201,8 +200,7 @@ function SettingsForm() {
                 value={settings.startupProvider ?? ''}
                 onChange={(event) =>
                   void workspace.getState().updateSettings({
-                    startupProvider:
-                      event.target.value === '' ? null : (event.target.value as Provider),
+                    startupProvider: event.target.value === '' ? null : event.target.value,
                   })
                 }
                 className="rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-2 text-fg outline-none focus:border-muted"

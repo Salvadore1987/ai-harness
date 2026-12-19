@@ -360,7 +360,7 @@ class NativeImageSmokeIT {
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
       stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"2\"}}\n"
+          + "\"params\":{\"protocolVersion\":\"2.1\"}}\n"
           + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session.start\","
           + "\"params\":{\"cwd\":\"" + cwd.toString().replace("\\", "\\\\") + "\"}}\n")
           .getBytes(StandardCharsets.UTF_8));
@@ -387,6 +387,59 @@ class NativeImageSmokeIT {
         .doesNotContain("\"error\"");
     assertThat(Files.readString(err, StandardCharsets.UTF_8))
         .doesNotContain("MissingReflectionRegistrationError", "Exception");
+  }
+
+  @Test
+  void serve_ProviderMethods_SaveListAndDeleteAProviderWithoutEchoingTheKey() throws Exception {
+    // Arrange
+    ProcessBuilder builder = new ProcessBuilder(BINARY.toString(), "serve", "--stdio");
+    builder.environment().put("HARNESS_HOME", home.toString());
+    builder.environment().put("HARNESS_OLLAMA_BASE_URL", ollama.baseUrl());
+    builder.environment().put("HARNESS_MASTER_KEY_STORE", "file");
+    Path err = home.resolve("serve-providers-stderr.txt");
+    builder.redirectError(err.toFile());
+    Process process = builder.start();
+    List<String> lines = new ArrayList<>();
+    String draft = "{\"provider\":\"work\",\"preset\":\"deepseek\","
+        + "\"apiKey\":\"sk-native-9876\"}";
+
+    // Act
+    try (BufferedReader stdout = new BufferedReader(
+        new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+      OutputStream stdin = process.getOutputStream();
+      send(stdin, 1, "initialize", "{\"protocolVersion\":\"2.1\"}");
+      readUntil(stdout, lines, "\"id\":1");
+      send(stdin, 2, "provider.presets.list", "{}");
+      readUntil(stdout, lines, "\"id\":2");
+      send(stdin, 3, "provider.save", "{\"mode\":\"create\",\"draft\":" + draft + "}");
+      readUntil(stdout, lines, "\"id\":3");
+      send(stdin, 4, "provider.definitions.list", "{}");
+      readUntil(stdout, lines, "\"id\":4");
+      send(stdin, 5, "provider.delete", "{\"provider\":\"work\"}");
+      readUntil(stdout, lines, "\"id\":5");
+      send(stdin, 6, "shutdown", "{}");
+      stdin.close();
+      readUntil(stdout, lines, "\"id\":6");
+    }
+    boolean exited = process.waitFor(60, TimeUnit.SECONDS);
+
+    // Assert
+    assertThat(exited).isTrue();
+    String output = String.join("\n", lines);
+    assertThat(output)
+        .contains("\"id\":\"deepseek\"", "\"keyHint\":\"9876\"", "\"source\":\"stored\"",
+            "\"method\":\"provider.changed\"", "\"action\":\"deleted\"",
+            "\"environmentRestored\":false")
+        .doesNotContain("sk-native", "\"error\"");
+    assertThat(Files.readString(err, StandardCharsets.UTF_8))
+        .doesNotContain("MissingReflectionRegistrationError", "Exception");
+  }
+
+  private static void send(OutputStream stdin, int id, String method, String params)
+      throws IOException {
+    stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"" + method
+        + "\",\"params\":" + params + "}\n").getBytes(StandardCharsets.UTF_8));
+    stdin.flush();
   }
 
   private static void readUntil(BufferedReader stdout, List<String> lines, String marker)

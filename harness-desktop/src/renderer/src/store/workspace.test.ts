@@ -716,8 +716,22 @@ describe('workspace store', () => {
 
   describe('settings', () => {
     const PROVIDERS: InitializeResult['providers'] = [
-      { provider: 'ollama', available: true, active: true, defaultModel: 'q' },
-      { provider: 'anthropic', available: true, active: false, defaultModel: 'claude' },
+      {
+        provider: 'ollama',
+        kind: 'ollama',
+        displayName: 'Ollama',
+        available: true,
+        active: true,
+        defaultModel: 'q',
+      },
+      {
+        provider: 'anthropic',
+        kind: 'anthropic',
+        displayName: 'Claude API',
+        available: true,
+        active: false,
+        defaultModel: 'claude',
+      },
     ];
 
     it('starts the first session with the provider of the settings', async () => {

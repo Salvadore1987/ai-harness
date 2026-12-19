@@ -10,7 +10,7 @@ import {
   type RequestParams,
   type RequestResult,
 } from '../shared/protocol';
-import { NdjsonDecoder } from './ndjson';
+import { NdjsonDecoder, redactSecrets } from './ndjson';
 import { RpcClient } from './rpc-client';
 
 export interface HarnessProcessOptions {
@@ -104,7 +104,7 @@ export class HarnessProcess {
       {
         onNotification: (notification) => this.events.onNotification(notification),
         onProtocolError: (message, line) =>
-          this.events.onDiagnostic?.(`${message}: ${line.slice(0, 200)}`),
+          this.events.onDiagnostic?.(`${message}: ${redactSecrets(line).slice(0, 200)}`),
       },
     );
     this.child = child;

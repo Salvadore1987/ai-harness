@@ -5,14 +5,17 @@
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '2';
+export const PROTOCOL_VERSION = '2.1';
 
 /** Major part of a protocol version: the client and the harness must agree on it. */
 export function protocolMajor(version: string): string {
   return version.split('.')[0] ?? version;
 }
 
-export type Provider = 'ollama' | 'anthropic';
+/** Provider id: built-in `ollama`, `anthropic` or one the user added, such as `work-deepseek`. */
+export type Provider = string;
+/** Protocol a provider speaks. */
+export type ProviderKind = 'ollama' | 'anthropic' | 'openai-compatible';
 export type Mode = 'chat' | 'agent';
 
 export interface SessionState {
@@ -60,9 +63,85 @@ export interface SessionSummary {
 
 export interface ProviderSummary {
   provider: Provider;
+  kind: ProviderKind;
+  displayName: string;
   available: boolean;
   active: boolean;
   defaultModel: string;
+}
+
+/** A model of a provider configuration or a preset. */
+export interface ProviderModel {
+  name: string;
+  /** Context window in tokens; `null` if unknown. */
+  contextLength: number | null;
+  /** The model reasons and gets a reasoning effort. */
+  reasoning: boolean;
+}
+
+/** Values the user set for a stored provider; an edit form starts from these. */
+export interface ProviderOverrides {
+  displayName: string | null;
+  baseUrl: string | null;
+  defaultModel: string | null;
+  models: ProviderModel[];
+}
+
+/** A provider configuration: never the key, only whether there is one and its end. */
+export interface ProviderDefinition {
+  provider: Provider;
+  displayName: string;
+  kind: ProviderKind;
+  /** `null` for a provider of the environment. */
+  preset: string | null;
+  baseUrl: string;
+  defaultModel: string;
+  models: ProviderModel[];
+  headers: Record<string, string>;
+  fallbackContextLength: number | null;
+  source: 'stored' | 'environment';
+  hasKey: boolean;
+  /** Last four characters of the key; empty without a key. */
+  keyHint: string;
+  /** `null` for a provider of the environment. */
+  overrides: ProviderOverrides | null;
+}
+
+/** A preset a provider can be created from. */
+export interface ProviderPreset {
+  /** Also the suggested provider id. */
+  id: string;
+  displayName: string;
+  kind: ProviderKind;
+  /** `null` — the user enters it. */
+  baseUrl: string | null;
+  /** `null` — the user enters it. */
+  defaultModel: string | null;
+  keyRequired: boolean;
+  keysPage: string | null;
+  models: ProviderModel[];
+}
+
+/**
+ * A configuration as entered; empty values follow the preset. The only place of the protocol
+ * that carries an API key: empty or absent `apiKey` keeps the stored one.
+ */
+export interface ProviderDraft {
+  provider: Provider;
+  preset: string;
+  displayName?: string | null;
+  baseUrl?: string | null;
+  defaultModel?: string | null;
+  models?: ProviderModel[];
+  headers?: Record<string, string>;
+  fallbackContextLength?: number | null;
+  apiKey?: string | null;
+}
+
+export interface ProviderTestResult {
+  provider: Provider;
+  models: string[];
+  reply: string;
 }
 
 export interface ModelSummary {
@@ -209,6 +288,26 @@ export interface RequestMap {
   'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
   'provider.list': { params: undefined; result: { providers: ProviderSummary[] } };
   'provider.switch': { params: { provider: Provider }; result: SessionState };
+  'provider.definitions.list': {
+    params: { kind?: ProviderKind };
+    result: { providers: ProviderDefinition[] };
+  };
+  'provider.presets.list': {
+    params: { kind?: ProviderKind };
+    result: { presets: ProviderPreset[] };
+  };
+  /** `create` refuses a taken id; `update` keeps the preset of the stored provider. */
+  'provider.save': {
+    params: { mode: 'create' | 'update'; draft: ProviderDraft };
+    result: ProviderDefinition;
+  };
+  /** Removes a stored provider and its key; the provider of the session cannot be removed. */
+  'provider.delete': {
+    params: { provider: Provider };
+    result: { provider: Provider; environmentRestored: boolean };
+  };
+  /** Tries a configuration, saved or not: lists the models, asks the default model. */
+  'provider.test': { params: { draft: ProviderDraft }; result: ProviderTestResult };
   'model.list': { params: { prefix?: string }; result: { models: ModelSummary[] } };
   'model.switch': { params: { model: string }; result: SessionState };
   'model.running': { params: { prefix?: string }; result: { models: RunningModel[] } };
@@ -260,6 +359,11 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'turn.cancel',
   'provider.list',
   'provider.switch',
+  'provider.definitions.list',
+  'provider.presets.list',
+  'provider.save',
+  'provider.delete',
+  'provider.test',
   'model.list',
   'model.switch',
   'model.running',
@@ -312,6 +416,8 @@ export interface NotificationMap {
   'session.compacted': Compaction;
   /** The model saved or forgot an entry with `memory_save` / `memory_forget` during a turn. */
   'memory.changed': { entry: MemoryEntry; action: 'saved' | 'forgotten' };
+  /** A provider was saved or removed: lists of providers are out of date. */
+  'provider.changed': { provider: Provider; action: 'saved' | 'deleted' };
   'mcp.status': {
     server: string;
     state: 'connecting' | 'connected' | 'failed';
