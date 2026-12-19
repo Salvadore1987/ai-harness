@@ -549,10 +549,12 @@ interface ToolSummary { name: string; description: string; source: 'builtin' | '
 interface Compaction { compacted: boolean; summarized: boolean; tokensBefore: number; tokensAfter: number }
 interface HistoryMessage {
   role: 'user' | 'assistant' | 'tool_result';   // system не отдаётся
-  content: string;
+  content: string;                               // ответ без маркера [cancelled]/[interrupted]
   toolCalls: { callId: string; name: string; arguments: string }[];
   toolCallId: string | null;
   toolName: string | null;
+  toolError: boolean;                            // инструмент упал или остановлен
+  status: 'completed' | 'cancelled' | 'interrupted' | null;  // как закончился ход, у assistant
 }
 ```
 

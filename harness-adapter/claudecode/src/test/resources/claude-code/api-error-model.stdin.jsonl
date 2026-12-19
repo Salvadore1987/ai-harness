@@ -1,0 +1,1 @@
+{"type": "user", "message": {"role": "user", "content": "Call the echo tool with text 'beta' and reply with its output only."}}

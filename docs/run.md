@@ -14,7 +14,10 @@
     ollama pull qwen3.5:27b
     ```
 
-  - ключ Claude API в `ANTHROPIC_API_KEY` — для провайдера `anthropic`.
+  - ключ Claude API в `ANTHROPIC_API_KEY` — для провайдера `anthropic`;
+  - установленный [Claude Code](https://claude.com/claude-code) (`claude`) с выполненным
+    `claude /login` или ключом API — для провайдера `claude-code`
+    ([usage.md](usage.md#claude-code)).
 
 ## Где лежит бинарник
 
@@ -132,6 +135,8 @@ harness:
   anthropic:
     model: claude-opus-5-5
     effort: high
+  claude-code:
+    startup-timeout: 60s    # медленный старт claude и его MCP-подключения
 ```
 
 Ключ Claude API лучше держать в переменной окружения `ANTHROPIC_API_KEY` или добавить командой
@@ -142,7 +147,7 @@ harness:
 Ограничение native image: включение и выключение компонентов (`@ConditionalOnProperty`,
 например `harness.cli.enabled` или `spring.ai.mcp.client.enabled`) зафиксировано при сборке
 и из `config.yml` не меняется. Адреса, таймауты, модели, MCP-подключения и заголовки
-меняются как обычно. Оба провайдера всегда собраны в бинарник, активный выбирается при
+меняются как обычно. Все виды провайдеров, включая Claude Code, всегда собраны в бинарник, активный выбирается при
 запуске и командой `/provider` — пересборка для этого не нужна.
 
 ## Файлы на диске
@@ -173,6 +178,8 @@ harness:
 | «Claude API недоступен на …» | Сеть и `ANTHROPIC_BASE_URL` |
 | «Провайдер … отклонил API-ключ» / «не отвечает» | `harness providers test <id>`, затем `harness providers edit <id> --set-key` или `--base-url` |
 | На Linux или в контейнере не сохраняется ключ провайдера | Нет Keychain: `HARNESS_MASTER_KEY_STORE=file` |
+| «Claude Code (…) не запустился» | `claude --version`; harness ищет `claude` в `PATH`, затем в login shell — или задайте путь: `harness providers edit <id> --option executable=<путь>` |
+| «the MCP server harness did not connect» | `claude` не подключился к MCP-серверу harness за `HARNESS_CLAUDE_CODE_STARTUP_TIMEOUT` (30 с); увеличьте его |
 | Настройка из `config.yml` не действует | Проверьте отступы YAML; условные компоненты не переключаются (см. выше) |
 
 Подробности ошибок — в `~/.harness/logs/harness.log`.

@@ -124,7 +124,8 @@ final class OpenAiTestSupport {
   static OpenAiPreset preset(boolean maxCompletionTokens, boolean replaysReasoning,
       boolean streamUsage, List<String> efforts) {
     return new OpenAiPreset(new ProviderPreset("test", "Test", ProviderKind.OPENAI_COMPATIBLE,
-        URI.create("http://localhost/v1"), MODEL, true, null, maxCompletionTokens, List.of()),
+        URI.create("http://localhost/v1"), MODEL, true, null, maxCompletionTokens, List.of(),
+        List.of()),
         replaysReasoning, streamUsage, efforts);
   }
 
@@ -164,6 +165,6 @@ final class OpenAiTestSupport {
       Map<String, String> headers) {
     return new ProviderDefinition(PROVIDER, "Grok (work)", ProviderKind.OPENAI_COMPATIBLE,
         OpenAiCompatibleFactory.CUSTOM_PRESET, URI.create(baseUrl), MODEL, models, headers, null,
-        ProviderSource.STORED, null);
+        Map.of(), ProviderSource.STORED, null);
   }
 }

@@ -15,7 +15,7 @@ body = f'''
 <li>Обзор CLI</li><li>Что модель видит в каждом ходе</li><li>Правила INIT.md и /init</li>
 <li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>Конфигурация</li><li>Шпаргалка команд</li>
 </ol>
-<div class="note">Все терминальные фрагменты в документе — реальный вывод бинарника <code>harness</code>. Проект-пример — небольшой калькулятор на Java <code>~/projects/calc</code>, модель — <code>qwen3.5:27b</code> в Ollama.</div>
+<div class="note">Все терминальные фрагменты в документе — реальный вывод бинарника <code>harness</code>. Проект-пример — небольшой калькулятор на Java <code>~/projects/calc</code>, модель — <code>qwen3.5:27b</code> в Ollama; в разделе о Claude Code отвечает демо-<code>claude</code>.</div>
 
 <h2>1. Обзор CLI</h2>
 <p>Harness — AI-агент для терминала. Он работает с локальными моделями Ollama, с моделями Claude и с другими API-провайдерами (OpenAI, Gemini, Grok, Kimi, DeepSeek, любой OpenAI-совместимый сервер), собирается в native image и стартует за десятые доли секунды. Есть два режима: <code>chat</code> — модель только отвечает, и <code>agent</code> — модель читает и правит файлы, запускает команды и вызывает инструменты MCP-серверов.</p>
@@ -197,6 +197,12 @@ harness:
 {term("providers-test", cmd="harness providers test lmstudio")}
 {term("providers-list", cmd="harness providers list")}
 <p>Дальше провайдер выбирается как обычно: <code>harness --provider lmstudio</code> или <code>/provider lmstudio</code> в REPL. <code>harness providers edit</code> меняет переданные значения, <code>remove</code> удаляет провайдера вместе с ключом; в REPL тот же список показывает <code>/providers</code>.</p>
+<h3>Claude Code как движок агента</h3>
+<p>Шаблон <code>claude-code</code> отдаёт агентный ход установленному Claude Code CLI: модель и цикл вызовов ведёт <code>claude</code>, а инструменты, <code>INIT.md</code>, память и skills остаются от harness. Встроенные инструменты Claude Code выключены; harness поднимает для процесса <code>claude</code> MCP-сервер на <code>127.0.0.1</code> со своими инструментами. <code>claude</code> ищется в <code>PATH</code>, затем в login shell; другой путь задаёт <code>--option executable=…</code>.</p>
+{term("claude-code-add", cmd="harness providers add claude-code --preset claude-code --model sonnet")}
+<p>Вход по подписке (<code>claude /login</code>) — <b>только для личного использования</b> со своим неизменённым <code>claude</code>. Если harness пользуются другие люди, нужен вход по ключу: <code>--option auth=api-key --set-key</code>. Другие опции — <code>effort</code> (<code>low</code> … <code>max</code>) и <code>maxTurns</code>. Агентный ход выглядит так же, как с другими провайдерами, — инструмент вызывает Claude Code, выполняет harness:</p>
+{term("claude-code-turn", cmd="harness --provider claude-code --mode agent -p 'Посмотри Calc.java: что может сломаться?'")}
+<p>Сессия держит один процесс <code>claude</code> и после перезапуска продолжается через <code>--resume</code>. <code>/compact</code> сжимает историю внутри Claude Code, <code>/context</code> показывает токены, окно и стоимость из последнего хода.</p>
 
 <h2>8. Шпаргалка команд</h2>
 <table>

@@ -44,6 +44,7 @@ import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
 import dev.localllm.harness.application.port.in.ToggleMemoryUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
 import dev.localllm.harness.application.port.in.UpdateMemoryUseCase;
+import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.AnswerFilePort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
@@ -63,6 +64,7 @@ import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TranscriptRendererPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.application.service.AddMemoryService;
+import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
@@ -363,6 +365,7 @@ public class BeanConfig {
    * @param compactor automatic compaction
    * @param systemPromptBuilder rules in front of the history
    * @param toolLoop runs chat turns with the memory tools
+   * @param engineTurn runs chat turns of a provider that drives the agent loop itself
    * @param turnTools selects the memory tools
    * @param mapper result mapper
    * @return the use case
@@ -376,24 +379,56 @@ public class BeanConfig {
       ConversationCompactor compactor,
       SystemPromptBuilder systemPromptBuilder,
       ToolLoop toolLoop,
+      AgentEngineTurn engineTurn,
       TurnTools turnTools,
       TurnApplicationMapper mapper) {
     return new SendMessageService(conversationPort, sessionRegistrar, chatModelPort,
-        turnOutputPort, compactor, systemPromptBuilder, toolLoop, turnTools, mapper);
+        turnOutputPort, compactor, systemPromptBuilder, toolLoop, engineTurn, turnTools, mapper);
+  }
+
+  /**
+   * Turns of the providers that drive the agent loop themselves, such as Claude Code.
+   *
+   * @param providerCatalogPort tells which providers drive the loop
+   * @param agentEnginePort engines of those providers
+   * @param conversationPort conversation history storage
+   * @param sessionRegistrar stores the session metadata on the first turn
+   * @param toolExecutorPort tool registry
+   * @param turnOutputPort terminal presentation
+   * @param systemPromptBuilder system prompt handed to the engine
+   * @param cancellation cancellation state checked by the tool gateway
+   * @param mapper result mapper
+   * @return the engine path
+   */
+  @Bean
+  public AgentEngineTurn agentEngineTurn(
+      ProviderCatalogPort providerCatalogPort,
+      AgentEnginePort agentEnginePort,
+      ConversationPort conversationPort,
+      SessionRegistrar sessionRegistrar,
+      ToolExecutorPort toolExecutorPort,
+      TurnOutputPort turnOutputPort,
+      SystemPromptBuilder systemPromptBuilder,
+      TurnCancellation cancellation,
+      TurnApplicationMapper mapper) {
+    return new AgentEngineTurn(providerCatalogPort, agentEnginePort, conversationPort,
+        sessionRegistrar, toolExecutorPort, turnOutputPort, systemPromptBuilder, cancellation,
+        mapper);
   }
 
   /**
    * Agent turn use case.
    *
    * @param toolLoop runs the turn
+   * @param engineTurn runs the turn of a provider that drives the agent loop itself
    * @param turnTools selects the tools
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
-  public RunAgentTurnUseCase runAgentTurnUseCase(
-      ToolLoop toolLoop, TurnTools turnTools, TurnApplicationMapper mapper) {
-    return new AgentLoopService(toolLoop, turnTools, mapper);
+  public RunAgentTurnUseCase runAgentTurnUseCase(ToolLoop toolLoop, AgentEngineTurn engineTurn,
+      TurnTools turnTools, TurnApplicationMapper mapper) {
+    return new AgentLoopService(toolLoop, engineTurn, turnTools, mapper);
   }
 
   /**
@@ -430,12 +465,13 @@ public class BeanConfig {
    *
    * @param chatModelPort language model
    * @param cancellation cancellation state checked by the agent loop
+   * @param agentEnginePort agent engines of the providers that drive the loop themselves
    * @return the use case
    */
   @Bean
-  public CancelTurnUseCase cancelTurnUseCase(
-      ChatModelPort chatModelPort, TurnCancellation cancellation) {
-    return new CancelTurnService(chatModelPort, cancellation);
+  public CancelTurnUseCase cancelTurnUseCase(ChatModelPort chatModelPort,
+      TurnCancellation cancellation, AgentEnginePort agentEnginePort) {
+    return new CancelTurnService(chatModelPort, cancellation, agentEnginePort);
   }
 
   /**
@@ -604,13 +640,14 @@ public class BeanConfig {
    * Manual compaction use case.
    *
    * @param compactor history compaction
+   * @param engineTurn compaction of a provider that drives the agent loop
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
-  public CompactSessionUseCase compactSessionUseCase(
-      ConversationCompactor compactor, TurnApplicationMapper mapper) {
-    return new CompactSessionService(compactor, mapper);
+  public CompactSessionUseCase compactSessionUseCase(ConversationCompactor compactor,
+      AgentEngineTurn engineTurn, TurnApplicationMapper mapper) {
+    return new CompactSessionService(compactor, engineTurn, mapper);
   }
 
   /**
@@ -743,15 +780,16 @@ public class BeanConfig {
    * @param conversationPort conversation history storage
    * @param contextMeter token estimates
    * @param systemPromptBuilder system prompt of the next turn
+   * @param engineTurn context reported by the agent engine of a provider
    * @param mapper result mapper
    * @return the query
    */
   @Bean
   public GetContextUsageQuery getContextUsageQuery(ConversationPort conversationPort,
       ContextMeter contextMeter, SystemPromptBuilder systemPromptBuilder,
-      TurnApplicationMapper mapper) {
+      AgentEngineTurn engineTurn, TurnApplicationMapper mapper) {
     return new GetContextUsageQueryService(
-        conversationPort, contextMeter, systemPromptBuilder, mapper);
+        conversationPort, contextMeter, systemPromptBuilder, engineTurn, mapper);
   }
 
   /**

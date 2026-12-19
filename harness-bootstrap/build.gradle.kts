@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":harness-adapter:ollama"))
     implementation(project(":harness-adapter:anthropic"))
     implementation(project(":harness-adapter:openai"))
+    implementation(project(":harness-adapter:claudecode"))
     implementation(libs.spring.boot.starter)
     implementation(libs.spring.boot.starter.log4j2)
     // Constraint annotations of HarnessProperties records read while compiling BeanConfig.

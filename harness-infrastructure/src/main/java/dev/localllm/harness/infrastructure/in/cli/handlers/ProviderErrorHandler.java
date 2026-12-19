@@ -37,6 +37,7 @@ public class ProviderErrorHandler implements CliExceptionHandler {
       case ANTHROPIC -> prefix + ": " + claudeHint(unavailable.getReason());
       case OPENAI_COMPATIBLE -> prefix + ": " + openAiHint(unavailable.getReason());
       case OLLAMA -> prefix;
+      case CLAUDE_CODE -> prefix + ": проверьте, что claude установлен и выполнен вход";
     };
   }
 

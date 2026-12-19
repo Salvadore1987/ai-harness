@@ -11,6 +11,9 @@ dependencies {
     // RestClient of the http_fetch tool.
     implementation(libs.spring.boot.starter.restclient)
     implementation(libs.spring.ai.starter.mcp.client)
+    // MCP server of the harness tools for Claude Code (ADR-013).
+    implementation(libs.mcp.core)
+    implementation(libs.mcp.json.jackson3)
     implementation(libs.picocli)
     implementation(libs.jline)
     implementation(libs.mapstruct)

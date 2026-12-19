@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -19,6 +20,7 @@ import org.springframework.util.FileSystemUtils;
 import picocli.CommandLine;
 
 import dev.localllm.harness.adapter.anthropic.config.AnthropicProperties;
+import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeProperties;
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties.ToolCallModeType;
 import dev.localllm.harness.adapter.ollama.toolcall.ToolCallModeResolver;
 import dev.localllm.harness.application.model.ProviderId;
@@ -79,6 +81,9 @@ class HarnessApplicationIT {
   @Autowired
   private AnthropicProperties anthropicProperties;
 
+  @Autowired
+  private ClaudeCodeProperties claudeCodeProperties;
+
   @BeforeAll
   static void cleanHome() throws IOException {
     FileSystemUtils.deleteRecursively(HOME);
@@ -117,6 +122,15 @@ class HarnessApplicationIT {
     assertThat(anthropicProperties.maxTokens()).isEqualTo(64_000);
     assertThat(anthropicProperties.effort()).isEqualTo(AnthropicProperties.Effort.HIGH);
     assertThat(anthropicProperties.fallbackContextLength()).isEqualTo(65_536);
+  }
+
+  @Test
+  void claudeCodeSettings_FromApplicationYml_TakeTheDefaults() {
+    // Act & Assert
+    assertThat(claudeCodeProperties.startupTimeout()).isEqualTo(Duration.ofSeconds(30));
+    assertThat(claudeCodeProperties.commandTimeout()).isEqualTo(Duration.ofSeconds(10));
+    assertThat(claudeCodeProperties.recheckAfter()).isEqualTo(Duration.ofSeconds(30));
+    assertThat(claudeCodeProperties.fallbackContextLength()).isEqualTo(200_000);
   }
 
   @Test

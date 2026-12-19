@@ -56,7 +56,7 @@ class AnthropicProviderFactoryIT {
     // Assert
     assertThat(provider).hasValue(new ProviderDefinition(ProviderId.ANTHROPIC, "Claude API",
         ProviderKind.ANTHROPIC, null, URI.create(claude.baseUrl()), AnthropicTestSupport.MODEL,
-        List.of(), Map.of(), null, ProviderSource.ENVIRONMENT, null));
+        List.of(), Map.of(), null, Map.of(), ProviderSource.ENVIRONMENT, null));
     assertThat(factory.environmentSecret()).hasValueSatisfying(
         secret -> assertThat(secret.reveal()).isEqualTo(AnthropicTestSupport.API_KEY));
   }
@@ -156,7 +156,7 @@ class AnthropicProviderFactoryIT {
         AnthropicTestSupport.factory(AnthropicTestSupport.properties(claude.baseUrl()));
     ProviderDefinition ollama = new ProviderDefinition(ProviderId.OLLAMA, "Ollama",
         ProviderKind.OLLAMA, null, URI.create("http://localhost:11434"), "qwen3.5:27b",
-        List.of(), Map.of(), null, ProviderSource.ENVIRONMENT, null);
+        List.of(), Map.of(), null, Map.of(), ProviderSource.ENVIRONMENT, null);
 
     // Act & Assert
     assertThatThrownBy(() -> factory.create(ollama, Optional.empty()))
@@ -170,6 +170,6 @@ class AnthropicProviderFactoryIT {
     return factory.create(new ProviderDefinition(CLAUDE_WORK, "Claude at work",
         ProviderKind.ANTHROPIC, AnthropicProviderFactory.PRESET, URI.create(claude.baseUrl()),
         "claude-opus-5-5", List.of(new ProviderModel("claude-gone", 300_000, false)),
-        Map.of("X-Team", "research"), null, ProviderSource.STORED, null), key);
+        Map.of("X-Team", "research"), null, Map.of(), ProviderSource.STORED, null), key);
   }
 }

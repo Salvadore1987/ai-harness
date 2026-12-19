@@ -75,6 +75,7 @@ class Fixture {
     percent: 25,
     sections: [],
     instructions: [],
+    engine: null,
   };
 
   readonly workspace = createStore(() => ({

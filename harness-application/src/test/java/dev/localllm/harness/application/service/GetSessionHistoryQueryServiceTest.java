@@ -2,6 +2,7 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,10 @@ import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.TokenUsage;
+import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.model.ToolResult;
+import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
@@ -55,6 +60,32 @@ class GetSessionHistoryQueryServiceTest {
     assertThat(result.get(2).toolCallId()).isEqualTo("call-1");
     assertThat(result.get(2).toolName()).isEqualTo("read_file");
     assertThat(result.get(3).content()).isEqualTo("Это README");
+  }
+
+  @Test
+  void execute_CancelledTurn_ReportsTheStatusAndTheFailedToolWithoutTheMarker() {
+    // Arrange
+    SessionId id = register();
+    ToolCall call = new ToolCall("call-1", "run_command", "{\"command\":\"sleep 60\"}");
+    conversation.append(id, new ChatMessage(Role.USER, "Подожди минуту"));
+    conversation.append(id, ChatMessage.assistant("", List.of(call)));
+    conversation.append(id, ChatMessage.toolResult(new ToolResult("call-1", "run_command",
+        "exit code: 130", true, false, Duration.ZERO)));
+    conversation.append(id, ChatMessage.assistant(new ChatCompletion("Жду", TurnStatus.CANCELLED,
+        TokenUsage.EMPTY, Duration.ZERO).historyContent(), List.of()));
+    conversation.append(id, ChatMessage.assistant("Готово", List.of()));
+
+    // Act
+    List<HistoryMessageResult> result = service.execute(new SessionHistoryCriteria(id));
+
+    // Assert
+    assertThat(result.get(1).status()).isEqualTo(TurnStatus.COMPLETED);
+    assertThat(result.get(2).toolError()).isTrue();
+    assertThat(result.get(2).status()).isNull();
+    assertThat(result.get(3).status()).isEqualTo(TurnStatus.CANCELLED);
+    assertThat(result.get(3).content()).isEqualTo("Жду");
+    assertThat(result.get(4).status()).isEqualTo(TurnStatus.COMPLETED);
+    assertThat(result.get(4).content()).isEqualTo("Готово");
   }
 
   @Test

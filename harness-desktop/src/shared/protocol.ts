@@ -15,7 +15,7 @@ export function protocolMajor(version: string): string {
 /** Provider id: built-in `ollama`, `anthropic` or one the user added, such as `work-deepseek`. */
 export type Provider = string;
 /** Protocol a provider speaks. */
-export type ProviderKind = 'ollama' | 'anthropic' | 'openai-compatible';
+export type ProviderKind = 'ollama' | 'anthropic' | 'openai-compatible' | 'claude-code';
 export type Mode = 'chat' | 'agent';
 
 export interface SessionState {
@@ -85,6 +85,8 @@ export interface ProviderOverrides {
   baseUrl: string | null;
   defaultModel: string | null;
   models: ProviderModel[];
+  /** Own values of the options of the kind; an option left out follows the preset. */
+  options: Record<string, string>;
 }
 
 /** A provider configuration: never the key, only whether there is one and its end. */
@@ -99,6 +101,8 @@ export interface ProviderDefinition {
   models: ProviderModel[];
   headers: Record<string, string>;
   fallbackContextLength: number | null;
+  /** Values of the options of the kind in effect, by option name. */
+  options: Record<string, string>;
   source: 'stored' | 'environment';
   hasKey: boolean;
   /** Last four characters of the key; empty without a key. */
@@ -120,6 +124,26 @@ export interface ProviderPreset {
   keyRequired: boolean;
   keysPage: string | null;
   models: ProviderModel[];
+  /** Settings only providers of this kind have, such as the sign-in mode of Claude Code. */
+  options: ProviderOption[];
+}
+
+/** An allowed value of a choice option. */
+export interface ProviderOptionChoice {
+  value: string;
+  /** A provider with this value needs an API key. */
+  requiresKey: boolean;
+}
+
+/** A setting only providers of one kind have. */
+export interface ProviderOption {
+  /** Key in `options`. */
+  name: string;
+  type: 'text' | 'choice' | 'positive-integer';
+  /** Allowed values of a `choice`; empty for other types. */
+  choices: ProviderOptionChoice[];
+  /** Value in effect when none is set; `null` if there is none. */
+  defaultValue: string | null;
 }
 
 /**
@@ -135,6 +159,8 @@ export interface ProviderDraft {
   models?: ProviderModel[];
   headers?: Record<string, string>;
   fallbackContextLength?: number | null;
+  /** Values of the options of the kind; absent or `null` keeps the stored ones. */
+  options?: Record<string, string> | null;
   apiKey?: string | null;
 }
 
@@ -185,10 +211,15 @@ export interface ToolCall {
 
 export interface HistoryMessage {
   role: 'user' | 'assistant' | 'tool_result';
+  /** For an assistant message, the answer as the user saw it, without a status marker. */
   content: string;
   toolCalls: ToolCall[];
   toolCallId: string | null;
   toolName: string | null;
+  /** The tool of a tool result failed or was stopped. */
+  toolError: boolean;
+  /** How the turn of an assistant message ended; `null` for other roles. */
+  status: TurnStatus | null;
 }
 
 export interface InitializeResult {
@@ -244,6 +275,17 @@ export interface ContextUsage {
   percent: number;
   sections: ContextSection[];
   instructions: InstructionFile[];
+  /** What the agent engine reported with the last turn; `null` — an estimate of the harness. */
+  engine: EngineUsage | null;
+}
+
+/** Counters the agent engine of the provider (Claude Code) reported with the last turn. */
+export interface EngineUsage {
+  model: string;
+  contextWindow: number;
+  maxOutputTokens: number;
+  /** Cost of the turns of the session since the start of the harness, in USD. */
+  totalCostUsd: number;
 }
 
 /** How `project.init` went: an agent turn, a template, or an existing file left as it was. */

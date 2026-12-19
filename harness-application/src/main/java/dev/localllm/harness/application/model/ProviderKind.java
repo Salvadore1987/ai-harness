@@ -13,5 +13,10 @@ public enum ProviderKind {
    * APIs that speak the OpenAI Chat Completions protocol: OpenAI, Gemini, Grok, Kimi, DeepSeek,
    * OpenRouter, a local vLLM and others.
    */
-  OPENAI_COMPATIBLE
+  OPENAI_COMPATIBLE,
+  /**
+   * Claude Code CLI ({@code claude}) running the whole agent turn itself and calling the harness
+   * tools through the MCP server of the harness.
+   */
+  CLAUDE_CODE
 }

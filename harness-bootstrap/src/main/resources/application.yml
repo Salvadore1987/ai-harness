@@ -89,5 +89,15 @@ harness:
     reasoning-effort: ${HARNESS_OPENAI_REASONING_EFFORT:medium}
     # Used when neither /models nor the provider configuration tells the window of a model.
     fallback-context-length: ${HARNESS_OPENAI_FALLBACK_CONTEXT_LENGTH:${harness.context.num-ctx}}
+  # Defaults of every Claude Code provider; the providers and their options are added in the app.
+  claude-code:
+    # Time a new claude process may take to connect the MCP server of the harness.
+    startup-timeout: ${HARNESS_CLAUDE_CODE_STARTUP_TIMEOUT:30s}
+    # Time of claude --version and of the lookup of claude in the login shell.
+    command-timeout: ${HARNESS_CLAUDE_CODE_COMMAND_TIMEOUT:10s}
+    # A provider whose claude was not found is looked up again after this time.
+    recheck-after: ${HARNESS_CLAUDE_CODE_RECHECK_AFTER:30s}
+    # Window of a model the provider does not know, until Claude Code reports it with a turn.
+    fallback-context-length: ${HARNESS_CLAUDE_CODE_FALLBACK_CONTEXT_LENGTH:200000}
   # Stdio MCP servers are read from <home>/mcp.json. Headers of a Streamable HTTP server,
   # usually set in config.yml: mcp.headers.<name>.Authorization: "Bearer ${GITHUB_TOKEN:}"

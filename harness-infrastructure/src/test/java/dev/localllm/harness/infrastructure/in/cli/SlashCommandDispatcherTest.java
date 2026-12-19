@@ -12,6 +12,8 @@ import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
+import dev.localllm.harness.application.model.CompactionOutcome;
+import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
@@ -801,6 +803,66 @@ class SlashCommandDispatcherTest {
         .contains("read_file                builtin  Fake read_file")
         .contains("glob                     builtin  Fake glob")
         .contains("mcp__fs__list_directory  fs       Fake mcp__fs__list_directory");
+  }
+
+  @Test
+  void dispatch_PsWithClaudeCode_SaysClaudeCodeRunsTheModel() {
+    // Arrange
+    CliTestContext engineContext = new CliTestContext(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE);
+    SessionState current = engineContext.session();
+    SlashCommandDispatcher engineDispatcher = engineContext.dispatcher();
+    engineDispatcher.dispatch("/provider claude-code", current);
+
+    // Act
+    engineDispatcher.dispatch("/ps", current);
+
+    // Assert
+    assertThat(engineContext.terminal.plainText())
+        .contains("/ps не поддерживается провайдером claude-code: модель запускает Claude Code")
+        .doesNotContain("100% GPU");
+  }
+
+  @Test
+  void dispatch_CompactWithClaudeCode_AsksTheEngine() {
+    // Arrange
+    CliTestContext engineContext = new CliTestContext(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE);
+    SessionState current = engineContext.session();
+    SlashCommandDispatcher engineDispatcher = engineContext.dispatcher();
+    engineDispatcher.dispatch("/provider claude-code", current);
+    engineContext.engine().compactWith(new CompactionOutcome(true, true, 52_000, 4_100));
+
+    // Act
+    engineDispatcher.dispatch("/compact", current);
+
+    // Assert
+    assertThat(engineContext.engine().compactions()).singleElement()
+        .satisfies(request -> assertThat(request.text()).isEqualTo("/compact"));
+    assertThat(engineContext.terminal.plainText()).contains("История сжата: ~52000 → ~4100");
+  }
+
+  @Test
+  void dispatch_ContextWithClaudeCodeAfterATurn_PrintsWhatTheEngineReported() {
+    // Arrange
+    CliTestContext engineContext = new CliTestContext(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE);
+    SessionState current = engineContext.session();
+    current.setMemoryEnabled(false);
+    SlashCommandDispatcher engineDispatcher = engineContext.dispatcher();
+    engineDispatcher.dispatch("/provider claude-code", current);
+    engineContext.engine().reportUsage(current.getSessionId(), new EngineUsage(
+        FakeProviderCatalogPort.CLAUDE_CODE.provider(), "claude-opus-5-5", 250_000, 1_000_000,
+        64_000, 0.4215));
+
+    // Act
+    engineDispatcher.dispatch("/context", current);
+
+    // Assert
+    assertThat(engineContext.terminal.plainText())
+        .contains("Контекст: 250000 из 1000000 токенов (25 %), по данным Claude Code")
+        .contains("модель claude-opus-5-5")
+        .contains("$0.4215");
   }
 
   @Test

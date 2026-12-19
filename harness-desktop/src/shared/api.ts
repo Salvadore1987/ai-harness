@@ -110,6 +110,15 @@ export interface HarnessApi {
    */
   chatsDirectory(): Promise<string>;
 
+  /** The installed Claude Code CLI, for the form of a Claude Code provider. */
+  claudeCode: {
+    /**
+     * Finds `claude` as the harness would (the given path, otherwise `PATH` and the login shell)
+     * and asks `claude --version`.
+     */
+    locate(request: ClaudeLookupRequest): Promise<ClaudeLookup>;
+  };
+
   /** Client settings kept in `userData`: projects, pins, local titles, layout. */
   prefs: {
     load(): Promise<Prefs>;
@@ -237,6 +246,22 @@ export interface BinaryInfo {
   exists: boolean;
 }
 
+export interface ClaudeLookupRequest {
+  /** Path from the form; `null` or empty to look `claude` up. */
+  executable: string | null;
+}
+
+/** Where `claude` was found and its version, or why it was not. */
+export type ClaudeLookup =
+  | {
+      found: true;
+      path: string;
+      source: 'configured' | 'path' | 'login-shell';
+      /** First line of `claude --version`, such as `2.1.353 (Claude Code)`. */
+      version: string;
+    }
+  | { found: false; error: string };
+
 export interface FileEntry {
   name: string;
   directory: boolean;
@@ -265,6 +290,7 @@ export const IpcChannel = {
   SAVE_FILE: 'dialog:save-file',
   PICK_FILES: 'dialog:pick-files',
   PICK_BINARY: 'dialog:pick-binary',
+  CLAUDE_LOCATE: 'claude-code:locate',
   LIST_FILES: 'files:list',
   READ_FILE: 'files:read',
   REVEAL_FILE: 'files:reveal',

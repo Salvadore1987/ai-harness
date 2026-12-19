@@ -118,7 +118,7 @@ public final class OllamaTestSupport {
   public static ProviderDefinition definition(String baseUrl) {
     return new ProviderDefinition(ProviderId.OLLAMA, OllamaProviderFactory.DISPLAY_NAME,
         ProviderKind.OLLAMA, null, URI.create(baseUrl), MODEL, List.of(), Map.of(), null,
-        ProviderSource.ENVIRONMENT, null);
+        Map.of(), ProviderSource.ENVIRONMENT, null);
   }
 
   /**

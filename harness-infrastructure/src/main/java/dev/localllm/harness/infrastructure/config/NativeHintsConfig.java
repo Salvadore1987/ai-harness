@@ -45,6 +45,9 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderKindParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOverridesDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.EngineUsageDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOptionChoiceDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOptionDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSaveParams;
@@ -165,7 +168,8 @@ public class NativeHintsConfig {
         ProviderChangedParams.class, ProviderDefinitionDto.class,
         ProviderDefinitionListResult.class, ProviderDeleteParams.class, ProviderDeleteResult.class,
         ProviderDraftDto.class, ProviderKindParams.class, ProviderModelDto.class,
-        ProviderOverridesDto.class, ProviderPresetDto.class,
+        ProviderOverridesDto.class, ProviderPresetDto.class, ProviderOptionDto.class,
+        ProviderOptionChoiceDto.class, EngineUsageDto.class,
         ProviderPresetListResult.class, ProviderSaveParams.class, ProviderTestParams.class,
         ProviderTestResultDto.class,
         RunningModelListResult.class, SavedAnswerDto.class, SessionDirectoryParams.class,

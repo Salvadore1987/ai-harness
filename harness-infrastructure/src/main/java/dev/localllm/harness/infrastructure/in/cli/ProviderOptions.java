@@ -2,6 +2,7 @@ package dev.localllm.harness.infrastructure.in.cli;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,15 @@ public class ProviderOptions {
   @Option(names = "--fallback-context-length", paramLabel = "TOKENS",
       description = "Context window of a model nobody reports.")
   private @Nullable Integer fallbackContextLength;
+
+  @Option(names = "--option", paramLabel = "NAME=VALUE",
+      description = "Setting of the provider kind, such as auth=api-key or "
+          + "executable=/opt/claude/bin/claude for Claude Code; repeatable.")
+  private Map<String, String> kindOptions = new LinkedHashMap<>();
+
+  @Option(names = "--remove-option", paramLabel = "NAME",
+      description = "Returns a setting of the provider kind to the preset; repeatable.")
+  private List<String> removedOptions = new ArrayList<>();
 
   @Option(names = "--api-key-stdin",
       description = "Read the API key from the first line of the standard input.")
@@ -122,6 +132,33 @@ public class ProviderOptions {
   }
 
   /**
+   * Settings of the provider kind given on the command line or entered.
+   *
+   * @return values by option name, in the order given
+   */
+  public Map<String, String> getKindOptions() {
+    return Collections.unmodifiableMap(new LinkedHashMap<>(kindOptions));
+  }
+
+  /**
+   * Settings of the provider kind to return to the preset.
+   *
+   * @return option names
+   */
+  public List<String> getRemovedOptions() {
+    return List.copyOf(removedOptions);
+  }
+
+  /**
+   * Whether the command changes any setting of the provider kind.
+   *
+   * @return {@code true} if {@code --option} or {@code --remove-option} is given
+   */
+  public boolean changesKindOptions() {
+    return !kindOptions.isEmpty() || !removedOptions.isEmpty();
+  }
+
+  /**
    * Whether the key comes from the standard input.
    *
    * @return {@code true} for {@code --api-key-stdin}
@@ -146,5 +183,9 @@ public class ProviderOptions {
    */
   void setDefaultModel(String defaultModel) {
     this.defaultModel = defaultModel;
+  }
+
+  void putKindOption(String name, String value) {
+    kindOptions.put(name, value);
   }
 }

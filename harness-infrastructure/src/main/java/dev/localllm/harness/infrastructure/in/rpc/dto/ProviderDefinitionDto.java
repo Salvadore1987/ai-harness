@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  * @param models known models, of the preset and of the provider
  * @param headers additional HTTP headers
  * @param fallbackContextLength window of an unknown model; {@code null} for the default
+ * @param options values of the options of the kind in effect, by option name
  * @param source {@code stored} or {@code environment}
  * @param hasKey whether an API key is configured
  * @param keyHint last four characters of the key; empty without a key
@@ -32,6 +33,7 @@ public record ProviderDefinitionDto(
     List<ProviderModelDto> models,
     Map<String, String> headers,
     @Nullable Integer fallbackContextLength,
+    Map<String, String> options,
     String source,
     boolean hasKey,
     String keyHint,

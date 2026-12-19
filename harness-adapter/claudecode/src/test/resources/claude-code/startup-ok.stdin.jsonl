@@ -1,0 +1,2 @@
+{"type": "control_request", "request_id": "st-1", "request": {"subtype": "mcp_status"}}
+{"type": "control_request", "request_id": "in-1", "request": {"subtype": "initialize"}}

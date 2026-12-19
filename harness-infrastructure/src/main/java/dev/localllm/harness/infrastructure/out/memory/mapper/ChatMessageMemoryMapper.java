@@ -26,6 +26,9 @@ public interface ChatMessageMemoryMapper {
   /** Metadata key of the {@link ProviderState} of an assistant message. */
   String PROVIDER_STATE = "harnessProviderState";
 
+  /** Metadata key of a tool result whose tool failed or was stopped; absent when it worked. */
+  String TOOL_ERROR = "harnessToolError";
+
   /**
    * Converts a Spring AI history into core messages, keeping the order.
    *
@@ -55,6 +58,7 @@ public interface ChatMessageMemoryMapper {
               Objects.requireNonNullElse(message.toolCallId(), ""),
               Objects.requireNonNullElse(message.toolName(), ""),
               message.content())))
+          .metadata(message.toolError() ? Map.of(TOOL_ERROR, true) : Map.of())
           .build();
     };
   }
@@ -71,7 +75,8 @@ public interface ChatMessageMemoryMapper {
       case ToolResponseMessage tool when !tool.getResponses().isEmpty() -> {
         ToolResponseMessage.ToolResponse response = tool.getResponses().getFirst();
         yield new ChatMessage(Role.TOOL_RESULT, response.responseData(), List.of(),
-            response.id(), response.name());
+            response.id(), response.name(), null,
+            Boolean.TRUE.equals(tool.getMetadata().get(TOOL_ERROR)));
       }
       case AssistantMessage assistant -> ChatMessage.assistant(text,
           toToolCalls(assistant.getToolCalls()),

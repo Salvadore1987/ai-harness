@@ -211,6 +211,46 @@ $ harness --provider local-qwen --mode agent
 
 В Harness Desktop то же самое — в настройках, вкладка «Провайдеры» ([desktop.md](desktop.md#провайдеры)).
 
+### Claude Code
+
+Провайдер `claude-code` отдаёт агентный ход установленному Claude Code CLI: модель и цикл
+вызовов ведёт `claude`, а инструменты, память, skills и `INIT.md` — те же, что с другими
+провайдерами. Нужен `claude`, в который выполнен вход (`claude /login`), или ключ Claude API.
+
+```text
+$ harness providers add --preset claude-code --model haiku
+Провайдер claude-code добавлен: Claude Code, модель haiku, claude из PATH, вход по подписке (claude /login)
+Подписку можно использовать только лично, со своим неизменённым claude. Если harness пользуются другие люди, нужен вход по ключу: harness providers edit claude-code --option auth=api-key --set-key
+$ harness providers test claude-code
+Проверяю claude-code (https://api.anthropic.com)…
+Провайдер claude-code работает: моделей 5, ответ haiku: OK
+$ cd ~/projects/calc && harness --provider claude-code --mode agent -p "Прочитай Calc.java через read_file и назови метод"
+⏺ read_file(Calc.java)
+  ⎿      1  class Calc {
+         2    int multiplyByThree(int value) {
+         3      return value * 3;
+    … ещё 2 строк (--verbose — полностью)
+Метод называется: **multiplyByThree**.
+```
+
+- Интерактивный `harness providers add` спрашивает вход и усилие (Enter — по умолчанию), а
+  ключ — только для входа по ключу. Опции меняются через `--option ИМЯ=ЗНАЧЕНИЕ` и
+  `--remove-option ИМЯ`: `executable` (путь к `claude`), `auth` (`subscription` или
+  `api-key`), `effort` (`low` … `max`), `maxTurns`.
+- **Подписка — только для личного использования** harness его владельцем со своим
+  неизменённым `claude`. Если harness пользуются другие люди, переключите вход на ключ:
+  `harness providers edit claude-code --option auth=api-key --set-key`. При входе по подписке
+  harness убирает `ANTHROPIC_API_KEY` из окружения `claude`, чтобы ход не ушёл в оплату по API.
+- Встроенные инструменты Claude Code и его MCP-серверы не используются: `claude` вызывает только
+  инструменты harness через MCP-сервер на `127.0.0.1`, который harness поднимает на время
+  процесса.
+- Сессия держит один процесс `claude`. После перезапуска harness, `/resume` или смены модели
+  процесс запускается снова с `--resume`, и Claude Code продолжает свою историю.
+- `/compact` сжимает историю внутри Claude Code; `/context` после первого хода показывает
+  токены запроса, окно модели и стоимость с запуска harness. `/ps` и `/stop` объясняют, что
+  моделью управляет `claude`.
+- Ctrl+C прерывает ход, в том числе посреди вызова инструмента.
+
 ## 7. Модель и размышления
 
 ```text
@@ -304,6 +344,8 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 | В колонке PID «—» у загруженной модели | Ollama на другой машине, в контейнере или от другого пользователя; `/stop <имя>` работает и без PID |
 | Агент повторяет нечитаемые вызовы | Модель без нативного tool calling — задайте ей `text-json` в `tool-call-modes` (см. README) |
 | `⚠ MCP-сервер «…» недоступен` | Команда из `~/.harness/mcp.json` запускается вручную; остальные инструменты работают |
+| «Claude Code (…) не запустился: …» | `claude --version` в терминале; вход `claude /login` или ключ при `auth=api-key`; путь — `harness providers edit <id> --option executable=<путь>` |
+| «Claude Code (…) завершил ход с ошибкой: …» | В тексте — ответ Claude Code: лимит подписки, неизвестная модель, `--max-turns` |
 | Первый запуск на macOS около 2 с | Система проверяет новый бинарник, следующие запуски быстрые |
 
 Подробности ошибок — в `~/.harness/logs/harness.log`: в консоль логи не пишутся.

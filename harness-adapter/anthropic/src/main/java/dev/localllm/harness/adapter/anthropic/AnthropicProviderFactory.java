@@ -103,7 +103,7 @@ public class AnthropicProviderFactory implements LlmProviderFactory {
   @Override
   public List<ProviderPreset> presets() {
     return List.of(new ProviderPreset(PRESET, DISPLAY_NAME, ProviderKind.ANTHROPIC, API_URL,
-        PRESET_MODEL, true, KEYS_PAGE, false, PRESET_MODELS));
+        PRESET_MODEL, true, KEYS_PAGE, false, PRESET_MODELS, List.of()));
   }
 
   @Override
@@ -113,7 +113,7 @@ public class AnthropicProviderFactory implements LlmProviderFactory {
     }
     return Optional.of(new ProviderDefinition(ProviderId.ANTHROPIC, DISPLAY_NAME,
         ProviderKind.ANTHROPIC, null, URI.create(properties.baseUrl()), properties.model(),
-        List.of(), Map.of(), null, ProviderSource.ENVIRONMENT, null));
+        List.of(), Map.of(), null, Map.of(), ProviderSource.ENVIRONMENT, null));
   }
 
   @Override

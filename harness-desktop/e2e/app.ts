@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, test as base, type ElectronApplication, type Page } from '@playwright/test';
+import { FakeClaude } from './fake-claude';
 import { FAKE_MODEL, FakeOllama } from './fake-ollama';
 import { FakeOpenAi } from './fake-openai';
 
@@ -17,6 +18,8 @@ export interface AppFixture {
   ollama: FakeOllama;
   /** OpenAI-compatible API for providers the tests add. */
   openai: FakeOpenAi;
+  /** A fake `claude` for Claude Code providers the tests add. */
+  claude: FakeClaude;
   /** Folder of the project the app opens, with a README in it. */
   project: string;
   /** `HARNESS_HOME` of the harness the app runs; the chats live in its `chats` folder. */
@@ -61,6 +64,10 @@ export const test = base.extend<AppFixture>({
     const base = await realpath(await mkdtemp(join(tmpdir(), 'harness-e2e-')));
     await use(join(base, 'project'));
     await rm(base, { recursive: true, force: true });
+  },
+
+  claude: async ({ project }, use) => {
+    await use(await FakeClaude.in(join(resolve(project, '..'), 'fake-claude')));
   },
 
   harnessHome: async ({ project }, use) => {

@@ -30,6 +30,7 @@ class JsonProviderDefinitionAdapterTest {
 
   private static final ProviderId CLAUDE_WORK = new ProviderId("claude-work");
   private static final ProviderId GPU_BOX = new ProviderId("gpu-box");
+  private static final ProviderId CLAUDE_CODE = new ProviderId("claude-code");
 
   @TempDir
   private Path home;
@@ -49,6 +50,40 @@ class JsonProviderDefinitionAdapterTest {
     // Assert
     assertThat(stored).containsExactly(claude, gpu);
     assertThat(stored.get(1).headers().keySet()).containsExactly("X-Team", "Accept-Language");
+  }
+
+  @Test
+  void save_ProviderWithOptions_WritesThemAndRestoresThemInOrder() throws IOException {
+    // Arrange
+    Map<String, String> options = new LinkedHashMap<>();
+    options.put("executable", "/opt/claude/bin/claude");
+    options.put("auth", "api-key");
+    ProviderSettings claudeCode = new ProviderSettings(CLAUDE_CODE, "claude-code", null, null,
+        null, List.of(), Map.of(), null, options);
+
+    // Act
+    adapter().save(claudeCode);
+    List<ProviderSettings> stored = adapter().findAll();
+
+    // Assert
+    assertThat(stored).containsExactly(claudeCode);
+    assertThat(stored.getFirst().options().keySet()).containsExactly("executable", "auth");
+    assertThat(Files.readString(home.resolve("providers.json")))
+        .contains("\"options\"", "\"auth\"", "\"api-key\"");
+  }
+
+  @Test
+  void findAll_EntryWithoutOptions_ReadsNone() throws IOException {
+    // Arrange
+    Files.writeString(home.resolve("providers.json"),
+        "{\"version\":1,\"providers\":[{\"id\":\"claude-work\",\"preset\":\"anthropic\"}]}");
+
+    // Act
+    List<ProviderSettings> stored = adapter().findAll();
+
+    // Assert
+    assertThat(stored).singleElement()
+        .satisfies(settings -> assertThat(settings.options()).isEmpty());
   }
 
   @Test
@@ -151,7 +186,7 @@ class JsonProviderDefinitionAdapterTest {
 
   private static ProviderSettings claude(@Nullable String displayName) {
     return new ProviderSettings(CLAUDE_WORK, "anthropic", displayName, null, null, List.of(),
-        Map.of(), null);
+        Map.of(), null, Map.of());
   }
 
   private static ProviderSettings gpuBox() {
@@ -162,6 +197,6 @@ class JsonProviderDefinitionAdapterTest {
         URI.create("http://gpu-box.lan:11434"), "qwen3.5:122b",
         List.of(new ProviderModel("qwen3.5:122b", 262_144, true),
             new ProviderModel("qwen3.5:27b", null, false)),
-        headers, 32_768);
+        headers, 32_768, Map.of());
   }
 }

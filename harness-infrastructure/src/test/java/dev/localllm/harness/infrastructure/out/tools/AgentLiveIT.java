@@ -24,8 +24,10 @@ import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
+import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
@@ -43,6 +45,7 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
+import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
@@ -213,16 +216,20 @@ class AgentLiveIT {
             new ShellTools(properties), new HttpTools(properties)).build()),
         mcpConnector, Mappers.getMapper(ToolSpecSpringAiMapper.class), properties);
     TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
-    ToolLoop loop = new ToolLoop(conversation,
-        new SessionRegistrar(new FakeSessionCatalogPort(), new InMemorySessionSettingsPort(),
-            Clock.systemUTC()),
-        chatModel, tools, output, new ConversationCompactor(conversation, chatModel, meter),
-        new SystemPromptBuilder(new FakeInstructionsPort(),
-            new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
-            new InMemorySkillCatalogPort().catalog(), new PromptPolicy(8000, 4000, 4000)),
-        new TurnCancellation(), new AgentPolicy(10, 2), mapper);
-    return new AgentLoopService(
-        loop, new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
+    SessionRegistrar registrar = new SessionRegistrar(new FakeSessionCatalogPort(),
+        new InMemorySessionSettingsPort(), Clock.systemUTC());
+    SystemPromptBuilder prompt = new SystemPromptBuilder(new FakeInstructionsPort(),
+        new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
+        new InMemorySkillCatalogPort().catalog(), new PromptPolicy(8000, 4000, 4000));
+    TurnCancellation cancellation = new TurnCancellation();
+    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output,
+        new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
+        new AgentPolicy(10, 2), mapper);
+    AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
+        new FakeAgentEnginePort(), conversation, registrar, tools, output, prompt, cancellation,
+        mapper);
+    return new AgentLoopService(loop, engineTurn,
+        new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {

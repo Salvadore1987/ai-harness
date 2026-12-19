@@ -24,6 +24,7 @@ import dev.localllm.harness.application.mapper.ProviderConfigurationMapper;
 import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderModel;
+import dev.localllm.harness.application.model.ProviderOption;
 import dev.localllm.harness.application.model.ProviderPreset;
 import dev.localllm.harness.application.model.ProviderSettings;
 import dev.localllm.harness.application.model.ProviderSource;
@@ -167,11 +168,31 @@ public class ProviderConfigurations {
    * @throws InvalidProviderDefinitionException if the preset is unknown or a field is wrong
    */
   public ProviderSettings settings(ProviderDraft draft) {
-    ProviderSettings settings = mapper.toSettings(draft);
+    ProviderSettings entered = mapper.toSettings(draft);
+    ProviderSettings settings = new ProviderSettings(entered.provider(), entered.preset(),
+        entered.displayName(), entered.baseUrl(), entered.defaultModel(), entered.models(),
+        entered.headers(), entered.fallbackContextLength(), options(draft));
     ProviderPreset preset = preset(settings.preset());
     check(resolve(settings, preset));
     checkModels(settings.models());
+    checkOptions(settings.options(), preset);
     return preset.ownValuesOf(settings);
+  }
+
+  /**
+   * Option values of a draft: those entered, or those of the stored provider of the same preset
+   * when the draft has none, so that a transport that does not know the options of a kind keeps
+   * them.
+   */
+  private Map<String, String> options(ProviderDraft draft) {
+    Map<String, String> entered = draft.options();
+    if (entered != null) {
+      return entered;
+    }
+    return definitionPort.find(draft.provider())
+        .filter(stored -> stored.preset().equals(draft.preset()))
+        .map(ProviderSettings::options)
+        .orElse(Map.of());
   }
 
   /**
@@ -206,7 +227,7 @@ public class ProviderConfigurations {
   }
 
   /**
-   * Checks that a provider whose preset requires a key has one.
+   * Checks that a provider whose preset, or a chosen option value, requires a key has one.
    *
    * @param definition the provider
    * @param key the key it will use; {@code null} if none
@@ -214,7 +235,8 @@ public class ProviderConfigurations {
    */
   public void requireKey(ProviderDefinition definition, @Nullable Secret key) {
     String presetId = definition.preset();
-    if (key == null && presetId != null && preset(presetId).keyRequired()) {
+    if (key == null && presetId != null
+        && preset(presetId).keyRequired(definition.options())) {
       throw new InvalidProviderDefinitionException(
           Problem.KEY_REQUIRED, "provider " + definition.provider() + " needs an API key");
     }
@@ -279,6 +301,18 @@ public class ProviderConfigurations {
             "the context window of " + model.name() + " must be positive: " + contextLength);
       }
     }
+  }
+
+  private static void checkOptions(Map<String, String> values, ProviderPreset preset) {
+    values.forEach((name, value) -> {
+      ProviderOption option = preset.option(name).orElseThrow(() ->
+          new InvalidProviderDefinitionException(Problem.OPTIONS,
+              "preset " + preset.id() + " has no option " + name));
+      if (!option.accepts(value)) {
+        throw new InvalidProviderDefinitionException(Problem.OPTIONS,
+            "option " + name + " does not take the value " + value);
+      }
+    });
   }
 
   private static void checkHeaders(Map<String, String> headers) {

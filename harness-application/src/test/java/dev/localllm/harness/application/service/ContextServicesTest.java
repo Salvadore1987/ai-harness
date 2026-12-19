@@ -1,6 +1,7 @@
 package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,16 @@ import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
+import dev.localllm.harness.application.dto.result.EngineUsageResult;
+import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
+import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
+import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
+import dev.localllm.harness.application.model.AgentEngineRequest;
+import dev.localllm.harness.application.model.EngineUsage;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
@@ -51,6 +62,7 @@ class ContextServicesTest {
 
   private static final Path CWD = Path.of("/work/project");
   private static final ProviderId PROVIDER = ProviderId.OLLAMA;
+  private static final ProviderId CLAUDE_CODE = FakeProviderCatalogPort.CLAUDE_CODE.provider();
   private static final String MODEL = "qwen3.5:27b";
   private static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.01, 4.0);
 
@@ -58,6 +70,7 @@ class ContextServicesTest {
   private final SessionId sessionId = SessionId.newId();
   private final InMemoryConversationPort conversation = new InMemoryConversationPort();
   private final FakeChatModelPort chatModel = new FakeChatModelPort();
+  private final FakeAgentEnginePort engine = new FakeAgentEnginePort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(1000);
   private final ContextMeter meter = new ContextMeter(budget, POLICY);
   private final ConversationCompactor compactor =
@@ -161,8 +174,8 @@ class ContextServicesTest {
     seed("q1", "a1");
 
     // Act
-    CompactionResult result = new CompactSessionService(compactor, mapper)
-        .execute(new CompactSessionCommand(sessionId, PROVIDER, MODEL));
+    CompactionResult result = new CompactSessionService(compactor, engineTurn(), mapper)
+        .execute(new CompactSessionCommand(sessionId, PROVIDER, MODEL, CWD));
 
     // Assert
     assertThat(result.compacted()).isFalse();
@@ -242,7 +255,7 @@ class ContextServicesTest {
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
         new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
             new InMemorySkillCatalogPort().catalog(),
-            new PromptPolicy(8000, 4000, 4000)), mapper);
+            new PromptPolicy(8000, 4000, 4000)), engineTurn(), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
@@ -250,7 +263,7 @@ class ContextServicesTest {
 
     // Assert
     assertThat(result).isEqualTo(new ContextUsageResult(103, 1000, 10,
-        List.of(new ContextSectionResult(PromptSectionKind.HISTORY, 103)), List.of()));
+        List.of(new ContextSectionResult(PromptSectionKind.HISTORY, 103)), List.of(), null));
   }
 
   @Test
@@ -259,7 +272,7 @@ class ContextServicesTest {
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
         new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
             new InMemorySkillCatalogPort().catalog(),
-            new PromptPolicy(8000, 4000, 4000)), mapper);
+            new PromptPolicy(8000, 4000, 4000)), engineTurn(), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
@@ -279,7 +292,7 @@ class ContextServicesTest {
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
         new SystemPromptBuilder(instructions, memoryCatalog,
             new InMemorySkillCatalogPort().catalog(),
-            new PromptPolicy(8000, 4000, 4000)), mapper);
+            new PromptPolicy(8000, 4000, 4000)), engineTurn(), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
@@ -302,7 +315,7 @@ class ContextServicesTest {
         new InMemorySkillCatalogPort().global("review", "Review a change", "Шаги");
     GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
         new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog, skills.catalog(),
-            new PromptPolicy(8000, 4000, 4000)), mapper);
+            new PromptPolicy(8000, 4000, 4000)), engineTurn(), mapper);
 
     // Act
     ContextUsageResult result = service.execute(
@@ -312,6 +325,117 @@ class ContextServicesTest {
     assertThat(result.sections()).extracting(ContextSectionResult::kind).containsExactly(
         PromptSectionKind.BASE, PromptSectionKind.SKILLS, PromptSectionKind.MEMORY,
         PromptSectionKind.HISTORY);
+  }
+
+  @Test
+  void compact_EngineProvider_AsksTheEngineAndKeepsTheHistoryOfTheHarness() {
+    // Arrange
+    conversation.append(sessionId, new ChatMessage(Role.USER, "q1"));
+    conversation.append(sessionId, ChatMessage.assistant("a1", List.of(),
+        new ProviderState(CLAUDE_CODE, "cc-session-1")));
+    engine.compactWith(new CompactionOutcome(true, true, 52_000, 4_100));
+
+    // Act
+    CompactionResult result = new CompactSessionService(compactor, engineTurn(), mapper)
+        .execute(new CompactSessionCommand(sessionId, CLAUDE_CODE, "opus", CWD));
+
+    // Assert
+    assertThat(result).isEqualTo(new CompactionResult(true, true, 52_000, 4_100));
+    AgentEngineRequest request = engine.compactions().getFirst();
+    assertThat(request.text()).isEqualTo("/compact");
+    assertThat(request.workingDirectory()).isEqualTo(CWD);
+    assertThat(request.model()).isEqualTo("opus");
+    assertThat(request.mode()).isEqualTo(PromptMode.CHAT);
+    assertThat(request.engineState()).isEqualTo(new ProviderState(CLAUDE_CODE, "cc-session-1"));
+    assertThat(chatModel.requests()).isEmpty();
+    assertThat(conversation.history(sessionId)).hasSize(2);
+  }
+
+  @Test
+  void compact_StandardProvider_NeverAsksTheEngine() {
+    // Arrange
+    seed("q1", "a1");
+
+    // Act
+    new CompactSessionService(compactor, engineTurn(), mapper)
+        .execute(new CompactSessionCommand(sessionId, PROVIDER, MODEL, CWD));
+
+    // Assert
+    assertThat(engine.compactions()).isEmpty();
+  }
+
+  @Test
+  void contextUsage_EngineReportedTheLastTurn_TakesItsTokensAndWindow() {
+    // Arrange
+    seed("a".repeat(396));
+    engine.reportUsage(sessionId,
+        new EngineUsage(CLAUDE_CODE, "claude-opus-5-5", 250_000, 1_000_000, 64_000, 0.42));
+    GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
+        new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
+            new InMemorySkillCatalogPort().catalog(),
+            new PromptPolicy(8000, 4000, 4000)), engineTurn(), mapper);
+
+    // Act
+    ContextUsageResult result = service.execute(new ContextUsageCriteria(
+        sessionId, CWD, PromptMode.CHAT, CLAUDE_CODE, "opus", true, false));
+
+    // Assert
+    assertThat(result.usedTokens()).isEqualTo(250_000);
+    assertThat(result.budgetTokens()).isEqualTo(1_000_000);
+    assertThat(result.percent()).isEqualTo(25);
+    assertThat(result.engine())
+        .isEqualTo(new EngineUsageResult("claude-opus-5-5", 1_000_000, 64_000, 0.42));
+  }
+
+  @Test
+  void contextUsage_EngineProviderBeforeItsFirstTurn_Estimates() {
+    // Arrange
+    seed("a".repeat(396));
+    GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
+        new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
+            new InMemorySkillCatalogPort().catalog(),
+            new PromptPolicy(8000, 4000, 4000)), engineTurn(), mapper);
+
+    // Act
+    ContextUsageResult result = service.execute(new ContextUsageCriteria(
+        sessionId, CWD, PromptMode.CHAT, CLAUDE_CODE, "opus", true, false));
+
+    // Assert
+    assertThat(result.usedTokens()).isEqualTo(103);
+    assertThat(result.engine()).isNull();
+  }
+
+  @Test
+  void contextUsage_SessionSwitchedToAStandardProvider_IgnoresTheEngine() {
+    // Arrange
+    seed("a".repeat(396));
+    engine.reportUsage(sessionId,
+        new EngineUsage(CLAUDE_CODE, "claude-opus-5-5", 250_000, 1_000_000, 64_000, 0.42));
+    GetContextUsageQueryService service = new GetContextUsageQueryService(conversation, meter,
+        new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
+            new InMemorySkillCatalogPort().catalog(),
+            new PromptPolicy(8000, 4000, 4000)), engineTurn(), mapper);
+
+    // Act
+    ContextUsageResult result = service.execute(
+        new ContextUsageCriteria(sessionId, CWD, PromptMode.CHAT, PROVIDER, MODEL, true, false));
+
+    // Assert
+    assertThat(result.usedTokens()).isEqualTo(103);
+    assertThat(result.engine()).isNull();
+  }
+
+  private AgentEngineTurn engineTurn() {
+    return new AgentEngineTurn(
+        new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA,
+            FakeProviderCatalogPort.CLAUDE_CODE),
+        engine, conversation,
+        new SessionRegistrar(new FakeSessionCatalogPort(), new InMemorySessionSettingsPort(),
+            Clock.systemUTC()),
+        new FakeToolExecutorPort(), new RecordingTurnOutputPort(),
+        new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
+            new InMemorySkillCatalogPort().catalog(), new PromptPolicy(8000, 4000, 4000)),
+        new TurnCancellation(), mapper);
   }
 
   private void seed(String... contents) {

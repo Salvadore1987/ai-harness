@@ -8,6 +8,8 @@ API-провайдерами (OpenAI, Gemini, Grok, Kimi, DeepSeek, любой O
 
 - **Провайдеры** — Ollama (локально), Claude API и API-провайдеры по шаблонам с ключами в
   зашифрованном хранилище; `/provider` переключает их без перезапуска.
+- **Claude Code как движок агента** — установленный `claude` ведёт агентный ход, а инструменты,
+  память, skills и `INIT.md` остаются от harness.
 - **Чат в терминале** — потоковый вывод, режим размышлений модели, отмена генерации по Ctrl+C.
 - **Одиночный запрос** — `-p "вопрос"` печатает ответ в stdout и завершается.
 - **Сессии** — каждый диалог сохраняется, его можно продолжить позже.
@@ -29,6 +31,8 @@ API-провайдерами (OpenAI, Gemini, Grok, Kimi, DeepSeek, любой O
 - **Ключ Claude API** в `ANTHROPIC_API_KEY` — для провайдера `anthropic`. Без ключа harness
   работает, но провайдер `anthropic` недоступен.
 - **Ключи других API** — по желанию, добавляются `harness providers add` или в desktop.
+- **Claude Code CLI** (`claude`) с выполненным `claude /login` или ключом API — для провайдера
+  вида «Claude Code».
 
 ## Сборка
 
@@ -157,6 +161,7 @@ harness providers add                                # добавить пров
 | `openrouter` | OpenRouter | `anthropic/claude-sonnet-5.5` | [openrouter.ai](https://openrouter.ai/keys) |
 | `groq` | Groq | `openai/gpt-oss-120b` | [console.groq.com](https://console.groq.com/keys) |
 | `openai-compatible` | Любой OpenAI-совместимый API (vLLM, LM Studio, Ollama `/v1`…) | задаётся | не обязателен |
+| `claude-code` | Claude Code CLI как движок агента (ниже) | `fable` | подписка `claude /login` или ключ Claude API |
 
 Все, кроме Claude, работают через Chat Completions. Модели, которые вызывают инструменты только
 через Responses API OpenAI, в шаблоны не включены.
@@ -179,6 +184,40 @@ harness providers remove work                         # спросит подт�
 Ключ в аргументах не принимается: он попал бы в историю shell и в список процессов. Провайдеров
 окружения (`ollama`, `anthropic` из `ANTHROPIC_API_KEY`) команды не меняют; сохранённый
 провайдер с тем же id заменяет провайдера окружения. Стартовый провайдер удалить нельзя.
+
+### Claude Code
+
+Провайдер вида `claude-code` отдаёт агентный ход установленному Claude Code CLI: модель и цикл
+вызовов ведёт `claude -p`, а инструменты остаются от harness. Встроенные инструменты Claude
+Code выключены, MCP-серверы из его настроек не загружаются; harness на каждый процесс `claude`
+поднимает MCP-сервер на `127.0.0.1` со своими инструментами (файлы, `run_command`,
+`http_fetch`, память, skills, сохранение ответов, MCP-серверы пользователя). Системный промпт
+(`INIT.md`, память, skills) и лента событий те же, что с другими провайдерами
+([ADR-013](docs/adr/ADR-013-claude-code-agent-engine.md)).
+
+```bash
+harness providers add --preset claude-code                   # claude из PATH, вход по подписке
+harness providers add --preset claude-code --model sonnet --option effort=high
+harness providers edit claude-code --option executable=~/.local/bin/claude
+harness providers edit claude-code --option auth=api-key --set-key
+harness --provider claude-code --mode agent
+```
+
+| Опция | Значения | Назначение |
+|---|---|---|
+| `executable` | путь | `claude`; по умолчанию ищется в `PATH`, затем в login shell |
+| `auth` | `subscription` (по умолчанию), `api-key` | Вход: подписка `claude /login` или ключ из хранилища harness |
+| `effort` | `low` … `max` | `--effort` Claude Code |
+| `maxTurns` | число | `--max-turns` агентного хода; по умолчанию без предела |
+
+- **Подписка — только для личного использования** владельцем со своим неизменённым `claude`.
+  Если harness пользуются другие люди, нужен `auth=api-key`. harness не входит в Claude.ai
+  сам: вход выполняет пользователь в `claude /login`.
+- Модели — алиасы Claude Code: `fable`, `opus`, `sonnet`, `haiku`, `opus[1m]`, `sonnet[1m]`.
+- Один процесс `claude` на сессию; после перезапуска harness или смены модели сессия
+  продолжается через `--resume`. `/compact` сжимает историю внутри Claude Code, `/context`
+  показывает токены, окно и стоимость из последнего хода. `/ps` и `/stop` к этому провайдеру
+  не относятся: модель запускает `claude`.
 
 ## Сессии
 
@@ -421,6 +460,10 @@ harness:
 | `HARNESS_OPENAI_MAX_TOKENS` | `0` | Предел токенов ответа OpenAI-совместимых провайдеров; `0` — предел модели |
 | `HARNESS_OPENAI_REASONING_EFFORT` | `medium` | `reasoning_effort` для моделей, отмеченных как reasoning: `low`, `medium`, `high` |
 | `HARNESS_OPENAI_FALLBACK_CONTEXT_LENGTH` | `HARNESS_NUM_CTX` | Окно модели, о которой не сообщают ни `/models`, ни настройки провайдера |
+| `HARNESS_CLAUDE_CODE_STARTUP_TIMEOUT` | `30s` | Сколько ждать подключения MCP-сервера harness к `claude` |
+| `HARNESS_CLAUDE_CODE_COMMAND_TIMEOUT` | `10s` | Таймаут `claude --version` и поиска `claude` в login shell |
+| `HARNESS_CLAUDE_CODE_RECHECK_AFTER` | `30s` | Через сколько снова искать ненайденный `claude` |
+| `HARNESS_CLAUDE_CODE_FALLBACK_CONTEXT_LENGTH` | `200000` | Окно модели Claude Code до первого хода |
 | `HARNESS_MASTER_KEY_STORE` | `auto` | Где мастер-ключ хранилища ключей: `keychain` — Keychain macOS, `file` — `~/.harness/vault.key`, `auto` — Keychain, если он есть, иначе файл |
 | `HARNESS_HOME` | `~/.harness` | Сессии, история ввода, логи, `config.yml`, `mcp.json`, `providers.json`, `vault.json` |
 
@@ -434,6 +477,7 @@ harness:
 ./gradlew test -PincludeTags=live                      # против локальной Ollama с qwen3.5:27b
 ./gradlew :harness-adapter:anthropic:test -PincludeTags=live  # против Claude API, нужен ANTHROPIC_API_KEY
 ./gradlew :harness-adapter:openai:test -PincludeTags=live-openai  # OPENAI_API_KEY, OPENAI_BASE_URL, HARNESS_OPENAI_MODEL
+./gradlew :harness-bootstrap:test -PincludeTags=live-claude-code  # сценарий на установленном claude
 ./gradlew :harness-bootstrap:test -PincludeTags=native # собирает образ и проверяет бинарник
 ```
 
@@ -446,6 +490,7 @@ harness:
 | `harness-adapter:ollama` | Провайдер Ollama (Spring AI) |
 | `harness-adapter:anthropic` | Провайдер Claude (Anthropic Java SDK) |
 | `harness-adapter:openai` | OpenAI-совместимые провайдеры: OpenAI, Gemini, Grok, Kimi, DeepSeek, vLLM и др. (OpenAI Java SDK) |
+| `harness-adapter:claudecode` | Claude Code CLI как движок агента: процесс `claude`, stream-json, сессии |
 | `harness-bootstrap` | Точка входа, конфигурация Spring, сборка `bootJar` и native image |
 
 ## Desktop-приложение

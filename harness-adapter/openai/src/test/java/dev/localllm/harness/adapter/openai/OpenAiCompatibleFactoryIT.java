@@ -116,7 +116,7 @@ class OpenAiCompatibleFactoryIT {
     // Arrange
     ProviderDefinition definition = new ProviderDefinition(ProviderId.of("future"), "Future",
         ProviderKind.OPENAI_COMPATIBLE, "from-a-newer-version", URI.create(api.baseUrl()),
-        "m", List.of(), Map.of(), null, ProviderSource.STORED, null);
+        "m", List.of(), Map.of(), null, Map.of(), ProviderSource.STORED, null);
 
     // Act
     try (LlmProviderAdapters provider =
@@ -136,7 +136,7 @@ class OpenAiCompatibleFactoryIT {
     ProviderDefinition definition = new ProviderDefinition(base.provider(), base.displayName(),
         base.kind(), base.preset(), base.baseUrl(), base.defaultModel(),
         List.of(new ProviderModel("known", 32_768, false)), base.headers(), 131_072,
-        base.source(), null);
+        Map.of(), base.source(), null);
 
     // Act
     try (LlmProviderAdapters provider =
@@ -174,7 +174,7 @@ class OpenAiCompatibleFactoryIT {
     // Arrange
     ProviderDefinition definition = new ProviderDefinition(ProviderId.OLLAMA, "Ollama",
         ProviderKind.OLLAMA, null, URI.create(api.baseUrl()), "qwen", List.of(), Map.of(), null,
-        ProviderSource.ENVIRONMENT, null);
+        Map.of(), ProviderSource.ENVIRONMENT, null);
 
     // Act & Assert
     assertThatThrownBy(() -> OpenAiTestSupport.factory().create(definition, Optional.empty()))

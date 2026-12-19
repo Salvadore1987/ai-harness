@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  * @param models models with their windows; {@code null} for none
  * @param headers additional HTTP headers; {@code null} for none
  * @param fallbackContextLength window of an unknown model; {@code null} for the default
+ * @param options values of the options of the kind; {@code null} keeps the stored ones
  * @param apiKey API key; {@code null} or empty to keep the stored one
  */
 public record ProviderDraftDto(
@@ -28,6 +29,7 @@ public record ProviderDraftDto(
     @Nullable List<ProviderModelDto> models,
     @Nullable Map<String, String> headers,
     @Nullable Integer fallbackContextLength,
+    @Nullable Map<String, String> options,
     @Nullable String apiKey) {
 
   /**

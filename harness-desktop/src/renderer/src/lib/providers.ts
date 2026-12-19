@@ -3,6 +3,7 @@ import type {
   ProviderDraft,
   ProviderKind,
   ProviderModel,
+  ProviderOption,
   ProviderPreset,
 } from '@shared/protocol';
 
@@ -13,6 +14,7 @@ const KINDS: Readonly<Record<ProviderKind, string>> = {
   ollama: 'Ollama',
   anthropic: 'Anthropic',
   'openai-compatible': 'OpenAI-совместимый',
+  'claude-code': 'Claude Code',
 };
 
 export function kindLabel(kind: ProviderKind): string {
@@ -34,6 +36,60 @@ export interface ProviderForm {
   /** One header a line: `Имя: значение`. */
   headers: string;
   fallbackContextLength: string;
+  /** Own values of the options of the kind, by name; empty or absent follows the preset. */
+  options: Record<string, string>;
+}
+
+const OPTION_LABELS: Readonly<Record<string, string>> = {
+  executable: 'Путь к claude',
+  auth: 'Вход',
+  effort: 'Усилие (--effort)',
+  maxTurns: 'Лимит шагов хода (--max-turns)',
+};
+
+const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  auth: { subscription: 'Подписка (claude /login)', 'api-key': 'API-ключ' },
+};
+
+/** Name of an option for people; an option the client does not know shows its name. */
+export function optionLabel(option: ProviderOption): string {
+  return OPTION_LABELS[option.name] ?? option.name;
+}
+
+/** Name of a value of a choice option for people. */
+export function choiceLabel(option: ProviderOption, value: string): string {
+  return CHOICE_LABELS[option.name]?.[value] ?? value;
+}
+
+/** Value of an option in effect in the form: the own one, otherwise the preset's default. */
+export function optionValue(form: ProviderForm, option: ProviderOption): string {
+  const own = form.options[option.name]?.trim() ?? '';
+  return own !== '' ? own : (option.defaultValue ?? '');
+}
+
+/** The preset or the chosen value of an option, such as `auth=api-key`, needs an API key. */
+export function keyNeeded(form: ProviderForm, preset: ProviderPreset | null): boolean {
+  if (preset === null) {
+    return true;
+  }
+  return (
+    preset.keyRequired ||
+    preset.options.some((option) =>
+      option.choices.some(
+        (choice) => choice.requiresKey && choice.value === optionValue(form, option),
+      ),
+    )
+  );
+}
+
+/** Claude Code signs in with the subscription of `claude /login`, not with an API key. */
+export function signsInWithSubscription(
+  form: ProviderForm,
+  preset: ProviderPreset | null,
+): boolean {
+  const auth =
+    preset?.kind === 'claude-code' ? preset.options.find((o) => o.name === 'auth') : null;
+  return auth != null && optionValue(form, auth) === 'subscription';
 }
 
 /** A new provider from a preset; the preset id, or the first free `id-N`, is suggested. */
@@ -53,6 +109,7 @@ export function newProviderForm(preset: ProviderPreset, taken: readonly string[]
     models: '',
     headers: '',
     fallbackContextLength: '',
+    options: {},
   };
 }
 
@@ -73,6 +130,7 @@ export function editProviderForm(definition: ProviderDefinition): ProviderForm {
       .join('\n'),
     fallbackContextLength:
       definition.fallbackContextLength === null ? '' : String(definition.fallbackContextLength),
+    options: { ...(overrides?.options ?? {}) },
   };
 }
 
@@ -144,6 +202,13 @@ export function toProviderDraft(form: ProviderForm): Parsed<ProviderDraft> {
   if (fallback !== '' && !/^[1-9]\d*$/.test(fallback)) {
     return { ok: false, error: 'Контекст по умолчанию — целое число токенов' };
   }
+  const options: Record<string, string> = {};
+  for (const [name, value] of Object.entries(form.options)) {
+    const trimmed = value.trim();
+    if (trimmed !== '') {
+      options[name] = trimmed;
+    }
+  }
   return {
     ok: true,
     value: {
@@ -155,6 +220,8 @@ export function toProviderDraft(form: ProviderForm): Parsed<ProviderDraft> {
       models: models.value,
       headers: headers.value,
       fallbackContextLength: fallback === '' ? null : Number(fallback),
+      // The full set of own values: an option left out follows the preset.
+      options,
       apiKey: orNull(form.apiKey),
     },
   };

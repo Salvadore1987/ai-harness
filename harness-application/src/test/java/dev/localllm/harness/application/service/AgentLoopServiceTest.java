@@ -16,9 +16,11 @@ import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.AgentLimitExceededException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
+import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
+import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
@@ -159,7 +161,14 @@ class AgentLoopServiceTest {
         new SystemPromptBuilder(instructions, memoryCatalog,
             skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
         cancellation, AGENT, mapper);
-    return new AgentLoopService(loop, new TurnTools(registry, skills.catalog()), mapper);
+    AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
+        new FakeAgentEnginePort(), conversation,
+        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), registry,
+        output, new SystemPromptBuilder(instructions, memoryCatalog,
+            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
+        cancellation, mapper);
+    return new AgentLoopService(
+        loop, engineTurn, new TurnTools(registry, skills.catalog()), mapper);
   }
 
   @Test

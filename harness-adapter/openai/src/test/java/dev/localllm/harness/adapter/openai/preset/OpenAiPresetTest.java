@@ -24,7 +24,7 @@ class OpenAiPresetTest {
     // Arrange
     List<String> efforts = accepted.isEmpty() ? List.of() : List.of(accepted.split(","));
     OpenAiPreset preset = new OpenAiPreset(new ProviderPreset("test", "Test",
-        ProviderKind.OPENAI_COMPATIBLE, null, null, false, null, false, List.of()),
+        ProviderKind.OPENAI_COMPATIBLE, null, null, false, null, false, List.of(), List.of()),
         false, true, efforts);
 
     // Act

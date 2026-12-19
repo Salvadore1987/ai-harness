@@ -155,7 +155,8 @@ export function settleTools(blocks: readonly AssistantBlock[]): AssistantBlock[]
 
 /**
  * Restores the chat from stored history: each user message starts a turn, the assistant
- * messages and tool results after it form one assistant entry.
+ * messages and tool results after it form one assistant entry. A stopped or interrupted turn
+ * ends as it did live: the status of its last assistant message is the phase of the entry.
  */
 export function historyToEntries(messages: readonly HistoryMessage[]): ChatEntry[] {
   const entries: ChatEntry[] = [];
@@ -196,12 +197,15 @@ export function historyToEntries(messages: readonly HistoryMessage[]): ChatEntry
         blocks = appendToolCall(blocks, call);
       }
       entry.blocks = blocks;
+      if (message.status !== null && message.status !== 'completed') {
+        entry.phase = message.status;
+      }
     } else {
-      // History keeps only the output: success and duration are not stored.
+      // The duration is not stored.
       const entry = current();
       const name = message.toolName ?? '';
       entry.blocks = applyToolResult(entry.blocks, message.toolCallId ?? '', name, {
-        ok: true,
+        ok: !message.toolError,
         truncated: false,
         durationMs: null,
         ...splitEditOutput(name, message.content),
