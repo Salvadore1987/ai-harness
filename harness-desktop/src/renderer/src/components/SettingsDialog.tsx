@@ -5,6 +5,7 @@ import { useWorkspace, workspace } from '../store';
 import type { SettingsTab } from '../store/workspace';
 import { MemorySettings } from './settings/MemorySettings';
 import { ProvidersSettings } from './settings/ProvidersSettings';
+import { SelectBox } from './SelectBox';
 import { SkillsSettings } from './settings/SkillsSettings';
 
 const SOURCES: Readonly<Record<BinarySource, string>> = {
@@ -210,7 +211,7 @@ function SettingsForm() {
               <label htmlFor={ids.provider} className="text-xs text-subtle">
                 Провайдер при запуске
               </label>
-              <select
+              <SelectBox
                 id={ids.provider}
                 value={settings.startupProvider ?? ''}
                 onChange={(event) =>
@@ -218,7 +219,7 @@ function SettingsForm() {
                     startupProvider: event.target.value === '' ? null : event.target.value,
                   })
                 }
-                className="rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-2 text-fg outline-none focus:border-muted"
+                className="py-2 text-fg"
               >
                 <option value="">как в конфигурации harness</option>
                 {providers.map((summary) => (
@@ -233,7 +234,7 @@ function SettingsForm() {
                       {settings.startupProvider} (не настроен)
                     </option>
                   )}
-              </select>
+              </SelectBox>
               <span className="text-[12px] text-muted">
                 Первая сессия после запуска приложения начинается с этим провайдером.
               </span>
@@ -253,22 +254,16 @@ function SettingsForm() {
 
             <div className="flex items-center justify-between">
               <label htmlFor={ids.theme}>Тема</label>
-              <select
+              <SelectBox
                 id={ids.theme}
                 value={settings.theme}
                 disabled
                 title="Светлая тема пока не поддерживается"
-                className="rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-1.5 text-subtle"
+                className="py-1.5 text-subtle"
               >
                 <option value="dark">Тёмная</option>
-              </select>
+              </SelectBox>
             </div>
-
-            <p className="rounded-lg bg-[#1b1b1b] px-3 py-2.5 text-[12.5px] text-subtle">
-              Провайдеров и их API-ключи добавляют во вкладке «Провайдеры». Переменные окружения
-              вроде <span className="font-mono text-fg-soft">ANTHROPIC_API_KEY</span> тоже работают:
-              приложение читает их из login-shell при запуске.
-            </p>
           </>
         )}
       </div>
