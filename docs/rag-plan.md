@@ -76,11 +76,19 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    несовпадение модели — неравенство профилей. Коды исключений сдвинуты на `200010`–`200014`,
    `300012`–`300013` (прежние заняты провайдерами), ADR-012 п. 9 исправлен. Слишком длинная
    строка (минифицированный JSON) режется на части по размеру фрагмента.
-4. **Инфраструктура: файловый индекс.** `out/knowledge/FileVectorIndexAdapter`: `manifest.json`,
+4. ✅ **Инфраструктура: файловый индекс.** `out/knowledge/FileVectorIndexAdapter`: `manifest.json`,
    `files.jsonl`, `chunks.jsonl` с надгробиями, `vectors.f32` (нормированные float32, mmap),
    блокировка `.lock`, атомарное уплотнение, поиск перебором с top-k. DTO строк — records,
    маппинг MapStruct. Тесты: запись и поиск, надгробия и уплотнение, повреждённая строка,
    одновременная запись из двух процессов, порядок ординалов после уплотнения.
+   *Итог:* `FileVectorIndexAdapter` (`VectorIndexPort`) и `FileKnowledgeCatalogAdapter`
+   (`KnowledgeCatalogPort`, `manifest.json` с атомарной записью) в `out/knowledge`, DTO
+   `JsonlChunkLine`, `JsonlFileLine`, `KnowledgeManifest`, маппер `KnowledgeFileMapper`. Надгробия
+   — в `files.jsonl` (уровень файла), а не в `chunks.jsonl`: фрагмент жив, пока его ординал
+   указан в строке файла; ADR-012 п. 2 исправлен. Уплотнение — через файлы `*.compact` и маркер
+   `compact.done`, оборванное уплотнение доделывается при следующем обращении. Счётчики в
+   манифест не пишутся (считаются из индекса). Поиск читает весь `chunks.jsonl` ради текста
+   top-k — пометка `shortcut:` в коде. Одновременная запись проверена вторым процессом JVM.
 5. **Эмбеддинги в `harness-adapter:ollama`.** `OllamaEmbeddingAdapter implements EmbeddingPort`:
    пачки, префиксы и инструкции из `EmbeddingProfile`, нормировка, отмена, 404 модели →
    `EmbeddingModelNotFoundException` с подсказкой `ollama pull`. Свойства

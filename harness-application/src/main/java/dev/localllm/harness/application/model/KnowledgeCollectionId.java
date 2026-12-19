@@ -4,6 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import com.fasterxml.uuid.Generators;
+import com.fasterxml.uuid.impl.TimeBasedEpochGenerator;
 
 /**
  * Identifier of a knowledge collection; also the name of its folder.
@@ -11,6 +12,9 @@ import com.fasterxml.uuid.Generators;
  * @param value UUIDv7 value
  */
 public record KnowledgeCollectionId(UUID value) {
+
+  // One generator, so ids made in the same millisecond still sort in creation order.
+  private static final TimeBasedEpochGenerator GENERATOR = Generators.timeBasedEpochGenerator();
 
   /**
    * Validates the identifier value.
@@ -27,7 +31,7 @@ public record KnowledgeCollectionId(UUID value) {
    * @return a fresh UUIDv7-based identifier
    */
   public static KnowledgeCollectionId newId() {
-    return new KnowledgeCollectionId(Generators.timeBasedEpochGenerator().generate());
+    return new KnowledgeCollectionId(GENERATOR.generate());
   }
 
   @Override

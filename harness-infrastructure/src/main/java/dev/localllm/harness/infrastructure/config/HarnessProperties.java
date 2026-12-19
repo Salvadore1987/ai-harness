@@ -114,6 +114,15 @@ public record HarnessProperties(
   }
 
   /**
+   * Directory of the knowledge collections, one folder per collection.
+   *
+   * @return knowledge directory
+   */
+  public Path knowledgeDirectory() {
+    return home.resolve("knowledge");
+  }
+
+  /**
    * File of the providers the user added, without their keys.
    *
    * @return path of {@code providers.json}
