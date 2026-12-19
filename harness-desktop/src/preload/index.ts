@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
   IpcChannel,
   type BinaryInfo,
+  type ClaudeLookup,
   type FileEntry,
   type FilePreview,
   type HarnessApi,
@@ -111,6 +112,11 @@ const api: HarnessApi = {
   binary: () => ipcRenderer.invoke(IpcChannel.BINARY) as Promise<BinaryInfo>,
   mcpServers: () => ipcRenderer.invoke(IpcChannel.MCP_SERVERS) as Promise<McpServerStatus[]>,
   chatsDirectory: () => ipcRenderer.invoke(IpcChannel.CHATS_DIRECTORY) as Promise<string>,
+
+  claudeCode: {
+    locate: (request) =>
+      ipcRenderer.invoke(IpcChannel.CLAUDE_LOCATE, request) as Promise<ClaudeLookup>,
+  },
 
   prefs: {
     load: () => ipcRenderer.invoke(IpcChannel.PREFS_LOAD) as Promise<Prefs>,

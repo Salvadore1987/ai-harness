@@ -1,10 +1,21 @@
-import { ArrowLeft, ExternalLink, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import type { ProviderDefinition, ProviderPreset, ProviderSummary } from '@shared/protocol';
+import type { ClaudeLookup } from '@shared/api';
+import type {
+  ProviderDefinition,
+  ProviderOption,
+  ProviderPreset,
+  ProviderSummary,
+} from '@shared/protocol';
 import {
+  choiceLabel,
   editProviderForm,
+  keyNeeded,
   kindLabel,
   newProviderForm,
+  optionLabel,
+  optionValue,
+  signsInWithSubscription,
   toProviderDraft,
   type ProviderForm,
 } from '../../lib/providers';
@@ -298,9 +309,11 @@ function ProviderFormView({
   const keyPlaceholder =
     keyHint !== ''
       ? `сохранён ••••${keyHint}; пусто — оставить`
-      : preset?.keyRequired === false
-        ? 'не обязателен'
-        : 'обязателен';
+      : signsInWithSubscription(form, preset)
+        ? 'не нужен для входа по подписке'
+        : keyNeeded(form, preset)
+          ? 'обязателен'
+          : 'не обязателен';
 
   return (
     <form
@@ -386,6 +399,14 @@ function ProviderFormView({
         />
       </Field>
 
+      {preset !== null && preset.options.length > 0 && (
+        <OptionFields
+          preset={preset}
+          form={form}
+          onChange={(name, value) => change({ options: { ...form.options, [name]: value } })}
+        />
+      )}
+
       <details className="rounded-lg border border-border px-3 py-2">
         <summary className="cursor-pointer text-[13px] text-subtle">Расширенные</summary>
         <div className="mt-2.5 flex flex-col gap-3">
@@ -455,6 +476,160 @@ function ProviderFormView({
         </button>
       </div>
     </form>
+  );
+}
+
+/** Settings only providers of the kind have, such as the path and the sign-in of Claude Code. */
+function OptionFields({
+  preset,
+  form,
+  onChange,
+}: {
+  preset: ProviderPreset;
+  form: ProviderForm;
+  onChange: (name: string, value: string) => void;
+}) {
+  return (
+    <fieldset aria-label={`Настройки ${kindLabel(preset.kind)}`} className="flex flex-col gap-3">
+      {preset.options.map((option) =>
+        preset.kind === 'claude-code' && option.name === 'executable' ? (
+          <ClaudeExecutableField
+            key={option.name}
+            option={option}
+            value={form.options[option.name] ?? ''}
+            onChange={(value) => onChange(option.name, value)}
+          />
+        ) : (
+          <OptionField
+            key={option.name}
+            option={option}
+            form={form}
+            hint={
+              preset.kind === 'claude-code' &&
+              option.name === 'auth' &&
+              signsInWithSubscription(form, preset)
+                ? 'Подписку можно использовать только лично, со своим неизменённым claude: вход — в терминале, claude /login. Если harness пользуются другие люди, выберите вход по API-ключу.'
+                : undefined
+            }
+            onChange={(value) => onChange(option.name, value)}
+          />
+        ),
+      )}
+    </fieldset>
+  );
+}
+
+function OptionField({
+  option,
+  form,
+  hint,
+  onChange,
+}: {
+  option: ProviderOption;
+  form: ProviderForm;
+  hint: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const own = form.options[option.name] ?? '';
+  if (option.type === 'choice') {
+    return (
+      <Field id={id} label={optionLabel(option)} hint={hint}>
+        <select
+          id={id}
+          value={optionValue(form, option)}
+          onChange={(event) => onChange(event.target.value)}
+          className={INPUT}
+        >
+          {option.defaultValue === null && <option value="">по умолчанию</option>}
+          {option.choices.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choiceLabel(option, choice.value)}
+            </option>
+          ))}
+        </select>
+      </Field>
+    );
+  }
+  return (
+    <Field id={id} label={optionLabel(option)} hint={hint}>
+      <input
+        id={id}
+        value={own}
+        spellCheck={false}
+        inputMode={option.type === 'positive-integer' ? 'numeric' : undefined}
+        placeholder={option.defaultValue ?? 'не задан'}
+        onChange={(event) => onChange(event.target.value)}
+        className={INPUT}
+      />
+    </Field>
+  );
+}
+
+/** Path to `claude`: «Найти» looks it up (or checks the typed path) and shows its version. */
+function ClaudeExecutableField({
+  option,
+  value,
+  onChange,
+}: {
+  option: ProviderOption;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const [lookup, setLookup] = useState<ClaudeLookup | 'pending' | null>(null);
+
+  const locate = async () => {
+    setLookup('pending');
+    const result = await window.harness.claudeCode.locate({ executable: value });
+    setLookup(result);
+    if (result.found && value.trim() === '') {
+      onChange(result.path);
+    }
+  };
+
+  return (
+    <Field
+      id={id}
+      label={optionLabel(option)}
+      hint="Пусто — claude из PATH или login shell. «Найти» проверяет путь и версию."
+    >
+      <div className="flex gap-2">
+        <input
+          id={id}
+          value={value}
+          spellCheck={false}
+          placeholder="из PATH"
+          onChange={(event) => {
+            onChange(event.target.value);
+            setLookup(null);
+          }}
+          className={`${INPUT} flex-1 font-mono text-[12.5px]`}
+        />
+        <button
+          type="button"
+          disabled={lookup === 'pending'}
+          onClick={() => void locate()}
+          className="flex h-9 flex-none items-center gap-1.5 rounded-lg border border-border-strong px-3 text-[13px] hover:bg-active disabled:opacity-60"
+        >
+          <Search size={14} aria-hidden="true" />
+          Найти
+        </button>
+      </div>
+      {lookup !== null && (
+        <p
+          role={lookup !== 'pending' && !lookup.found ? 'alert' : 'status'}
+          aria-label="claude"
+          className={`text-[12px] ${lookup !== 'pending' && !lookup.found ? 'text-danger' : 'text-ok'}`}
+        >
+          {lookup === 'pending'
+            ? 'Поиск claude…'
+            : lookup.found
+              ? `Найден ${lookup.path}: ${lookup.version}`
+              : lookup.error}
+        </p>
+      )}
+    </Field>
   );
 }
 

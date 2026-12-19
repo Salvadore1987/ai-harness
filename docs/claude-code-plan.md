@@ -257,9 +257,29 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    (`ContextServicesTest` +5, `ClaudeCodeEngineTest` +4 на записях `multi-turn-tools` и
    `resume-compact`, `RoutingAgentEngineAdapterTest` +2, CLI +6, обработчики +6, RPC-мапперы
    +4, `FactoryProviderConnectionAdapterTest` +2); `clean check` и проверки десктопа зелёные.
-8. **Desktop.** Шаблон «Claude Code» в форме добавления провайдера: путь к `claude` с кнопкой
+8. ✅ **Desktop.** Шаблон «Claude Code» в форме добавления провайдера: путь к `claude` с кнопкой
    «Найти», выбор авторизации с подсказкой про лицензию, проверка версии. В ленте хода вызовы
    инструментов отображаются как у других провайдеров. e2e на поддельном `claude`.
+   *Итог и отличия от плана:* форма провайдера показывает опции вида из шаблона в общем виде
+   (`choice` — список, `text` и `positive-integer` — поле; подписи известных опций по-русски,
+   незнакомые — по имени) и отправляет в черновике полный набор своих значений (пустые — по
+   шаблону); при изменении форма начинается со своих опций провайдера. Поле ключа учитывает
+   вариант с `requiresKey`: для подписки — «не нужен для входа по подписке», для `api-key` —
+   «обязателен». У `auth=subscription` — подсказка про лицензию (ADR-013, п. 8). Путь к `claude`
+   ищет и проверяет main-процесс, а не harness (RPC без новых методов): IPC
+   `claude-code:locate` (`src/main/claude-code.ts`) — заданный путь с `~/`, иначе `PATH`
+   окружения harness, затем `command -v claude` login shell, как `ClaudeInstallation`; затем
+   `claude --version` с таймаутом 10 с. «Найти» с пустым полем подставляет найденный путь и
+   показывает версию, с заполненным — проверяет его. Лента хода не менялась: инструменты
+   приходят через шлюз harness теми же событиями. e2e на поддельном `claude`
+   (`e2e/fake-claude.ts`, Node-скрипт: `--version`, ответ на `mcp_status`, `system/init`,
+   `text_delta`, `result`, вызов `read_file` через MCP-сервер из `--mcp-config`): добавление в
+   настройках, «Найти», проверка подключения, переключение, агентный ход с карточкой
+   `read_file`. e2e нашёл ошибку native-сборки: в образе не было reflection-метаданных записей
+   stream-json, `result` не читался, и ход падал с «claude exited before the turn ended» —
+   `ClaudeCodeNativeHints` регистрирует `ResultEventDto` и `McpStatusDto` с компонентами
+   (`ClaudeCodeNativeHintsTest`). Тестов десктопа 267 (+6: поиск `claude` 4, форма 2), e2e
+   13 (+1); Java — `ClaudeCodeNativeHintsTest` +1.
 9. **Документация и приёмка.** `usage.md`, `run.md`, `desktop.md`, README, PDF-руководства;
    строка M9 в `implementation-plan.md`. Live IT с тегом `live-claude-code` (нужен
    установленный и авторизованный `claude`). Definition of Done: `clean check`, live,

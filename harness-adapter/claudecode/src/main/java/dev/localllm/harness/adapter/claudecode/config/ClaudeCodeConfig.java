@@ -1,6 +1,9 @@
 package dev.localllm.harness.adapter.claudecode.config;
 
+import dev.localllm.harness.adapter.claudecode.dto.McpStatusDto;
+import dev.localllm.harness.adapter.claudecode.dto.ResultEventDto;
 import org.jspecify.annotations.Nullable;
+import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
@@ -27,6 +30,10 @@ public class ClaudeCodeConfig {
       hints.reflection().registerType(ClaudeCodeProperties.class,
           MemberCategory.ACCESS_DECLARED_FIELDS, MemberCategory.INVOKE_DECLARED_METHODS,
           MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
+      // Jackson reads the result of a turn and the answer to mcp_status into records; the
+      // registrar follows their components (usage, model usage, server states).
+      new BindingReflectionHintsRegistrar()
+          .registerReflectionHints(hints.reflection(), ResultEventDto.class, McpStatusDto.class);
     }
   }
 }

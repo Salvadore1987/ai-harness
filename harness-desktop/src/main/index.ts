@@ -13,6 +13,7 @@ import {
 import {
   IpcChannel,
   type BinaryInfo,
+  type ClaudeLookup,
   type FileEntry,
   type FilePreview,
   type IpcResponse,
@@ -31,6 +32,7 @@ import {
   type NotificationMap,
 } from '../shared/protocol';
 import { resolveBinary } from './binary';
+import { locateClaude } from './claude-code';
 import { chatsDirectory, ensureChatsDirectory, harnessHome } from './chats';
 import { exportFile, type ExportDeps } from './export';
 import { openRules, openSkills, type HarnessFileDeps } from './harness-files';
@@ -208,6 +210,23 @@ function registerIpc(): void {
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
+  ipcMain.handle(
+    IpcChannel.CLAUDE_LOCATE,
+    async (event, request: unknown): Promise<ClaudeLookup> => {
+      if (!fromMainWindow(event)) {
+        return { found: false, error: 'Недоступно' };
+      }
+      const executable =
+        typeof request === 'object' && request !== null
+          ? (request as Record<string, unknown>)['executable']
+          : null;
+      return locateClaude(typeof executable === 'string' ? executable : null, {
+        env: await harnessEnvReady,
+        home: app.getPath('home'),
+        loginShell: !skipLoginShell,
+      });
+    },
+  );
   ipcMain.handle(IpcChannel.PICK_DIRECTORY, async (event): Promise<string | null> => {
     if (!fromMainWindow(event) || mainWindow === null) {
       return null;

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { ProviderDefinition, ProviderPreset } from '@shared/protocol';
 import {
   editProviderForm,
+  keyNeeded,
   newProviderForm,
   parseHeaders,
   parseModels,
+  signsInWithSubscription,
   toProviderDraft,
 } from './providers';
 
@@ -18,6 +20,30 @@ const DEEPSEEK: ProviderPreset = {
   keysPage: 'https://platform.deepseek.com/api_keys',
   models: [],
   options: [],
+};
+
+const CLAUDE_CODE: ProviderPreset = {
+  id: 'claude-code',
+  displayName: 'Claude Code',
+  kind: 'claude-code',
+  baseUrl: 'https://api.anthropic.com',
+  defaultModel: 'opus',
+  keyRequired: false,
+  keysPage: null,
+  models: [],
+  options: [
+    { name: 'executable', type: 'text', choices: [], defaultValue: null },
+    {
+      name: 'auth',
+      type: 'choice',
+      choices: [
+        { value: 'subscription', requiresKey: false },
+        { value: 'api-key', requiresKey: true },
+      ],
+      defaultValue: 'subscription',
+    },
+    { name: 'maxTurns', type: 'positive-integer', choices: [], defaultValue: null },
+  ],
 };
 
 describe('newProviderForm', () => {
@@ -55,7 +81,7 @@ describe('editProviderForm', () => {
         baseUrl: null,
         defaultModel: null,
         models: [{ name: 'deepseek-flash', contextLength: 1048576, reasoning: true }],
-        options: {},
+        options: { auth: 'api-key' },
       },
     };
 
@@ -74,6 +100,7 @@ describe('editProviderForm', () => {
       models: 'deepseek-flash 1048576 reasoning',
       headers: 'X-Team: core',
       fallbackContextLength: '65536',
+      options: { auth: 'api-key' },
     });
   });
 });
@@ -123,8 +150,26 @@ describe('toProviderDraft', () => {
         models: [],
         headers: {},
         fallbackContextLength: null,
+        options: {},
         apiKey: 'sk-1',
       },
+    });
+  });
+
+  it('sends the own option values and leaves out the empty ones', () => {
+    // Arrange
+    const form = {
+      ...newProviderForm(CLAUDE_CODE, []),
+      options: { executable: ' ~/bin/claude ', auth: 'api-key', maxTurns: '' },
+    };
+
+    // Act
+    const draft = toProviderDraft(form);
+
+    // Assert
+    expect(draft.ok && draft.value.options).toEqual({
+      executable: '~/bin/claude',
+      auth: 'api-key',
     });
   });
 
@@ -135,5 +180,21 @@ describe('toProviderDraft', () => {
     // Act & Assert
     expect(toProviderDraft({ ...base, provider: 'Work DeepSeek' }).ok).toBe(false);
     expect(toProviderDraft({ ...base, fallbackContextLength: '64k' }).ok).toBe(false);
+  });
+});
+
+describe('keyNeeded', () => {
+  it('follows the preset and the chosen value that requires a key', () => {
+    // Arrange
+    const subscription = newProviderForm(CLAUDE_CODE, []);
+    const apiKey = { ...subscription, options: { auth: 'api-key' } };
+
+    // Act & Assert
+    expect(keyNeeded(newProviderForm(DEEPSEEK, []), DEEPSEEK)).toBe(true);
+    expect(keyNeeded(subscription, CLAUDE_CODE)).toBe(false);
+    expect(keyNeeded(apiKey, CLAUDE_CODE)).toBe(true);
+    expect(signsInWithSubscription(subscription, CLAUDE_CODE)).toBe(true);
+    expect(signsInWithSubscription(apiKey, CLAUDE_CODE)).toBe(false);
+    expect(signsInWithSubscription(newProviderForm(DEEPSEEK, []), DEEPSEEK)).toBe(false);
   });
 });

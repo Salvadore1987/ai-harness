@@ -11,6 +11,12 @@ import {
   type FakeOllama,
 } from './fake-ollama';
 import { OPENAI_ANSWER } from './fake-openai';
+import {
+  CLAUDE_ANSWER,
+  CLAUDE_READ_DONE,
+  CLAUDE_READ_TRIGGER,
+  CLAUDE_VERSION,
+} from './fake-claude';
 import { expect, harnessBuilt, HARNESS_BIN, test } from './app';
 
 test.skip(
@@ -395,4 +401,46 @@ test('shows the error screen and the settings when the binary is missing', async
   const dialog = page.getByRole('dialog', { name: 'Настройки' });
   await expect(dialog.getByText('Файл не найден')).toBeVisible();
   await expect(dialog.getByText('/nonexistent/harness')).toBeVisible();
+});
+
+test('adds a Claude Code provider: finds claude, and its turn calls the harness tools', async ({
+  launch,
+  claude,
+  harnessHome,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Настройки' });
+  await dialog.getByRole('tab', { name: 'Провайдеры' }).click();
+  await dialog.getByRole('button', { name: 'Добавить' }).click();
+  await dialog.getByRole('button', { name: /^Claude Code/ }).click();
+  const form = dialog.getByRole('form', { name: 'Новый провайдер' });
+
+  // Act
+  await expect(form.getByLabel('Вход')).toHaveValue('subscription');
+  await expect(form.getByText(/Подписку можно использовать только лично/)).toBeVisible();
+  await form.getByLabel('Путь к claude').fill(claude.executable);
+  await form.getByRole('button', { name: 'Найти' }).click();
+  await expect(form.getByRole('status', { name: 'claude' })).toContainText(CLAUDE_VERSION);
+  await form.getByRole('button', { name: 'Проверить подключение' }).click();
+  await expect(form.getByText(/^Подключение работает/)).toContainText(CLAUDE_ANSWER);
+  await form.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(dialog.getByRole('listitem', { name: 'Claude Code' })).toContainText('доступен');
+  await page.keyboard.press('Escape');
+  await message.fill('/provider claude-code');
+  await message.press('Enter');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Переключить' }).click();
+  await expect(page.getByRole('button', { name: 'Провайдер' })).toHaveText(/claude-code/);
+  await send(page, `прочитай ${CLAUDE_READ_TRIGGER}`);
+
+  // Assert
+  await expect(page.getByText(CLAUDE_READ_DONE)).toBeVisible();
+  await expect(page.getByRole('button', { name: /read_file/ })).toBeVisible();
+  const agent = (await claude.starts()).find((args) => args.includes('--mcp-config'));
+  expect(agent).toEqual(expect.arrayContaining(['--tools', '', '--strict-mcp-config']));
+  const stored = await readFile(join(harnessHome, 'providers.json'), 'utf-8');
+  expect(stored).toContain(claude.executable);
 });
