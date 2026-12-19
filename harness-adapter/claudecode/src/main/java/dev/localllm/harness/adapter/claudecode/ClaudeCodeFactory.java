@@ -57,7 +57,7 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
 
   private static final URI API_URL = URI.create("https://api.anthropic.com");
   private static final URI KEYS_PAGE = URI.create("https://platform.claude.com/keys/api-keys");
-  private static final String PRESET_MODEL = "opus";
+  private static final String PRESET_MODEL = "fable";
   private static final int CLAUDE_CONTEXT = 1_000_000;
 
   /**
@@ -65,8 +65,8 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
    * window of 1M tokens (model overview of the Claude API, checked on 2026-12-19).
    */
   private static final List<ProviderModel> PRESET_MODELS = List.of(
-      new ProviderModel("fable", CLAUDE_CONTEXT, true),
       new ProviderModel(PRESET_MODEL, CLAUDE_CONTEXT, true),
+      new ProviderModel("opus", CLAUDE_CONTEXT, true),
       new ProviderModel("sonnet", CLAUDE_CONTEXT, true),
       new ProviderModel("haiku", CLAUDE_CONTEXT, true),
       new ProviderModel("opus[1m]", CLAUDE_CONTEXT, true),

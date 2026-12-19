@@ -161,7 +161,7 @@ harness providers add                                # добавить пров
 | `openrouter` | OpenRouter | `anthropic/claude-sonnet-5.5` | [openrouter.ai](https://openrouter.ai/keys) |
 | `groq` | Groq | `openai/gpt-oss-120b` | [console.groq.com](https://console.groq.com/keys) |
 | `openai-compatible` | Любой OpenAI-совместимый API (vLLM, LM Studio, Ollama `/v1`…) | задаётся | не обязателен |
-| `claude-code` | Claude Code CLI как движок агента (ниже) | `opus` | подписка `claude /login` или ключ Claude API |
+| `claude-code` | Claude Code CLI как движок агента (ниже) | `fable` | подписка `claude /login` или ключ Claude API |
 
 Все, кроме Claude, работают через Chat Completions. Модели, которые вызывают инструменты только
 через Responses API OpenAI, в шаблоны не включены.

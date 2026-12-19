@@ -57,7 +57,7 @@ class ClaudeCodeFactoryTest {
     assertThat(presets).singleElement().satisfies(preset -> {
       assertThat(preset.id()).isEqualTo(ClaudeCodeFactory.PRESET);
       assertThat(preset.kind()).isEqualTo(ProviderKind.CLAUDE_CODE);
-      assertThat(preset.defaultModel()).isEqualTo("opus");
+      assertThat(preset.defaultModel()).isEqualTo("fable");
       assertThat(preset.keyRequired()).isFalse();
       assertThat(preset.models()).extracting(ProviderModel::name)
           .containsExactly("fable", "opus", "sonnet", "haiku", "opus[1m]", "sonnet[1m]");

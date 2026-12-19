@@ -21,7 +21,7 @@ const flag = (name) => {
   return index < 0 ? null : args[index + 1];
 };
 const sessionId = flag('--session-id') ?? flag('--resume') ?? 'demo-session';
-const model = flag('--model') ?? 'opus';
+const model = flag('--model') ?? 'fable';
 const mcpFile = flag('--mcp-config');
 const mcp =
   mcpFile === null ? null : Object.values(JSON.parse(readFileSync(mcpFile, 'utf-8')).mcpServers)[0];

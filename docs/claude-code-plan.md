@@ -197,7 +197,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    `KEY_REQUIRED`). Черновик без опций (`null`) сохраняет опции хранимого провайдера того же
    шаблона — так CLI и RPC, ещё не знающие опций (шаги 7–8), не стирают их при изменении.
    `providers.json` пишет `options`; запись без них читается как без опций. Модуль подключён в
-   `harness-bootstrap`. Шаблон `claude-code`: модель по умолчанию `opus`, алиасы `opus`,
+   `harness-bootstrap`. Шаблон `claude-code`: модель по умолчанию `opus` (позже `fable`), алиасы `opus`,
    `sonnet`, `haiku`, `opus[1m]`, `sonnet[1m]` с окном 1M (у всех текущих моделей Claude, как
    в шаблоне Claude API), ключ не обязателен, адрес — `https://api.anthropic.com`; опции
    `executable`, `auth` (`subscription` по умолчанию, `api-key` требует ключ), `effort`
