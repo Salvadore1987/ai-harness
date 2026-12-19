@@ -1,6 +1,7 @@
 # План: Claude Code CLI как движок агента с инструментами harness (вариант B)
 
-Архитектурные решения — [ADR-001](adr/ADR-001-architecture.md), native image —
+Решения этого плана — [ADR-013](adr/ADR-013-claude-code-agent-engine.md). Архитектурные
+решения — [ADR-001](adr/ADR-001-architecture.md), native image —
 [ADR-002](adr/ADR-002-native-image.md), модули провайдеров —
 [ADR-005](adr/ADR-005-llm-adapter-modules.md), провайдеры в runtime —
 [ADR-006](adr/ADR-006-runtime-llm-providers.md), протокол desktop —
@@ -75,9 +76,11 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 
 ## Задачи
 
-1. **ADR-012 «Claude Code CLI как движок агента».** Решения из таблицы, схема процессов, модель
+1. ✅ **ADR-013 «Claude Code CLI как движок агента».** Решения из таблицы, схема процессов, модель
    угроз локального MCP-сервера (только `127.0.0.1`, токен на запуск, сервер живёт только пока
    жив процесс `claude`), лицензионное ограничение режима подписки.
+   *Итог:* [ADR-013](adr/ADR-013-claude-code-agent-engine.md) в статусе «предложено» (номер 012
+   занят ADR про RAG); принимается после spike, его итоги — в раздел «Итог spike».
 2. **Spike.** Временный раннер, ничего в основном коде:
    - запустить `claude` с командой выше против временного MCP-сервера и снять реальные события
      stream-json в fixtures: `system/init`, `stream_event` (текст и thinking), `assistant` с
@@ -88,7 +91,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
      подписки, принимает ли stream-json `/compact`, работает ли `--allowedTools` с `*`;
    - выбрать реализацию MCP-сервера (см. таблицу) и проверить её в native image: размер
      образа, старт `--version`, запуск дочернего процесса и `kill -INT`.
-   Итог — в ADR-012, fixtures — в тестовые ресурсы модуля.
+   Итог — в ADR-013, fixtures — в тестовые ресурсы модуля.
 3. **Ядро: движок агента.** `ProviderKind.CLAUDE_CODE`; `ProviderCapabilities.drivesAgentLoop`;
    порт `AgentEnginePort` (`runTurn(AgentEngineRequest, ToolGateway, TurnOutputPort)` →
    `TurnResult`, `cancel`, `close(sessionId)`); `ToolGateway` — узкий интерфейс над
