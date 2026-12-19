@@ -13,11 +13,13 @@ import dev.localllm.harness.adapter.openai.mapper.ChatMessageOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.ModelInfoOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.ToolSpecOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.UsageOpenAiMapper;
+import dev.localllm.harness.adapter.openai.preset.OpenAiPreset;
 import dev.localllm.harness.adapter.openai.toolcall.ToolArgumentsValidator;
 import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderModel;
+import dev.localllm.harness.application.model.ProviderPreset;
 import dev.localllm.harness.application.model.ProviderSource;
 
 /**
@@ -86,12 +88,44 @@ final class OpenAiTestSupport {
    */
   static OpenAiChatAdapter chatAdapter(OpenAIClient client, String baseUrl,
       OpenAiProperties properties, boolean maxCompletionTokens, List<ProviderModel> models) {
-    return new OpenAiChatAdapter(PROVIDER, client, properties, maxCompletionTokens, models,
+    return chatAdapter(client, baseUrl, properties,
+        preset(maxCompletionTokens, false, true, List.of()), models);
+  }
+
+  /**
+   * Chat adapter of a provider with the given preset.
+   *
+   * @param client API client
+   * @param baseUrl address of the API, for the error messages
+   * @param properties settings
+   * @param preset preset with the deviations of the API
+   * @param models models of the provider configuration
+   * @return chat adapter
+   */
+  static OpenAiChatAdapter chatAdapter(OpenAIClient client, String baseUrl,
+      OpenAiProperties properties, OpenAiPreset preset, List<ProviderModel> models) {
+    return new OpenAiChatAdapter(PROVIDER, client, properties, preset, models,
         Mappers.getMapper(ChatMessageOpenAiMapper.class),
         Mappers.getMapper(ToolSpecOpenAiMapper.class),
         Mappers.getMapper(UsageOpenAiMapper.class),
         new ToolArgumentsValidator(),
         translator(baseUrl));
+  }
+
+  /**
+   * A preset of a test API.
+   *
+   * @param maxCompletionTokens whether the limit is named {@code max_completion_tokens}
+   * @param replaysReasoning whether reasoning goes back to the API
+   * @param streamUsage whether usage is requested in the stream
+   * @param efforts accepted reasoning efforts, empty for any
+   * @return preset
+   */
+  static OpenAiPreset preset(boolean maxCompletionTokens, boolean replaysReasoning,
+      boolean streamUsage, List<String> efforts) {
+    return new OpenAiPreset(new ProviderPreset("test", "Test", ProviderKind.OPENAI_COMPATIBLE,
+        URI.create("http://localhost/v1"), MODEL, true, null, maxCompletionTokens, List.of()),
+        replaysReasoning, streamUsage, efforts);
   }
 
   /**

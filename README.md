@@ -136,6 +136,26 @@ harness ps                                           # модели, загру�
 инструменты Anthropic (web search, code execution) и prompt caching не используются. Почему так
 устроено — [ADR-006](docs/adr/ADR-006-runtime-llm-providers.md).
 
+Другие провайдеры добавляются по шаблонам. Шаблон задаёт адрес и модель по умолчанию, так что
+обычно достаточно ключа. Определения хранятся в `~/.harness/providers.json`, ключи — в
+зашифрованном хранилище ([ADR-011](docs/adr/ADR-011-custom-providers-and-secrets.md)):
+
+| Шаблон | Провайдер | Модель по умолчанию | Ключ |
+|---|---|---|---|
+| `anthropic` | Claude API | `claude-opus-5-5` | [platform.claude.com](https://platform.claude.com/keys/api-keys) |
+| `openai` | OpenAI | `gpt-6.3-astra` | [platform.openai.com](https://platform.openai.com/api-keys) |
+| `gemini` | Google Gemini | `gemini-4-carbon` | [aistudio.google.com](https://aistudio.google.com/apikey) |
+| `grok` | xAI Grok | `grok-4.7` | [console.x.ai](https://console.x.ai/team/default/api-keys) |
+| `kimi` | Moonshot Kimi | `kimi-k3.1-pro` | [platform.kimi.ai](https://platform.kimi.ai/console/api-keys) |
+| `deepseek` | DeepSeek | `deepseek-v4-pro` | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
+| `mistral` | Mistral AI | `mistral-large-4-0` | [console.mistral.ai](https://console.mistral.ai/api-keys) |
+| `openrouter` | OpenRouter | `anthropic/claude-sonnet-5.5` | [openrouter.ai](https://openrouter.ai/keys) |
+| `groq` | Groq | `openai/gpt-oss-120b` | [console.groq.com](https://console.groq.com/keys) |
+| `openai-compatible` | Любой OpenAI-совместимый API (vLLM, LM Studio, Ollama `/v1`…) | задаётся | не обязателен |
+
+Все, кроме Claude, работают через Chat Completions. Модели, которые вызывают инструменты только
+через Responses API OpenAI, в шаблоны не включены.
+
 ## Сессии
 
 Сессии хранятся в `~/.harness/sessions/<id>.jsonl` вместе с провайдером и моделью. Когда

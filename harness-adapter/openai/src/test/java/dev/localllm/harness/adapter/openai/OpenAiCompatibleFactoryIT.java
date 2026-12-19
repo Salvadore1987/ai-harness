@@ -45,7 +45,7 @@ class OpenAiCompatibleFactoryIT {
       + "{\"id\":\"grok-5\",\"object\":\"model\",\"context_length\":2000000}]}";
 
   @Test
-  void presetsAndEnvironment_OfferTheCustomPresetAndNoEnvironmentProvider() {
+  void presetsAndEnvironment_OfferTheCatalogEndingWithTheCustomPresetAndNoEnvironmentProvider() {
     // Arrange
     OpenAiCompatibleFactory factory = OpenAiTestSupport.factory();
 
@@ -54,7 +54,10 @@ class OpenAiCompatibleFactoryIT {
 
     // Assert
     assertThat(factory.kind()).isEqualTo(ProviderKind.OPENAI_COMPATIBLE);
-    assertThat(presets).singleElement().satisfies(preset -> {
+    assertThat(presets).extracting(ProviderPreset::id).containsExactly("openai", "gemini", "grok",
+        "kimi", "deepseek", "mistral", "openrouter", "groq",
+        OpenAiCompatibleFactory.CUSTOM_PRESET);
+    assertThat(presets).last().satisfies(preset -> {
       assertThat(preset.id()).isEqualTo(OpenAiCompatibleFactory.CUSTOM_PRESET);
       assertThat(preset.baseUrl()).isNull();
       assertThat(preset.defaultModel()).isNull();

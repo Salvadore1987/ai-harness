@@ -20,6 +20,7 @@ import dev.localllm.harness.adapter.anthropic.toolcall.ToolInputValidator;
 import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
+import dev.localllm.harness.application.model.ProviderModel;
 import dev.localllm.harness.application.model.ProviderPreset;
 import dev.localllm.harness.application.model.ProviderSource;
 import dev.localllm.harness.application.model.Secret;
@@ -43,8 +44,16 @@ public class AnthropicProviderFactory implements LlmProviderFactory {
   public static final String DISPLAY_NAME = "Claude API";
 
   private static final URI API_URL = URI.create("https://api.anthropic.com");
-  private static final URI KEYS_PAGE = URI.create("https://platform.claude.com/settings/keys");
+  private static final URI KEYS_PAGE = URI.create("https://platform.claude.com/keys/api-keys");
   private static final String PRESET_MODEL = "claude-opus-5-5";
+  private static final int CLAUDE_CONTEXT = 1_000_000;
+
+  /** Current Claude models, checked against the model overview of the Claude API on 2026-12-19. */
+  private static final List<ProviderModel> PRESET_MODELS = List.of(
+      new ProviderModel(PRESET_MODEL, CLAUDE_CONTEXT, true),
+      new ProviderModel("claude-fable-5-2", CLAUDE_CONTEXT, true),
+      new ProviderModel("claude-sonnet-5-5", CLAUDE_CONTEXT, true),
+      new ProviderModel("claude-haiku-5-5", CLAUDE_CONTEXT, true));
 
   private final AnthropicProperties properties;
   private final ChatMessageAnthropicMapper messageMapper;
@@ -94,7 +103,7 @@ public class AnthropicProviderFactory implements LlmProviderFactory {
   @Override
   public List<ProviderPreset> presets() {
     return List.of(new ProviderPreset(PRESET, DISPLAY_NAME, ProviderKind.ANTHROPIC, API_URL,
-        PRESET_MODEL, true, KEYS_PAGE, false, List.of()));
+        PRESET_MODEL, true, KEYS_PAGE, false, PRESET_MODELS));
   }
 
   @Override

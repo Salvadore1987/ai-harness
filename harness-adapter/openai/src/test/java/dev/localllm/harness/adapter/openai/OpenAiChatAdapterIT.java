@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import dev.localllm.harness.adapter.openai.config.OpenAiProperties;
+import dev.localllm.harness.adapter.openai.preset.OpenAiPreset;
 import dev.localllm.harness.application.exception.LlmResponseException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.exception.ModelNotFoundException;
@@ -30,7 +31,9 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderModel;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
@@ -70,6 +73,8 @@ class OpenAiChatAdapterIT {
       + "\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":7,\"total_tokens\":19}}\n\n";
 
   private static final String DONE = "data: [DONE]\n\n";
+  private static final OpenAiPreset REPLAYING =
+      OpenAiTestSupport.preset(false, true, true, List.of());
 
   private static final String ANSWER = chunk("{\"role\":\"assistant\",\"content\":\"\"}", null)
       + chunk("{\"reasoning_content\":\"Hmm\"}", null)
@@ -368,6 +373,109 @@ class OpenAiChatAdapterIT {
   }
 
   @Test
+  void stream_ForApiThatNeedsReasoningBack_KeepsItInTheProviderState() {
+    // Arrange
+    stubCompletions(ANSWER);
+    OpenAiChatAdapter adapter = adapter(REPLAYING, List.of());
+
+    // Act
+    ChatCompletion completion = adapter.stream(request(false), chunk -> { });
+
+    // Assert
+    assertThat(completion.providerState())
+        .isEqualTo(new ProviderState(OpenAiTestSupport.PROVIDER, "Hmm"));
+  }
+
+  @Test
+  void stream_ForApiThatDoesNotNeedReasoningBack_KeepsNoProviderState() {
+    // Arrange
+    stubCompletions(ANSWER);
+
+    // Act
+    ChatCompletion completion = adapter().stream(request(true), chunk -> { });
+
+    // Assert
+    assertThat(completion.providerState()).isNull();
+  }
+
+  @Test
+  void stream_ForApiThatNeedsReasoningBack_SendsItWithEveryAssistantMessage() {
+    // Arrange
+    stubCompletions(ANSWER);
+    ToolCall call = new ToolCall("call_1", "read_file", "{\"path\":\"A.java\"}");
+    ChatRequest request = new ChatRequest(OpenAiTestSupport.PROVIDER, MODEL, List.of(
+        new ChatMessage(Role.USER, "hi"),
+        ChatMessage.assistant("Hello", List.of(),
+            new ProviderState(ProviderId.of("other"), "signed")),
+        new ChatMessage(Role.USER, "what does A do?"),
+        ChatMessage.assistant("", List.of(call),
+            new ProviderState(OpenAiTestSupport.PROVIDER, "I should read A")),
+        ChatMessage.toolResult(new ToolResult("call_1", "read_file", "class A {}", false, false,
+            Duration.ZERO))),
+        true, List.of(READ_FILE));
+
+    // Act
+    adapter(REPLAYING, List.of()).stream(request, chunk -> { });
+
+    // Assert
+    api.verify(postRequestedFor(urlEqualTo(COMPLETIONS))
+        .withRequestBody(matchingJsonPath("$.messages[1].reasoning_content", equalTo("")))
+        .withRequestBody(matchingJsonPath("$.messages[3].reasoning_content",
+            equalTo("I should read A")))
+        .withRequestBody(matchingJsonPath("$.messages[3].tool_calls[0].id", equalTo("call_1"))));
+  }
+
+  @Test
+  void stream_ForApiWithoutUsageOption_SendsNoStreamOptions() {
+    // Arrange
+    stubCompletions(ANSWER);
+
+    // Act
+    adapter(OpenAiTestSupport.preset(false, false, false, List.of()), List.of())
+        .stream(request(true), chunk -> { });
+
+    // Assert
+    api.verify(postRequestedFor(urlEqualTo(COMPLETIONS))
+        .withRequestBody(matchingJsonPath("$.stream_options", absent())));
+  }
+
+  @Test
+  void stream_WhenApiDoesNotAcceptTheConfiguredEffort_SendsTheNearestHigherOne() {
+    // Arrange
+    stubCompletions(ANSWER);
+    OpenAiPreset preset = OpenAiTestSupport.preset(false, false, true,
+        List.of("low", "high", "max"));
+
+    // Act
+    adapter(preset, List.of(new ProviderModel(MODEL, null, true)))
+        .stream(request(true), chunk -> { });
+
+    // Assert
+    api.verify(postRequestedFor(urlEqualTo(COMPLETIONS))
+        .withRequestBody(matchingJsonPath("$.reasoning_effort", equalTo("high"))));
+  }
+
+  @Test
+  void stream_WithContentAsListOfParts_ShowsThinkingPartsAsThinkingAndTextAsAnswer() {
+    // Arrange
+    stubCompletions(chunk("{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\","
+            + "\"thinking\":[{\"type\":\"text\",\"text\":\"Hmm\"}]}]}", null)
+        + chunk("{\"content\":[{\"type\":\"text\",\"text\":\"Hel\"}]}", null)
+        + chunk("{\"content\":\"lo\"}", null)
+        + chunk("{}", "stop") + USAGE + DONE);
+    List<ChatChunk> chunks = new ArrayList<>();
+
+    // Act
+    ChatCompletion completion = adapter().stream(request(true), chunks::add);
+
+    // Assert
+    assertThat(chunks).containsExactly(new ChatChunk.Thinking("Hmm"),
+        new ChatChunk.Content("Hel"), new ChatChunk.Content("lo"));
+    assertThat(completion.content()).isEqualTo("Hello");
+    assertThat(completion.status()).isEqualTo(TurnStatus.COMPLETED);
+  }
+
+  @Test
   void stream_WhenKeyIsRejected_ThrowsProviderUnavailableWithoutTheKey() {
     // Arrange
     stubError(401, "invalid_api_key", "Incorrect API key provided");
@@ -458,6 +566,12 @@ class OpenAiChatAdapterIT {
     ChatCompletion completion = turn.get(2, TimeUnit.SECONDS);
     assertThat(completion.status()).isEqualTo(TurnStatus.CANCELLED);
     assertThat(completion.elapsed()).isLessThan(Duration.ofSeconds(2));
+  }
+
+  private static OpenAiChatAdapter adapter(OpenAiPreset preset, List<ProviderModel> models) {
+    String baseUrl = api.baseUrl() + "/v1";
+    return OpenAiTestSupport.chatAdapter(OpenAiTestSupport.client(baseUrl), baseUrl,
+        OpenAiTestSupport.properties(), preset, models);
   }
 
   private static OpenAiChatAdapter adapter() {

@@ -13,6 +13,8 @@ import dev.localllm.harness.adapter.openai.mapper.ChatMessageOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.ModelInfoOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.ToolSpecOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.UsageOpenAiMapper;
+import dev.localllm.harness.adapter.openai.preset.OpenAiPreset;
+import dev.localllm.harness.adapter.openai.preset.OpenAiPresets;
 import dev.localllm.harness.adapter.openai.toolcall.ToolArgumentsValidator;
 import dev.localllm.harness.application.model.ProviderDefinition;
 import dev.localllm.harness.application.model.ProviderKind;
@@ -33,10 +35,7 @@ import dev.localllm.harness.application.port.out.LlmProviderFactory;
 public class OpenAiCompatibleFactory implements LlmProviderFactory {
 
   /** Id of the preset for any OpenAI-compatible API, whose address the user enters. */
-  public static final String CUSTOM_PRESET = "openai-compatible";
-
-  /** Name of the custom preset for people. */
-  public static final String CUSTOM_DISPLAY_NAME = "OpenAI-совместимый API";
+  public static final String CUSTOM_PRESET = OpenAiPresets.CUSTOM;
 
   /** Key sent to an API that needs none: the SDK always sends a bearer token. */
   private static final String NO_KEY = "none";
@@ -80,8 +79,7 @@ public class OpenAiCompatibleFactory implements LlmProviderFactory {
 
   @Override
   public List<ProviderPreset> presets() {
-    return List.of(new ProviderPreset(CUSTOM_PRESET, CUSTOM_DISPLAY_NAME,
-        ProviderKind.OPENAI_COMPATIBLE, null, null, false, null, false, List.of()));
+    return OpenAiPresets.all().stream().map(OpenAiPreset::preset).toList();
   }
 
   @Override
@@ -100,10 +98,9 @@ public class OpenAiCompatibleFactory implements LlmProviderFactory {
       throw new IllegalArgumentException(
           "Provider " + definition.provider() + " is not an OpenAI-compatible provider");
     }
-    Optional<ProviderPreset> preset = presets().stream()
-        .filter(candidate -> candidate.id().equals(definition.preset()))
-        .findFirst();
-    boolean keyRequired = preset.map(ProviderPreset::keyRequired).orElse(true);
+    Optional<OpenAiPreset> known = OpenAiPresets.find(definition.preset());
+    boolean keyRequired = known.map(preset -> preset.preset().keyRequired()).orElse(true);
+    OpenAiPreset preset = known.or(() -> OpenAiPresets.find(CUSTOM_PRESET)).orElseThrow();
     OpenAIClient client = client(definition, apiKey);
     OpenAiErrorTranslator errorTranslator =
         new OpenAiErrorTranslator(definition.provider(), definition.baseUrl().toString());
@@ -113,8 +110,8 @@ public class OpenAiCompatibleFactory implements LlmProviderFactory {
         definition,
         apiKey.isPresent() || !keyRequired,
         client,
-        new OpenAiChatAdapter(definition.provider(), client, properties,
-            preset.map(ProviderPreset::maxCompletionTokens).orElse(false), definition.models(),
+        new OpenAiChatAdapter(definition.provider(), client, properties, preset,
+            definition.models(),
             messageMapper, toolMapper, usageMapper, toolArgumentsValidator, errorTranslator),
         new OpenAiModelCatalogAdapter(client, definition.models(), definition.defaultModel(),
             modelMapper, errorTranslator),

@@ -88,6 +88,11 @@ class AnthropicProviderFactoryIT {
       assertThat(preset.kind()).isEqualTo(ProviderKind.ANTHROPIC);
       assertThat(preset.baseUrl()).isEqualTo(URI.create("https://api.anthropic.com"));
       assertThat(preset.keyRequired()).isTrue();
+      assertThat(preset.keysPage())
+          .isEqualTo(URI.create("https://platform.claude.com/keys/api-keys"));
+      assertThat(preset.models()).extracting(ProviderModel::name)
+          .startsWith(preset.defaultModel())
+          .contains("claude-sonnet-5-5", "claude-haiku-5-5");
     });
   }
 

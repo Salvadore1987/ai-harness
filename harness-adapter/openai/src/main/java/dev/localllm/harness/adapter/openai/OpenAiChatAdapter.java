@@ -2,7 +2,7 @@ package dev.localllm.harness.adapter.openai;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -12,6 +12,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import com.openai.client.OpenAIClient;
+import com.openai.core.JsonArray;
+import com.openai.core.JsonField;
+import com.openai.core.JsonObject;
 import com.openai.core.JsonString;
 import com.openai.core.JsonValue;
 import com.openai.core.http.AsyncStreamResponse;
@@ -28,6 +31,7 @@ import dev.localllm.harness.adapter.openai.config.OpenAiProperties;
 import dev.localllm.harness.adapter.openai.mapper.ChatMessageOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.ToolSpecOpenAiMapper;
 import dev.localllm.harness.adapter.openai.mapper.UsageOpenAiMapper;
+import dev.localllm.harness.adapter.openai.preset.OpenAiPreset;
 import dev.localllm.harness.adapter.openai.toolcall.CollectedToolCalls;
 import dev.localllm.harness.adapter.openai.toolcall.ToolCallCollector;
 import dev.localllm.harness.adapter.openai.toolcall.ToolArgumentsValidator;
@@ -38,6 +42,7 @@ import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderModel;
+import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.TurnStatus;
 
@@ -45,9 +50,12 @@ import dev.localllm.harness.application.model.TurnStatus;
  * Streams answers from an OpenAI-compatible Chat Completions API through the OpenAI Java SDK.
  *
  * <p>Reasoning arrives in a field the protocol does not define: {@code reasoning_content}
- * (DeepSeek, Kimi, Grok and others) or {@code reasoning} (OpenRouter, Ollama). It is shown as
- * thinking when the request asks for thinking and is never sent back. A model the provider
- * configuration marks as reasoning gets the {@code reasoning_effort} of the settings.
+ * (DeepSeek, Kimi, Grok and others) or {@code reasoning} (OpenRouter, Ollama), or, from Mistral,
+ * as {@code thinking} parts of a content list. It is shown as thinking when the request asks for
+ * thinking, and goes back to the API only if the preset says the API needs it: then it is kept
+ * in the {@link ProviderState} of the answer. A model the provider configuration marks as
+ * reasoning gets the {@code reasoning_effort} of the settings, moved to the nearest value the API
+ * accepts.
  *
  * <p>Tool calls arrive in fragments by index and are read once the answer is complete, then
  * checked against their schema. They are returned only for an answer that ended normally:
@@ -73,7 +81,7 @@ public class OpenAiChatAdapter {
   private final ProviderId provider;
   private final OpenAIClient client;
   private final OpenAiProperties properties;
-  private final boolean maxCompletionTokens;
+  private final OpenAiPreset preset;
   private final Set<String> reasoningModels;
   private final ChatMessageOpenAiMapper messageMapper;
   private final ToolSpecOpenAiMapper toolMapper;
@@ -88,8 +96,8 @@ public class OpenAiChatAdapter {
    * @param provider provider the answers come from
    * @param client API client of the provider
    * @param properties settings with the output limit and the reasoning effort
-   * @param maxCompletionTokens whether the API takes {@code max_completion_tokens} instead of
-   *     {@code max_tokens}
+   * @param preset preset of the provider, with the deviations of its API; the custom preset
+   *     for a provider without a known one
    * @param models models of the provider configuration; those marked as reasoning get the
    *     reasoning effort
    * @param messageMapper converts the history into request messages
@@ -102,7 +110,7 @@ public class OpenAiChatAdapter {
       ProviderId provider,
       OpenAIClient client,
       OpenAiProperties properties,
-      boolean maxCompletionTokens,
+      OpenAiPreset preset,
       List<ProviderModel> models,
       ChatMessageOpenAiMapper messageMapper,
       ToolSpecOpenAiMapper toolMapper,
@@ -112,7 +120,7 @@ public class OpenAiChatAdapter {
     this.provider = provider;
     this.client = client;
     this.properties = properties;
-    this.maxCompletionTokens = maxCompletionTokens;
+    this.preset = preset;
     this.reasoningModels = Set.copyOf(models.stream()
         .filter(ProviderModel::reasoning)
         .map(ProviderModel::name)
@@ -189,10 +197,13 @@ public class OpenAiChatAdapter {
   private ChatCompletionCreateParams params(ChatRequest request) {
     ChatCompletionCreateParams.Builder builder = ChatCompletionCreateParams.builder()
         .model(request.model())
-        .messages(messageMapper.toMessages(request.messages()))
-        .streamOptions(ChatCompletionStreamOptions.builder().includeUsage(true).build());
+        .messages(messageMapper.toMessages(
+            request.messages(), preset.replaysReasoning() ? provider : null));
+    if (preset.streamUsage()) {
+      builder.streamOptions(ChatCompletionStreamOptions.builder().includeUsage(true).build());
+    }
     if (properties.maxTokens() > 0) {
-      if (maxCompletionTokens) {
+      if (preset.preset().maxCompletionTokens()) {
         builder.maxCompletionTokens(properties.maxTokens());
       } else {
         // Sent as a plain field: the SDK deprecates it for OpenAI, but most other APIs need it.
@@ -200,8 +211,8 @@ public class OpenAiChatAdapter {
       }
     }
     if (reasoningModels.contains(request.model())) {
-      builder.reasoningEffort(ReasoningEffort.of(
-          properties.reasoningEffort().name().toLowerCase(Locale.ROOT)));
+      builder.reasoningEffort(
+          ReasoningEffort.of(preset.effortFor(properties.reasoningEffort().name())));
     }
     toolMapper.toTools(request.tools()).forEach(builder::addTool);
     return builder.build();
@@ -294,6 +305,7 @@ public class OpenAiChatAdapter {
     private final boolean showThinking;
     private final ToolCallCollector toolCalls;
     private final StringBuilder content = new StringBuilder();
+    private final StringBuilder reasoning = new StringBuilder();
     private final StringBuilder refusal = new StringBuilder();
     private @Nullable CompletionUsage usage;
     private @Nullable String finishReason;
@@ -325,17 +337,10 @@ public class OpenAiChatAdapter {
     }
 
     private void acceptDelta(ChatCompletionChunk.Choice.Delta delta) {
-      reasoning(delta).ifPresent(text -> {
-        receivedChunks = true;
-        if (showThinking) {
-          chunkConsumer.accept(new ChatChunk.Thinking(text));
-        }
-      });
-      delta.content().filter(text -> !text.isEmpty()).ifPresent(text -> {
-        receivedChunks = true;
-        content.append(text);
-        chunkConsumer.accept(new ChatChunk.Content(text));
-      });
+      reasoning(delta).ifPresent(this::acceptReasoning);
+      JsonField<String> content = delta._content();
+      content.asKnown().ifPresent(this::acceptContent);
+      content.asArray().ifPresent(this::acceptContentParts);
       delta.refusal().filter(text -> !text.isEmpty()).ifPresent(text -> {
         receivedChunks = true;
         refusal.append(text);
@@ -352,6 +357,61 @@ public class OpenAiChatAdapter {
             function.flatMap(ChatCompletionChunk.Choice.Delta.ToolCall.Function::arguments)
                 .orElse(null));
       }
+    }
+
+    private void acceptReasoning(String text) {
+      if (text.isEmpty()) {
+        return;
+      }
+      receivedChunks = true;
+      reasoning.append(text);
+      if (showThinking) {
+        chunkConsumer.accept(new ChatChunk.Thinking(text));
+      }
+    }
+
+    private void acceptContent(String text) {
+      if (text.isEmpty()) {
+        return;
+      }
+      receivedChunks = true;
+      content.append(text);
+      chunkConsumer.accept(new ChatChunk.Content(text));
+    }
+
+    /**
+     * Content as a list of parts, as Mistral sends it for a reasoning model: {@code text} parts
+     * are the answer, {@code thinking} parts the reasoning, as a text or a list of text parts.
+     */
+    private void acceptContentParts(List<JsonValue> parts) {
+      for (JsonValue part : parts) {
+        if (!(part instanceof JsonObject object)) {
+          continue;
+        }
+        Map<String, JsonValue> fields = object.values();
+        String type = fields.get("type") instanceof JsonString value ? value.value() : "";
+        if ("text".equals(type)) {
+          acceptContent(text(fields.get("text")));
+        } else if ("thinking".equals(type)) {
+          acceptReasoning(text(fields.get("thinking")));
+        }
+      }
+    }
+
+    private static String text(@Nullable JsonValue value) {
+      if (value instanceof JsonString text) {
+        return text.value();
+      }
+      StringBuilder joined = new StringBuilder();
+      if (value instanceof JsonArray parts) {
+        for (JsonValue part : parts.values()) {
+          if (part instanceof JsonObject object
+              && object.values().get("text") instanceof JsonString text) {
+            joined.append(text.value());
+          }
+        }
+      }
+      return joined.toString();
     }
 
     private Optional<String> reasoning(ChatCompletionChunk.Choice.Delta delta) {
@@ -389,12 +449,16 @@ public class OpenAiChatAdapter {
       CompletionUsage reported = usage;
       TokenUsage tokens = reported == null ? TokenUsage.EMPTY : usageMapper.toTokenUsage(reported);
       Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
+      ProviderState state = preset.replaysReasoning() && !reasoning.isEmpty()
+          ? new ProviderState(provider, reasoning.toString())
+          : null;
       if (status != TurnStatus.COMPLETED || !toolCalls.hasCalls()) {
-        return new ChatCompletion(content.toString(), status, tokens, elapsed);
+        return new ChatCompletion(content.toString(), status, tokens, elapsed, List.of(), null,
+            state);
       }
       CollectedToolCalls collected = toolCalls.finish();
       return new ChatCompletion(content.toString(), status, tokens, elapsed, collected.calls(),
-          collected.error());
+          collected.error(), state);
     }
   }
 }

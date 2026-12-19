@@ -78,9 +78,14 @@ LlmProviderFactory
 
 - Chat Completions со стримингом и native tool calling; `tool_calls` собираются по индексам,
   аргументы проверяются как JSON до вызова инструмента;
-- `reasoning_content` в дельтах (DeepSeek, Kimi, Grok и др.) показывается как thinking и не
-  возвращается провайдеру в истории; `reasoning_effort` отправляется моделям, отмеченным в
-  шаблоне как reasoning;
+- `reasoning_content` в дельтах (DeepSeek, Kimi, Grok и др.), `reasoning` (OpenRouter) и
+  части `thinking` в content-списке (Mistral) показываются как thinking. Провайдеру в истории
+  reasoning возвращается только там, где API этого требует: DeepSeek и Kimi с инструментами
+  отвечают 400, если у сообщений ассистента нет прежнего `reasoning_content`. Для них reasoning
+  ответа хранится в непрозрачном `ProviderState` сообщения, как подписи thinking у Claude, и
+  уходит обратно как `reasoning_content`; ответу другого провайдера достаётся пустая строка.
+  `reasoning_effort` отправляется моделям, отмеченным в шаблоне как reasoning, и сводится к
+  ближайшему значению, которое принимает API шаблона;
 - модели — `GET {baseUrl}/models`, а если endpoint не отвечает — список из определения;
 - окно контекста: поле модели из `/models`, если провайдер его отдаёт (`context_length`,
   `context_window`, `max_input_tokens`) → окно модели в определении → запасное окно
@@ -137,6 +142,9 @@ harness против mock-сервера OpenAI-совместимого API:
 xAI Grok, Moonshot Kimi, DeepSeek, Mistral, OpenRouter, Groq и «Свой OpenAI-совместимый».
 Шаблон задаёт вид, адрес, модель по умолчанию, известные окна моделей, отметку reasoning,
 название поля лимита (`max_completion_tokens` или `max_tokens`) и ссылку на страницу ключей.
+Отличия API, которые ядру знать не нужно, шаблон OpenAI-совместимого вида держит в модуле:
+нужен ли API прежний reasoning, принимает ли он `stream_options` и какие значения
+`reasoning_effort` знает.
 Пользователю обычно достаточно ввести ключ; адрес и модель можно поменять. Определение
 хранит имя шаблона, но не копию его значений по умолчанию, кроме изменённых пользователем:
 обновление каталога доходит до старых экземпляров.
