@@ -65,6 +65,7 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
    * window of 1M tokens (model overview of the Claude API, checked on 2026-12-19).
    */
   private static final List<ProviderModel> PRESET_MODELS = List.of(
+      new ProviderModel("fable", CLAUDE_CONTEXT, true),
       new ProviderModel(PRESET_MODEL, CLAUDE_CONTEXT, true),
       new ProviderModel("sonnet", CLAUDE_CONTEXT, true),
       new ProviderModel("haiku", CLAUDE_CONTEXT, true),

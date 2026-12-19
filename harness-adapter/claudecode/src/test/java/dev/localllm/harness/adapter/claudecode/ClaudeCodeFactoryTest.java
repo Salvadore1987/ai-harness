@@ -60,7 +60,7 @@ class ClaudeCodeFactoryTest {
       assertThat(preset.defaultModel()).isEqualTo("opus");
       assertThat(preset.keyRequired()).isFalse();
       assertThat(preset.models()).extracting(ProviderModel::name)
-          .containsExactly("opus", "sonnet", "haiku", "opus[1m]", "sonnet[1m]");
+          .containsExactly("fable", "opus", "sonnet", "haiku", "opus[1m]", "sonnet[1m]");
       assertThat(preset.options()).extracting(ProviderOption::name)
           .containsExactly("executable", "auth", "effort", "maxTurns");
       assertThat(preset.keyRequired(Map.of("auth", "api-key"))).isTrue();

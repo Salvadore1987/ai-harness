@@ -213,7 +213,7 @@ harness --provider claude-code --mode agent
 - **Подписка — только для личного использования** владельцем со своим неизменённым `claude`.
   Если harness пользуются другие люди, нужен `auth=api-key`. harness не входит в Claude.ai
   сам: вход выполняет пользователь в `claude /login`.
-- Модели — алиасы Claude Code: `opus`, `sonnet`, `haiku`, `opus[1m]`, `sonnet[1m]`.
+- Модели — алиасы Claude Code: `fable`, `opus`, `sonnet`, `haiku`, `opus[1m]`, `sonnet[1m]`.
 - Один процесс `claude` на сессию; после перезапуска harness или смены модели сессия
   продолжается через `--resume`. `/compact` сжимает историю внутри Claude Code, `/context`
   показывает токены, окно и стоимость из последнего хода. `/ps` и `/stop` к этому провайдеру
