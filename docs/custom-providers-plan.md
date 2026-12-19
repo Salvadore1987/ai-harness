@@ -273,8 +273,9 @@ Gemini API (`generateContent`, thought signatures), Bedrock, Vertex, Azure OpenA
    `OpenAiModelCatalogAdapterIT`, `OpenAiContextBudgetAdapterIT`, мапперы, `ToolCallCollector`,
    `ToolArgumentsValidator`, тексты ошибок CLI); `clean check` зелёный. `live-openai` (3) прошёл
    против OpenAI-совместимого API локальной Ollama (`qwen3.5:27b`, `/v1`), включая вызов
-   инструмента и ответ по его результату; с ключом OpenAI не запускался. Live (11 прошли, 4 Claude-теста снова пропущены без ключа:
-   Claude после подъёма Kotlin в бинарнике с `openai-java` против API не проверен). Native smoke
+   инструмента и ответ по его результату; с ключом OpenAI не запускался. Live (11 прошли) и Claude live с ключом (`AnthropicLiveIT`, 4) зелёные; native-бинарник
+   с `openai-java` против Claude API: ответ в режиме chat и ход агента с `read_file` без ошибок
+   reflection. Native smoke
    (12, новый — агентный ход через сохранённый OpenAI-совместимый провайдер: reasoning, два
    `tool_calls` вперемешку, встроенный и MCP-инструмент) зелёный; образ 228,8 МБ (+9 МБ, как в
    spike), старт `--version` — в пределах секунды.
