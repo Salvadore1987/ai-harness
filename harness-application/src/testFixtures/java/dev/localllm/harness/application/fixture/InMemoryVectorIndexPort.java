@@ -1,5 +1,6 @@
 package dev.localllm.harness.application.fixture;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +12,7 @@ import dev.localllm.harness.application.model.SearchHit;
 import dev.localllm.harness.application.port.out.VectorIndexPort;
 
 /**
- * Keeps the documents and chunks of each collection; search finds nothing.
+ * Keeps the documents and chunks of each collection; search finds what {@link #found} set.
  */
 public final class InMemoryVectorIndexPort implements VectorIndexPort {
 
@@ -19,6 +20,8 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
       new ConcurrentHashMap<>();
   private final Map<KnowledgeCollectionId, Map<String, List<KnowledgeChunk>>> chunks =
       new ConcurrentHashMap<>();
+
+  private final Map<KnowledgeCollectionId, List<SearchHit>> hits = new ConcurrentHashMap<>();
 
   @Override
   public Map<String, String> documents(KnowledgeCollectionId collection) {
@@ -41,13 +44,25 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
 
   @Override
   public List<SearchHit> search(KnowledgeCollectionId collection, float[] query, int limit) {
-    return List.of();
+    return hits.getOrDefault(collection, List.of()).stream().limit(limit).toList();
   }
 
   @Override
   public void drop(KnowledgeCollectionId collection) {
     documents.remove(collection);
     chunks.remove(collection);
+  }
+
+  /**
+   * Adds a hit that every search of the collection returns, in the order they are added.
+   *
+   * @param collection the collection
+   * @param text fragment, also the name of its source
+   * @param score similarity
+   */
+  public void found(KnowledgeCollectionId collection, String text, double score) {
+    hits.computeIfAbsent(collection, id -> new ArrayList<>()).add(new SearchHit(
+        collection, new KnowledgeChunk("/docs/" + text + ".md", text, 1, 3, null), score));
   }
 
   /**

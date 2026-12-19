@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
@@ -179,10 +180,20 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
    * Appends the memory switch of a session.
    *
    * @param conversationId session identifier
-   * @param memoryEnabled whether the session uses the long-term memory
+   * @param enabled whether the session uses the long-term memory
    */
-  public synchronized void appendSettings(String conversationId, boolean memoryEnabled) {
-    append(conversationId, List.of(lineMapper.toSettingsLine(memoryEnabled, Instant.now(clock))));
+  public synchronized void appendMemoryEnabled(String conversationId, boolean enabled) {
+    appendSettings(conversationId, enabled, latestKnowledgeEnabled(conversationId).orElse(null));
+  }
+
+  /**
+   * Appends the knowledge base switch of a session.
+   *
+   * @param conversationId session identifier
+   * @param enabled whether the session searches the knowledge base
+   */
+  public synchronized void appendKnowledgeEnabled(String conversationId, boolean enabled) {
+    appendSettings(conversationId, latestMemoryEnabled(conversationId).orElse(null), enabled);
   }
 
   /**
@@ -192,9 +203,29 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
    * @return the switch, or empty if it was never stored
    */
   public synchronized Optional<Boolean> latestMemoryEnabled(String conversationId) {
+    return latestSettings(conversationId).map(JsonlLine::memoryEnabled);
+  }
+
+  /**
+   * Returns the last stored knowledge base switch of a session.
+   *
+   * @param conversationId session identifier
+   * @return the switch, or empty if it was never stored
+   */
+  public synchronized Optional<Boolean> latestKnowledgeEnabled(String conversationId) {
+    return latestSettings(conversationId).map(JsonlLine::knowledgeEnabled);
+  }
+
+  /** Every settings line holds all the switches, so that only the last one has to be kept. */
+  private void appendSettings(String conversationId, @Nullable Boolean memoryEnabled,
+      @Nullable Boolean knowledgeEnabled) {
+    append(conversationId, List.of(
+        lineMapper.toSettingsLine(memoryEnabled, knowledgeEnabled, Instant.now(clock))));
+  }
+
+  private Optional<JsonlLine> latestSettings(String conversationId) {
     List<JsonlLine> settings = lines(conversationId, JsonlLine.SETTINGS);
-    return settings.isEmpty()
-        ? Optional.empty() : Optional.ofNullable(settings.getLast().memoryEnabled());
+    return settings.isEmpty() ? Optional.empty() : Optional.of(settings.getLast());
   }
 
   /**

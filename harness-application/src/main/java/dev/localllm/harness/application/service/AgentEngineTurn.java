@@ -124,7 +124,7 @@ public class AgentEngineTurn {
   private TurnResult runTurn(ToolTurn turn, List<ToolSpec> tools) {
     String systemPrompt = systemPromptBuilder.build(new PromptContext(turn.mode(),
         turn.workingDirectory(), turn.memoryEnabled(), TurnTools.hasMemoryTools(tools),
-        TurnTools.hasSkillTool(tools))).text();
+        TurnTools.hasSkillTool(tools), TurnTools.hasKnowledgeTool(tools), null)).text();
     AgentEngineRequest request = new AgentEngineRequest(turn.sessionId(),
         turn.workingDirectory(), turn.provider(), turn.model(), turn.mode(),
         turn.thinkingEnabled(), systemPrompt, turn.text(), engineState(turn));

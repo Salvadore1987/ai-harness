@@ -6,13 +6,17 @@ import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import dev.localllm.harness.application.dto.command.ToggleKnowledgeCommand;
 import dev.localllm.harness.application.dto.result.IndexingResult;
 import dev.localllm.harness.application.dto.result.KnowledgeCollectionResult;
+import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.KnowledgeSourceResult;
+import dev.localllm.harness.application.dto.result.KnowledgeToggleResult;
 import dev.localllm.harness.application.model.KnowledgeCollection;
 import dev.localllm.harness.application.model.KnowledgeCollectionId;
 import dev.localllm.harness.application.model.KnowledgeSource;
+import dev.localllm.harness.application.model.SearchHit;
 
 /**
  * Converts knowledge collections and indexing figures into use case results.
@@ -66,6 +70,30 @@ public interface KnowledgeApplicationMapper {
    */
   IndexingResult toIndexingResult(String collection, int indexed, int removed, int unchanged,
       int chunks, boolean cancelled);
+
+  /**
+   * Describes a found fragment.
+   *
+   * @param collection name of its collection
+   * @param hit the fragment and its similarity
+   * @return the result
+   */
+  @Mapping(target = "collection", source = "collection")
+  @Mapping(target = "source", source = "hit.chunk.source")
+  @Mapping(target = "startLine", source = "hit.chunk.startLine")
+  @Mapping(target = "endLine", source = "hit.chunk.endLine")
+  @Mapping(target = "title", source = "hit.chunk.title")
+  @Mapping(target = "text", source = "hit.chunk.text")
+  @Mapping(target = "score", source = "hit.score")
+  KnowledgeHitResult toHitResult(String collection, SearchHit hit);
+
+  /**
+   * Describes the knowledge base switch after a change.
+   *
+   * @param command accepted change
+   * @return toggle result
+   */
+  KnowledgeToggleResult toKnowledgeToggleResult(ToggleKnowledgeCommand command);
 
   /**
    * Writes a collection id as text.

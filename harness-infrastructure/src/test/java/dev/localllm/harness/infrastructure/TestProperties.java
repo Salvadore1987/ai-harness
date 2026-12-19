@@ -47,7 +47,8 @@ public final class TestProperties {
             Duration.ofSeconds(30)),
         new HarnessProperties.Mcp(Map.of()),
         new HarnessProperties.Instructions(8000), new HarnessProperties.Memory(true, 4000),
-        new HarnessProperties.Skills(4000), new HarnessProperties.Knowledge(maxFileBytes),
+        new HarnessProperties.Skills(4000),
+        new HarnessProperties.Knowledge(true, 4000, maxFileBytes),
         new HarnessProperties.Secrets(HarnessProperties.MasterKeyStore.FILE));
   }
 }

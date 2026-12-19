@@ -18,6 +18,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param messageCount number of stored messages
  * @param memoryEnabled stored memory switch; filled only when the session is resumed, and
  *     {@code null} for a session that never stored it, which then gets the global default
+ * @param knowledgeEnabled stored knowledge base switch, filled like {@code memoryEnabled}
  */
 public record SessionSummaryResult(
     SessionId sessionId,
@@ -26,5 +27,6 @@ public record SessionSummaryResult(
     String model,
     Instant createdAt,
     int messageCount,
-    @Nullable Boolean memoryEnabled) {
+    @Nullable Boolean memoryEnabled,
+    @Nullable Boolean knowledgeEnabled) {
 }

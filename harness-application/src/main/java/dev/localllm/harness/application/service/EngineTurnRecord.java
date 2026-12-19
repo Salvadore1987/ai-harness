@@ -40,7 +40,7 @@ class EngineTurnRecord {
     }
     started = true;
     sessionRegistrar.registerIfNew(turn.sessionId(), turn.workingDirectory(), turn.provider(),
-        turn.model(), turn.text(), turn.memoryEnabled());
+        turn.model(), turn.text(), turn.memoryEnabled(), turn.knowledgeEnabled());
     conversationPort.append(turn.sessionId(), new ChatMessage(Role.USER, turn.text()));
   }
 

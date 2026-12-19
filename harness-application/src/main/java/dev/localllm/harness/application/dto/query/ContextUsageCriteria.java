@@ -15,6 +15,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param provider provider of the model
  * @param model model whose context window is the budget
  * @param memoryEnabled whether the long-term memory is in the system prompt
+ * @param knowledgeEnabled whether the session searches the knowledge base
  * @param toolsSupported whether the model can call tools
  */
 public record ContextUsageCriteria(
@@ -24,5 +25,6 @@ public record ContextUsageCriteria(
     ProviderId provider,
     String model,
     boolean memoryEnabled,
+    boolean knowledgeEnabled,
     boolean toolsSupported) {
 }

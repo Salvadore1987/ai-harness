@@ -20,6 +20,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
@@ -27,10 +28,10 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -114,22 +115,25 @@ class MemoryLiveIT {
     ConversationCompactor compactor = new ConversationCompactor(conversation, chatModel,
         new ContextMeter(new FixedContextBudgetPort(OllamaTestProperties.NUM_CTX),
             new ContextPolicy(0.8, 0.25, 3.5)));
-    SessionRegistrar registrar = new SessionRegistrar(
-        new FakeSessionCatalogPort(), new InMemorySessionSettingsPort(), Clock.systemUTC());
+    SessionRegistrar registrar = new SessionRegistrar(new FakeSessionCatalogPort(),
+        new InMemorySessionSettingsPort(), new InMemorySessionSettingsPort(),
+        Clock.systemUTC());
     SystemPromptBuilder prompt = new SystemPromptBuilder(
         new FakeInstructionsPort(), catalog, new InMemorySkillCatalogPort().catalog(),
-        new PromptPolicy(8000, 4000, 4000));
+        new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         prompt, new TurnCancellation(), new AgentPolicy(5, 2), mapper);
     AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
         new FakeAgentEnginePort(), conversation, registrar, tools, output, prompt,
         new TurnCancellation(), mapper);
     return new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
-        loop, engineTurn, new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
+        loop, engineTurn, new TurnTools(tools, new InMemorySkillCatalogPort().catalog(),
+            new InMemoryKnowledgeCatalogPort().catalog()), mapper);
   }
 
   private SendMessageCommand command(String text) {
     return new SendMessageCommand(sessionId, cwd, ProviderId.OLLAMA, OllamaTestSupport.MODEL,
-        text, false, true, true);
+        text, false, true, true, true);
   }
 }

@@ -23,6 +23,7 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
@@ -153,9 +154,11 @@ final class CliTestContext {
   final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final SystemPromptBuilder promptBuilder =
       new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
-          new PromptPolicy(8000, 4000, 4000));
+          new InMemoryKnowledgeCatalogPort().catalog(),
+          criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
   private final SessionRegistrar registrar = 
-      new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
+      new SessionRegistrar(catalog, sessionSettings, sessionSettings,
+          Clock.systemUTC());
 
   /** Ollama is available, Anthropic has no API key. */
   CliTestContext() {
@@ -213,7 +216,7 @@ final class CliTestContext {
     return new SessionSlashCommands(
         new StartSessionService(applicationMapper),
         new ResumeSessionService(catalog, providers, sessionSettings,
-            applicationMapper),
+            sessionSettings, applicationMapper),
         new ListSessionsQueryService(catalog, applicationMapper),
         new PurgeSessionsService(catalog, applicationMapper),
         new CompactSessionService(compactor, engineTurn(), applicationMapper),
@@ -271,7 +274,8 @@ final class CliTestContext {
   TurnExecutor turnExecutor() {
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
-    TurnTools turnTools = new TurnTools(tools, skills.catalog());
+    TurnTools turnTools = new TurnTools(tools, skills.catalog(),
+            new InMemoryKnowledgeCatalogPort().catalog());
     AgentEngineTurn engineTurn = engineTurn();
     AgentLoopService agent =
         new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);
@@ -290,7 +294,7 @@ final class CliTestContext {
     return new HarnessCommand(
         new StartSessionService(applicationMapper),
         new ResumeSessionService(catalog, providers, sessionSettings,
-            applicationMapper),
+            sessionSettings, applicationMapper),
         new SwitchModelService(models, providers, applicationMapper),
         new SwitchProviderService(providers, applicationMapper),
         mapper, turnExecutor(),

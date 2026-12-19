@@ -43,11 +43,13 @@ import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
+import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
+import dev.localllm.harness.application.port.in.ToggleKnowledgeUseCase;
 import dev.localllm.harness.application.port.in.ToggleMemoryUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
 import dev.localllm.harness.application.port.in.UpdateCollectionUseCase;
@@ -61,6 +63,7 @@ import dev.localllm.harness.application.port.out.DocumentSourcePort;
 import dev.localllm.harness.application.port.out.EmbeddingPort;
 import dev.localllm.harness.application.port.out.InstructionsPort;
 import dev.localllm.harness.application.port.out.KnowledgeCatalogPort;
+import dev.localllm.harness.application.port.out.KnowledgeSettingsPort;
 import dev.localllm.harness.application.port.out.MemoryPort;
 import dev.localllm.harness.application.port.out.MemoryRendererPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
@@ -114,6 +117,7 @@ import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
 import dev.localllm.harness.application.service.SaveModelMemoryService;
+import dev.localllm.harness.application.service.SearchKnowledgeQueryService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SkillCatalog;
@@ -123,6 +127,7 @@ import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.TextChunker;
+import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.ToolLoop;
@@ -172,7 +177,8 @@ public class BeanConfig {
   @Bean
   public PromptPolicy promptPolicy(HarnessProperties properties) {
     return new PromptPolicy(properties.instructions().maxChars(),
-        properties.memory().maxChars(), properties.skills().maxChars());
+        properties.memory().maxChars(), properties.skills().maxChars(),
+        properties.knowledge().maxChars());
   }
 
   /**
@@ -182,13 +188,17 @@ public class BeanConfig {
    * @param instructionsPort reads the rules files
    * @param memoryCatalog selects the memory of the session
    * @param skillCatalog lists the skills of the session
+   * @param knowledgeCatalog lists the knowledge collections of the session
+   * @param searchKnowledgeQuery finds the fragments for a model without tools
    * @param policy limits of the sections
    * @return the builder
    */
   @Bean
   public SystemPromptBuilder systemPromptBuilder(InstructionsPort instructionsPort,
-      MemoryCatalog memoryCatalog, SkillCatalog skillCatalog, PromptPolicy policy) {
-    return new SystemPromptBuilder(instructionsPort, memoryCatalog, skillCatalog, policy);
+      MemoryCatalog memoryCatalog, SkillCatalog skillCatalog, KnowledgeCatalog knowledgeCatalog,
+      SearchKnowledgeQuery searchKnowledgeQuery, PromptPolicy policy) {
+    return new SystemPromptBuilder(instructionsPort, memoryCatalog, skillCatalog,
+        knowledgeCatalog, searchKnowledgeQuery, policy);
   }
 
   /**
@@ -302,14 +312,17 @@ public class BeanConfig {
    * Stores the session metadata on the first answered turn.
    *
    * @param sessionCatalogPort session metadata storage
-   * @param sessionSettingsPort storage of the session switches
+   * @param sessionSettingsPort storage of the memory switch
+   * @param knowledgeSettingsPort storage of the knowledge base switch
    * @param clock source of session timestamps
    * @return the registrar
    */
   @Bean
   public SessionRegistrar sessionRegistrar(SessionCatalogPort sessionCatalogPort,
-      SessionSettingsPort sessionSettingsPort, Clock clock) {
-    return new SessionRegistrar(sessionCatalogPort, sessionSettingsPort, clock);
+      SessionSettingsPort sessionSettingsPort, KnowledgeSettingsPort knowledgeSettingsPort,
+      Clock clock) {
+    return new SessionRegistrar(
+        sessionCatalogPort, sessionSettingsPort, knowledgeSettingsPort, clock);
   }
 
   /**
@@ -339,11 +352,13 @@ public class BeanConfig {
    *
    * @param toolExecutorPort tool registry
    * @param skillCatalog tells whether a session sees skills
+   * @param knowledgeCatalog tells whether a session sees knowledge collections
    * @return the selection
    */
   @Bean
-  public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog) {
-    return new TurnTools(toolExecutorPort, skillCatalog);
+  public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
+      KnowledgeCatalog knowledgeCatalog) {
+    return new TurnTools(toolExecutorPort, skillCatalog, knowledgeCatalog);
   }
 
   /**
@@ -595,16 +610,17 @@ public class BeanConfig {
    *
    * @param sessionCatalogPort session metadata storage
    * @param providerCatalogPort providers and their availability
-   * @param sessionSettingsPort stored switches of the session
+   * @param sessionSettingsPort stored memory switch of the session
+   * @param knowledgeSettingsPort stored knowledge base switch of the session
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public ResumeSessionUseCase resumeSessionUseCase(SessionCatalogPort sessionCatalogPort,
       ProviderCatalogPort providerCatalogPort, SessionSettingsPort sessionSettingsPort,
-      TurnApplicationMapper mapper) {
-    return new ResumeSessionService(
-        sessionCatalogPort, providerCatalogPort, sessionSettingsPort, mapper);
+      KnowledgeSettingsPort knowledgeSettingsPort, TurnApplicationMapper mapper) {
+    return new ResumeSessionService(sessionCatalogPort, providerCatalogPort,
+        sessionSettingsPort, knowledgeSettingsPort, mapper);
   }
 
   /**
@@ -995,6 +1011,37 @@ public class BeanConfig {
       VectorIndexPort vectorIndexPort, KnowledgeIndexer indexer,
       KnowledgeApplicationMapper mapper) {
     return new ListCollectionsQueryService(knowledgeCatalog, vectorIndexPort, indexer, mapper);
+  }
+
+  /**
+   * Searches the knowledge base by meaning.
+   *
+   * @param knowledgeCatalog tells the collections a session searches
+   * @param vectorIndexPort finds the closest chunks
+   * @param embeddingPort embeds the query
+   * @param mapper result mapper
+   * @return the query
+   */
+  @Bean
+  public SearchKnowledgeQuery searchKnowledgeQuery(KnowledgeCatalog knowledgeCatalog,
+      VectorIndexPort vectorIndexPort, EmbeddingPort embeddingPort,
+      KnowledgeApplicationMapper mapper) {
+    return new SearchKnowledgeQueryService(
+        knowledgeCatalog, vectorIndexPort, embeddingPort, mapper);
+  }
+
+  /**
+   * Knowledge base switch of a session.
+   *
+   * @param sessionCatalogPort tells whether the session is stored
+   * @param knowledgeSettingsPort stores the switch
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ToggleKnowledgeUseCase toggleKnowledgeUseCase(SessionCatalogPort sessionCatalogPort,
+      KnowledgeSettingsPort knowledgeSettingsPort, KnowledgeApplicationMapper mapper) {
+    return new ToggleKnowledgeService(sessionCatalogPort, knowledgeSettingsPort, mapper);
   }
 
   /**

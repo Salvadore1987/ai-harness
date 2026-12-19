@@ -31,6 +31,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
@@ -39,8 +40,8 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.InitOutcome;
-import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -187,7 +188,7 @@ class AgentLiveIT {
 
     // Act
     InitProjectResult result = service.execute(new InitProjectCommand(SessionId.newId(), cwd,
-        ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false));
+        ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false, true));
 
     // Assert
     TurnResult turn = result.turn();
@@ -217,10 +218,12 @@ class AgentLiveIT {
         mcpConnector, Mappers.getMapper(ToolSpecSpringAiMapper.class), properties);
     TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
     SessionRegistrar registrar = new SessionRegistrar(new FakeSessionCatalogPort(),
-        new InMemorySessionSettingsPort(), Clock.systemUTC());
+        new InMemorySessionSettingsPort(), new InMemorySessionSettingsPort(),
+        Clock.systemUTC());
     SystemPromptBuilder prompt = new SystemPromptBuilder(new FakeInstructionsPort(),
         new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
-        new InMemorySkillCatalogPort().catalog(), new PromptPolicy(8000, 4000, 4000));
+        new InMemorySkillCatalogPort().catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     TurnCancellation cancellation = new TurnCancellation();
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output,
         new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
@@ -229,12 +232,13 @@ class AgentLiveIT {
         new FakeAgentEnginePort(), conversation, registrar, tools, output, prompt, cancellation,
         mapper);
     return new AgentLoopService(loop, engineTurn,
-        new TurnTools(tools, new InMemorySkillCatalogPort().catalog()), mapper);
+        new TurnTools(tools, new InMemorySkillCatalogPort().catalog(),
+            new InMemoryKnowledgeCatalogPort().catalog()), mapper);
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {
     return new RunAgentTurnCommand(SessionId.newId(), cwd, ProviderId.OLLAMA,
-        OllamaTestSupport.MODEL, text, thinking, false);
+        OllamaTestSupport.MODEL, text, thinking, false, true);
   }
 
   private void writeCalc() throws IOException {

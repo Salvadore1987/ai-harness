@@ -69,6 +69,16 @@ public class KnowledgeCatalog {
   }
 
   /**
+   * Lists the collections the searches of a session use: the enabled ones it sees.
+   *
+   * @param workingDirectory directory of the session
+   * @return collections in the order of {@link #visible(Path)}
+   */
+  public List<KnowledgeCollection> searchable(Path workingDirectory) {
+    return visible(workingDirectory).stream().filter(KnowledgeCollection::enabled).toList();
+  }
+
+  /**
    * Finds the project of a working directory.
    *
    * @param workingDirectory directory of the session

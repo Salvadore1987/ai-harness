@@ -12,6 +12,7 @@ import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.StartSessionCommand;
+import dev.localllm.harness.application.dto.command.ToggleKnowledgeCommand;
 import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
 import dev.localllm.harness.application.dto.result.MemoryToggleResult;
@@ -26,6 +27,7 @@ import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
@@ -45,7 +47,7 @@ class SessionServicesTest {
   private final ResumeSessionService resume = new ResumeSessionService(catalog,
       new FakeProviderCatalogPort(
           FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.ANTHROPIC_UNAVAILABLE),
-      settings, mapper);
+      settings, settings, mapper);
 
   @Test
   void startSession_Always_ReturnsNewTimeOrderedId() {
@@ -98,6 +100,22 @@ class SessionServicesTest {
     SessionSummaryResult result = resume.execute(new ResumeSessionCommand(CWD, ""));
 
     // Assert
+    assertThat(result.memoryEnabled()).isNull();
+  }
+
+  @Test
+  void toggleKnowledge_StoredSession_IsReturnedOnResume() {
+    // Arrange
+    SessionInfo stored = register(CWD, "stored", "2026-10-29T10:00:00Z");
+    ToggleKnowledgeService toggle = new ToggleKnowledgeService(
+        catalog, settings, Mappers.getMapper(KnowledgeApplicationMapper.class));
+
+    // Act
+    toggle.execute(new ToggleKnowledgeCommand(stored.sessionId(), false));
+
+    // Assert
+    SessionSummaryResult result = resume.execute(new ResumeSessionCommand(CWD, ""));
+    assertThat(result.knowledgeEnabled()).isFalse();
     assertThat(result.memoryEnabled()).isNull();
   }
 
@@ -183,7 +201,7 @@ class SessionServicesTest {
     ResumeSessionService service = new ResumeSessionService(catalog,
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA,
             FakeProviderCatalogPort.ANTHROPIC),
-        settings, mapper);
+        settings, settings, mapper);
 
     // Act
     SessionSummaryResult result = service.execute(new ResumeSessionCommand(CWD, ""));

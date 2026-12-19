@@ -109,6 +109,7 @@ import dev.localllm.harness.infrastructure.out.secret.dto.VaultFile;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
 import dev.localllm.harness.infrastructure.out.tools.HttpTools;
+import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
 import dev.localllm.harness.infrastructure.out.tools.MemoryTools;
 import dev.localllm.harness.infrastructure.out.tools.PlainTextResultConverter;
 import dev.localllm.harness.infrastructure.out.tools.ShellTools;
@@ -143,7 +144,7 @@ public class NativeHintsConfig {
     /** Spring AI calls the {@code @Tool} methods and creates their result converter. */
     private static final Class<?>[] TOOLS = {
         FileTools.class, ShellTools.class, HttpTools.class, AnswerTools.class,
-        MemoryTools.class, SkillTools.class,
+        MemoryTools.class, SkillTools.class, KnowledgeTools.class,
         PlainTextResultConverter.class,
     };
 

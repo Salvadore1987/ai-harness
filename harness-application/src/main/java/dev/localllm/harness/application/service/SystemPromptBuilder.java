@@ -8,11 +8,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import dev.localllm.harness.application.dto.query.SearchKnowledgeCriteria;
+import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
+import dev.localllm.harness.application.exception.HarnessException;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.InstructionSource;
+import dev.localllm.harness.application.model.KnowledgeCollection;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
@@ -24,19 +29,22 @@ import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SkillDescriptor;
 import dev.localllm.harness.application.model.SystemPrompt;
+import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.InstructionsPort;
 
 /**
  * Builds the system message of every turn: the base prompt of the mode, then the rules of the
  * {@code INIT.md} files, then the list of skills when the model can load them, then the long-term
- * memory when the session uses it, then the compaction summary.
+ * memory when the session uses it, then the knowledge base: its collections for a model that can
+ * search them, or the fragments found for the question; then the compaction summary.
  *
  * <p>The message is rebuilt on every turn and never stored, so a changed rules file applies from
  * the next turn. Empty sections are left out: in chat mode without rules the request is the
  * stored history unchanged. The rules of all files together are cut to
  * {@link PromptPolicy#instructionsMaxChars()}, the global file first; the memory to
  * {@link PromptPolicy#memoryMaxChars()}, keeping the most recently changed entries; the skills to
- * {@link PromptPolicy#skillsMaxChars()}, in the order of their names.
+ * {@link PromptPolicy#skillsMaxChars()}, in the order of their names; the found fragments
+ * to {@link PromptPolicy#knowledgeMaxChars()}, the closest first.
  */
 public class SystemPromptBuilder {
 
@@ -71,6 +79,18 @@ public class SystemPromptBuilder {
       already. Call memory_forget with the id in brackets when \
       an entry is wrong or the user asks to forget it.""";
   private static final String NO_ENTRIES = "No entries yet.";
+  private static final String KNOWLEDGE_TOOL_HEADER = """
+      # Knowledge
+      Documents and saved conversations of the user are indexed in the collections below. \
+      When a question may concern them, call knowledge_search before you answer and name the \
+      sources you used. Collections:\s""";
+  private static final String KNOWLEDGE_HITS_HEADER = """
+      # Knowledge
+      Fragments of the user's documents found for this question. Use the relevant ones and \
+      name their sources; ignore the others.""";
+  private static final String KNOWLEDGE_FAILED = """
+      # Knowledge
+      The knowledge base could not be searched for this question. Tell the user why:\s""";
   private static final String SUMMARY_HEADER = "\n\nSummary of the earlier conversation:\n";
   private static final Comparator<MemoryEntry> NEWEST_FIRST = Comparator
       .comparing(MemoryEntry::updatedAt).thenComparing(MemoryEntry::createdAt).reversed();
@@ -78,6 +98,8 @@ public class SystemPromptBuilder {
   private final InstructionsPort instructionsPort;
   private final MemoryCatalog memoryCatalog;
   private final SkillCatalog skillCatalog;
+  private final KnowledgeCatalog knowledgeCatalog;
+  private final SearchKnowledgeQuery searchKnowledgeQuery;
   private final PromptPolicy policy;
 
   /**
@@ -86,21 +108,26 @@ public class SystemPromptBuilder {
    * @param instructionsPort reads the rules files
    * @param memoryCatalog selects the memory a session sees
    * @param skillCatalog lists the skills a session sees
+   * @param knowledgeCatalog lists the knowledge collections a session searches
+   * @param searchKnowledgeQuery finds the fragments for a model without tools
    * @param policy limits of the sections
    */
   public SystemPromptBuilder(InstructionsPort instructionsPort, MemoryCatalog memoryCatalog,
-      SkillCatalog skillCatalog, PromptPolicy policy) {
+      SkillCatalog skillCatalog, KnowledgeCatalog knowledgeCatalog,
+      SearchKnowledgeQuery searchKnowledgeQuery, PromptPolicy policy) {
     this.instructionsPort = instructionsPort;
     this.memoryCatalog = memoryCatalog;
     this.skillCatalog = skillCatalog;
+    this.knowledgeCatalog = knowledgeCatalog;
+    this.searchKnowledgeQuery = searchKnowledgeQuery;
     this.policy = policy;
   }
 
   /**
    * Builds the system prompt without the compaction summary: the base prompt of the mode, the
-   * rules, the skills, then the memory.
+   * rules, the skills, the memory, then the knowledge base.
    *
-   * @param context mode, directory and memory switch of the turn
+   * @param context mode, directory and switches of the turn
    * @return prompt sections and the rules files used
    */
   public SystemPrompt build(PromptContext context) {
@@ -134,6 +161,7 @@ public class SystemPromptBuilder {
     if (context.memoryEnabled()) {
       memory(workingDirectory, context.memoryTools()).ifPresent(sections::add);
     }
+    knowledge(context).ifPresent(sections::add);
     return new SystemPrompt(sections, files);
   }
 
@@ -141,7 +169,7 @@ public class SystemPromptBuilder {
    * Puts the system message in front of the stored history; a leading compaction summary is
    * merged into it.
    *
-   * @param context mode, directory and memory switch of the turn
+   * @param context mode, directory and switches of the turn
    * @param history stored history, possibly starting with the compaction summary
    * @return messages of the request, a new list the caller may extend
    */
@@ -224,6 +252,51 @@ public class SystemPromptBuilder {
           "\n[%d older entries did not fit the limit of the memory.]", omitted));
     }
     return Optional.of(new PromptSection(PromptSectionKind.MEMORY, text.toString()));
+  }
+
+  private Optional<PromptSection> knowledge(PromptContext context) {
+    if (context.knowledgeTool()) {
+      return collections(context.workingDirectory());
+    }
+    String query = context.knowledgeQuery();
+    return query == null ? Optional.empty() : fragments(context.workingDirectory(), query);
+  }
+
+  /** The knowledge section of a model with {@code knowledge_search}: what it can search. */
+  private Optional<PromptSection> collections(Path workingDirectory) {
+    List<KnowledgeCollection> collections = knowledgeCatalog.searchable(workingDirectory);
+    if (collections.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(new PromptSection(PromptSectionKind.KNOWLEDGE, KNOWLEDGE_TOOL_HEADER
+        + collections.stream().map(KnowledgeCollection::name).distinct()
+            .collect(Collectors.joining(", "))));
+  }
+
+  /**
+   * The knowledge section of a model without tools: the closest fragments that fit the limit. A
+   * failed search does not fail the turn; the section then holds the reason.
+   */
+  private Optional<PromptSection> fragments(Path workingDirectory, String query) {
+    List<KnowledgeHitResult> hits;
+    try {
+      hits = searchKnowledgeQuery.execute(
+          new SearchKnowledgeCriteria(workingDirectory, query, null, null));
+    } catch (HarnessException e) {
+      return Optional.of(
+          new PromptSection(PromptSectionKind.KNOWLEDGE, KNOWLEDGE_FAILED + e.getMessage()));
+    }
+    StringBuilder text = new StringBuilder();
+    for (KnowledgeHitResult hit : hits) {
+      String fragment = "\n\n## " + hit.collection() + ": " + hit.source() + ", lines "
+          + hit.startLine() + "-" + hit.endLine() + "\n" + hit.text();
+      if (text.length() + fragment.length() > policy.knowledgeMaxChars()) {
+        break;
+      }
+      text.append(fragment);
+    }
+    return text.isEmpty() ? Optional.empty() : Optional.of(
+        new PromptSection(PromptSectionKind.KNOWLEDGE, KNOWLEDGE_HITS_HEADER + text));
   }
 
   private static String line(MemoryEntry entry) {

@@ -5,14 +5,16 @@ import java.util.Map;
 import java.util.Optional;
 
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.port.out.KnowledgeSettingsPort;
 import dev.localllm.harness.application.port.out.SessionSettingsPort;
 
 /**
- * Session switches kept in memory; counts the writes.
+ * Session switches kept in memory; counts the writes of the memory switch.
  */
-public class InMemorySessionSettingsPort implements SessionSettingsPort {
+public class InMemorySessionSettingsPort implements SessionSettingsPort, KnowledgeSettingsPort {
 
   private final Map<SessionId, Boolean> memory = new HashMap<>();
+  private final Map<SessionId, Boolean> knowledge = new HashMap<>();
   private int writes;
 
   @Override
@@ -26,8 +28,18 @@ public class InMemorySessionSettingsPort implements SessionSettingsPort {
     writes++;
   }
 
+  @Override
+  public Optional<Boolean> knowledgeEnabled(SessionId sessionId) {
+    return Optional.ofNullable(knowledge.get(sessionId));
+  }
+
+  @Override
+  public void saveKnowledgeEnabled(SessionId sessionId, boolean enabled) {
+    knowledge.put(sessionId, enabled);
+  }
+
   /**
-   * Number of stored switches.
+   * Number of stored memory switches.
    *
    * @return writes so far
    */

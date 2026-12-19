@@ -56,6 +56,10 @@ harness:
     # Characters of the memory entries in the system prompt; the newest entries are kept.
     max-chars: ${HARNESS_MEMORY_MAX_CHARS:4000}
   knowledge:
+    # Whether a new session searches the knowledge base (~/.harness/knowledge).
+    enabled: ${HARNESS_KNOWLEDGE_ENABLED:true}
+    # Characters of the found fragments in the system prompt of a model without tools.
+    max-chars: ${HARNESS_KNOWLEDGE_MAX_CHARS:4000}
     # Ollama model that embeds the knowledge base; changing it means reindexing the collections.
     embedding-model: ${HARNESS_KNOWLEDGE_EMBEDDING_MODEL:qwen3-embedding:0.6b}
     batch-size: ${HARNESS_KNOWLEDGE_BATCH_SIZE:32}

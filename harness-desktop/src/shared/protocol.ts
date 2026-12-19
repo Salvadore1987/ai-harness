@@ -250,7 +250,8 @@ export interface SessionExport {
 }
 
 /** Part of the request in `context.usage`, in the order of the system prompt. */
-export type ContextSectionKind = 'base' | 'instructions' | 'skills' | 'memory' | 'history';
+export type ContextSectionKind =
+  'base' | 'instructions' | 'skills' | 'memory' | 'knowledge' | 'history';
 
 export interface ContextSection {
   kind: ContextSectionKind;

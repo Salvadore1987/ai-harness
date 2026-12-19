@@ -28,6 +28,7 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
@@ -35,8 +36,8 @@ import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
@@ -192,14 +193,17 @@ final class RpcTestContext {
   final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final SystemPromptBuilder promptBuilder =
       new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
-          new PromptPolicy(8000, 4000, 4000));
+          new InMemoryKnowledgeCatalogPort().catalog(),
+          criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
   private final TurnCancellation cancellation = new TurnCancellation();
   private final SessionRegistrar registrar = 
-      new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
+      new SessionRegistrar(catalog, sessionSettings, sessionSettings,
+          Clock.systemUTC());
   private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools,
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
-  private final TurnTools turnTools = new TurnTools(tools, skills.catalog());
+  private final TurnTools turnTools = new TurnTools(tools, skills.catalog(),
+            new InMemoryKnowledgeCatalogPort().catalog());
   private final AgentEngineTurn engineTurn = new AgentEngineTurn(
       new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
       conversation, registrar, tools, turnOutput, promptBuilder, cancellation,
@@ -271,7 +275,7 @@ final class RpcTestContext {
         new TurnCancelMethod(turns(), mapper),
         new SessionStartMethod(start, switchProvider, settings, connection, mapper),
         new SessionResumeMethod(new ResumeSessionService(catalog, providers, sessionSettings,
-            applicationMapper),
+            sessionSettings, applicationMapper),
             settings, connection, mapper),
         new SessionListMethod(
             new ListSessionsQueryService(catalog, applicationMapper), connection, mapper),

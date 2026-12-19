@@ -25,6 +25,7 @@ import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
@@ -35,8 +36,8 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderState;
 import dev.localllm.harness.application.model.Role;
@@ -110,7 +111,7 @@ class AgentLoopServiceTest {
 
     // Act
     withMemoryTools.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -128,7 +129,7 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -145,7 +146,7 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -156,19 +157,24 @@ class AgentLoopServiceTest {
   private AgentLoopService service(FakeToolExecutorPort registry) {
     ContextMeter meter = new ContextMeter(budget, CONTEXT);
     ToolLoop loop = new ToolLoop(conversation,
-        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
+        new SessionRegistrar(catalog, settings, settings,
+            Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
         registry, output, new ConversationCompactor(conversation, chatModel, meter),
         new SystemPromptBuilder(instructions, memoryCatalog,
-            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
+            skills.catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
+            criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
         cancellation, AGENT, mapper);
     AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
         new FakeAgentEnginePort(), conversation,
-        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), registry,
+        new SessionRegistrar(catalog, settings, settings,
+            Clock.fixed(NOW, ZoneOffset.UTC)), registry,
         output, new SystemPromptBuilder(instructions, memoryCatalog,
-            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
+            skills.catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
+            criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
         cancellation, mapper);
     return new AgentLoopService(
-        loop, engineTurn, new TurnTools(registry, skills.catalog()), mapper);
+        loop, engineTurn, new TurnTools(registry, skills.catalog(),
+            new InMemoryKnowledgeCatalogPort().catalog()), mapper);
   }
 
   @Test
@@ -475,6 +481,7 @@ class AgentLoopServiceTest {
   }
 
   private RunAgentTurnCommand command(String text) {
-    return new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL, text, true, true);
+    return new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL, text,
+        true, true, true);
   }
 }

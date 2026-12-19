@@ -137,6 +137,7 @@ public class HarnessCommand implements Callable<Integer> {
         workingDirectory == null ? Path.of("") : workingDirectory);
     session.setMode(mode);
     session.setMemoryDefault(properties.memory().enabled() && !noMemory);
+    session.setKnowledgeDefault(properties.knowledge().enabled());
     displayOptions.setVerbose(verbose);
     if (!openSession(session)) {
       return FAILURE;

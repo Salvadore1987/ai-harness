@@ -24,6 +24,7 @@ import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
@@ -82,10 +83,12 @@ class AgentEngineTurnTest {
   @BeforeEach
   void setUp() {
     SessionRegistrar registrar =
-        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC));
+        new SessionRegistrar(catalog, settings, settings,
+            Clock.fixed(NOW, ZoneOffset.UTC));
     SystemPromptBuilder prompt = new SystemPromptBuilder(instructions,
         new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
-        skills.catalog(), new PromptPolicy(8000, 4000, 4000));
+        skills.catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     ConversationCompactor compactor = new ConversationCompactor(conversation, chatModel,
         new ContextMeter(new FixedContextBudgetPort(65536), new ContextPolicy(0.8, 0.25, 4.0)));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
@@ -93,7 +96,8 @@ class AgentEngineTurnTest {
     AgentEngineTurn engineTurn = new AgentEngineTurn(
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA, ENGINE_PROVIDER), engine,
         conversation, registrar, tools, output, prompt, cancellation, mapper);
-    TurnTools turnTools = new TurnTools(tools, skills.catalog());
+    TurnTools turnTools = new TurnTools(tools, skills.catalog(),
+            new InMemoryKnowledgeCatalogPort().catalog());
     agent = new AgentLoopService(loop, engineTurn, turnTools, mapper);
     chat = new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, turnTools, mapper);
@@ -253,7 +257,7 @@ class AgentEngineTurnTest {
 
     // Act
     TurnResult result = chat.execute(new SendMessageCommand(
-        sessionId, CWD, CLAUDE_CODE, MODEL, "Привет", false, true, true));
+        sessionId, CWD, CLAUDE_CODE, MODEL, "Привет", false, true, true, true));
 
     // Assert
     assertThat(chatModel.requests()).isEmpty();
@@ -271,7 +275,7 @@ class AgentEngineTurnTest {
 
     // Act
     agent.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi", false, false));
+        sessionId, CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi", false, false, true));
 
     // Assert
     assertThat(chatModel.requests()).hasSize(1);
@@ -279,7 +283,8 @@ class AgentEngineTurnTest {
   }
 
   private RunAgentTurnCommand agentCommand(String text) {
-    return new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, text, true, true);
+    return new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, text,
+        true, true, true);
   }
 
   private static ProviderState state(String sessionData) {

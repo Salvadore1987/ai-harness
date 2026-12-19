@@ -639,7 +639,7 @@ class SlashCommandDispatcherTest {
     SessionInfo current = register("Current work");
     session.resume(new SessionSummaryResult(current.sessionId(), current.title(),
         current.provider(), current.model(), current.createdAt(), current.messageCount(),
-        null));
+        null, null));
 
     // Act
     dispatcher.dispatch("/purge", session);

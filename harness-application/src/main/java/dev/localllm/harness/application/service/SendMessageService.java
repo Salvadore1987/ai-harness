@@ -26,9 +26,10 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * and never added to the history. When the history reaches the compaction threshold after the
  * turn, it is compacted before the next request.
  *
- * <p>While the memory is on and the model can call tools, the turn runs through
- * {@link ToolLoop} with the context tools only ({@code memory_save}, {@code memory_forget}): the
- * chat still never touches files or commands.
+ * <p>When the model can call tools and the session has something for them, the turn runs through
+ * {@link ToolLoop} with the context tools of {@link TurnTools} only: the chat still never touches
+ * files or commands. For a model without tools the knowledge base is searched for the message,
+ * and the fragments go into the system prompt.
  *
  * <p>A provider that drives the agent loop itself gets the chat turn through
  * {@link AgentEngineTurn}, without tools.
@@ -89,13 +90,14 @@ public class SendMessageService implements SendMessageUseCase {
       return engineTurn.run(mapper.toToolTurn(command, PromptMode.CHAT), List.of());
     }
     List<ToolSpec> tools = turnTools.select(PromptMode.CHAT, command.workingDirectory(),
-        command.memoryEnabled(), command.toolsSupported());
+        command.memoryEnabled(), command.knowledgeEnabled(), command.toolsSupported());
     if (!tools.isEmpty()) {
       return toolLoop.run(mapper.toToolTurn(command, PromptMode.CHAT), tools);
     }
     ChatMessage userMessage = new ChatMessage(Role.USER, command.text());
     List<ChatMessage> messages = systemPromptBuilder.requestMessages(
-        new PromptContext(PromptMode.CHAT, command.workingDirectory(), command.memoryEnabled()),
+        new PromptContext(PromptMode.CHAT, command.workingDirectory(), command.memoryEnabled(),
+            false, false, false, command.knowledgeEnabled() ? command.text() : null),
         conversationPort.history(command.sessionId()));
     messages.add(userMessage);
     ChatRequest request = new ChatRequest(
@@ -105,7 +107,8 @@ public class SendMessageService implements SendMessageUseCase {
     ChatCompletion completion = chatModelPort.stream(request, chunk -> present(chunk, thinking));
 
     sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
-        command.provider(), command.model(), command.text(), command.memoryEnabled());
+        command.provider(), command.model(), command.text(), command.memoryEnabled(),
+        command.knowledgeEnabled());
     conversationPort.append(command.sessionId(), userMessage);
     conversationPort.append(command.sessionId(), ChatMessage.assistant(
         completion.historyContent(), List.of(), completion.providerState()));

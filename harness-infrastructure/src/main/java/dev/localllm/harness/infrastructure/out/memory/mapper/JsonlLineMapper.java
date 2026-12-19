@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -47,6 +48,7 @@ public interface JsonlLineMapper {
   @Mapping(target = "toolName", ignore = true)
   @Mapping(target = "providerState", ignore = true)
   @Mapping(target = "memoryEnabled", ignore = true)
+  @Mapping(target = "knowledgeEnabled", ignore = true)
   @Mapping(target = "toolError", ignore = true)
   JsonlLine toMetaLine(SessionInfo info);
 
@@ -81,7 +83,7 @@ public interface JsonlLineMapper {
           tool.getMetadata().get(ChatMessageMemoryMapper.TOOL_ERROR)) ? Boolean.TRUE : null;
       return new JsonlLine(JsonlLine.MESSAGE, null, null, null, null, null,
           JsonlLine.TOOL_RESULT_ROLE, response.responseData(), null, response.id(),
-          response.name(), null, null, null, null, toolError, createdAt);
+          response.name(), null, null, null, null, null, toolError, createdAt);
     }
     List<JsonlToolCall> toolCalls = message instanceof AssistantMessage assistant
         && assistant.hasToolCalls() ? toJsonlToolCalls(assistant.getToolCalls()) : null;
@@ -92,7 +94,7 @@ public interface JsonlLineMapper {
     }
     return new JsonlLine(JsonlLine.MESSAGE, null, null, null, null, null,
         message.getMessageType().name(), text, toolCalls, null, null, null, null, providerState,
-        null, null, createdAt);
+        null, null, null, createdAt);
   }
 
   /**
@@ -187,7 +189,7 @@ public interface JsonlLineMapper {
    */
   default JsonlLine toCompactionLine(String summary, int replacedCount, Instant createdAt) {
     return new JsonlLine(JsonlLine.COMPACTION, null, null, null, null, null, null, null, null,
-        null, null, summary, replacedCount, null, null, null, createdAt);
+        null, null, summary, replacedCount, null, null, null, null, createdAt);
   }
 
   /**
@@ -199,19 +201,22 @@ public interface JsonlLineMapper {
    */
   default JsonlLine toThinkingLine(String thinking, Instant createdAt) {
     return new JsonlLine(JsonlLine.THINKING, null, null, null, null, null, null, thinking, null,
-        null, null, null, null, null, null, null, createdAt);
+        null, null, null, null, null, null, null, null, createdAt);
   }
 
   /**
-   * Builds a line with the memory switch of the session.
+   * Builds a line with the switches of the session.
    *
-   * @param memoryEnabled whether the session uses the long-term memory
+   * @param memoryEnabled whether the session uses the long-term memory, if known
+   * @param knowledgeEnabled whether the session searches the knowledge base, if known
    * @param createdAt time of writing
    * @return settings line
    */
-  default JsonlLine toSettingsLine(boolean memoryEnabled, Instant createdAt) {
+  default JsonlLine toSettingsLine(@Nullable Boolean memoryEnabled,
+      @Nullable Boolean knowledgeEnabled, Instant createdAt) {
     return new JsonlLine(JsonlLine.SETTINGS, null, null, null, null, null, null, null, null,
-        null, null, null, null, null, memoryEnabled, null, createdAt);
+        null, null, null, null, null, memoryEnabled, knowledgeEnabled, null,
+        createdAt);
   }
 
   /**

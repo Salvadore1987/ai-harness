@@ -32,7 +32,7 @@ import dev.localllm.harness.application.model.ProviderId;
  * @param instructions limits of the {@code INIT.md} rules
  * @param memory long-term memory switch and limit
  * @param skills limit of the skills list
- * @param knowledge limits of the knowledge base indexing
+ * @param knowledge knowledge base switch and limits
  * @param secrets where the master key of the API keys is kept
  */
 @ConfigurationProperties("harness")
@@ -240,9 +240,15 @@ public record HarnessProperties(
   /**
    * Knowledge base; its embedding model is bound by {@code OllamaProperties}.
    *
+   * @param enabled whether a new session searches the knowledge base; each session can switch it
+   * @param maxChars characters of the found fragments in the system prompt of a model without
+   *     tools; fragments that do not fit are left out
    * @param maxFileBytes largest file a folder or file source indexes; bigger files are skipped
    */
-  public record Knowledge(@DefaultValue("1048576") @Min(1) long maxFileBytes) {
+  public record Knowledge(
+      @DefaultValue("true") boolean enabled,
+      @DefaultValue("4000") @Min(0) int maxChars,
+      @DefaultValue("1048576") @Min(1) long maxFileBytes) {
   }
 
   /**
