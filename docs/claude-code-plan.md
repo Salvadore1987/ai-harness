@@ -44,7 +44,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
   --settings '{"showThinkingSummaries":true}'
   --strict-mcp-config --mcp-config <файл> --allowedTools "mcp__harness__*"
   --permission-mode dontAsk --system-prompt-file <файл> --model <модель> [--effort <уровень>]
-  (--session-id <uuid> | --resume <session_id>)
+  (--session-id <uuid> | --resume <session_id>) [--bare — только режим api-key]
 ```
 
 ## Решения
@@ -58,7 +58,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 | Разрешения | `--permission-mode dontAsk` + `--allowedTools "mcp__harness__*"`: Claude Code вызывает только инструменты harness и ни о чём не спрашивает | Сейчас harness выполняет инструменты без подтверждения при любом провайдере; модель разрешений Claude Code не нужна. Если в harness появятся подтверждения — подключить `--permission-prompt-tool` |
 | Режим CHAT | Без MCP-сервера, `--tools ""`, `--max-turns 1` | Чат без инструментов, как у других провайдеров |
 | Системный промпт | `--system-prompt-file` с промптом `SystemPromptBuilder` harness (INIT.md, память, skills, правила проекта) | Одинаковый контекст во всех провайдерах; CLAUDE.md и skills самого Claude Code не подмешиваются |
-| Изоляция от настроек Claude Code | В обоих режимах авторизации `--setting-sources ""`, `--strict-mcp-config`, `--tools ""`, `--system-prompt-file`; без `--bare` и `--safe-mode` | Spike: без `--setting-sources ""` в ход попадают глобальный CLAUDE.md и хуки плагинов пользователя; `--bare` не читает OAuth-вход, `--safe-mode` отключает `--mcp-config`. Окружение и email аккаунта Claude Code добавляет всегда |
+| Изоляция от настроек Claude Code | В обоих режимах авторизации `--setting-sources ""`, `--strict-mcp-config`, `--tools ""`, `--system-prompt-file`; в режиме `api-key` ещё `--bare`; `--safe-mode` не используется | Spike: без `--setting-sources ""` в ход попадают глобальный CLAUDE.md и хуки плагинов пользователя; `--bare` убирает блок окружения, но не читает OAuth-вход подписки; `--safe-mode` отключает `--mcp-config`. В подписке Claude Code всегда добавляет окружение и email аккаунта |
 | Авторизация | Настройка экземпляра `auth`: `subscription` (вход через `claude /login`, переменная `ANTHROPIC_API_KEY` удаляется из окружения дочернего процесса) или `api-key` (ключ из хранилища секретов harness передаётся в `ANTHROPIC_API_KEY` процесса) | В окружении `ANTHROPIC_API_KEY` важнее входа по подписке; без явного выбора легко платить не тем способом |
 | Лицензия | Подписку можно использовать только при личном использовании своего неизменённого `claude`. Для распространения harness другим людям — только режим `api-key`. Это пишется в ADR, `usage.md` и подсказке в UI | Условия Anthropic (legal-and-compliance): сторонние продукты не предлагают вход Claude.ai и не ходят через подписки пользователей |
 | Жизненный цикл процесса | Один долгоживущий процесс `claude` на сессию harness (`--input-format stream-json`): следующее сообщение — после события `result`. Новая сессия — `--session-id <uuid>` от harness; после перезапуска harness или смены модели — новый процесс с `--resume <session_id>` | Не тратить время на старт и подключение MCP каждый ход |
@@ -97,7 +97,8 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    *Итог:* [ADR-013](adr/ADR-013-claude-code-agent-engine.md) принят, раздел «Итог spike»;
    fixtures — `harness-adapter/claudecode/src/test/resources/claude-code/`. Решения уточнены:
    `--setting-sources ""` обязателен (иначе в ход попадают глобальный CLAUDE.md и хуки
-   плагинов), отмена — `control_request` `interrupt` вместо SIGINT (после SIGINT процесс
+   плагинов), в режиме `api-key` добавляется `--bare` (проверен с ключом из окружения),
+   отмена — `control_request` `interrupt` вместо SIGINT (после SIGINT процесс
    завершается), `/compact` пробрасывается, сервер `harness` проверяется запросом `mcp_status`,
    thinking — через `showThinkingSummaries`. MCP-сервер — MCP Java SDK на
    `com.sun.net.httpserver`: образ +0,5 МБ, старт не изменился; Tomcat — +12,8 МБ к нему и

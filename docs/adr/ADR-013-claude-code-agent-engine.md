@@ -89,7 +89,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
   --settings '{"showThinkingSummaries":true}'
   --strict-mcp-config --mcp-config <файл> --allowedTools "mcp__harness__*"
   --permission-mode dontAsk --system-prompt-file <файл> --model <модель> [--effort <уровень>]
-  (--session-id <uuid> | --resume <session_id>)
+  (--session-id <uuid> | --resume <session_id>) [--bare — только режим api-key]
 ```
 
 - `--mcp-config` — временный файл с единственным сервером `harness` типа `http`, его адресом и
@@ -176,13 +176,22 @@ user, project и local), `--strict-mcp-config`, `--tools ""` и `--system-prompt
 `--setting-sources ""` модель не видит ни CLAUDE.md (глобального и проектного), ни хуков, ни
 пользовательских плагинов и skills, а сервер `harness` из `--mcp-config` подключается.
 
-Остаётся то, что Claude Code добавляет сам и флагами не отключается: сведения об окружении
-(рабочий каталог, платформа, shell, git) и email аккаунта подписки. Это данные самого
-пользователя на его машине; в ADR и `usage.md` это записано как известное ограничение.
+Claude Code всегда ставит перед промптом из файла строку «You are a Claude agent, built on
+Anthropic's Claude Agent SDK.» и добавляет то, что флагами не отключается:
 
-- `--bare` (режим `api-key`) не нужен: те же флаги дают ту же изоляцию, а `--bare`
-  дополнительно меняет поведение (`CLAUDE_CODE_SIMPLE`). В подписке он неприменим: не читает
-  OAuth-вход.
+- режим `subscription`: блок `# Environment` (рабочий каталог, платформа, shell, git) и email
+  аккаунта подписки;
+- режим `api-key` без `--bare`: блок `# Environment`, email нет.
+
+Это данные самого пользователя на его машине; в `usage.md` это записано как известное
+ограничение.
+
+- Режим `api-key` добавляет `--bare`: он убирает блок `# Environment`, не читает Keychain и
+  OAuth-вход (ход гарантированно идёт по ключу) и не пишет в stderr предупреждение о том, что
+  ключ важнее входа Claude.ai. Сервер `harness` из `--mcp-config` с `--bare` подключается.
+  `--setting-sources ""` остаётся и здесь: без него `--bare` всё равно загружает плагины
+  пользователя.
+- Режим `subscription` — без `--bare`: он не читает OAuth-вход («Not logged in»).
 - `--safe-mode` не подходит: вместе с настройками он отключает и серверы из `--mcp-config`.
 
 ### 7. Авторизация
@@ -193,7 +202,11 @@ user, project и local), `--strict-mcp-config`, `--tools ""` и `--system-prompt
   дочернего процесса, потому что переменная окружения важнее входа по подписке, и пользователь
   незаметно платил бы по API;
 - `api-key` — ключ из хранилища секретов harness (ADR-011) передаётся только в окружение
-  процесса `claude` как `ANTHROPIC_API_KEY`, не в аргументах (виден в `ps`).
+  процесса `claude` как `ANTHROPIC_API_KEY`, не в аргументах (виден в `ps`); к команде
+  добавляется `--bare` (п. 6).
+
+Spike подтвердил: при входе по подписке и заданном `ANTHROPIC_API_KEY` ход идёт по ключу
+(`apiKeySource: "ANTHROPIC_API_KEY"` в `system/init`), а в stderr пишется предупреждение.
 
 ### 8. Лицензионное ограничение режима подписки
 
@@ -278,7 +291,7 @@ user, project и local), `--strict-mcp-config`, `--tools ""` и `--system-prompt
 | Claude Agent SDK (TypeScript/Python) | Ещё один рантайм рядом с JVM/native; desktop и CLI должны работать без Node |
 | stdio MCP-сервер отдельным процессом | Нет доступа к сессии, рабочему каталогу, памяти и ленте событий; понадобился бы ещё один канал к harness |
 | Процесс `claude` на каждый ход | Старт и подключение MCP на каждом ходу; `--resume` всё равно нужен |
-| `--bare` для изоляции | В подписке не читает OAuth-вход; с ключом ничего не добавляет к `--setting-sources ""` |
+| `--bare` в режиме подписки | Не читает OAuth-вход: «Not logged in» |
 | `--safe-mode` для изоляции | Отключает и серверы из `--mcp-config` |
 | Отмена через SIGINT | Процесс завершается после прерванного хода; следующий ход — новый процесс с `--resume` |
 
@@ -297,7 +310,8 @@ user, project и local), `--strict-mcp-config`, `--tools ""` и `--system-prompt
 
 ## Итог spike
 
-Claude Code 2.1.353 (режим подписки, модели `haiku` и `sonnet`), GraalVM 25, macOS arm64.
+Claude Code 2.1.353 (режимы подписки и `api-key`, модели `haiku` и `sonnet`), GraalVM 25,
+macOS arm64.
 Временный раннер в бинарнике harness: MCP-сервер с инструментами `echo`, `slow` и `fail` и
 запуск `claude`. Сценарии гонялись скриптом против этого сервера; события stream-json лежат в
 `harness-adapter/claudecode/src/test/resources/claude-code/` (описание — `README.md` там же).
@@ -308,7 +322,8 @@ Claude Code 2.1.353 (режим подписки, модели `haiku` и `sonne
 | Формат сообщения в stdin | `{"type":"user","message":{"role":"user","content":…}}`, `content` — строка или список блоков; строка не-JSON завершает процесс с кодом 1 |
 | Несколько ходов в одном процессе | Да: следующее сообщение после `result`; `system/init` в начале каждого хода |
 | Thinking-дельты | По умолчанию `thinking_delta` пустые, есть только оценка `system/thinking_tokens`. С `--settings '{"showThinkingSummaries":true}'` `thinking_delta` несут текст сводки рассуждений; блок завершает `signature_delta` |
-| `--setting-sources ""` в подписке | Отключает CLAUDE.md (глобальный и проектный), хуки и плагины пользователя; без него хук плагина подмешивал инструкции в ход. Окружение и email аккаунта Claude Code добавляет всё равно |
+| `--setting-sources ""` | В обоих режимах отключает CLAUDE.md (глобальный и проектный), хуки и плагины пользователя; без него хук плагина подмешивал инструкции в ход. Блок `# Environment` и в подписке email аккаунта Claude Code добавляет всё равно |
+| Режим `api-key` | Работает без `--bare` и с ним; ключ из окружения важнее входа по подписке. `--bare` убирает блок `# Environment`, сервер `--mcp-config` подключается; без `--setting-sources ""` `--bare` всё равно загружает плагины пользователя |
 | `--safe-mode` | Отключает и серверы `--mcp-config`, не подходит |
 | `--allowedTools "mcp__harness__*"` | Работает; без него `dontAsk` отклоняет вызовы (`permission_denials`) |
 | `/compact` через stream-json | Работает: `system/compact_boundary` и `result` с пустым текстом |
