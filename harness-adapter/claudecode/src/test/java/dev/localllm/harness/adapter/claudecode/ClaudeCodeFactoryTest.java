@@ -13,6 +13,7 @@ import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeAuth;
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeOptions;
+import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeProperties;
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeSettings;
 import dev.localllm.harness.adapter.claudecode.fixture.FakeToolServerPort;
 import dev.localllm.harness.adapter.claudecode.mapper.ClaudeCodeMapper;
@@ -39,7 +40,11 @@ class ClaudeCodeFactoryTest {
   private static final URI API_URL = URI.create("https://api.anthropic.com");
   private static final Path CLAUDE = Path.of("/usr/local/bin/claude");
 
-  private final ClaudeCodeFactory factory = new ClaudeCodeFactory(new FakeToolServerPort(),
+  private static final ClaudeCodeProperties PROPERTIES = new ClaudeCodeProperties(
+      Duration.ofSeconds(7), Duration.ofSeconds(1), Duration.ofSeconds(30), 150_000);
+
+  private final ClaudeCodeFactory factory = new ClaudeCodeFactory(PROPERTIES,
+      new FakeToolServerPort(),
       new StreamJsonReader(), new StreamJsonWriter(), Mappers.getMapper(ClaudeCodeMapper.class),
       new ClaudeInstallation(Map.of(), Duration.ofSeconds(1)), Path.of("/tmp"));
 
@@ -105,10 +110,11 @@ class ClaudeCodeFactoryTest {
 
     // Act
     ClaudeCodeSettings settings = ClaudeCodeFactory.settings(definition,
-        Optional.of(Secret.of("sk-ant-test-1234")), CLAUDE);
+        Optional.of(Secret.of("sk-ant-test-1234")), CLAUDE, PROPERTIES.startupTimeout());
 
     // Assert
     assertThat(settings.executable()).isEqualTo(CLAUDE);
+    assertThat(settings.startupTimeout()).isEqualTo(Duration.ofSeconds(7));
     assertThat(settings.auth()).isEqualTo(ClaudeCodeAuth.API_KEY);
     assertThat(settings.apiKey()).isEqualTo("sk-ant-test-1234");
     assertThat(settings.effort()).isEqualTo("high");
@@ -123,7 +129,7 @@ class ClaudeCodeFactoryTest {
 
     // Act
     ClaudeCodeSettings settings = ClaudeCodeFactory.settings(definition,
-        Optional.of(Secret.of("sk-ant-test-1234")), CLAUDE);
+        Optional.of(Secret.of("sk-ant-test-1234")), CLAUDE, PROPERTIES.startupTimeout());
 
     // Assert
     assertThat(settings.auth()).isEqualTo(ClaudeCodeAuth.SUBSCRIPTION);
@@ -143,7 +149,8 @@ class ClaudeCodeFactoryTest {
 
     // Act
     ClaudeCodeSettings settings =
-        ClaudeCodeFactory.settings(definition, Optional.empty(), CLAUDE);
+        ClaudeCodeFactory.settings(definition, Optional.empty(), CLAUDE,
+            PROPERTIES.startupTimeout());
 
     // Assert
     assertThat(settings.environment()).containsOnly(

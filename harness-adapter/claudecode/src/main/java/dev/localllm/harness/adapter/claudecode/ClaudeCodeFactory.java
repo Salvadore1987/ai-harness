@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeAuth;
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeOptions;
+import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeProperties;
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeSettings;
 import dev.localllm.harness.adapter.claudecode.engine.ClaudeCodeEngine;
 import dev.localllm.harness.adapter.claudecode.mapper.ClaudeCodeMapper;
@@ -31,7 +32,8 @@ import dev.localllm.harness.application.port.out.ToolServerPort;
 
 /**
  * Creates the Claude Code providers (ADR-013): each runs the installed {@code claude} with the
- * options of its configuration, see {@link ClaudeCodeOptions}.
+ * options of its configuration, see {@link ClaudeCodeOptions}, and the settings
+ * {@code harness.claude-code.*} shared by all of them, see {@link ClaudeCodeProperties}.
  *
  * <p>There is no provider of the environment: the user adds one from the preset
  * {@value #PRESET}. The address and the headers of the configuration reach Claude Code as
@@ -53,9 +55,6 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
   /** Variable with additional headers, one {@code Name: value} per line. */
   static final String HEADERS_VARIABLE = "ANTHROPIC_CUSTOM_HEADERS";
 
-  /** Context window of a model the configuration does not know, until Claude Code reports it. */
-  static final int FALLBACK_CONTEXT = 200_000;
-
   private static final URI API_URL = URI.create("https://api.anthropic.com");
   private static final URI KEYS_PAGE = URI.create("https://platform.claude.com/keys/api-keys");
   private static final String PRESET_MODEL = "opus";
@@ -72,9 +71,7 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
       new ProviderModel("opus[1m]", CLAUDE_CONTEXT, true),
       new ProviderModel("sonnet[1m]", CLAUDE_CONTEXT, true));
 
-  private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
-  private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(10);
-
+  private final ClaudeCodeProperties properties;
   private final ToolServerPort toolServers;
   private final StreamJsonReader reader;
   private final StreamJsonWriter writer;
@@ -85,22 +82,24 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
   /**
    * Creates the factory that looks {@code claude} up in the environment of the harness.
    *
+   * @param properties settings shared by the Claude Code providers
    * @param toolServers starts the MCP server of every agent process
    * @param reader reads the stdout lines of {@code claude}
    * @param writer writes its stdin lines
    * @param mapper converts the outcome of a turn
    */
   @Autowired
-  public ClaudeCodeFactory(ToolServerPort toolServers, StreamJsonReader reader,
-      StreamJsonWriter writer, ClaudeCodeMapper mapper) {
-    this(toolServers, reader, writer, mapper,
-        new ClaudeInstallation(System.getenv(), COMMAND_TIMEOUT),
+  public ClaudeCodeFactory(ClaudeCodeProperties properties, ToolServerPort toolServers,
+      StreamJsonReader reader, StreamJsonWriter writer, ClaudeCodeMapper mapper) {
+    this(properties, toolServers, reader, writer, mapper,
+        new ClaudeInstallation(System.getenv(), properties.commandTimeout()),
         Path.of(System.getProperty("java.io.tmpdir")));
   }
 
   /**
    * Creates the factory with its own lookup of {@code claude}.
    *
+   * @param properties settings shared by the Claude Code providers
    * @param toolServers starts the MCP server of every agent process
    * @param reader reads the stdout lines of {@code claude}
    * @param writer writes its stdin lines
@@ -108,9 +107,10 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
    * @param installation finds {@code claude}
    * @param chatDirectory working directory of single model requests, such as a check
    */
-  public ClaudeCodeFactory(ToolServerPort toolServers, StreamJsonReader reader,
-      StreamJsonWriter writer, ClaudeCodeMapper mapper, ClaudeInstallation installation,
-      Path chatDirectory) {
+  public ClaudeCodeFactory(ClaudeCodeProperties properties, ToolServerPort toolServers,
+      StreamJsonReader reader, StreamJsonWriter writer, ClaudeCodeMapper mapper,
+      ClaudeInstallation installation, Path chatDirectory) {
+    this.properties = properties;
     this.toolServers = toolServers;
     this.reader = reader;
     this.writer = writer;
@@ -149,8 +149,10 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
     Integer ownFallback = definition.fallbackContextLength();
     return new ClaudeCodeProviderAdapters(definition, apiKey.isPresent(), installation,
         executable -> new ClaudeCodeEngine(definition.provider(),
-            settings(definition, apiKey, executable), toolServers, reader, writer, mapper),
-        ownFallback != null ? ownFallback : FALLBACK_CONTEXT, chatDirectory);
+            settings(definition, apiKey, executable, properties.startupTimeout()), toolServers,
+            reader, writer, mapper),
+        ownFallback != null ? ownFallback : properties.fallbackContextLength(),
+        properties.recheckAfter(), chatDirectory);
   }
 
   /**
@@ -159,10 +161,11 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
    * @param definition configuration of the provider
    * @param apiKey its key
    * @param executable the found program
+   * @param startupTimeout time a new process may take to connect the harness tools
    * @return the settings; the key only for the mode {@code api-key}
    */
   static ClaudeCodeSettings settings(ProviderDefinition definition, Optional<Secret> apiKey,
-      Path executable) {
+      Path executable, Duration startupTimeout) {
     Map<String, String> options = definition.options();
     ClaudeCodeAuth auth = ClaudeCodeAuth.of(options.get(ClaudeCodeOptions.AUTH));
     String maxTurns = options.get(ClaudeCodeOptions.MAX_TURNS);
@@ -170,7 +173,7 @@ public class ClaudeCodeFactory implements LlmProviderFactory {
         auth == ClaudeCodeAuth.API_KEY ? apiKey.map(Secret::reveal).orElse(null) : null,
         options.get(ClaudeCodeOptions.EFFORT),
         maxTurns == null ? null : Integer.valueOf(maxTurns),
-        STARTUP_TIMEOUT, environment(definition));
+        startupTimeout, environment(definition));
   }
 
   private static Map<String, String> environment(ProviderDefinition definition) {

@@ -213,10 +213,17 @@ claude -p --input-format stream-json --output-format stream-json --verbose
    200 000 (настоящее приходит в `result`). `stream` (одиночный запрос: проверка провайдера,
    сжатие) — chat-ход Claude Code в своей сессии, которая закрывается после ответа; системные
    сообщения становятся системным промптом, история из нескольких сообщений уходит одной
-   расшифровкой. Отдельных свойств `harness.claude-code.*` нет: таймаут старта (30 с) и
-   запасное окно — константы. Тестов 1048 (`ProviderConfigurationServicesTest` +13,
-   `JsonProviderDefinitionAdapterTest` +2, `ClaudeInstallationTest` 9, `ClaudeCodeFactoryTest`
-   7, `ClaudeCodeProviderAdaptersTest` 11 на поддельном `claude`); `clean check` зелёный.
+   расшифровкой. Общие настройки всех провайдеров вида — свойства модуля
+   `harness.claude-code.*` (`ClaudeCodeProperties`, проверяются при старте): `startup-timeout`
+   (`HARNESS_CLAUDE_CODE_STARTUP_TIMEOUT`, 30 с — подключение MCP-сервера harness),
+   `command-timeout` (`HARNESS_CLAUDE_CODE_COMMAND_TIMEOUT`, 10 с — `claude --version` и
+   login-shell), `recheck-after` (`HARNESS_CLAUDE_CODE_RECHECK_AFTER`, 30 с — повторный поиск
+   ненайденного `claude`), `fallback-context-length`
+   (`HARNESS_CLAUDE_CODE_FALLBACK_CONTEXT_LENGTH`, 200 000; запасное окно экземпляра важнее).
+   Тестов 1051 (`ProviderConfigurationServicesTest` +13, `JsonProviderDefinitionAdapterTest`
+   +2, `ClaudeInstallationTest` 9, `ClaudeCodeFactoryTest` 7, `ClaudeCodeProviderAdaptersTest`
+   13 на поддельном `claude`, значения свойств из `application.yml` в `HarnessApplicationIT`);
+   `clean check` зелёный.
    Native-сборка с модулем и вызовы настоящего `claude` — в приёмке (шаг 9).
 7. **CLI и RPC.** `/provider claude-code` и `harness providers add --preset claude-code`;
    `/compact` и `/ps` для этого вида — понятные сообщения; `/context` показывает данные

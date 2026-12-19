@@ -1,5 +1,6 @@
 dependencies {
     implementation(libs.spring.boot.starter)
+    implementation(libs.spring.boot.starter.validation)
     implementation(libs.slf4j.api)
     implementation(libs.jackson.databind)
     implementation(libs.mapstruct)

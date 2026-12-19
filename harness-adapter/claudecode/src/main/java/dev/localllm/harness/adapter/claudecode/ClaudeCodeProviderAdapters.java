@@ -42,13 +42,11 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  *
  * <p>Nothing is started when the provider is created. The program is found and its version asked
  * on the first check of availability; the engine is created with the first turn. A provider found
- * available stays so; an unavailable one is checked again after {@link #RECHECK_AFTER}, so that a
- * {@code claude} installed meanwhile is picked up.
+ * available stays so; an unavailable one is checked again after
+ * {@code harness.claude-code.recheck-after}, so that a {@code claude} installed meanwhile is
+ * picked up.
  */
 public class ClaudeCodeProviderAdapters implements LlmProviderAdapters {
-
-  /** How long a failed check of {@code claude} is kept. */
-  static final Duration RECHECK_AFTER = Duration.ofSeconds(30);
 
   private static final Logger log = LoggerFactory.getLogger(ClaudeCodeProviderAdapters.class);
 
@@ -61,6 +59,7 @@ public class ClaudeCodeProviderAdapters implements LlmProviderAdapters {
   private final ClaudeInstallation installation;
   private final Function<Path, ClaudeCodeEngine> engines;
   private final int fallbackContextLength;
+  private final Duration recheckAfter;
   private final AgentEnginePort engineHandle = new EngineHandle();
   private final ClaudeCodeChatAdapter chatAdapter;
   private final Object lock = new Object();
@@ -76,17 +75,19 @@ public class ClaudeCodeProviderAdapters implements LlmProviderAdapters {
    * @param installation finds {@code claude} and asks its version
    * @param engines creates the engine for the found program
    * @param fallbackContextLength context window of a model the configuration does not know
+   * @param recheckAfter how long a failed check of {@code claude} is kept
    * @param chatDirectory working directory of single model requests
    */
   public ClaudeCodeProviderAdapters(ProviderDefinition definition, boolean hasKey,
       ClaudeInstallation installation, Function<Path, ClaudeCodeEngine> engines,
-      int fallbackContextLength, Path chatDirectory) {
+      int fallbackContextLength, Duration recheckAfter, Path chatDirectory) {
     this.definition = definition;
     this.auth = ClaudeCodeAuth.of(definition.options().get(ClaudeCodeOptions.AUTH));
     this.hasKey = hasKey;
     this.installation = installation;
     this.engines = engines;
     this.fallbackContextLength = fallbackContextLength;
+    this.recheckAfter = recheckAfter;
     this.chatAdapter = new ClaudeCodeChatAdapter(engineHandle, chatDirectory);
   }
 
@@ -118,7 +119,7 @@ public class ClaudeCodeProviderAdapters implements LlmProviderAdapters {
     }
     synchronized (lock) {
       Instant since = unavailableSince;
-      if (available || (since != null && Instant.now().isBefore(since.plus(RECHECK_AFTER)))) {
+      if (available || (since != null && Instant.now().isBefore(since.plus(recheckAfter)))) {
         return available;
       }
       Optional<String> version = executable().flatMap(installation::version);

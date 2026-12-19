@@ -1,7 +1,10 @@
 package dev.localllm.harness.adapter.claudecode;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeOptions;
+import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeProperties;
 import dev.localllm.harness.adapter.claudecode.fixture.ClaudeCodeFixtures;
 import dev.localllm.harness.adapter.claudecode.fixture.FakeClaude;
 import dev.localllm.harness.adapter.claudecode.fixture.FakeToolServerPort;
@@ -58,6 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ClaudeCodeProviderAdaptersTest {
 
   private static final ProviderId PROVIDER = new ProviderId("claude-code");
+  private static final int FALLBACK_CONTEXT = 150_000;
   private static final List<ProviderModel> MODELS = List.of(
       new ProviderModel("sonnet", 1_000_000, true),
       new ProviderModel("claude-sonnet-5-5", null, true));
@@ -83,7 +88,14 @@ class ClaudeCodeProviderAdaptersTest {
   @BeforeEach
   void setUp() {
     claude = FakeClaude.in(directory);
-    factory = new ClaudeCodeFactory(new FakeToolServerPort(), new StreamJsonReader(),
+    factory = factory(Duration.ofSeconds(30));
+  }
+
+  private ClaudeCodeFactory factory(Duration recheckAfter) {
+    return new ClaudeCodeFactory(
+        new ClaudeCodeProperties(Duration.ofSeconds(2), Duration.ofSeconds(5), recheckAfter,
+            FALLBACK_CONTEXT),
+        new FakeToolServerPort(), new StreamJsonReader(),
         new StreamJsonWriter(), Mappers.getMapper(ClaudeCodeMapper.class),
         new ClaudeInstallation(Map.of("PATH", "/nonexistent", "SHELL", "/usr/bin/false"),
             Duration.ofSeconds(5)), directory);
@@ -126,6 +138,33 @@ class ClaudeCodeProviderAdaptersTest {
 
     // Act & Assert
     assertThat(provider.isAvailable()).isFalse();
+  }
+
+  @Test
+  void isAvailable_NotFoundBeforeTheRecheck_DoesNotLookAgain() throws IOException {
+    // Arrange
+    Path later = directory.resolve("later");
+    LlmProviderAdapters provider = provider(
+        Map.of(ClaudeCodeOptions.EXECUTABLE, later.toString()), null);
+    provider.isAvailable();
+    Files.copy(claude.executable(), later, StandardCopyOption.COPY_ATTRIBUTES);
+
+    // Act & Assert
+    assertThat(provider.isAvailable()).isFalse();
+  }
+
+  @Test
+  void isAvailable_NotFoundAndRecheckDue_FindsClaudeInstalledMeanwhile() throws IOException {
+    // Arrange
+    factory = factory(Duration.ZERO);
+    Path later = directory.resolve("later");
+    LlmProviderAdapters provider = provider(
+        Map.of(ClaudeCodeOptions.EXECUTABLE, later.toString()), null);
+    provider.isAvailable();
+    Files.copy(claude.executable(), later, StandardCopyOption.COPY_ATTRIBUTES);
+
+    // Act & Assert
+    assertThat(provider.isAvailable()).isTrue();
   }
 
   @Test
@@ -173,7 +212,7 @@ class ClaudeCodeProviderAdaptersTest {
     // Act & Assert
     assertThat(provider.contextLength("sonnet")).isEqualTo(1_000_000);
     assertThat(provider.contextLength("claude-sonnet-5-5"))
-        .isEqualTo(ClaudeCodeFactory.FALLBACK_CONTEXT);
+        .isEqualTo(FALLBACK_CONTEXT);
   }
 
   @Test
