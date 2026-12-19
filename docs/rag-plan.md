@@ -49,13 +49,19 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    *Итог:* [ADR-012](adr/ADR-012-knowledge-base-rag.md) в статусе «предложено»; принимается
    после spike (шаг 2), раздел об эмбеддингах дополняется его итогами. В
    [java-ai-harness.md](java-ai-harness.md) пункт «Отложено: RAG по коду» ссылается на этот план.
-2. **Spike эмбеддингов и перебора в native image.** Временный раннер: `OllamaEmbeddingModel`
+2. ✅ **Spike эмбеддингов и перебора в native image.** Временный раннер: `OllamaEmbeddingModel`
    против живого Ollama с `qwen3-embedding:0.6b` и `nomic-embed-text` — скорость пачками по 16,
    32, 64 фрагмента, размерность, нужные префиксы; качество на 30 парах «вопрос — фрагмент» из
    `docs/` этого репозитория (русский и английский, recall@5). Перебор по `MappedByteBuffer` на
    20 и 100 тыс. векторов, запись `vectors.npy` и чтение его `numpy.load`. Всё — в native
    image. Раннер удалить; модель по умолчанию, размер пачки и замеры записать в ADR-012, перевести
    его в «принято».
+   *Итог:* модель по умолчанию — `qwen3-embedding:0.6b` без инструкции запроса (recall@5 0,57,
+   MRR 0,50 на 30 вопросах; `bge-m3` близка, `nomic-embed-text` слаба на русском,
+   `qwen3-embedding:8b` — 2 фрагмента/с). Размер пачки на скорость не влияет, по умолчанию 32;
+   индексация ≈ 27 фрагментов/с. Перебор — ≈ 16 мс на 20 тыс. и ≈ 80 мс на 100 тыс. векторов.
+   В native всё работает без новых hints, `vectors.npy` читается `numpy.load`. Замеры — в
+   [ADR-012](adr/ADR-012-knowledge-base-rag.md), раздел 3; ADR принят. Раннер удалён.
 3. **Ядро: модель и порты.** `model/KnowledgeCollection` (id UUIDv7, имя-slug, область, `cwd`,
    источники, `EmbeddingProfile`, параметры нарезки, `enabled`), `model/KnowledgeChunk`,
    `model/KnowledgeSource` (папка, файл, сессия), `model/SearchHit`. Порты `EmbeddingPort`,
