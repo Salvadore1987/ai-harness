@@ -432,8 +432,24 @@ describe('chat store', () => {
   it('loads the history of a resumed session and resets on a new one', async () => {
     // Arrange
     harness.history.set('s2', [
-      { role: 'user', content: 'old', toolCalls: [], toolCallId: null, toolName: null },
-      { role: 'assistant', content: 'answer', toolCalls: [], toolCallId: null, toolName: null },
+      {
+        role: 'user',
+        content: 'old',
+        toolCalls: [],
+        toolCallId: null,
+        toolName: null,
+        toolError: false,
+        status: null,
+      },
+      {
+        role: 'assistant',
+        content: 'answer',
+        toolCalls: [],
+        toolCallId: null,
+        toolName: null,
+        toolError: false,
+        status: 'completed',
+      },
     ]);
 
     // Act

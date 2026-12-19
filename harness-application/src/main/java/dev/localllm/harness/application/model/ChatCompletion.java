@@ -99,4 +99,46 @@ public record ChatCompletion(
       case INTERRUPTED -> content + INTERRUPTED_MARKER;
     };
   }
+
+  /**
+   * How a turn ended, read from the answer as {@link #historyContent()} stored it.
+   *
+   * @param stored stored answer text
+   * @return {@link TurnStatus#CANCELLED} or {@link TurnStatus#INTERRUPTED} for a marked answer,
+   *     otherwise {@link TurnStatus#COMPLETED}
+   */
+  public static TurnStatus storedStatus(String stored) {
+    if (marked(stored, CANCELLED_MARKER)) {
+      return TurnStatus.CANCELLED;
+    }
+    if (marked(stored, INTERRUPTED_MARKER)) {
+      return TurnStatus.INTERRUPTED;
+    }
+    return TurnStatus.COMPLETED;
+  }
+
+  /**
+   * The answer as {@link #historyContent()} stored it, without its status marker: what the user
+   * saw.
+   *
+   * @param stored stored answer text
+   * @return text without the marker
+   */
+  public static String storedAnswer(String stored) {
+    return switch (storedStatus(stored)) {
+      case COMPLETED -> stored;
+      case CANCELLED -> stripMarker(stored, CANCELLED_MARKER);
+      case INTERRUPTED -> stripMarker(stored, INTERRUPTED_MARKER);
+    };
+  }
+
+  /** The marker ends the text; a stored answer that was empty may have lost its line break. */
+  private static boolean marked(String stored, String marker) {
+    return stored.endsWith(marker) || stored.equals(marker.strip());
+  }
+
+  private static String stripMarker(String stored, String marker) {
+    return stored.endsWith(marker)
+        ? stored.substring(0, stored.length() - marker.length()) : "";
+  }
 }

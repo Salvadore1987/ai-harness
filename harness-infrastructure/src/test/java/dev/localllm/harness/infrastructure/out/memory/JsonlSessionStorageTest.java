@@ -284,6 +284,28 @@ class JsonlSessionStorageTest {
   }
 
   @Test
+  void conversationAdapter_FailedToolResult_KeepsTheErrorInTheFile() throws IOException {
+    // Arrange
+    ChatMemoryConversationAdapter adapter = adapter();
+    ChatMessage failed = ChatMessage.toolResult(new ToolResult("call_1", "run_command",
+        "exit code: 130", true, false, Duration.ZERO));
+    ChatMessage worked = ChatMessage.toolResult(new ToolResult("call_2", "read_file",
+        "1\tclass Calc {}", false, false, Duration.ZERO));
+
+    // Act
+    adapter.append(sessionId, failed);
+    adapter.append(sessionId, worked);
+    List<ChatMessage> restored = Mappers.getMapper(ChatMessageMemoryMapper.class)
+        .toChatMessages(repository(false).findByConversationId(id()));
+
+    // Assert
+    assertThat(restored).containsExactly(failed, worked);
+    assertThat(restored.getFirst().toolError()).isTrue();
+    assertThat(fileLines().get(0)).contains("\"toolError\":true");
+    assertThat(fileLines().get(1)).doesNotContain("toolError");
+  }
+
+  @Test
   void conversationAdapter_WithProviderState_StoresItAndKeepsItAfterCompaction()
       throws IOException {
     // Arrange

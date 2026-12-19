@@ -20,6 +20,8 @@ import org.jspecify.annotations.Nullable;
  * @param toolName tool of the answered call, {@code null} for other roles
  * @param providerState data of the provider that answered, returned to it unchanged;
  *     {@code null} if it has none
+ * @param toolError the tool of a {@link Role#TOOL_RESULT} message failed or was stopped;
+ *     {@code false} for other roles
  */
 public record ChatMessage(
     Role role,
@@ -27,7 +29,8 @@ public record ChatMessage(
     List<ToolCall> toolCalls,
     @Nullable String toolCallId,
     @Nullable String toolName,
-    @Nullable ProviderState providerState) {
+    @Nullable ProviderState providerState,
+    boolean toolError) {
 
   /**
    * Makes the tool call list immutable.
@@ -38,6 +41,7 @@ public record ChatMessage(
    * @param toolCallId answered call
    * @param toolName tool of the answered call
    * @param providerState data of the provider that answered
+   * @param toolError the tool failed or was stopped
    */
   public ChatMessage {
     toolCalls = List.copyOf(toolCalls);
@@ -54,7 +58,7 @@ public record ChatMessage(
    */
   public ChatMessage(Role role, String content, List<ToolCall> toolCalls,
       @Nullable String toolCallId, @Nullable String toolName) {
-    this(role, content, toolCalls, toolCallId, toolName, null);
+    this(role, content, toolCalls, toolCallId, toolName, null, false);
   }
 
   /**
@@ -89,7 +93,7 @@ public record ChatMessage(
    */
   public static ChatMessage assistant(
       String content, List<ToolCall> toolCalls, @Nullable ProviderState providerState) {
-    return new ChatMessage(Role.ASSISTANT, content, toolCalls, null, null, providerState);
+    return new ChatMessage(Role.ASSISTANT, content, toolCalls, null, null, providerState, false);
   }
 
   /**
@@ -99,7 +103,7 @@ public record ChatMessage(
    * @return tool result message
    */
   public static ChatMessage toolResult(ToolResult result) {
-    return new ChatMessage(
-        Role.TOOL_RESULT, result.output(), List.of(), result.callId(), result.toolName());
+    return new ChatMessage(Role.TOOL_RESULT, result.output(), List.of(), result.callId(),
+        result.toolName(), null, result.error());
   }
 }

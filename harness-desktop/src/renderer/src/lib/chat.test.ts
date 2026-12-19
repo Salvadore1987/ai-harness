@@ -35,7 +35,17 @@ function message(
   content: string,
   extra: Partial<HistoryMessage> = {},
 ) {
-  return { role, content, toolCalls: [], toolCallId: null, toolName: null, ...extra };
+  const status = role === 'assistant' ? ('completed' as const) : null;
+  return {
+    role,
+    content,
+    toolCalls: [],
+    toolCallId: null,
+    toolName: null,
+    toolError: false,
+    status,
+    ...extra,
+  };
 }
 
 describe('appendText', () => {
@@ -167,6 +177,44 @@ describe('historyToEntries', () => {
 
     // Assert
     expect((assistant as AssistantEntry).blocks).toEqual([{ type: 'text', text: 'one\n\ntwo' }]);
+  });
+
+  it('restores a stopped turn as stopped, with its failed tool', () => {
+    // Arrange
+    const messages = [
+      message('user', 'Подожди минуту'),
+      message('assistant', '', {
+        toolCalls: [{ callId: 'c1', name: 'run_command', arguments: '{"command":"sleep 60"}' }],
+      }),
+      message('tool_result', 'exit code: 130', {
+        toolCallId: 'c1',
+        toolName: 'run_command',
+        toolError: true,
+      }),
+      message('assistant', '', { status: 'cancelled' }),
+    ];
+
+    // Act
+    const [, assistant] = historyToEntries(messages);
+
+    // Assert
+    const entry = assistant as AssistantEntry;
+    expect(entry.phase).toBe('cancelled');
+    expect(entry.blocks).toEqual([
+      {
+        type: 'tool',
+        callId: 'c1',
+        name: 'run_command',
+        arguments: '{"command":"sleep 60"}',
+        result: {
+          ok: false,
+          output: 'exit code: 130',
+          truncated: false,
+          durationMs: null,
+          diff: null,
+        },
+      },
+    ]);
   });
 });
 

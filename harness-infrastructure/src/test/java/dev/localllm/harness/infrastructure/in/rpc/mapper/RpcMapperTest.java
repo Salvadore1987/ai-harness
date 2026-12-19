@@ -17,6 +17,7 @@ import dev.localllm.harness.application.dto.result.SessionSummaryResult;
 import dev.localllm.harness.application.dto.result.ToolCallResult;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocolException;
@@ -94,8 +95,8 @@ class RpcMapperTest {
   @Test
   void toHistoryMessageDto_ToolResult_WritesSnakeCaseRoleAndKeepsCallLink() {
     // Arrange
-    HistoryMessageResult message =
-        new HistoryMessageResult(Role.TOOL_RESULT, "ok", List.of(), "call-1", "glob");
+    HistoryMessageResult message = new HistoryMessageResult(Role.TOOL_RESULT, "ok", List.of(),
+        "call-1", "glob", true, null);
 
     // Act
     HistoryMessageDto dto = mapper.toHistoryMessageDto(message);
@@ -105,13 +106,16 @@ class RpcMapperTest {
     assertThat(dto.toolCalls()).isEmpty();
     assertThat(dto.toolCallId()).isEqualTo("call-1");
     assertThat(dto.toolName()).isEqualTo("glob");
+    assertThat(dto.toolError()).isTrue();
+    assertThat(dto.status()).isNull();
   }
 
   @Test
   void toHistoryMessageDto_AssistantWithCall_ConvertsToolCalls() {
     // Arrange
     HistoryMessageResult message = new HistoryMessageResult(Role.ASSISTANT, "",
-        List.of(new ToolCallResult("call-1", "glob", "{\"pattern\":\"*.md\"}")), null, null);
+        List.of(new ToolCallResult("call-1", "glob", "{\"pattern\":\"*.md\"}")), null, null,
+        false, TurnStatus.CANCELLED);
 
     // Act
     HistoryMessageDto dto = mapper.toHistoryMessageDto(message);
@@ -123,6 +127,7 @@ class RpcMapperTest {
       assertThat(call.arguments()).isEqualTo("{\"pattern\":\"*.md\"}");
     });
     assertThat(dto.toolCallId()).isNull();
+    assertThat(dto.status()).isEqualTo("cancelled");
   }
 
   @Test

@@ -43,6 +43,7 @@ import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.EngineUsage;
@@ -68,7 +69,7 @@ import dev.localllm.harness.application.model.ToolTurn;
 /**
  * Converts core models into use case results.
  */
-@Mapper(imports = ModelCapability.class)
+@Mapper(imports = {ModelCapability.class, ChatCompletion.class, Role.class})
 public interface TurnApplicationMapper {
 
   /**
@@ -433,11 +434,16 @@ public interface TurnApplicationMapper {
   PurgedSessionsResult toPurgedSessionsResult(Integer deletedCount);
 
   /**
-   * Converts a stored message into a history entry.
+   * Converts a stored message into a history entry. An assistant message gets the status of its
+   * turn, read from the marker of a cut-short answer, and loses the marker.
    *
    * @param message stored message
    * @return history entry
    */
+  @Mapping(target = "content", expression = "java(message.role() == Role.ASSISTANT"
+      + " ? ChatCompletion.storedAnswer(message.content()) : message.content())")
+  @Mapping(target = "status", expression = "java(message.role() == Role.ASSISTANT"
+      + " ? ChatCompletion.storedStatus(message.content()) : null)")
   HistoryMessageResult toHistoryMessage(ChatMessage message);
 
   /**

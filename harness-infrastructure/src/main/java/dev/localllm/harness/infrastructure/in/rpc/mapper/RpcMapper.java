@@ -70,6 +70,7 @@ import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SkillSource;
 import dev.localllm.harness.application.model.ToolSource;
@@ -964,6 +965,16 @@ public interface RpcMapper {
    */
   default String toWireName(Role role) {
     return role.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Status of a turn as the protocol writes it.
+   *
+   * @param status how the turn ended
+   * @return {@code completed}, {@code cancelled} or {@code interrupted}
+   */
+  default String toWireName(TurnStatus status) {
+    return status.name().toLowerCase(Locale.ROOT);
   }
 
   /**

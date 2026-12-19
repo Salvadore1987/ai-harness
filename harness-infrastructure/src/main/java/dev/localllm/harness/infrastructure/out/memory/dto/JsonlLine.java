@@ -55,6 +55,7 @@ public record JsonlLine(
     @Nullable Integer replacedCount,
     @Nullable JsonlProviderState providerState,
     @Nullable Boolean memoryEnabled,
+    @Nullable Boolean toolError,
     Instant createdAt) {
 
   /** Type of the session metadata line. */

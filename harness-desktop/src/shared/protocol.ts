@@ -211,10 +211,15 @@ export interface ToolCall {
 
 export interface HistoryMessage {
   role: 'user' | 'assistant' | 'tool_result';
+  /** For an assistant message, the answer as the user saw it, without a status marker. */
   content: string;
   toolCalls: ToolCall[];
   toolCallId: string | null;
   toolName: string | null;
+  /** The tool of a tool result failed or was stopped. */
+  toolError: boolean;
+  /** How the turn of an assistant message ended; `null` for other roles. */
+  status: TurnStatus | null;
 }
 
 export interface InitializeResult {
