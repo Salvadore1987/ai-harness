@@ -132,10 +132,12 @@ public class AgentEngineTurn {
     EngineTurnRecord record = new EngineTurnRecord(turn, conversationPort, sessionRegistrar);
     ThinkingCollector output = new ThinkingCollector(turnOutputPort);
 
-    ChatCompletion completion = agentEnginePort.runTurn(request,
-        new TurnToolGateway(
-            turn, tools, toolCallGuard, turnOutputPort, cancellation, record),
-        output);
+    ChatCompletion completion = cancellation.isRequested()
+        ? ChatCompletion.cancelledBeforeStart()
+        : agentEnginePort.runTurn(request,
+            new TurnToolGateway(
+                turn, tools, toolCallGuard, turnOutputPort, cancellation, record),
+            output);
 
     record.append(ChatMessage.assistant(
         completion.historyContent(), List.of(), completion.providerState()));

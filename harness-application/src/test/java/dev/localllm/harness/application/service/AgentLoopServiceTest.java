@@ -73,7 +73,7 @@ class AgentLoopServiceTest {
   private final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   private final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
-  private final TurnCancellation cancellation = new TurnCancellation();
+  private TurnCancellation cancellation = new TurnCancellation();
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
@@ -432,6 +432,23 @@ class AgentLoopServiceTest {
     // Assert
     assertThat(result.status()).isEqualTo(TurnStatus.CANCELLED);
     assertThat(tools.executed()).isEmpty();
+    assertThat(conversation.history(sessionId).getLast())
+        .isEqualTo(ChatMessage.assistant("\n[cancelled]", List.of()));
+  }
+
+  @Test
+  void execute_SingleTurnCancelledBeforeItsStart_DoesNotAskTheModel() {
+    // Arrange
+    cancellation = new TurnCancellation().forSingleTurn();
+    service = service(tools);
+    cancellation.request();
+
+    // Act
+    TurnResult result = service.execute(command("go"));
+
+    // Assert
+    assertThat(result.status()).isEqualTo(TurnStatus.CANCELLED);
+    assertThat(chatModel.requests()).isEmpty();
     assertThat(conversation.history(sessionId).getLast())
         .isEqualTo(ChatMessage.assistant("\n[cancelled]", List.of()));
   }

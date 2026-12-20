@@ -413,6 +413,28 @@ class OllamaChatAdapterIT {
     assertThat(completion.elapsed()).isLessThan(Duration.ofSeconds(2));
   }
 
+  @Test
+  void cancelActive_TwoStreams_EndsBothAsCancelledQuickly() throws Exception {
+    // Arrange
+    ollama.stubFor(post("/api/chat").willReturn(aResponse()
+        .withHeader("Content-Type", "application/x-ndjson")
+        .withBody(STREAM)
+        .withFixedDelay(5_000)));
+    OllamaChatAdapter adapter = OllamaTestSupport.chatAdapter(ollama.baseUrl());
+    CompletableFuture<ChatCompletion> first =
+        CompletableFuture.supplyAsync(() -> adapter.stream(request(true), chunk -> { }));
+    CompletableFuture<ChatCompletion> second =
+        CompletableFuture.supplyAsync(() -> adapter.stream(request(true), chunk -> { }));
+    TimeUnit.MILLISECONDS.sleep(300);
+
+    // Act
+    adapter.cancelActive();
+
+    // Assert
+    assertThat(first.get(2, TimeUnit.SECONDS).status()).isEqualTo(TurnStatus.CANCELLED);
+    assertThat(second.get(2, TimeUnit.SECONDS).status()).isEqualTo(TurnStatus.CANCELLED);
+  }
+
   private static String content(String text) {
     return String.format(CHUNK, "\"content\":\"" + text + "\"", "\"done\":false");
   }

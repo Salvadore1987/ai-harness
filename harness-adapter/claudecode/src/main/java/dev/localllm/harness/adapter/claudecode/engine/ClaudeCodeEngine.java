@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -60,7 +61,8 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * from those of the process gets a new process that resumes the same Claude Code session.
  *
  * <p>Cancellation sends the control request {@code interrupt}: the turn ends with an interrupted
- * {@code result} and the process stays. The provider state of every answer is the Claude Code
+ * {@code result} and the process stays. A cancellation that comes while the process still starts
+ * ends the turn before its message is sent. The provider state of every answer is the Claude Code
  * {@code session_id}.
  */
 public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
@@ -98,6 +100,8 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
   private final ClaudeCodeMapper mapper;
   private final Map<SessionId, EngineSession> sessions = new ConcurrentHashMap<>();
   private final Map<SessionId, EngineUsage> usages = new ConcurrentHashMap<>();
+  /** Whether the running turn of a session was cancelled, from before its process starts. */
+  private final Map<SessionId, AtomicBoolean> cancellations = new ConcurrentHashMap<>();
   private final Object startLock = new Object();
 
   /**
@@ -124,11 +128,27 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
   @Override
   public ChatCompletion runTurn(AgentEngineRequest request, ToolGateway tools,
       TurnOutputPort output) {
+    AtomicBoolean cancelled = new AtomicBoolean();
+    cancellations.put(request.sessionId(), cancelled);
+    try {
+      return runTurn(request, tools, output, cancelled);
+    } finally {
+      cancellations.remove(request.sessionId(), cancelled);
+    }
+  }
+
+  private ChatCompletion runTurn(AgentEngineRequest request, ToolGateway tools,
+      TurnOutputPort output, AtomicBoolean cancelled) {
     EngineSession session = session(request, tools);
     session.turn().lock();
     ToolServer server = session.server();
     try {
       session.startTurn();
+      if (cancelled.get()) {
+        // Claude Code cannot resume a session without messages, so the process is not kept.
+        discard(request.sessionId(), session);
+        return ChatCompletion.cancelledBeforeStart();
+      }
       if (server != null) {
         server.bind(tools);
       }
@@ -188,6 +208,10 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
 
   @Override
   public void cancel(SessionId sessionId) {
+    AtomicBoolean cancelled = cancellations.get(sessionId);
+    if (cancelled != null) {
+      cancelled.set(true);
+    }
     EngineSession session = sessions.get(sessionId);
     if (session != null && session.turn().isLocked()) {
       session.interrupt(writer);

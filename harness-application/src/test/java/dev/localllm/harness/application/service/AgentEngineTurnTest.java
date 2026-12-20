@@ -77,7 +77,7 @@ class AgentEngineTurnTest {
   private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
-  private final TurnCancellation cancellation = new TurnCancellation();
+  private TurnCancellation cancellation = new TurnCancellation();
   private AgentLoopService agent;
   private SendMessageService chat;
 
@@ -247,6 +247,22 @@ class AgentEngineTurnTest {
         .hasMessageContaining("HTTP 401");
     assertThat(conversation.history(sessionId)).isEmpty();
     assertThat(catalog.find(sessionId)).isEmpty();
+  }
+
+  @Test
+  void agentTurn_SingleTurnCancelledBeforeItsStart_DoesNotAskTheEngine() {
+    // Arrange
+    cancellation = new TurnCancellation().forSingleTurn();
+    setUp();
+    cancellation.request();
+
+    // Act
+    TurnResult result = agent.execute(agentCommand("Hi"));
+
+    // Assert
+    assertThat(result.status()).isEqualTo(TurnStatus.CANCELLED);
+    assertThat(engine.requests()).isEmpty();
+    assertThat(conversation.history(sessionId).getLast().content()).isEqualTo("\n[cancelled]");
   }
 
   @Test

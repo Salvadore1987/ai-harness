@@ -2,8 +2,9 @@ package dev.localllm.harness.adapter.ollama;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.slf4j.Logger;
@@ -51,7 +52,7 @@ public class OllamaChatAdapter {
   private final ChatResponseSpringAiMapper responseMapper;
   private final OllamaErrorTranslator errorTranslator;
   private final ToolCallModeResolver toolCallModes;
-  private final AtomicReference<ActiveTurn> activeTurn = new AtomicReference<>();
+  private final Set<ActiveTurn> activeTurns = ConcurrentHashMap.newKeySet();
 
   /**
    * Creates the adapter.
@@ -98,9 +99,9 @@ public class OllamaChatAdapter {
   private ChatCompletion streamOnce(ChatRequest request, ToolCallMode toolCallMode,
       Consumer<ChatChunk> chunkConsumer, long startedAt) {
     ActiveTurn turn = new ActiveTurn();
-    activeTurn.set(turn);
     TurnAccumulator accumulator =
         new TurnAccumulator(chunkConsumer, toolCallMode.newCollector(request.tools()));
+    activeTurns.add(turn);
     try {
       chatClient.prompt()
           .messages(toolCallMode.toMessages(request))
@@ -120,22 +121,18 @@ public class OllamaChatAdapter {
       log.error("Ollama stream for model {} broke after a partial answer", request.model(), e);
       return accumulator.complete(TurnStatus.INTERRUPTED, startedAt);
     } finally {
-      activeTurn.compareAndSet(turn, null);
+      activeTurns.remove(turn);
     }
     TurnStatus status = turn.cancelled().get() ? TurnStatus.CANCELLED : TurnStatus.COMPLETED;
     return accumulator.complete(status, startedAt);
   }
 
   /**
-   * Cancels the running stream, if any; the blocked {@link #stream} call then returns with
-   * status {@code CANCELLED}.
+   * Cancels every running stream; the blocked {@link #stream} calls then return with status
+   * {@code CANCELLED}.
    */
   public void cancelActive() {
-    ActiveTurn turn = activeTurn.get();
-    if (turn != null) {
-      turn.cancelled().set(true);
-      turn.cancelSignal().tryEmitEmpty();
-    }
+    activeTurns.forEach(ActiveTurn::cancel);
   }
 
   /**
@@ -177,6 +174,11 @@ public class OllamaChatAdapter {
 
     ActiveTurn() {
       this(Sinks.empty(), new AtomicBoolean());
+    }
+
+    private void cancel() {
+      cancelled.set(true);
+      cancelSignal.tryEmitEmpty();
     }
   }
 

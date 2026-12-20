@@ -160,10 +160,12 @@ public class ToolLoop {
       remindOfPlan(messages);
     }
     StringBuilder thinking = new StringBuilder();
-    ChatCompletion completion = chatModelPort.stream(
-        new ChatRequest(
-            command.provider(), command.model(), messages, command.thinkingEnabled(), tools),
-        chunk -> present(chunk, thinking));
+    ChatCompletion completion = cancellation.isRequested()
+        ? ChatCompletion.cancelledBeforeStart()
+        : chatModelPort.stream(
+            new ChatRequest(
+                command.provider(), command.model(), messages, command.thinkingEnabled(), tools),
+            chunk -> present(chunk, thinking));
     progress.add(completion);
     if (firstStep) {
       sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),

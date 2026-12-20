@@ -46,6 +46,15 @@ public record ChatCompletion(
   }
 
   /**
+   * The outcome of a turn cancelled before the model was asked.
+   *
+   * @return an empty cancelled answer
+   */
+  public static ChatCompletion cancelledBeforeStart() {
+    return new ChatCompletion("", TurnStatus.CANCELLED, TokenUsage.EMPTY, Duration.ZERO);
+  }
+
+  /**
    * Creates the outcome of a turn without provider data.
    *
    * @param content answer text

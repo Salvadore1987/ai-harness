@@ -568,6 +568,28 @@ class OpenAiChatAdapterIT {
     assertThat(completion.elapsed()).isLessThan(Duration.ofSeconds(2));
   }
 
+  @Test
+  void cancelActive_TwoStreams_EndsBothAsCancelledQuickly() throws Exception {
+    // Arrange
+    api.stubFor(post(COMPLETIONS).willReturn(aResponse()
+        .withHeader("Content-Type", "text/event-stream")
+        .withBody(ANSWER)
+        .withFixedDelay(5_000)));
+    OpenAiChatAdapter adapter = adapter();
+    CompletableFuture<ChatCompletion> first =
+        CompletableFuture.supplyAsync(() -> adapter.stream(request(true), chunk -> { }));
+    CompletableFuture<ChatCompletion> second =
+        CompletableFuture.supplyAsync(() -> adapter.stream(request(true), chunk -> { }));
+    TimeUnit.MILLISECONDS.sleep(300);
+
+    // Act
+    adapter.cancelActive();
+
+    // Assert
+    assertThat(first.get(2, TimeUnit.SECONDS).status()).isEqualTo(TurnStatus.CANCELLED);
+    assertThat(second.get(2, TimeUnit.SECONDS).status()).isEqualTo(TurnStatus.CANCELLED);
+  }
+
   private static OpenAiChatAdapter adapter(OpenAiPreset preset, List<ProviderModel> models) {
     String baseUrl = api.baseUrl() + "/v1";
     return OpenAiTestSupport.chatAdapter(OpenAiTestSupport.client(baseUrl), baseUrl,
