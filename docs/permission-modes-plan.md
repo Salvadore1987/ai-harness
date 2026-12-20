@@ -6,7 +6,7 @@
 | Этап | Содержание | Статус |
 |---|---|---|
 | P1 | Решение и проверка ожидания ответа | ✅ |
-| P2 | Проверка вызовов в ядре | ⬜ |
+| P2 | Проверка вызовов в ядре | ✅ |
 | P3 | `settings.json` и CLI | ⬜ |
 | P4 | Режим plan | ⬜ |
 | P5 | Протокол и desktop | ⬜ |
@@ -19,19 +19,23 @@
 
 ## P2. Ядро
 
-- ⬜ `PermissionMode` в `RunAgentTurnCommand` и `ToolTurn`; до P3 вызывающие передают `AUTO`, поведение прежнее
-- ⬜ Правила: разбор записей, составные команды, встроенный список `ask`
-- ⬜ `ApprovalPort`, `PermissionSettingsPort` и фейки в `testFixtures`
-- ⬜ `ToolCallGuard` в `ToolLoop` и `TurnToolGateway`, вопросы по одному, отмена во время вопроса
-- ⬜ Граница проекта по реальному пути
-- ⬜ `timeout` один час у сервера `harness` в `StreamJsonWriter.mcpConfig`
+- ✅ `PermissionMode` в `RunAgentTurnCommand` и `ToolTurn`; до P3 вызывающие передают `AUTO`, поведение прежнее
+- ✅ Правила: разбор записей, составные команды, встроенный список `ask`
+- ✅ `ApprovalPort`, `PermissionSettingsPort` и фейки в `testFixtures`
+- ✅ `ToolCallGuard` в `ToolLoop` и `TurnToolGateway`, вопросы по одному, отмена во время вопроса
+- ✅ Граница проекта по реальному пути
+- ✅ `timeout` один час у сервера `harness` в `StreamJsonWriter.mcpConfig`
 
 Готово, когда тесты покрывают каждую ячейку таблицы режимов, `..`, символические ссылки и составные команды.
+
+*Итог:* до P3 `ApprovalPort` в `BeanConfig` соглашается на всё, а правила проекта пусты, поэтому поведение
+harness не изменилось. Аргументы и реальные пути читает `ToolCallInspectorPort`: ядру JSON недоступен.
 
 ## P3. settings.json и CLI
 
 - ⬜ Адаптер `out/permission/`: чтение, дозапись без потери других полей, битый файл, `NativeHintsConfig`
 - ⬜ `SessionMode`: новые значения, синоним `agent`, `manual` по умолчанию, отказ от `chat` в проекте
+- ⬜ Убрать временные `approvalPort` и `permissionSettingsPort` из `BeanConfig`
 - ⬜ Вопрос в терминале с diff для `edit_file`; отказ, если терминала нет
 - ⬜ `/init` в режиме сессии
 

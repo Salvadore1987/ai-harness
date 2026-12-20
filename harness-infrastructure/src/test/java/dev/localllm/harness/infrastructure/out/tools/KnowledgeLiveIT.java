@@ -22,6 +22,7 @@ import dev.localllm.harness.application.dto.command.IndexCollectionCommand;
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -160,10 +161,14 @@ class KnowledgeLiveIT {
         new InMemoryMemoryPort().catalog(new ProjectDirectoryAdapter(properties)),
         skills, knowledge,
         search, new PromptPolicy(8000, 4000, 4000, 4000));
-    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
+    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
+        FakeApprovalPort.consentingGuard(tools, new TurnCancellation()),
+        output, compactor,
         prompt, new TurnCancellation(), new AgentPolicy(5, 2), mapper);
     AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
-        new FakeAgentEnginePort(), conversation, registrar, tools, output, prompt,
+        new FakeAgentEnginePort(), conversation, registrar,
+        FakeApprovalPort.consentingGuard(tools, new TurnCancellation()),
+        output, prompt,
         new TurnCancellation(), mapper);
     return new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, new TurnTools(tools, skills,

@@ -12,6 +12,7 @@ import picocli.CommandLine;
 
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
 import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
@@ -320,7 +321,9 @@ final class CliTestContext {
    * {@link FakeProviderCatalogPort#CLAUDE_CODE}, runs its turns in {@link #engine()}.
    */
   AgentEngineTurn engineTurn() {
-    return new AgentEngineTurn(providers, engine, conversation, registrar, tools, output,
+    return new AgentEngineTurn(providers, engine, conversation, registrar,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output,
         promptBuilder, cancellation, applicationMapper);
   }
 
@@ -329,7 +332,9 @@ final class CliTestContext {
   }
 
   TurnExecutor turnExecutor() {
-    ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
+    ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
             knowledge.catalog(), output);

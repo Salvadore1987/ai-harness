@@ -14,6 +14,7 @@ import java.nio.file.Path;
  * @param memoryEnabled whether the session uses the long-term memory
  * @param knowledgeEnabled whether the session searches the knowledge base
  * @param mode mode of the system prompt
+ * @param permissionMode what the tools may do without asking the user
  */
 public record ToolTurn(
     SessionId sessionId,
@@ -24,5 +25,6 @@ public record ToolTurn(
     boolean thinkingEnabled,
     boolean memoryEnabled,
     boolean knowledgeEnabled,
-    PromptMode mode) {
+    PromptMode mode,
+    PermissionMode permissionMode) {
 }

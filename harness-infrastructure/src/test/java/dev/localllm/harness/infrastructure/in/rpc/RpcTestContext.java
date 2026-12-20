@@ -18,6 +18,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
 import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
@@ -236,14 +237,17 @@ final class RpcTestContext {
   private final SessionRegistrar registrar = 
       new SessionRegistrar(catalog, sessionSettings, sessionSettings,
           Clock.systemUTC());
-  private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools,
+  private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel,
+      FakeApprovalPort.consentingGuard(tools, cancellation),
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
   private final TurnTools turnTools = new TurnTools(tools, skills.catalog(),
             knowledge.catalog(), turnOutput);
   private final AgentEngineTurn engineTurn = new AgentEngineTurn(
       new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
-      conversation, registrar, tools, turnOutput, promptBuilder, cancellation,
+      conversation, registrar,
+          FakeApprovalPort.consentingGuard(tools, cancellation),
+          turnOutput, promptBuilder, cancellation,
       applicationMapper);
   private final AgentLoopService agent =
       new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);

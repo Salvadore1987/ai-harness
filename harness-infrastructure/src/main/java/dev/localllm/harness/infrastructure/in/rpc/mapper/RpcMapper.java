@@ -367,6 +367,7 @@ public interface RpcMapper {
   @Mapping(target = "model", source = "state.model")
   @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "permissionMode", constant = "AUTO")
   RunAgentTurnCommand toRunAgentTurnCommand(SessionState state, String text);
 
   /**

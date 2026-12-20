@@ -2,7 +2,9 @@ package dev.localllm.harness.application.service;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -25,7 +27,6 @@ import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ConversationPort;
-import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 
 /**
@@ -55,7 +56,7 @@ public class ToolLoop {
   private final ConversationPort conversationPort;
   private final SessionRegistrar sessionRegistrar;
   private final ChatModelPort chatModelPort;
-  private final ToolExecutorPort toolExecutorPort;
+  private final ToolCallGuard toolCallGuard;
   private final TurnOutputPort turnOutputPort;
   private final ConversationCompactor compactor;
   private final SystemPromptBuilder systemPromptBuilder;
@@ -69,7 +70,7 @@ public class ToolLoop {
    * @param conversationPort conversation history storage
    * @param sessionRegistrar stores the session metadata on the first turn
    * @param chatModelPort language model
-   * @param toolExecutorPort tools the model may call
+   * @param toolCallGuard runs the tool calls the user allows
    * @param turnOutputPort presentation of the streamed turn and the tool calls
    * @param compactor compacts the history when it gets too long
    * @param systemPromptBuilder builds the system message of every request
@@ -81,7 +82,7 @@ public class ToolLoop {
       ConversationPort conversationPort,
       SessionRegistrar sessionRegistrar,
       ChatModelPort chatModelPort,
-      ToolExecutorPort toolExecutorPort,
+      ToolCallGuard toolCallGuard,
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
       SystemPromptBuilder systemPromptBuilder,
@@ -91,7 +92,7 @@ public class ToolLoop {
     this.conversationPort = conversationPort;
     this.sessionRegistrar = sessionRegistrar;
     this.chatModelPort = chatModelPort;
-    this.toolExecutorPort = toolExecutorPort;
+    this.toolCallGuard = toolCallGuard;
     this.turnOutputPort = turnOutputPort;
     this.compactor = compactor;
     this.systemPromptBuilder = systemPromptBuilder;
@@ -119,7 +120,8 @@ public class ToolLoop {
   }
 
   private TurnResult runTurn(ToolTurn command, List<ToolSpec> tools) {
-    Set<String> toolNames = tools.stream().map(ToolSpec::name).collect(Collectors.toSet());
+    Map<String, ToolSpec> toolsByName = tools.stream()
+        .collect(Collectors.toMap(ToolSpec::name, Function.identity()));
     TurnProgress progress = new TurnProgress(new ChatMessage(Role.USER, command.text()));
     for (int step = 0; step < policy.maxIterations(); step++) {
       Step stepResult = runStep(command, tools, progress, step == 0);
@@ -129,8 +131,9 @@ public class ToolLoop {
         return finish(command, completion, completion.status(), progress);
       }
 
-      progress.countToolStep(calls.stream().noneMatch(call -> toolNames.contains(call.name())));
-      executeTools(command, calls, toolNames, completion.toolCallError());
+      progress.countToolStep(
+          calls.stream().noneMatch(call -> toolsByName.containsKey(call.name())));
+      executeTools(command, calls, toolsByName, completion.toolCallError());
       if (cancellation.isRequested()) {
         return finish(command, completion, TurnStatus.CANCELLED, progress);
       }
@@ -188,14 +191,14 @@ public class ToolLoop {
   }
 
   private void executeTools(ToolTurn command, List<ToolCall> calls,
-      Set<String> toolNames, @Nullable String toolCallError) {
+      Map<String, ToolSpec> toolsByName, @Nullable String toolCallError) {
     for (ToolCall call : calls) {
       ToolResult result;
       if (cancellation.isRequested()) {
         result = ToolResult.rejected(call, CANCELLED_OUTPUT);
       } else {
         turnOutputPort.onToolCall(call);
-        result = executeTool(command, call, toolNames, toolCallError);
+        result = executeTool(command, call, toolsByName, toolCallError);
         turnOutputPort.onToolResult(result);
       }
       conversationPort.append(command.sessionId(), ChatMessage.toolResult(result));
@@ -203,14 +206,15 @@ public class ToolLoop {
   }
 
   private ToolResult executeTool(ToolTurn command, ToolCall call,
-      Set<String> toolNames, @Nullable String toolCallError) {
-    if (toolNames.contains(call.name())) {
-      return toolExecutorPort.execute(call, command.sessionId(), command.workingDirectory());
+      Map<String, ToolSpec> toolsByName, @Nullable String toolCallError) {
+    ToolSpec tool = toolsByName.get(call.name());
+    if (tool != null) {
+      return toolCallGuard.execute(command, tool, call);
     }
     if (ToolCall.PARSE_ERROR.equals(call.name()) && toolCallError != null) {
       return ToolResult.rejected(call, TOOL_ERROR_PREFIX + toolCallError + TOOL_ERROR_SUFFIX);
     }
-    return ToolResult.rejected(call, unknownToolMessage(call, toolNames));
+    return ToolResult.rejected(call, unknownToolMessage(call, toolsByName.keySet()));
   }
 
   private TurnResult finish(ToolTurn command, ChatCompletion last, TurnStatus status,

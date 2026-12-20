@@ -1,6 +1,8 @@
 package dev.localllm.harness.bootstrap.config;
 
+import java.nio.file.Path;
 import java.time.Clock;
+import java.util.concurrent.CompletableFuture;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -8,7 +10,10 @@ import org.springframework.context.annotation.Configuration;
 import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
+import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.PermissionRule;
+import dev.localllm.harness.application.model.PermissionRules;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.port.in.AddMemoryUseCase;
 import dev.localllm.harness.application.port.in.AddSessionToKnowledgeUseCase;
@@ -58,6 +63,7 @@ import dev.localllm.harness.application.port.in.UpdateCollectionUseCase;
 import dev.localllm.harness.application.port.in.UpdateMemoryUseCase;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.AnswerFilePort;
+import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
 import dev.localllm.harness.application.port.out.ConversationPort;
@@ -70,6 +76,7 @@ import dev.localllm.harness.application.port.out.KnowledgeSettingsPort;
 import dev.localllm.harness.application.port.out.MemoryPort;
 import dev.localllm.harness.application.port.out.MemoryRendererPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
+import dev.localllm.harness.application.port.out.PermissionSettingsPort;
 import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.RunningModelsPort;
@@ -77,6 +84,7 @@ import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.SessionSettingsPort;
 import dev.localllm.harness.application.port.out.SessionTranscriptPort;
 import dev.localllm.harness.application.port.out.SkillCatalogPort;
+import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TranscriptRendererPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -136,6 +144,7 @@ import dev.localllm.harness.application.service.TextChunker;
 import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolCallGuard;
 import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.TurnTools;
@@ -369,12 +378,63 @@ public class BeanConfig {
   }
 
   /**
+   * Checks the tool calls of both turn paths against the permission mode.
+   *
+   * @param toolExecutorPort tool registry
+   * @param inspectorPort tells what a call touches
+   * @param settingsPort permission rules of the project
+   * @param approvalPort asks the user
+   * @param cancellation cancellation request of the turn
+   * @return the guard
+   */
+  @Bean
+  public ToolCallGuard toolCallGuard(ToolExecutorPort toolExecutorPort,
+      ToolCallInspectorPort inspectorPort, PermissionSettingsPort settingsPort,
+      ApprovalPort approvalPort, TurnCancellation cancellation) {
+    return new ToolCallGuard(
+        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation);
+  }
+
+  /**
+   * Consents to every call, as the agent worked before the permission modes.
+   *
+   * @return the consent
+   */
+  @Bean
+  public ApprovalPort approvalPort() {
+    // shortcut: nobody is asked yet, replace with the terminal question in stage P3 of
+    // docs/permission-modes-plan.md.
+    return request -> CompletableFuture.completedFuture(ApprovalDecision.allow());
+  }
+
+  /**
+   * Permission settings of a project without rules.
+   *
+   * @return the settings
+   */
+  @Bean
+  public PermissionSettingsPort permissionSettingsPort() {
+    // shortcut: .harness/settings.json is not read yet, replace with its adapter in stage P3.
+    return new PermissionSettingsPort() {
+      @Override
+      public PermissionRules load(Path workingDirectory) {
+        return PermissionRules.NONE;
+      }
+
+      @Override
+      public void allow(Path workingDirectory, PermissionRule rule) {
+        // Nothing is stored: the consent above never adds a rule.
+      }
+    };
+  }
+
+  /**
    * Loop of a turn with tool calls, shared by agent turns and chat turns with memory tools.
    *
    * @param conversationPort conversation history storage
    * @param sessionRegistrar stores the session metadata on the first turn
    * @param chatModelPort language model
-   * @param toolExecutorPort tool registry
+   * @param toolCallGuard runs the tool calls the user allows
    * @param turnOutputPort terminal presentation
    * @param compactor automatic compaction
    * @param systemPromptBuilder system message of every request
@@ -388,14 +448,14 @@ public class BeanConfig {
       ConversationPort conversationPort,
       SessionRegistrar sessionRegistrar,
       ChatModelPort chatModelPort,
-      ToolExecutorPort toolExecutorPort,
+      ToolCallGuard toolCallGuard,
       TurnOutputPort turnOutputPort,
       ConversationCompactor compactor,
       SystemPromptBuilder systemPromptBuilder,
       TurnCancellation cancellation,
       AgentPolicy policy,
       TurnApplicationMapper mapper) {
-    return new ToolLoop(conversationPort, sessionRegistrar, chatModelPort, toolExecutorPort,
+    return new ToolLoop(conversationPort, sessionRegistrar, chatModelPort, toolCallGuard,
         turnOutputPort, compactor, systemPromptBuilder, cancellation, policy, mapper);
   }
 
@@ -437,7 +497,7 @@ public class BeanConfig {
    * @param agentEnginePort engines of those providers
    * @param conversationPort conversation history storage
    * @param sessionRegistrar stores the session metadata on the first turn
-   * @param toolExecutorPort tool registry
+   * @param toolCallGuard runs the tool calls the user allows
    * @param turnOutputPort terminal presentation
    * @param systemPromptBuilder system prompt handed to the engine
    * @param cancellation cancellation state checked by the tool gateway
@@ -450,13 +510,13 @@ public class BeanConfig {
       AgentEnginePort agentEnginePort,
       ConversationPort conversationPort,
       SessionRegistrar sessionRegistrar,
-      ToolExecutorPort toolExecutorPort,
+      ToolCallGuard toolCallGuard,
       TurnOutputPort turnOutputPort,
       SystemPromptBuilder systemPromptBuilder,
       TurnCancellation cancellation,
       TurnApplicationMapper mapper) {
     return new AgentEngineTurn(providerCatalogPort, agentEnginePort, conversationPort,
-        sessionRegistrar, toolExecutorPort, turnOutputPort, systemPromptBuilder, cancellation,
+        sessionRegistrar, toolCallGuard, turnOutputPort, systemPromptBuilder, cancellation,
         mapper);
   }
 

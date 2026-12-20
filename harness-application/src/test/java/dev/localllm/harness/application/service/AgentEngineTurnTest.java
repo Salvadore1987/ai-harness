@@ -16,6 +16,7 @@ import dev.localllm.harness.application.dto.command.SendMessageCommand;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.AgentEngineUnavailableException;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
@@ -34,6 +35,7 @@ import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderCapabilities;
@@ -90,11 +92,15 @@ class AgentEngineTurnTest {
         criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     ConversationCompactor compactor = new ConversationCompactor(conversation, chatModel,
         new ContextMeter(new FixedContextBudgetPort(65536), new ContextPolicy(0.8, 0.25, 4.0)));
-    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
+    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output, compactor,
         prompt, cancellation, new AgentPolicy(4, 2), mapper);
     AgentEngineTurn engineTurn = new AgentEngineTurn(
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA, ENGINE_PROVIDER), engine,
-        conversation, registrar, tools, output, prompt, cancellation, mapper);
+        conversation, registrar,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output, prompt, cancellation, mapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
             new InMemoryKnowledgeCatalogPort().catalog(), output);
     agent = new AgentLoopService(loop, engineTurn, turnTools, mapper);
@@ -169,6 +175,21 @@ class AgentEngineTurnTest {
     assertThat(engine.results()).singleElement()
         .satisfies(result -> assertThat(result.error()).isTrue())
         .satisfies(result -> assertThat(result.output()).startsWith("Unknown tool web_search"));
+  }
+
+  @Test
+  void agentTurn_PlanMode_RefusesTheCommandOfTheEngine() {
+    // Arrange
+    engine.thenCall(new ToolCall("c1", "run_shell", "{}")).answer("ok", null);
+
+    // Act
+    agent.execute(new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, "Hi",
+        true, true, true, PermissionMode.PLAN));
+
+    // Assert
+    assertThat(tools.executed()).isEmpty();
+    assertThat(engine.results()).singleElement()
+        .satisfies(result -> assertThat(result.output()).contains("plan mode"));
   }
 
   @Test
@@ -274,7 +295,8 @@ class AgentEngineTurnTest {
 
     // Act
     agent.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi", false, false, true));
+        sessionId, CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi", false, false, true,
+        PermissionMode.AUTO));
 
     // Assert
     assertThat(chatModel.requests()).hasSize(1);
@@ -283,7 +305,7 @@ class AgentEngineTurnTest {
 
   private RunAgentTurnCommand agentCommand(String text) {
     return new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, text,
-        true, true, true);
+        true, true, true, PermissionMode.AUTO);
   }
 
   private static ProviderState state(String sessionData) {

@@ -1,7 +1,8 @@
 package dev.localllm.harness.application.service;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import dev.localllm.harness.application.model.ChatMessage;
@@ -9,7 +10,6 @@ import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
-import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.ToolGateway;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 
@@ -26,8 +26,8 @@ class TurnToolGateway implements ToolGateway {
 
   private final ToolTurn turn;
   private final List<ToolSpec> tools;
-  private final Set<String> toolNames;
-  private final ToolExecutorPort toolExecutorPort;
+  private final Map<String, ToolSpec> toolsByName;
+  private final ToolCallGuard toolCallGuard;
   private final TurnOutputPort turnOutputPort;
   private final TurnCancellation cancellation;
   private final EngineTurnRecord record;
@@ -37,17 +37,18 @@ class TurnToolGateway implements ToolGateway {
    *
    * @param turn the turn
    * @param tools tools of the turn
-   * @param toolExecutorPort executes the calls
+   * @param toolCallGuard runs the calls the user allows
    * @param turnOutputPort shows the calls
    * @param cancellation cancellation request of the turn
    * @param record stores the calls after the user message
    */
-  TurnToolGateway(ToolTurn turn, List<ToolSpec> tools, ToolExecutorPort toolExecutorPort,
+  TurnToolGateway(ToolTurn turn, List<ToolSpec> tools, ToolCallGuard toolCallGuard,
       TurnOutputPort turnOutputPort, TurnCancellation cancellation, EngineTurnRecord record) {
     this.turn = turn;
     this.tools = List.copyOf(tools);
-    this.toolNames = tools.stream().map(ToolSpec::name).collect(Collectors.toUnmodifiableSet());
-    this.toolExecutorPort = toolExecutorPort;
+    this.toolsByName = tools.stream()
+        .collect(Collectors.toUnmodifiableMap(ToolSpec::name, Function.identity()));
+    this.toolCallGuard = toolCallGuard;
     this.turnOutputPort = turnOutputPort;
     this.cancellation = cancellation;
     this.record = record;
@@ -61,14 +62,15 @@ class TurnToolGateway implements ToolGateway {
   @Override
   public ToolResult call(ToolCall call) {
     ToolResult result;
-    if (!toolNames.contains(call.name())) {
+    ToolSpec tool = toolsByName.get(call.name());
+    if (tool == null) {
       result = ToolResult.rejected(call, unknownToolMessage(call));
     } else if (cancellation.isRequested()) {
       result = ToolResult.rejected(call, CANCELLED_OUTPUT);
     } else {
       record.start();
       turnOutputPort.onToolCall(call);
-      result = toolExecutorPort.execute(call, turn.sessionId(), turn.workingDirectory());
+      result = toolCallGuard.execute(turn, tool, call);
       turnOutputPort.onToolResult(result);
     }
     record.append(ChatMessage.assistant("", List.of(call)), ChatMessage.toolResult(result));
@@ -77,6 +79,6 @@ class TurnToolGateway implements ToolGateway {
 
   private String unknownToolMessage(ToolCall call) {
     return "Unknown tool " + call.name() + ". Available tools: "
-        + toolNames.stream().sorted().collect(Collectors.joining(", "));
+        + toolsByName.keySet().stream().sorted().collect(Collectors.joining(", "));
   }
 }

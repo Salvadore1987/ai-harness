@@ -1,0 +1,35 @@
+package dev.localllm.harness.application.fixture;
+
+import java.nio.file.Path;
+import java.util.Optional;
+
+import dev.localllm.harness.application.model.FileLocation;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
+
+/**
+ * Takes the arguments text of a call as its command and finds every file in one location.
+ */
+public final class FakeToolCallInspectorPort implements ToolCallInspectorPort {
+
+  private FileLocation location = FileLocation.PROJECT;
+
+  /**
+   * Moves all files.
+   *
+   * @param next where the files are from now on
+   */
+  public void locate(FileLocation next) {
+    this.location = next;
+  }
+
+  @Override
+  public Optional<String> command(ToolCall call) {
+    return Optional.of(call.argumentsJson());
+  }
+
+  @Override
+  public FileLocation location(ToolCall call, Path workingDirectory) {
+    return location;
+  }
+}

@@ -25,6 +25,7 @@ import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -39,6 +40,7 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.InitOutcome;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
@@ -223,11 +225,15 @@ class AgentLiveIT {
         new InMemorySkillCatalogPort().catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
         criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     TurnCancellation cancellation = new TurnCancellation();
-    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output,
+    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output,
         new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
         new AgentPolicy(10, 2), mapper);
     AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
-        new FakeAgentEnginePort(), conversation, registrar, tools, output, prompt, cancellation,
+        new FakeAgentEnginePort(), conversation, registrar,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output, prompt, cancellation,
         mapper);
     return new AgentLoopService(loop, engineTurn,
         new TurnTools(tools, new InMemorySkillCatalogPort().catalog(),
@@ -236,7 +242,7 @@ class AgentLiveIT {
 
   private RunAgentTurnCommand command(String text, boolean thinking) {
     return new RunAgentTurnCommand(SessionId.newId(), cwd, ProviderId.OLLAMA,
-        OllamaTestSupport.MODEL, text, thinking, false, true);
+        OllamaTestSupport.MODEL, text, thinking, false, true, PermissionMode.AUTO);
   }
 
   private void writeCalc() throws IOException {

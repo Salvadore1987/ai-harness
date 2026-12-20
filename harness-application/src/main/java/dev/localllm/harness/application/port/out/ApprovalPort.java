@@ -1,0 +1,21 @@
+package dev.localllm.harness.application.port.out;
+
+import java.util.concurrent.CompletableFuture;
+
+import dev.localllm.harness.application.model.ApprovalDecision;
+import dev.localllm.harness.application.model.ApprovalRequest;
+
+/**
+ * Asks the user whether a tool call may run.
+ */
+public interface ApprovalPort {
+
+  /**
+   * Shows a question. The harness has at most one open question at a time.
+   *
+   * @param request the call and the reason of the question
+   * @return the answer; the harness cancels it when the turn is cancelled, and the question must
+   *     then disappear. With nobody to ask it is a rejection that says so to the model.
+   */
+  CompletableFuture<ApprovalDecision> request(ApprovalRequest request);
+}

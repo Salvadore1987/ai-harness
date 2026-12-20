@@ -69,6 +69,7 @@ public interface ReplCliMapper {
   @Mapping(target = "model", source = "session.model")
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "permissionMode", constant = "AUTO")
   RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text);
 
   /**

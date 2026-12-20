@@ -260,6 +260,7 @@ public interface TurnApplicationMapper {
   @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
   @Mapping(target = "knowledgeEnabled", source = "command.knowledgeEnabled")
   @Mapping(target = "mode", source = "mode")
+  @Mapping(target = "permissionMode", source = "command.permissionMode")
   ToolTurn toToolTurn(RunAgentTurnCommand command, PromptMode mode);
 
   /**
@@ -278,6 +279,8 @@ public interface TurnApplicationMapper {
   @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
   @Mapping(target = "knowledgeEnabled", source = "command.knowledgeEnabled")
   @Mapping(target = "mode", source = "mode")
+  // Chat turns get the context tools only, which no mode asks about.
+  @Mapping(target = "permissionMode", constant = "MANUAL")
   ToolTurn toToolTurn(SendMessageCommand command, PromptMode mode);
 
   /**
@@ -395,6 +398,7 @@ public interface TurnApplicationMapper {
   @Mapping(target = "model", source = "command.model")
   @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "permissionMode", constant = "AUTO")
   RunAgentTurnCommand toRunAgentTurnCommand(InitProjectCommand command, String text);
 
   /**
