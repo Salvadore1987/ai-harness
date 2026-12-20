@@ -73,7 +73,7 @@ class RpcModelMethodsTest {
     assertThat(error.path("code").asInt()).isEqualTo(500_003);
     JsonNode providers = context.result("provider.list", null).path("providers");
     assertThat(providers.get(0).path("active").asBoolean()).isTrue();
-    assertThat(context.result("mode.set", "{\"mode\":\"chat\"}").path("sessionId").asString())
+    assertThat(context.result("mode.set", "{\"mode\":\"plan\"}").path("sessionId").asString())
         .isEqualTo(before);
   }
 
@@ -194,7 +194,7 @@ class RpcModelMethodsTest {
 
     // Assert
     assertThat(result.path("enabled").asBoolean()).isFalse();
-    assertThat(context.result("mode.set", "{\"mode\":\"chat\"}")
+    assertThat(context.result("mode.set", "{\"mode\":\"plan\"}")
         .path("thinkingEnabled").asBoolean()).isFalse();
   }
 
@@ -225,7 +225,7 @@ class RpcModelMethodsTest {
   }
 
   @Test
-  void modeSet_Agent_ReturnsStateInAgentMode() {
+  void modeSet_AgentSynonym_ReturnsStateInAutoMode() {
     // Arrange
     start();
 
@@ -233,7 +233,20 @@ class RpcModelMethodsTest {
     JsonNode state = context.result("mode.set", "{\"mode\":\"AGENT\"}");
 
     // Assert
-    assertThat(state.path("mode").asString()).isEqualTo("agent");
+    assertThat(state.path("mode").asString()).isEqualTo("auto");
+  }
+
+  @Test
+  void modeSet_ChatInProject_IsRefusedWithAdvice() {
+    // Arrange
+    start();
+
+    // Act
+    JsonNode error = context.error("mode.set", "{\"mode\":\"chat\"}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(RpcProtocol.INVALID_PARAMS);
+    assertThat(error.path("message").asString()).contains("plan", "manual");
   }
 
   @Test
@@ -242,11 +255,11 @@ class RpcModelMethodsTest {
     start();
 
     // Act
-    JsonNode error = context.error("mode.set", "{\"mode\":\"plan\"}");
+    JsonNode error = context.error("mode.set", "{\"mode\":\"yolo\"}");
 
     // Assert
     assertThat(error.path("code").asInt()).isEqualTo(RpcProtocol.INVALID_PARAMS);
-    assertThat(error.path("message").asString()).contains("chat, agent");
+    assertThat(error.path("message").asString()).contains("chat, plan, manual, accept-edits, auto");
   }
 
   @Test
@@ -267,7 +280,7 @@ class RpcModelMethodsTest {
     JsonNode tools = context.result("tools.list", null).path("tools");
 
     // Assert
-    assertThat(tools).hasSize(3);
+    assertThat(tools).hasSize(4);
     JsonNode builtin = tools.get(0);
     assertThat(builtin.path("source").asString()).isEqualTo("builtin");
     assertThat(builtin.has("server")).isTrue();

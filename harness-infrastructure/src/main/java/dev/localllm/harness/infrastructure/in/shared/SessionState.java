@@ -75,6 +75,7 @@ public final class SessionState {
     SessionState copy = copyIn(workingDirectory);
     copy.sessionId = sessionId;
     copy.title = title;
+    copy.project = project;
     return copy;
   }
 

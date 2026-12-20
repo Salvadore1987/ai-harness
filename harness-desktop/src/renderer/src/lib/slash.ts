@@ -3,7 +3,7 @@ import type { SkillSummary } from '@shared/protocol';
 /** A slash command of the composer, the GUI counterpart of a REPL command. */
 export interface SlashCommand {
   name: string;
-  /** Argument syntax as in the REPL help, e.g. `[chat|agent]`. */
+  /** Argument syntax as in the REPL help, e.g. `[on|off]`. */
   args: string;
   description: string;
   /** The command cannot run without an argument: picking it only inserts `/name `. */
@@ -31,7 +31,11 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   command('/ps', '[префикс]', 'модели, загруженные в память Ollama'),
   command('/stop', '<имя|PID>', 'выгрузить модель из памяти Ollama', true),
   command('/think', '[on|off]', 'режим размышлений; без аргумента — текущее состояние'),
-  command('/mode', '[chat|agent]', 'chat — без инструментов, agent — модель читает файлы'),
+  command(
+    '/mode',
+    '[plan|manual|accept-edits|auto]',
+    'что модель делает без вопроса; без аргумента — текущий режим',
+  ),
   command('/tools', '[префикс]', 'инструменты агента'),
   command(
     '/init',

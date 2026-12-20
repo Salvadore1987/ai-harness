@@ -23,6 +23,12 @@ public enum SessionMode {
   /** The modes of an agent as the user types them. */
   public static final String AGENT_MODES = "plan|manual|accept-edits|auto";
 
+  /** Why a project does not take {@link #CHAT} with a model that can call tools. */
+  public static final String CHAT_REFUSED = "В проекте режим chat — только для моделей без "
+      + "инструментов. "
+      + "Чтобы модель ничего не меняла, выберите режим plan; manual спрашивает перед каждым "
+      + "изменением";
+
   private static final String AUTO_SYNONYM = "agent";
 
   /**

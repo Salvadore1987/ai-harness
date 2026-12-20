@@ -55,7 +55,7 @@ class RpcMapperTest {
     assertThat(dto.cwd()).isEqualTo(Path.of("/work/project").toString());
     assertThat(dto.provider()).isEqualTo("anthropic");
     assertThat(dto.model()).isEqualTo("claude-opus-5-5");
-    assertThat(dto.mode()).isEqualTo("agent");
+    assertThat(dto.mode()).isEqualTo("auto");
     assertThat(dto.thinkingEnabled()).isTrue();
   }
 

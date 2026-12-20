@@ -1,5 +1,7 @@
 package dev.localllm.harness.infrastructure.in.rpc;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -37,7 +39,7 @@ class RpcSessionMethodsTest {
     assertThat(state.path("cwd").asString()).isEqualTo(project.toString());
     assertThat(state.path("provider").asString()).isEqualTo("ollama");
     assertThat(state.path("model").asString()).isEqualTo("qwen3.5:27b");
-    assertThat(state.path("mode").asString()).isEqualTo("chat");
+    assertThat(state.path("mode").asString()).isEqualTo("manual");
     assertThat(state.path("thinkingSupported").asBoolean()).isTrue();
     assertThat(state.path("toolsSupported").asBoolean()).isTrue();
     assertThat(state.path("memoryEnabled").asBoolean()).isTrue();
@@ -117,7 +119,7 @@ class RpcSessionMethodsTest {
     // Assert
     assertThat(state.path("provider").asString()).isEqualTo("anthropic");
     assertThat(state.path("model").asString()).isEqualTo("claude-opus-5-5");
-    assertThat(state.path("mode").asString()).isEqualTo("agent");
+    assertThat(state.path("mode").asString()).isEqualTo("auto");
   }
 
   @Test
@@ -128,7 +130,7 @@ class RpcSessionMethodsTest {
 
     // Assert
     assertThat(error.path("code").asInt()).isEqualTo(RpcProtocol.INVALID_PARAMS);
-    assertThat(error.path("message").asString()).contains("codellama:7b-instruct", "agent");
+    assertThat(error.path("message").asString()).contains("codellama:7b-instruct", "auto");
     assertThat(context.error("context.usage", null).path("code").asInt()).isEqualTo(300_003);
   }
 
@@ -175,6 +177,37 @@ class RpcSessionMethodsTest {
     assertThat(state.path("model").asString()).isEqualTo("codellama:7b-instruct");
     assertThat(state.path("thinkingEnabled").asBoolean()).isFalse();
     assertThat(state.path("toolsSupported").asBoolean()).isFalse();
+  }
+
+  @Test
+  void resume_AfterAutoMode_StartsAgainInManual() {
+    // Arrange
+    register("stored", "2026-10-29T10:00:00Z", "qwen3.5:27b");
+    context.result("session.start",
+        "{\"cwd\":" + context.json(project) + ",\"mode\":\"auto\"}");
+
+    // Act
+    JsonNode state = context.result("session.resume", "{\"cwd\":" + context.json(project) + "}");
+
+    // Assert
+    assertThat(state.path("mode").asString()).isEqualTo("manual");
+  }
+
+  @Test
+  void start_InFolderOfChats_StaysInChatMode() throws IOException {
+    // Arrange
+    Path chats = Files.createDirectories(
+        context.properties.chatsDirectory().toAbsolutePath().normalize());
+    context.result("session.start", "{\"cwd\":" + context.json(project) + "}");
+
+    // Act
+    JsonNode state = context.result("session.start", "{\"cwd\":" + context.json(chats) + "}");
+    JsonNode switched =
+        context.result("model.switch", "{\"model\":\"qwen3.5:27b\"}");
+
+    // Assert
+    assertThat(state.path("mode").asString()).isEqualTo("chat");
+    assertThat(switched.path("mode").asString()).isEqualTo("chat");
   }
 
   @Test
@@ -349,8 +382,8 @@ class RpcSessionMethodsTest {
     assertThat(compaction.has("tokensBefore")).isTrue();
     assertThat(usage.path("budgetTokens").asInt()).isPositive();
     assertThat(usage.path("sections").findValuesAsString("kind"))
-        .containsExactly("memory", "history");
-    assertThat(usage.path("sections").get(1).path("tokens").asInt()).isZero();
+        .containsExactly("base", "memory", "history");
+    assertThat(usage.path("sections").get(2).path("tokens").asInt()).isZero();
   }
 
   @Test

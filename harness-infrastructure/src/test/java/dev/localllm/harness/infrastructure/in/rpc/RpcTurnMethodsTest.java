@@ -126,8 +126,8 @@ class RpcTurnMethodsTest {
     assertThat(error.path("message").asString()).isNotBlank();
     assertThat(idle).as("turn released before turn.error").isTrue();
     assertThat(context.notifications("turn.complete")).isEmpty();
-    assertThat(context.result("mode.set", "{\"mode\":\"chat\"}").path("mode").asString())
-        .isEqualTo("chat");
+    assertThat(context.result("mode.set", "{\"mode\":\"plan\"}").path("mode").asString())
+        .isEqualTo("plan");
   }
 
   @Test
@@ -255,7 +255,7 @@ class RpcTurnMethodsTest {
   }
 
   @Test
-  void projectInit_ModelWithTools_RunsAgentTurnEvenInChatMode() {
+  void projectInit_ModelWithTools_RunsAgentTurn() {
     // Arrange
     start();
     context.chatModel.respondWith(new ChatChunk.Content("Записал INIT.md"));

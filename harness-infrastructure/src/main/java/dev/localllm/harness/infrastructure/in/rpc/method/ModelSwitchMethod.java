@@ -12,7 +12,7 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * {@code model.switch}: moves the current session to another model of the same provider. A model
- * that cannot think turns thinking off, one without tools turns the agent mode back to chat.
+ * that cannot think turns thinking off, one without tools turns an agent mode back to chat.
  */
 @Component
 public class ModelSwitchMethod implements RpcMethod {

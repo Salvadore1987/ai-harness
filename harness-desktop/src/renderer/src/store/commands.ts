@@ -17,7 +17,7 @@ import {
 
 /** Subcommands of the REPL that need a file dialog or a confirmation: the settings have both. */
 const KB_IN_SETTINGS = ['add', 'export', 'import', 'remove'];
-const MODES: readonly Mode[] = ['chat', 'agent'];
+const MODES: readonly Mode[] = ['chat', 'plan', 'manual', 'accept-edits', 'auto'];
 const numbers = new Intl.NumberFormat('ru-RU');
 
 export interface CommandRunner {
@@ -212,13 +212,15 @@ export function createCommandRunner(
         info(`Режим ${session.mode}`);
         return;
       }
-      const mode = MODES.find((item) => item === argument.toLowerCase());
+      const name = argument.toLowerCase();
+      // `agent` is the former name of `auto`, as in the REPL.
+      const mode = name === 'agent' ? 'auto' : MODES.find((item) => item === name);
       if (mode === undefined) {
-        fail('Ожидается /mode chat или /mode agent');
+        fail('Ожидается /mode plan, manual, accept-edits или auto');
         return;
       }
-      if (mode === 'agent' && isChatSession(ws())) {
-        fail('В чате режим agent недоступен', [
+      if (mode !== 'chat' && isChatSession(ws())) {
+        fail(`В чате режим ${mode} недоступен`, [
           'Инструменты и файлы работают в сессиях проектов: начните сессию в проекте',
         ]);
         return;

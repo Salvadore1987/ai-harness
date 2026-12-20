@@ -129,7 +129,7 @@ public class RpcTurns {
 
   /**
    * Prepares the agent turn that writes the project rules; {@link #startPrepared} runs it.
-   * The turn runs in the agent mode whatever the mode of the session.
+   * The turn runs in the mode of the session, {@code plan} becomes {@code manual}.
    *
    * @return id of the turn
    * @throws dev.localllm.harness.application.exception.TurnInProgressException if a turn runs

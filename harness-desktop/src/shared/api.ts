@@ -89,6 +89,7 @@ export interface HarnessApi {
     addSession: Call<'knowledge.addSession'>;
   };
   mode: { set: Call<'mode.set'> };
+  approval: { respond: Call<'approval.respond'> };
   tools: { list: Call<'tools.list'> };
   context: { usage: Call<'context.usage'> };
   project: { init: Call<'project.init'> };

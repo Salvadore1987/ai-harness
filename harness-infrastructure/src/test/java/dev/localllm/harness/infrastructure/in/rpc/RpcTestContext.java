@@ -18,7 +18,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
-import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
 import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
@@ -27,6 +26,7 @@ import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
@@ -34,6 +34,7 @@ import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeBundlePort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
@@ -45,6 +46,7 @@ import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
+import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AddSessionToKnowledgeService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
@@ -94,6 +96,7 @@ import dev.localllm.harness.application.service.TextChunker;
 import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolCallGuard;
 import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.TurnTools;
@@ -122,6 +125,7 @@ import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcKnowledgeMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcNotificationMapper;
 import dev.localllm.harness.infrastructure.in.rpc.method.AnswerSaveMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.ApprovalRespondMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ContextUsageMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.InitializeMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeAddSessionMethod;
@@ -175,7 +179,7 @@ final class RpcTestContext {
 
   static final String INITIALIZE =
       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"3\",\"client\":\"test\"}}";
+          + "\"params\":{\"protocolVersion\":\"4\",\"client\":\"test\"}}";
   static final String SHUTDOWN = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"shutdown\"}";
   static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.25, 4.0);
   static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-29T16:30:51Z"), ZoneOffset.UTC);
@@ -205,7 +209,8 @@ final class RpcTestContext {
   final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
   private final MemoryCatalog memoryCatalog = memory.catalog();
   final FakeChatModelPort chatModel = new FakeChatModelPort();
-  final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
+  final FakeToolExecutorPort tools =
+      new FakeToolExecutorPort("read_file", "glob", ApprovalPort.PRESENT_PLAN_TOOL)
       .withMcpTool("mcp__fs__list_directory", "fs");
   final McpStartupReporter mcpReporter =
       new McpStartupReporter(TestTerminals.dumb().terminal());
@@ -237,8 +242,12 @@ final class RpcTestContext {
   private final SessionRegistrar registrar = 
       new SessionRegistrar(catalog, sessionSettings, sessionSettings,
           Clock.systemUTC());
+  final RpcApprovalAdapter approvals =
+      new RpcApprovalAdapter(connection, notifier, notificationMapper, mapper);
+  private final ToolCallGuard guard = new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
+      new InMemoryPermissionSettingsPort(), approvals, cancellation);
   private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel,
-      FakeApprovalPort.consentingGuard(tools, cancellation),
+      guard,
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
   private final TurnTools turnTools = new TurnTools(tools, skills.catalog(),
@@ -246,7 +255,7 @@ final class RpcTestContext {
   private final AgentEngineTurn engineTurn = new AgentEngineTurn(
       new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
       conversation, registrar,
-          FakeApprovalPort.consentingGuard(tools, cancellation),
+          guard,
           turnOutput, promptBuilder, cancellation,
       applicationMapper);
   private final AgentLoopService agent =
@@ -302,7 +311,7 @@ final class RpcTestContext {
   private List<RpcMethod> methods() {
     RpcSessionSettings settings =
         new RpcSessionSettings(new SwitchModelService(models, providers, applicationMapper),
-            mapper);
+            mapper, properties);
     StartSessionService start = new StartSessionService(applicationMapper);
     SwitchProviderService switchProvider = new SwitchProviderService(providers, applicationMapper);
     ListProvidersQueryService listProviders =
@@ -315,6 +324,7 @@ final class RpcTestContext {
         new TurnSendMethod(turns(), mapper),
         new ProjectInitMethod(connection, turns(), locateRules, initProject, mapper),
         new TurnCancelMethod(turns(), mapper),
+        new ApprovalRespondMethod(approvals, mapper),
         new SessionStartMethod(start, switchProvider, settings, connection, mapper),
         new SessionResumeMethod(new ResumeSessionService(catalog, providers, sessionSettings,
             sessionSettings, applicationMapper),

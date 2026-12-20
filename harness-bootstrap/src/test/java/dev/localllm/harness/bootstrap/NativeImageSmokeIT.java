@@ -411,7 +411,7 @@ class NativeImageSmokeIT {
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
       stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"3\"}}\n"
+          + "\"params\":{\"protocolVersion\":\"4\"}}\n"
           + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session.start\","
           + "\"params\":{\"cwd\":\"" + cwd.toString().replace("\\", "\\\\") + "\"}}\n")
           .getBytes(StandardCharsets.UTF_8));
@@ -458,7 +458,7 @@ class NativeImageSmokeIT {
     try (BufferedReader stdout = new BufferedReader(
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
-      send(stdin, 1, "initialize", "{\"protocolVersion\":\"3\"}");
+      send(stdin, 1, "initialize", "{\"protocolVersion\":\"4\"}");
       readUntil(stdout, lines, "\"id\":1");
       send(stdin, 2, "provider.presets.list", "{}");
       readUntil(stdout, lines, "\"id\":2");
@@ -503,7 +503,7 @@ class NativeImageSmokeIT {
     List<String> lines = new ArrayList<>();
     String bundle = "\"path\":\"" + home.resolve("docs.zip") + "\"";
     List<List<String>> calls = List.of(
-        List.of("initialize", "{\"protocolVersion\":\"3\"}"),
+        List.of("initialize", "{\"protocolVersion\":\"4\"}"),
         List.of("knowledge.create", "{\"name\":\"docs\",\"sources\":[\"" + ports + "\"]}"),
         List.of("knowledge.index", "{\"collection\":\"docs\"}"),
         List.of("knowledge.search", "{\"query\":\"порт\"}"),

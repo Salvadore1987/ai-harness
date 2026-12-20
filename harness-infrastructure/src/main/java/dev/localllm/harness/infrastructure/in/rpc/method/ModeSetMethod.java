@@ -11,7 +11,7 @@ import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 
 /**
- * {@code mode.set}: chat or agent for the next turns; the agent mode needs a model with tools.
+ * {@code mode.set}: mode of the next turns; an agent mode needs a model with tools.
  */
 @Component
 public class ModeSetMethod implements RpcMethod {

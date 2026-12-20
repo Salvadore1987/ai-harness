@@ -180,7 +180,7 @@ public class HarnessCommand implements Callable<Integer> {
     if (requested == SessionMode.CHAT && modelReady
         && session.defaultMode() != SessionMode.CHAT) {
       throw new CommandLine.ParameterException(spec.commandLine(),
-          AgentSlashCommands.CHAT_REFUSED);
+          SessionMode.CHAT_REFUSED);
     }
     session.setMode(requested);
   }

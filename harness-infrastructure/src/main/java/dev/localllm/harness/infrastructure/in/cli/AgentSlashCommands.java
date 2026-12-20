@@ -20,11 +20,6 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 public class AgentSlashCommands {
 
   /** Why a project has no chat mode while the model can call tools. */
-  static final String CHAT_REFUSED = "В проекте режим chat — только для моделей без "
-      + "инструментов. "
-      + "Чтобы модель ничего не меняла, выберите режим plan; manual спрашивает перед каждым "
-      + "изменением";
-
   private static final int DESCRIPTION_LENGTH = 90;
 
   private final ListToolsQuery listToolsQuery;
@@ -63,7 +58,7 @@ public class AgentSlashCommands {
       return;
     }
     if (requested == SessionMode.CHAT && session.defaultMode() != SessionMode.CHAT) {
-      println(CHAT_REFUSED);
+      println(SessionMode.CHAT_REFUSED);
       return;
     }
     if (requested != SessionMode.CHAT && !session.isToolsSupported()) {

@@ -48,7 +48,7 @@ export function RightPanel() {
         <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
           <ContextSection />
           <p role="note" className="px-1 text-[13px] leading-relaxed text-muted">
-            В чате модель только отвечает. Файлы, инструменты и режим agent — в сессиях проектов:
+            В чате модель только отвечает. Файлы, инструменты и режимы агента — в сессиях проектов:
             добавьте папку в разделе «Проекты».
           </p>
         </div>

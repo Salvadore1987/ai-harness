@@ -1,6 +1,12 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
-import { RpcErrorCode, type Compaction, type ProjectInitResult } from '@shared/protocol';
+import {
+  RpcErrorCode,
+  type ApprovalAnswer,
+  type ApprovalRequest,
+  type Compaction,
+  type ProjectInitResult,
+} from '@shared/protocol';
 import {
   answerText,
   appendText,
@@ -34,6 +40,8 @@ export interface ChatState {
   activeKey: string | null;
   /** Id of the turn in progress, once the harness has named it. */
   activeTurnId: string | null;
+  /** Question of the harness about a tool call of the turn in progress. */
+  approval: ApprovalRequest | null;
   notice: ChatNotice | null;
 
   /**
@@ -47,6 +55,8 @@ export interface ChatState {
    */
   initProject(): Promise<void>;
   cancel(): Promise<void>;
+  /** Answers the open question; the comment tells the model why the call was rejected. */
+  answerApproval(answer: ApprovalAnswer, comment?: string): Promise<void>;
   /** Sends the request of an assistant entry again. */
   retry(key: string): Promise<void>;
   /**
@@ -93,6 +103,7 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     loading: false,
     activeKey: null,
     activeTurnId: null,
+    approval: null,
     notice: null,
 
     async send(text, skill) {
@@ -135,6 +146,32 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
         await api.turn.cancel({ turnId: activeTurnId });
       } catch (error) {
         set({ notice: { tone: 'error', text: describe(error) } });
+      }
+    },
+
+    async answerApproval(answer, comment = '') {
+      const { approval } = get();
+      if (approval === null) {
+        return;
+      }
+      const { approvalId, turnId } = approval;
+      set({ approval: null });
+      try {
+        const { accepted } = await api.approval.respond({
+          approvalId,
+          answer,
+          comment: comment.trim(),
+        });
+        if (!accepted) {
+          set({ notice: { tone: 'error', text: 'Вопрос уже закрыт, ответ не принят' } });
+        }
+      } catch (error) {
+        // The call still waits: ask again unless the turn has ended or asked something else.
+        const waiting = get().activeTurnId === turnId && get().approval === null;
+        set({
+          ...(waiting ? { approval } : {}),
+          notice: { tone: 'error', text: describe(error) },
+        });
       }
     },
 
@@ -370,7 +407,7 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
       finishedAt: new Date().toISOString(),
     }));
     if (updated) {
-      set({ activeKey: null, activeTurnId: null });
+      set({ activeKey: null, activeTurnId: null, approval: null });
       cancelRequested = false;
       // The first turn stores a new session: the sidebar should list it.
       void workspace.getState().refreshSessions();
@@ -401,6 +438,7 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
       ),
       activeKey: null,
       activeTurnId: null,
+      approval: null,
     });
     cancelRequested = false;
   }
@@ -469,6 +507,17 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     }),
     api.on('turn.error', ({ turnId, message }) => {
       finishTurn(turnId, { phase: 'failed', error: message });
+    }),
+    api.on('approval.requested', (approval) => {
+      if (updateTurn(approval.turnId, (entry) => entry)) {
+        set({ approval });
+      }
+    }),
+    api.on('session.modeChanged', ({ mode }) => {
+      const { session } = workspace.getState();
+      if (session !== null) {
+        workspace.setState({ session: { ...session, mode } });
+      }
     }),
     api.on('memory.changed', ({ entry, action }) => {
       const { activeKey } = get();

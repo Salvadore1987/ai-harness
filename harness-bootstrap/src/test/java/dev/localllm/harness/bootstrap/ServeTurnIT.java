@@ -109,7 +109,7 @@ class ServeTurnIT {
         String.format(CHUNK, "\"content\":\"\",\"thinking\":\"думаю\"", "\"done\":false")
             + String.format(CHUNK, "\"content\":\"готово\"", "\"done\":false")
             + String.format(CHUNK, "\"content\":\"\"", DONE))));
-    request("initialize", "{\"protocolVersion\":\"3\",\"client\":\"it\"}");
+    request("initialize", "{\"protocolVersion\":\"4\",\"client\":\"it\"}");
     request("session.start", "{\"cwd\":" + JSON.writeValueAsString(project.toString()) + "}");
 
     // Act: a chat turn
@@ -152,6 +152,40 @@ class ServeTurnIT {
   }
 
   @Test
+  void serve_WriteInManualMode_AsksTheClientAndWritesAfterConsent() throws Exception {
+    // Arrange
+    ollama.stubFor(post("/api/chat").atPriority(10).willReturn(stream(
+        String.format(CHUNK, "\"content\":\"готово\"", "\"done\":false")
+            + String.format(CHUNK, "\"content\":\"\"", DONE))));
+    ollama.stubFor(post("/api/chat").inScenario("write")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("called")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"write_file\",\"arguments\":"
+            + "{\"path\":\"note.txt\",\"content\":\"привет\"}}}]",
+            "\"done\":false") + String.format(CHUNK, "\"content\":\"\"", DONE))));
+    request("initialize", "{\"protocolVersion\":\"4\",\"client\":\"it\"}");
+    JsonNode state = request(
+        "session.start", "{\"cwd\":" + JSON.writeValueAsString(project.toString()) + "}");
+    request("turn.send", "{\"text\":\"создай заметку\"}");
+
+    // Act
+    JsonNode question = awaitNotification("approval.requested");
+    boolean writtenBeforeConsent = Files.exists(project.resolve("note.txt"));
+    JsonNode answer = request("approval.respond", "{\"approvalId\":"
+        + JSON.writeValueAsString(question.path("approvalId").asString())
+        + ",\"answer\":\"allow\"}");
+    awaitNotification("turn.complete");
+
+    // Assert
+    assertThat(state.path("mode").asString()).isEqualTo("manual");
+    assertThat(question.path("name").asString()).isEqualTo("write_file");
+    assertThat(question.path("diff").asString()).contains("+привет");
+    assertThat(writtenBeforeConsent).isFalse();
+    assertThat(answer.path("accepted").asBoolean()).isTrue();
+    assertThat(project.resolve("note.txt")).hasContent("привет");
+  }
+
+  @Test
   void serve_KnowledgeBase_CreatesIndexesSearchesExportsAndImports() throws Exception {
     // Arrange
     ollama.stubFor(post("/api/embed").willReturn(okJson(
@@ -159,7 +193,7 @@ class ServeTurnIT {
     Files.writeString(project.resolve("ports.md"), "Порт 7431\n", StandardCharsets.UTF_8);
     String file = JSON.writeValueAsString(project.resolve("ports.md").toString());
     String bundle = JSON.writeValueAsString(home.resolve("docs.zip").toString());
-    request("initialize", "{\"protocolVersion\":\"3\",\"client\":\"it\"}");
+    request("initialize", "{\"protocolVersion\":\"4\",\"client\":\"it\"}");
 
     // Act
     JsonNode created = request("knowledge.create",
