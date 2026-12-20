@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -310,6 +311,46 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void kbCommands_IndexSearchExportAndImport_MoveACollectionToANewName() throws IOException {
+    // Arrange: one chunk, so that every request embeds one text
+    stubEmbeddings();
+    Path ports = Files.writeString(cwd.resolve("ports.md"), "Порт 7431\n",
+        StandardCharsets.UTF_8);
+    Path bundle = home.resolve("docs.zip");
+    ollama.stubFor(post("/api/chat").inScenario("knowledge")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("searched")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"knowledge_search\",\"arguments\":"
+            + "{\"query\":\"порт\"}}}]", "\"done\":false")
+            + String.format(CHUNK, "\"content\":\"\"", DONE))));
+
+    // Act
+    Result added = run(List.of("kb", "add", "docs", ports.toString()), "");
+    Result indexed = run(List.of("kb", "index", "docs"), "");
+    Result found = run(List.of("kb", "search", "порт"), "");
+    Result turn = run(List.of("-p", "какой порт?"), "");
+    Result exported = run(List.of("kb", "export", "docs", bundle.toString()), "");
+    Result imported = run(List.of("kb", "import", bundle.toString()), "");
+    Result listed = run(List.of("kb"), "");
+
+    // Assert
+    assertThat(added.exitCode()).as(added.stderr()).isZero();
+    assertThat(indexed.exitCode()).as(indexed.stderr()).isZero();
+    assertThat(indexed.stdout()).contains("обработано документов — 1, фрагментов — 1");
+    assertThat(found.stdout()).contains("[docs]", "ports.md:1-1", "Порт 7431");
+    assertThat(turn.stdout()).contains("готово");
+    ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
+        .withRequestBody(matchingJsonPath("$.messages[3].role", equalTo("tool")))
+        .withRequestBody(matchingJsonPath("$.messages[3].content", containing("Порт 7431"))));
+    assertThat(exported.exitCode()).as(exported.stderr()).isZero();
+    assertThat(bundle).isNotEmptyFile();
+    assertThat(imported.stdout())
+        .contains("Загружена коллекция docs-2: документов — 1, фрагментов — 1")
+        .doesNotContain("заново");
+    assertThat(listed.stdout()).contains("docs-2", "qwen3-embedding:0.6b");
+  }
+
+  @Test
   void printMode_AgentTurnInTextJsonMode_ReadsTheToolBlock() {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("text-json")
@@ -443,6 +484,59 @@ class NativeImageSmokeIT {
         .doesNotContain("sk-native", "\"error\"");
     assertThat(Files.readString(err, StandardCharsets.UTF_8))
         .doesNotContain("MissingReflectionRegistrationError", "Exception");
+  }
+
+  @Test
+  void serve_KnowledgeMethods_CreateIndexSearchExportAndImport() throws Exception {
+    // Arrange
+    stubEmbeddings();
+    Path ports = Files.writeString(cwd.resolve("ports.md"), "Порт 7431\n",
+        StandardCharsets.UTF_8);
+    ProcessBuilder builder = new ProcessBuilder(BINARY.toString(), "serve", "--stdio");
+    builder.environment().put("HARNESS_HOME", home.toString());
+    builder.environment().put("HARNESS_OLLAMA_BASE_URL", ollama.baseUrl());
+    Path err = home.resolve("serve-knowledge-stderr.txt");
+    builder.redirectError(err.toFile());
+    Process process = builder.start();
+    // A request that dies on missing metadata gets no response: do not wait for it forever.
+    CompletableFuture.delayedExecutor(60, TimeUnit.SECONDS).execute(process::destroyForcibly);
+    List<String> lines = new ArrayList<>();
+    String bundle = "\"path\":\"" + home.resolve("docs.zip") + "\"";
+    List<List<String>> calls = List.of(
+        List.of("initialize", "{\"protocolVersion\":\"3\"}"),
+        List.of("knowledge.create", "{\"name\":\"docs\",\"sources\":[\"" + ports + "\"]}"),
+        List.of("knowledge.index", "{\"collection\":\"docs\"}"),
+        List.of("knowledge.search", "{\"query\":\"порт\"}"),
+        List.of("knowledge.export", "{\"collection\":\"docs\"," + bundle + "}"),
+        List.of("knowledge.import", "{" + bundle + "}"),
+        List.of("knowledge.list", "{}"),
+        List.of("shutdown", "{}"));
+
+    // Act
+    try (BufferedReader stdout = new BufferedReader(
+        new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+      OutputStream stdin = process.getOutputStream();
+      for (int id = 1; id <= calls.size(); id++) {
+        send(stdin, id, calls.get(id - 1).get(0), calls.get(id - 1).get(1));
+        readUntil(stdout, lines, "\"id\":" + id + ",");
+      }
+      stdin.close();
+    }
+    boolean exited = process.waitFor(60, TimeUnit.SECONDS);
+
+    // Assert
+    assertThat(exited).isTrue();
+    assertThat(String.join("\n", lines))
+        .contains("\"method\":\"knowledge.progress\"", "\"method\":\"knowledge.changed\"",
+            "Порт 7431", "\"reembedded\":false", "\"name\":\"docs-2\"")
+        .doesNotContain("\"error\"");
+    assertThat(Files.readString(err, StandardCharsets.UTF_8))
+        .doesNotContain("MissingReflectionRegistrationError", "Exception");
+  }
+
+  private static void stubEmbeddings() {
+    ollama.stubFor(post("/api/embed").willReturn(okJson(
+        "{\"model\":\"qwen3-embedding:0.6b\",\"embeddings\":[[1,0,0,0]]}")));
   }
 
   private static void send(OutputStream stdin, int id, String method, String params)

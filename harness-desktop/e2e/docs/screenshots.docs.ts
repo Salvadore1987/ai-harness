@@ -65,6 +65,7 @@ async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
     [await realpath(calc), '~/projects/calc'],
     [await realpath(join(base, 'home')), '~/.harness'],
     [await realpath(join(base, 'bin')), '~/.local/bin'],
+    [await realpath(join(base, 'handbook')), '~/Documents/handbook'],
     [homedir(), '~'],
     // The demo model's random port reads as the usual address of LM Studio.
     [`http://127.0.0.1:${String(port)}`, 'http://localhost:1234'],
@@ -101,7 +102,7 @@ test('manual screenshots', async () => {
   await mkdir(SHOTS, { recursive: true });
   const base = join(WORK, 'desk-fx');
   execFileSync(join(SOURCES, 'setup-fixture.sh'), [base]);
-  const { page, port, close } = await start(base);
+  const { app, page, port, close } = await start(base);
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
@@ -210,6 +211,34 @@ test('manual screenshots', async () => {
   await shot(page, '22-claude-code-form');
   await claudeForm.getByRole('button', { name: 'К списку' }).click();
   await page.keyboard.press('Escape');
+
+  // Knowledge base: a folder outside the project, a question about it, the found file
+  const handbook = await realpath(join(base, 'handbook'));
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [folder] });
+  }, handbook);
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  await settings.getByRole('tab', { name: 'База знаний' }).click();
+  const group = settings.getByRole('region', { name: 'База знаний: Общие' });
+  await group.getByRole('textbox', { name: 'Новая коллекция: Общие' }).fill('handbook');
+  await group.getByRole('button', { name: 'Создать коллекцию: Общие' }).click();
+  const collection = group.getByRole('listitem', { name: 'handbook', exact: true });
+  await collection.getByRole('button', { name: 'Папка…' }).click();
+  await expect(collection).toContainText('документов: 2');
+  await page.waitForTimeout(300);
+  await shot(page, '23-settings-knowledge');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
+  await send(page, 'Как у нас выпускают релиз?', /По вашему справочнику/);
+  await page
+    .getByRole('list', { name: 'Источники' })
+    .getByRole('button', { name: /release\.md/ })
+    .first()
+    .click();
+  await expect(panel.getByText(/дежурный по четвергам/)).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, '24-knowledge-answer');
+  await panel.getByRole('button', { name: 'Назад к списку' }).click();
 
   // Export
   await page.getByRole('button', { name: 'Экспорт сессии' }).click();

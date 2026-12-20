@@ -135,7 +135,7 @@ Spring AOT. Почему native и какие замеры легли в осн�
   читаются при запуске как обычно.
 
 Проверка образа — `NativeImageSmokeIT`: бинарник прогоняется против WireMock-Ollama и stdio
-MCP-сервера (`--version`, slash-команды, чат через `-p`, агентный ход, `/compact` и
+MCP-сервера (`--version`, slash-команды, чат через `-p`, агентный ход, база знаний, `/compact` и
 `--resume`, недоступная Ollama):
 
 ```bash

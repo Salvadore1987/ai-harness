@@ -212,13 +212,23 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
     или файла сразу запускает индексацию. Размер на диске — `VectorIndexPort.sizeBytes` и
     `sizeBytes` в `KnowledgeCollection`. `MemorySwitch.tsx` стал `SessionSwitch.tsx` с двумя
     switch. `prefs.knowledgeEnabled` по умолчанию включён. Команды `/kb` в desktop нет.
-12. **Native image и приёмка.** `NativeHintsConfig`: `KnowledgeTools`, DTO манифеста и строк;
+12. ✅ **Native image и приёмка.** `NativeHintsConfig`: `KnowledgeTools`, DTO манифеста и строк;
     смоук-тест индексации, поиска, выгрузки и загрузки в native. Документация: `usage.md`,
     `run.md`, `desktop.md`, README, PDF-руководства (`docs/manuals`), строка этапа в
     `implementation-plan.md`. Definition of Done: `clean check`, live, native smoke, ручной
     сценарий: проиндексировать `docs/` этого репозитория, задать вопрос в чате и в проекте,
     сохранить разговор в базу знаний и найти его из нового чата, выгрузить коллекцию и загрузить
     её в Qdrant скриптом из `docs/knowledge-export.md`.
+    *Итог:* в hints не было DTO файлов индекса (`KnowledgeManifest`, `JsonlChunkLine`,
+    `JsonlFileLine`): без них база знаний в бинарнике не работала, а `serve` не отвечал на запрос.
+    Два сценария в `NativeImageSmokeIT`: `harness kb` с ходом через `knowledge_search` и методы
+    `knowledge.*`; тест `serve` обрывается через 60 с, если ответа нет. Ручной сценарий на
+    бинарнике и живом Ollama: `docs/` — 42 файла, 622 фрагмента за 26 с; поиск из чата и из
+    `agent`; разговор, сохранённый через `knowledge.addSession`, найден из нового чата; архив
+    загружен в Qdrant и, впервые, в pgvector. Две детали из `docs/` (значение recall@5, код выхода
+    `kb index` после Ctrl+C) поиск не нашёл, и модель так и ответила: recall@5 модели эмбеддингов
+    — 0,57 (ADR-012). В руководствах — раздел о базе знаний в обоих PDF, демо-модель
+    считает эмбеддинги по общим словам. В `implementation-plan.md` — этап M10.
 13. **По желанию: семантическая выборка памяти.** Записи `memory.jsonl` эмбеддятся при
     сохранении; когда память не помещается в `harness.memory.max-chars`, в промпт попадают
     записи, близкие к вопросу, а затем самые новые (ADR-008, п. 4, дополняется). Тесты выборки

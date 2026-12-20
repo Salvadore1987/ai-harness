@@ -117,8 +117,11 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.TurnSendResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnTextParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolCallParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolResultParams;
+import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlChunkLine;
+import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlFileLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.KnowledgeBundleLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.KnowledgeBundleManifest;
+import dev.localllm.harness.infrastructure.out.knowledge.dto.KnowledgeManifest;
 import dev.localllm.harness.infrastructure.out.mcp.dto.McpServersFile;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlMemoryLine;
@@ -175,6 +178,7 @@ public class NativeHintsConfig {
     private static final Class<?>[] JSON_TYPES = {
         JsonlLine.class, JsonlToolCall.class, JsonlProviderState.class, McpServersFile.class,
         KnowledgeBundleManifest.class, KnowledgeBundleLine.class,
+        KnowledgeManifest.class, JsonlChunkLine.class, JsonlFileLine.class,
         JsonlMemoryLine.class, ProvidersFile.class, StoredProvider.class,
         StoredProviderModel.class, VaultFile.class, VaultEntry.class,
         KnowledgeSourceDto.class, KnowledgeCollectionDto.class, KnowledgeListParams.class,

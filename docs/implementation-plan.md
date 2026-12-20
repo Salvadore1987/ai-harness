@@ -35,6 +35,7 @@ Functional Requirements спецификации. Выполненные зад�
 | M7 | Провайдеры LLM с выбором в runtime: Ollama + Anthropic ([план](provider-plan.md)) | M1–M6 | — |
 | M8 | Настраиваемые API-провайдеры (Claude, GPT, Gemini, Grok, Kimi и др.), ключи в хранилище приложения ([план](custom-providers-plan.md)) | M7 | ✅ |
 | M9 | Claude Code CLI как движок агента с инструментами harness ([план](claude-code-plan.md)) | M8 | ✅ |
+| M10 | База знаний (RAG): коллекции, поиск по смыслу, выгрузка в другие системы ([план](rag-plan.md)) | M6 | ✅ |
 
 M4 и M5 независимы друг от друга и могут идти параллельно после M3.
 
