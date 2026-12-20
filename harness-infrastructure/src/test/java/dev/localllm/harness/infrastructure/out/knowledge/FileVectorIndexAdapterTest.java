@@ -65,6 +65,22 @@ class FileVectorIndexAdapterTest {
   }
 
   @Test
+  void sizeBytes_IndexedCollection_SumsItsFiles() throws IOException {
+    // Arrange
+    FileVectorIndexAdapter index = adapter();
+    long empty = index.sizeBytes(collection);
+    putDocument(index, "a.md", 2, 0);
+
+    // Act
+    long size = index.sizeBytes(collection);
+
+    // Assert
+    assertThat(empty).isZero();
+    assertThat(size).isEqualTo(Files.size(file("vectors.f32")) + Files.size(file("chunks.jsonl"))
+        + Files.size(file("files.jsonl")));
+  }
+
+  @Test
   void put_MostRowsDead_CompactsKeepingTheOrderOfLiveRows() throws IOException {
     // Arrange
     FileVectorIndexAdapter index = adapter();

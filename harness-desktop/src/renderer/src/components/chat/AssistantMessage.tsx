@@ -1,10 +1,12 @@
 import { AlertCircle, Download, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { answerText, type AssistantEntry } from '../../lib/chat';
+import { KNOWLEDGE_TOOL } from '../../lib/knowledge';
 import { relativeTime } from '../../lib/time';
 import { formatDuration, SKILL_TOOL } from '../../lib/tools';
 import { chat, useWorkspace } from '../../store';
 import { CopyButton } from './CopyButton';
+import { KnowledgeSources } from './KnowledgeSources';
 import { Markdown } from './Markdown';
 import { MemoryNotice } from './MemoryNotice';
 import { SkillNotice } from './SkillNotice';
@@ -55,7 +57,14 @@ export function AssistantMessage({ entry, turnRunning, canSave }: AssistantMessa
           return <SkillNotice key={block.callId === '' ? index : block.callId} block={block} />;
         }
         if (block.type === 'tool') {
-          return <ToolCard key={block.callId === '' ? index : block.callId} block={block} />;
+          return (
+            <Fragment key={block.callId === '' ? index : block.callId}>
+              <ToolCard block={block} />
+              {block.name === KNOWLEDGE_TOOL && block.result?.ok === true && (
+                <KnowledgeSources output={block.result.output} />
+              )}
+            </Fragment>
+          );
         }
         // Blocks only grow at the end, so the position is a stable key.
         return <Markdown key={index} text={block.text} live={live && last} />;

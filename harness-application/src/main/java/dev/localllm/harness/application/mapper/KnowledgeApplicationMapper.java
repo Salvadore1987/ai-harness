@@ -31,13 +31,14 @@ public interface KnowledgeApplicationMapper {
    *
    * @param collection the collection
    * @param documents indexed documents
+   * @param sizeBytes bytes its index takes on disk
    * @param indexing whether it is being indexed now
    * @return the result
    */
   @Mapping(target = "embeddingModel", source = "collection.embedding.model")
   @Mapping(target = "dimensions", source = "collection.embedding.dimensions")
   KnowledgeCollectionResult toCollectionResult(KnowledgeCollection collection, int documents,
-      boolean indexing);
+      long sizeBytes, boolean indexing);
 
   /**
    * Describes a source.

@@ -71,6 +71,6 @@ public class UpdateCollectionService implements UpdateCollectionUseCase {
     catalogPort.save(updated);
     indexer.forget(updated, removed);
     return mapper.toCollectionResult(updated, vectorIndexPort.documents(updated.id()).size(),
-        indexer.isIndexing(updated.id()));
+        vectorIndexPort.sizeBytes(updated.id()), indexer.isIndexing(updated.id()));
   }
 }

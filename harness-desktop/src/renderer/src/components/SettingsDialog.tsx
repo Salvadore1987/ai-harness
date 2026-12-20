@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import type { BinaryInfo, BinarySource } from '@shared/api';
 import { useWorkspace, workspace } from '../store';
 import type { SettingsTab } from '../store/workspace';
+import { KnowledgeSettings } from './settings/KnowledgeSettings';
 import { MemorySettings } from './settings/MemorySettings';
 import { ProvidersSettings } from './settings/ProvidersSettings';
 import { SelectBox } from './SelectBox';
@@ -19,6 +20,7 @@ const TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'Общие' },
   { id: 'providers', label: 'Провайдеры' },
   { id: 'memory', label: 'Память' },
+  { id: 'knowledge', label: 'База знаний' },
   { id: 'skills', label: 'Skills' },
 ];
 
@@ -26,7 +28,7 @@ const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
 
 /**
  * Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme), «Провайдеры»,
- * «Память» and «Skills».
+ * «Память», «База знаний» and «Skills».
  */
 export function SettingsDialog() {
   const open = useWorkspace((state) => state.settingsOpen);
@@ -149,6 +151,8 @@ function SettingsForm() {
           <ProvidersSettings />
         ) : tab === 'memory' ? (
           <MemorySettings />
+        ) : tab === 'knowledge' ? (
+          <KnowledgeSettings />
         ) : tab === 'skills' ? (
           <SkillsSettings />
         ) : (

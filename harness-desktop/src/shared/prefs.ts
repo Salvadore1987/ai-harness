@@ -53,6 +53,8 @@ export interface Prefs {
    * {memory}`). The open session has its own switch (`memory.toggle`).
    */
   memoryEnabled: boolean;
+  /** The same for the knowledge base (`session.start {knowledge}`, `knowledge.toggle`). */
+  knowledgeEnabled: boolean;
 }
 
 export const LEFT_WIDTH = { min: 200, max: 420, initial: 264 } as const;
@@ -73,6 +75,7 @@ export function defaultPrefs(): Prefs {
     },
     settings: defaultSettings(),
     memoryEnabled: true,
+    knowledgeEnabled: true,
   };
 }
 
@@ -167,9 +170,12 @@ export function normalizePrefs(raw: unknown): Prefs {
     }
   }
   prefs.settings = normalizeSettings(raw['settings']);
-  // Settings written before the switch existed keep the memory on.
+  // Settings written before a switch existed keep it on.
   if (typeof raw['memoryEnabled'] === 'boolean') {
     prefs.memoryEnabled = raw['memoryEnabled'];
+  }
+  if (typeof raw['knowledgeEnabled'] === 'boolean') {
+    prefs.knowledgeEnabled = raw['knowledgeEnabled'];
   }
   return prefs;
 }

@@ -98,6 +98,9 @@ export interface WorkspaceState {
   setMemory(enabled: boolean): Promise<void>;
   /** Global switch of the settings: whether new sessions see the memory. */
   setMemoryDefault(enabled: boolean): Promise<void>;
+  /** The same two switches for the knowledge base (`knowledge.toggle`). */
+  setKnowledge(enabled: boolean): Promise<void>;
+  setKnowledgeDefault(enabled: boolean): Promise<void>;
 
   togglePin(sessionId: string, cwd: string): void;
   renameSession(sessionId: string, title: string): void;
@@ -120,7 +123,7 @@ export interface WorkspaceState {
 
 export type WorkspaceStore = StoreApi<WorkspaceState>;
 
-export type SettingsTab = 'general' | 'providers' | 'memory' | 'skills';
+export type SettingsTab = 'general' | 'providers' | 'memory' | 'knowledge' | 'skills';
 
 type ContextState = Pick<WorkspaceState, 'prefs' | 'chatsDirectory'>;
 
@@ -260,8 +263,9 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
     async function startSession(cwd: string): Promise<SessionState> {
       const provider = startupPending ? startupProvider() : undefined;
       startupPending = false;
-      const memory = get().prefs.memoryEnabled;
-      const params = provider === undefined ? { cwd, memory } : { cwd, provider, memory };
+      const { memoryEnabled: memory, knowledgeEnabled: knowledge } = get().prefs;
+      const switches = { cwd, memory, knowledge };
+      const params = provider === undefined ? switches : { ...switches, provider };
       // Another provider brings another model: what was known about tools no longer holds.
       const noTools = provider === undefined && toolsSupported === false;
       if (cwd === get().chatsDirectory || noTools) {
@@ -555,6 +559,21 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
 
       setMemoryDefault(enabled) {
         return changePrefs((prefs) => ({ ...prefs, memoryEnabled: enabled }), true);
+      },
+
+      async setKnowledge(enabled) {
+        await changeSession(async () => {
+          const result = await api.knowledge.toggle({ enabled });
+          const session = get().session;
+          if (session === null) {
+            throw new Error('Нет активной сессии');
+          }
+          return { ...session, knowledgeEnabled: result.enabled };
+        });
+      },
+
+      setKnowledgeDefault(enabled) {
+        return changePrefs((prefs) => ({ ...prefs, knowledgeEnabled: enabled }), true);
       },
 
       togglePin(sessionId, cwd) {

@@ -57,6 +57,8 @@ export interface KnowledgeCollection {
   /** Searches use it. */
   enabled: boolean;
   documents: number;
+  /** Size of the index on disk. */
+  sizeBytes: number;
   indexing: boolean;
 }
 

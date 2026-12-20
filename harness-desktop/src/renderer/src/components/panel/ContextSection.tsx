@@ -1,8 +1,8 @@
 import { Loader2, Shrink } from 'lucide-react';
 import { useState } from 'react';
 import { commands, useChat, useWorkspace } from '../../store';
-import { MemorySwitch } from '../MemorySwitch';
 import { SectionTitle } from '../RightPanel';
+import { KnowledgeSwitch, MemorySwitch } from '../SessionSwitch';
 import { RulesList } from './RulesList';
 import { SectionsBreakdown } from './SectionsBreakdown';
 
@@ -10,7 +10,7 @@ const numbers = new Intl.NumberFormat('ru-RU');
 
 /**
  * «Контекст»: tokens in use against the budget and how they split, a manual compaction, the
- * rules files and the memory switch.
+ * rules files, the memory and knowledge base switches.
  */
 export function ContextSection() {
   const usage = useWorkspace((state) => state.contextUsage);
@@ -72,6 +72,13 @@ export function ContextSection() {
         <MemorySwitch />
         <span className="text-[12px] text-muted">
           Факты из памяти в промпте, инструменты memory_save и memory_forget. Записи — в настройках.
+        </span>
+      </div>
+      <div className="mx-1 flex flex-col gap-1 pt-1">
+        <KnowledgeSwitch />
+        <span className="text-[12px] text-muted">
+          Поиск по проиндексированным документам, инструмент knowledge_search. Коллекции — в
+          настройках.
         </span>
       </div>
     </section>

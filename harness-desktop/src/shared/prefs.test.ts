@@ -11,16 +11,17 @@ import {
 } from './prefs';
 
 describe('normalizePrefs', () => {
-  it('keeps the memory switch and turns it on for settings written before it existed', () => {
+  it('keeps the memory and knowledge switches and turns them on for settings written before they existed', () => {
     // Act
-    const off = normalizePrefs({ memoryEnabled: false });
+    const off = normalizePrefs({ memoryEnabled: false, knowledgeEnabled: false });
     const old = normalizePrefs({ version: 1, projects: [] });
-    const broken = normalizePrefs({ memoryEnabled: 'no' });
+    const broken = normalizePrefs({ memoryEnabled: 'no', knowledgeEnabled: 1 });
 
     // Assert
     expect(off.memoryEnabled).toBe(false);
     expect(old.memoryEnabled).toBe(true);
     expect(broken.memoryEnabled).toBe(true);
+    expect([off, old, broken].map((prefs) => prefs.knowledgeEnabled)).toEqual([false, true, true]);
   });
 
   it('returns defaults for anything that is not an object', () => {

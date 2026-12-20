@@ -66,6 +66,6 @@ public class CreateCollectionService implements CreateCollectionUseCase {
     KnowledgeCollection collection = new KnowledgeCollection(KnowledgeCollectionId.newId(), name,
         command.scope(), project, sources, embeddingPort.profile(), ChunkingPolicy.DEFAULT, true);
     catalogPort.save(collection);
-    return mapper.toCollectionResult(collection, 0, false);
+    return mapper.toCollectionResult(collection, 0, 0, false);
   }
 }

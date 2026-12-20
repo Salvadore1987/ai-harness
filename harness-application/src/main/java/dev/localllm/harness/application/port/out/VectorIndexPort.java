@@ -22,6 +22,14 @@ public interface VectorIndexPort {
   Map<String, String> documents(KnowledgeCollectionId collection);
 
   /**
+   * Tells how much the index of a collection takes on disk.
+   *
+   * @param collection the collection
+   * @return bytes; 0 for an unknown collection
+   */
+  long sizeBytes(KnowledgeCollectionId collection);
+
+  /**
    * Replaces the chunks of a document.
    *
    * @param collection the collection

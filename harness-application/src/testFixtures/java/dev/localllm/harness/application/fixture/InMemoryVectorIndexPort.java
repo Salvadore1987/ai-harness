@@ -30,6 +30,12 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
     return Map.copyOf(documents.getOrDefault(collection, Map.of()));
   }
 
+  /** The length of the texts stands in for the size on disk. */
+  @Override
+  public long sizeBytes(KnowledgeCollectionId collection) {
+    return chunks(collection, 0).stream().mapToLong(item -> item.chunk().text().length()).sum();
+  }
+
   @Override
   public void put(KnowledgeCollectionId collection, String path, String sha256,
       List<KnowledgeChunk> documentChunks, List<float[]> vectors) {

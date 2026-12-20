@@ -13,6 +13,7 @@ const KINDS: Readonly<Record<string, ToolKind>> = {
   run_command: 'command',
   http_fetch: 'fetch',
   save_answer: 'save',
+  knowledge_search: 'search',
 };
 
 export function toolKind(name: string): ToolKind {

@@ -110,6 +110,22 @@ public class FileVectorIndexAdapter implements VectorIndexPort {
   }
 
   @Override
+  public long sizeBytes(KnowledgeCollectionId collection) {
+    Path folder = folder(collection);
+    return locked(folder, () -> {
+      long size = 0;
+      try (Stream<Path> files = Files.list(folder)) {
+        for (Path file : files.toList()) {
+          size += Files.size(file);
+        }
+      } catch (IOException e) {
+        throw new UncheckedIOException("Cannot read " + folder + ": " + e.getMessage(), e);
+      }
+      return size;
+    });
+  }
+
+  @Override
   public void put(KnowledgeCollectionId collection, String path, String sha256,
       List<KnowledgeChunk> chunks, List<float[]> vectors) {
     if (chunks.size() != vectors.size()) {

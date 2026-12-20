@@ -22,7 +22,7 @@ public class ListCollectionsQueryService implements ListCollectionsQuery {
    * Creates the service.
    *
    * @param knowledgeCatalog tells the visible collections
-   * @param vectorIndexPort counts the indexed documents
+   * @param vectorIndexPort counts the indexed documents and their size
    * @param indexer tells the collections being indexed
    * @param mapper builds the results
    */
@@ -40,6 +40,7 @@ public class ListCollectionsQueryService implements ListCollectionsQuery {
     return knowledgeCatalog.visible(criteria.workingDirectory()).stream()
         .map(collection -> mapper.toCollectionResult(collection,
             vectorIndexPort.documents(collection.id()).size(),
+            vectorIndexPort.sizeBytes(collection.id()),
             indexer.isIndexing(collection.id())))
         .toList();
   }

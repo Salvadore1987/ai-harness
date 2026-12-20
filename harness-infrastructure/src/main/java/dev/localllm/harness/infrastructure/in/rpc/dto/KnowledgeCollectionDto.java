@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param dimensions length of its vectors
  * @param enabled whether searches use it
  * @param documents indexed documents
+ * @param sizeBytes bytes its index takes on disk
  * @param indexing whether it is being indexed now
  */
 public record KnowledgeCollectionDto(
@@ -28,5 +29,6 @@ public record KnowledgeCollectionDto(
     int dimensions,
     boolean enabled,
     int documents,
+    long sizeBytes,
     boolean indexing) {
 }

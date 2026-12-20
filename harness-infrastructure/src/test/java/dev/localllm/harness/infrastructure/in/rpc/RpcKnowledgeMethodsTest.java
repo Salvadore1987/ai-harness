@@ -77,6 +77,8 @@ class RpcKnowledgeMethodsTest {
     // Assert
     assertThat(result.path("indexed").asInt()).isEqualTo(2);
     assertThat(result.path("cancelled").asBoolean()).isFalse();
+    assertThat(context.result("knowledge.list", null).path("collections").path(0)
+        .path("sizeBytes").asLong()).isPositive();
     assertThat(context.notifications("knowledge.progress"))
         .extracting(params -> params.path("done").asInt()).containsExactly(0, 1, 2);
     assertThat(context.notifications("knowledge.changed").getLast().path("action").asString())

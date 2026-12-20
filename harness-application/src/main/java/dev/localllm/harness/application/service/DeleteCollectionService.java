@@ -45,6 +45,6 @@ public class DeleteCollectionService implements DeleteCollectionUseCase {
     indexer.requireIdle(collection);
     catalogPort.delete(collection.id());
     vectorIndexPort.drop(collection.id());
-    return mapper.toCollectionResult(collection, 0, false);
+    return mapper.toCollectionResult(collection, 0, 0, false);
   }
 }

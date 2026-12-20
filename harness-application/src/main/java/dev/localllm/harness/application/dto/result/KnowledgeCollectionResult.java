@@ -18,11 +18,12 @@ import dev.localllm.harness.application.model.KnowledgeScope;
  * @param dimensions length of its vectors
  * @param enabled whether searches use it
  * @param documents indexed documents
+ * @param sizeBytes bytes its index takes on disk
  * @param indexing whether it is being indexed now
  */
 public record KnowledgeCollectionResult(String id, String name, KnowledgeScope scope,
     @Nullable String project, List<KnowledgeSourceResult> sources, String embeddingModel,
-    int dimensions, boolean enabled, int documents, boolean indexing) {
+    int dimensions, boolean enabled, int documents, long sizeBytes, boolean indexing) {
 
   /**
    * Copies the sources.

@@ -10,6 +10,9 @@ export const NOTE_DONE = 'Файл notes.md создан.';
 /** Rule the fake model writes into INIT.md on `/init`. */
 export const INIT_RULE = 'Отвечай кратко и по делу.';
 export const INIT_CONTENT = `# Проект\n\n## Соглашения\n\n- ${INIT_RULE}\n`;
+/** A request with this word makes the model search the knowledge base. */
+export const SEARCH_TRIGGER = 'найди';
+export const SEARCH_DONE = 'Ответ по базе знаний.';
 export const INIT_DONE = 'INIT.md записан.';
 
 interface ChatMessage {
@@ -27,7 +30,7 @@ interface ChatRequest {
 
 /**
  * The part of the Ollama HTTP API the harness uses, with a scripted model: a request containing
- * «создай» makes it call `write_file`, the `/init` request makes it write `INIT.md`, the tool
+ * «создай» makes it call `write_file`, «найди» — `knowledge_search`, the `/init` request makes it write `INIT.md`, the tool
  * result makes it confirm, anything else gets a short answer after a thought.
  */
 export class FakeOllama {
@@ -78,6 +81,12 @@ export class FakeOllama {
       case 'POST /api/generate':
         json(response, { done: true });
         return;
+      case 'POST /api/embed': {
+        // Every text gets the same vector: whatever is indexed is found.
+        const { model, input } = JSON.parse(body) as { model: string; input: string | string[] };
+        json(response, { model, embeddings: [input].flat().map(() => [1, 0, 0, 0]) });
+        return;
+      }
       case 'POST /api/chat':
         this.chat(JSON.parse(body) as ChatRequest, response);
         return;
@@ -95,7 +104,8 @@ export class FakeOllama {
     const lastUser = messages.filter((item) => item.role === 'user').at(-1);
     const init = (lastUser?.content ?? '').startsWith('/init — ');
     if (last?.role === 'tool') {
-      chunks.push(message({ content: init ? INIT_DONE : NOTE_DONE }));
+      const searched = (lastUser?.content ?? '').includes(SEARCH_TRIGGER);
+      chunks.push(message({ content: init ? INIT_DONE : searched ? SEARCH_DONE : NOTE_DONE }));
     } else if (init && last === lastUser) {
       chunks.push(
         message({
@@ -108,6 +118,14 @@ export class FakeOllama {
               },
             },
           ],
+        }),
+      );
+    } else if ((last?.content ?? '').includes(SEARCH_TRIGGER)) {
+      const query = last?.content ?? '';
+      chunks.push(
+        message({
+          content: '',
+          tool_calls: [{ function: { name: 'knowledge_search', arguments: { query } } }],
         }),
       );
     } else if ((last?.content ?? '').includes('создай')) {

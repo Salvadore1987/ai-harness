@@ -75,6 +75,19 @@ export interface HarnessApi {
     toggle: Call<'memory.toggle'>;
     export: Call<'memory.export'>;
   };
+  knowledge: {
+    list: Call<'knowledge.list'>;
+    create: Call<'knowledge.create'>;
+    update: Call<'knowledge.update'>;
+    delete: Call<'knowledge.delete'>;
+    index: Call<'knowledge.index'>;
+    cancel: Call<'knowledge.cancel'>;
+    search: Call<'knowledge.search'>;
+    export: Call<'knowledge.export'>;
+    import: Call<'knowledge.import'>;
+    toggle: Call<'knowledge.toggle'>;
+    addSession: Call<'knowledge.addSession'>;
+  };
   mode: { set: Call<'mode.set'> };
   tools: { list: Call<'tools.list'> };
   context: { usage: Call<'context.usage'> };
@@ -136,6 +149,12 @@ export interface HarnessApi {
      * cancels. `root` must be one of the projects in the settings.
      */
     pickFiles(root: string): Promise<PickedFiles | null>;
+    /**
+     * Asks for folders or files to index, or for an exported bundle to import.
+     *
+     * @returns absolute paths; `[]` when the user cancels
+     */
+    pickKnowledge(kind: KnowledgePick): Promise<string[]>;
     /** Asks for the harness binary (the settings window); `null` when the user cancels. */
     pickBinary(): Promise<string | null>;
   };
@@ -148,11 +167,12 @@ export interface HarnessApi {
      */
     list(request: ListFilesRequest): Promise<FileEntry[]>;
     /**
-     * Text of a file inside a project for the right panel's preview. `path` is relative to the
-     * project or absolute, as tools report it.
+     * Text of a file for the right panel's preview: inside a project (`path` relative to it or
+     * absolute, as tools report it) or, by its absolute path, inside a source of the knowledge
+     * base.
      */
     read(request: ProjectFileRequest): Promise<FilePreview>;
-    /** Shows a file of a project in Finder; `false` when it is missing or outside the project. */
+    /** Shows such a file in Finder; `false` when it is missing or outside both. */
     reveal(request: ProjectFileRequest): Promise<boolean>;
   };
 
@@ -211,9 +231,12 @@ export interface ListFilesRequest {
   path: string;
 }
 
+/** What `pickKnowledge` asks for. */
+export type KnowledgePick = 'folder' | 'file' | 'bundle';
+
 export interface ProjectFileRequest {
-  /** Absolute path of the project. */
-  root: string;
+  /** Absolute path of the project; `null` in a chat, where only knowledge sources are open. */
+  root: string | null;
   /** File relative to the project or absolute. */
   path: string;
 }
@@ -289,6 +312,7 @@ export const IpcChannel = {
   PICK_DIRECTORY: 'dialog:pick-directory',
   SAVE_FILE: 'dialog:save-file',
   PICK_FILES: 'dialog:pick-files',
+  PICK_KNOWLEDGE: 'dialog:pick-knowledge',
   PICK_BINARY: 'dialog:pick-binary',
   CLAUDE_LOCATE: 'claude-code:locate',
   LIST_FILES: 'files:list',

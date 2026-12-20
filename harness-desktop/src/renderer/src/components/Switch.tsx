@@ -26,7 +26,7 @@ export function Switch({
       disabled={disabled}
       title={title}
       onClick={() => onChange(!checked)}
-      className="group inline-flex items-center gap-2 text-[12.5px] text-fg-soft disabled:opacity-50"
+      className="group inline-flex flex-none items-center gap-2 whitespace-nowrap text-[12.5px] text-fg-soft disabled:opacity-50"
     >
       <span
         aria-hidden="true"
