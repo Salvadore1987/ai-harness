@@ -219,7 +219,8 @@ public final class SessionState {
   /**
    * Sets whether new sessions search the knowledge base, and switches the current one.
    *
-   * @param enabled global value: {@code harness.knowledge.enabled}
+   * @param enabled global value: {@code harness.knowledge.enabled} without
+   *     {@code --no-knowledge}
    */
   public void setKnowledgeDefault(boolean enabled) {
     this.knowledgeDefault = enabled;

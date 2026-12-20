@@ -2,6 +2,7 @@ package dev.localllm.harness.infrastructure.out.tools;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -11,6 +12,7 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
+import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.infrastructure.out.tools.mapper.KnowledgeToolMapper;
 
@@ -20,6 +22,11 @@ import dev.localllm.harness.infrastructure.out.tools.mapper.KnowledgeToolMapper;
  */
 @Component
 public class KnowledgeTools {
+
+  private static final String NOTHING_FOUND = "Nothing found in the knowledge base.";
+  /** First line of {@link #describe}. */
+  private static final Pattern HIT_HEADER = Pattern.compile(
+      "^\\[([a-z0-9-]+)] .+, lines \\d+-\\d+, similarity -?\\d\\.\\d{2}$", Pattern.MULTILINE);
 
   private final SearchKnowledgeQuery searchKnowledgeQuery;
   private final KnowledgeToolMapper mapper;
@@ -60,9 +67,19 @@ public class KnowledgeTools {
     List<KnowledgeHitResult> hits = searchKnowledgeQuery.execute(mapper.toSearchKnowledgeCriteria(
         ToolContexts.workingDirectory(context), query, collection, limit));
     if (hits.isEmpty()) {
-      return "Nothing found in the knowledge base.";
+      return NOTHING_FOUND;
     }
     return hits.stream().map(KnowledgeTools::describe).collect(Collectors.joining("\n\n"));
+  }
+
+  /**
+   * Reads the collections back from the output of a search, one per fragment shown to the model.
+   *
+   * @param result outcome of a tool call
+   * @return collection names with repeats; empty if nothing was found
+   */
+  public static List<String> foundCollections(ToolResult result) {
+    return HIT_HEADER.matcher(result.output()).results().map(match -> match.group(1)).toList();
   }
 
   private static String describe(KnowledgeHitResult hit) {

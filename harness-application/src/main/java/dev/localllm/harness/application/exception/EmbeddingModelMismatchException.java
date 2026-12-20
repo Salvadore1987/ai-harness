@@ -10,6 +10,8 @@ public class EmbeddingModelMismatchException extends HarnessException {
   /** Error code of this failure. */
   public static final String CODE = "200012";
 
+  private final String collection;
+
   /**
    * Creates the exception.
    *
@@ -21,5 +23,15 @@ public class EmbeddingModelMismatchException extends HarnessException {
       String activeModel) {
     super(CODE, "Collection " + collection + " was indexed with " + collectionModel
         + ", the active embedding model is " + activeModel + ": reindex the collection");
+    this.collection = collection;
+  }
+
+  /**
+   * Name of the collection.
+   *
+   * @return collection name
+   */
+  public String getCollection() {
+    return collection;
   }
 }

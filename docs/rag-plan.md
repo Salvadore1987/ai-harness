@@ -164,11 +164,21 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    шапка и `docs/knowledge-export.md`, который сборка кладёт в ресурсы; hints ресурса и DTO архива
    уже в `NativeHintsConfig`. Рецепты NumPy, Qdrant, Chroma, LangChain и LlamaIndex выполнены на
    архиве с `qwen3-embedding:0.6b`; pgvector не запускался (нет PostgreSQL) — проверить в шаге 12.
-9. **CLI.** REPL: `/kb`, `/kb on|off`, `/kb add [--project] <имя> <путь>…`, `/kb index <имя>`
+9. ✅ **CLI.** REPL: `/kb`, `/kb on|off`, `/kb add [--project] <имя> <путь>…`, `/kb index <имя>`
    (прогресс в строке статуса), `/kb search <запрос>`, `/kb export <имя> [файл] [--format jsonl]
    [--no-vectors]`, `/kb import <файл>`, `/kb remove <имя>`; флаг `--no-knowledge`; подкоманды
    `harness kb …` для скриптов; автодополнение имён коллекций. Строка `◆ База знаний: …` при
    вызове инструмента. Обработчик `KnowledgeErrorHandler` в `in/cli/handlers/`.
+   *Итог:* `KnowledgeCommand` (`harness kb …`, опция `--cwd`) и `KnowledgeSlashCommands`: `/kb`
+   запускает те же подкоманды picocli в папке сессии, своё у REPL — `on|off`, кавычки и `~` в
+   путях. `add` с именем существующей коллекции той же области добавляет в неё источники.
+   Ctrl+C останавливает `index` после текущего документа и `import` перед следующей пачкой, код
+   выхода — 1. `remove` спрашивает подтверждение в интерактивном терминале (`-y` — не спрашивать).
+   Загрузка с переэмбеддингом сообщает о нём в итоге, заранее не спрашивает. Прогресс
+   перерисовывается в одной строке, при перенаправленном выводе его нет. Строка
+   `◆ База знаний: фрагментов — N (коллекции)` заменяет начало вывода `knowledge_search`, с
+   `--verbose` он печатается целиком. `SlashArgumentCompleter` дополняет любой аргумент по словам
+   перед ним. Проверено на живом Ollama в JVM; native и README — в шаге 12.
 10. **RPC.** Методы `knowledge.*` и уведомления `knowledge.progress`, `knowledge.changed` из
     ADR-012, п. 8; `SessionState.knowledgeEnabled`; протокол `3`. DTO в `in/rpc/dto/`, мапперы
     MapStruct, `KnowledgeErrorHandler` в `in/rpc/handlers/`. `protocol.ts` обновлён; IT

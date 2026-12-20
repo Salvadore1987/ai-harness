@@ -9,6 +9,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
@@ -295,5 +296,59 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.plainText()).isEqualTo("◆ Забыто: 000000aa  Отвечай кратко\n");
+  }
+
+  @Test
+  void onToolResult_KnowledgeSearch_PrintsFragmentsByCollection() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    String output = """
+        [docs] /docs/a.md, lines 1-3, similarity 0.91
+        text [docs]
+
+        [docs] /docs/b.md, lines 4-9, similarity 0.80
+        text
+
+        [notes] /notes.md, lines 1-1, similarity 0.70
+        text""";
+
+    // Act
+    adapter.onToolResult(new ToolResult("c1", "knowledge_search", output, false, false,
+        Duration.ZERO));
+    adapter.onToolResult(new ToolResult("c2", "knowledge_search",
+        "Nothing found in the knowledge base.", false, false, Duration.ZERO));
+
+    // Assert
+    assertThat(terminal.plainText()).isEqualTo("◆ База знаний: фрагментов — 3 (docs, notes)\n\n"
+        + "◆ База знаний: ничего не найдено\n\n");
+  }
+
+  @Test
+  void onKnowledgeProgress_RedrawsOneLineAndClearsItAtTheEnd() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+
+    // Act
+    adapter.onKnowledgeProgress(new KnowledgeProgressResult("id", "docs", 1, 2));
+    adapter.onKnowledgeProgress(new KnowledgeProgressResult("id", "docs", 2, 2));
+
+    // Assert
+    assertThat(terminal.rawText()).contains("↻ docs: 1 из 2 документов")
+        .endsWith("\u001b[K\r").doesNotContain("\n");
+  }
+
+  @Test
+  void onKnowledgeProgress_OnNonInteractiveTerminal_PrintsNothing() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.dumb();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+
+    // Act
+    adapter.onKnowledgeProgress(new KnowledgeProgressResult("id", "docs", 1, 2));
+
+    // Assert
+    assertThat(terminal.rawText()).isEmpty();
   }
 }

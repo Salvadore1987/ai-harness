@@ -10,6 +10,8 @@ public class KnowledgeSourceNotFoundException extends HarnessException {
   /** Error code of this failure. */
   public static final String CODE = "300014";
 
+  private final String path;
+
   /**
    * Creates the exception.
    *
@@ -17,5 +19,15 @@ public class KnowledgeSourceNotFoundException extends HarnessException {
    */
   public KnowledgeSourceNotFoundException(String path) {
     super(CODE, "No folder or file " + path);
+    this.path = path;
+  }
+
+  /**
+   * The missing path.
+   *
+   * @return path
+   */
+  public String getPath() {
+    return path;
   }
 }

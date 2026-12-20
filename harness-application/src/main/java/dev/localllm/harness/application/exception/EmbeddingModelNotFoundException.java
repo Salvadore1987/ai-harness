@@ -10,6 +10,8 @@ public class EmbeddingModelNotFoundException extends HarnessException {
   /** Error code of this failure. */
   public static final String CODE = "300013";
 
+  private final String model;
+
   /**
    * Creates the exception.
    *
@@ -17,5 +19,15 @@ public class EmbeddingModelNotFoundException extends HarnessException {
    */
   public EmbeddingModelNotFoundException(String model) {
     super(CODE, "Embedding model " + model + " is not installed, run: ollama pull " + model);
+    this.model = model;
+  }
+
+  /**
+   * Name of the embedding model.
+   *
+   * @return model name
+   */
+  public String getModel() {
+    return model;
   }
 }

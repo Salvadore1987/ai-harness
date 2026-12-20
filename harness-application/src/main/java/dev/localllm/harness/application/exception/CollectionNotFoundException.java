@@ -10,6 +10,8 @@ public class CollectionNotFoundException extends HarnessException {
   /** Error code of this failure. */
   public static final String CODE = "300012";
 
+  private final String name;
+
   /**
    * Creates the exception.
    *
@@ -17,5 +19,15 @@ public class CollectionNotFoundException extends HarnessException {
    */
   public CollectionNotFoundException(String name) {
     super(CODE, "No knowledge collection named " + name);
+    this.name = name;
+  }
+
+  /**
+   * Requested name.
+   *
+   * @return collection name
+   */
+  public String getName() {
+    return name;
   }
 }
