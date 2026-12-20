@@ -109,7 +109,7 @@ class ServeTurnIT {
         String.format(CHUNK, "\"content\":\"\",\"thinking\":\"думаю\"", "\"done\":false")
             + String.format(CHUNK, "\"content\":\"готово\"", "\"done\":false")
             + String.format(CHUNK, "\"content\":\"\"", DONE))));
-    request("initialize", "{\"protocolVersion\":\"2\",\"client\":\"it\"}");
+    request("initialize", "{\"protocolVersion\":\"3\",\"client\":\"it\"}");
     request("session.start", "{\"cwd\":" + JSON.writeValueAsString(project.toString()) + "}");
 
     // Act: a chat turn
@@ -149,6 +149,38 @@ class ServeTurnIT {
     assertThat(toolResult.path("output").asString()).contains("class Calc {}");
     assertThat(received).allSatisfy(message ->
         assertThat(message.path("jsonrpc").asString()).isEqualTo("2.0"));
+  }
+
+  @Test
+  void serve_KnowledgeBase_CreatesIndexesSearchesExportsAndImports() throws Exception {
+    // Arrange
+    ollama.stubFor(post("/api/embed").willReturn(okJson(
+        "{\"model\":\"qwen3-embedding:0.6b\",\"embeddings\":[[1,0,0,0]]}")));
+    Files.writeString(project.resolve("ports.md"), "Порт 7431\n", StandardCharsets.UTF_8);
+    String file = JSON.writeValueAsString(project.resolve("ports.md").toString());
+    String bundle = JSON.writeValueAsString(home.resolve("docs.zip").toString());
+    request("initialize", "{\"protocolVersion\":\"3\",\"client\":\"it\"}");
+
+    // Act
+    JsonNode created = request("knowledge.create",
+        "{\"name\":\"docs\",\"sources\":[" + file + "]}");
+    String id = "{\"collection\":" + JSON.writeValueAsString(created.path("id").asString());
+    JsonNode indexed = request("knowledge.index", id + "}");
+    JsonNode progress = awaitNotification("knowledge.progress");
+    JsonNode found = request("knowledge.search", "{\"query\":\"порт\"}");
+    JsonNode exported = request("knowledge.export", id + ",\"path\":" + bundle + "}");
+    JsonNode imported = request("knowledge.import", "{\"path\":" + bundle + "}");
+    JsonNode listed = request("knowledge.list", null);
+
+    // Assert
+    assertThat(indexed.path("indexed").asInt()).isEqualTo(1);
+    assertThat(progress.path("collection").asString()).isEqualTo("docs");
+    assertThat(found.path("hits").path(0).path("text").asString()).contains("Порт 7431");
+    assertThat(Path.of(exported.path("file").asString())).isNotEmptyFile();
+    assertThat(imported.path("collection").asString()).isEqualTo("docs-2");
+    assertThat(imported.path("reembedded").asBoolean()).isFalse();
+    assertThat(listed.path("collections").findValuesAsString("name"))
+        .containsExactly("docs", "docs-2");
   }
 
   private JsonNode request(String method, String params) throws Exception {

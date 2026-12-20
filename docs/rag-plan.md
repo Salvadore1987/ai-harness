@@ -179,10 +179,23 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
    `◆ База знаний: фрагментов — N (коллекции)` заменяет начало вывода `knowledge_search`, с
    `--verbose` он печатается целиком. `SlashArgumentCompleter` дополняет любой аргумент по словам
    перед ним. Проверено на живом Ollama в JVM; native и README — в шаге 12.
-10. **RPC.** Методы `knowledge.*` и уведомления `knowledge.progress`, `knowledge.changed` из
+10. ✅ **RPC.** Методы `knowledge.*` и уведомления `knowledge.progress`, `knowledge.changed` из
     ADR-012, п. 8; `SessionState.knowledgeEnabled`; протокол `3`. DTO в `in/rpc/dto/`, мапперы
     MapStruct, `KnowledgeErrorHandler` в `in/rpc/handlers/`. `protocol.ts` обновлён; IT
     `ServeStdioIT`: создать коллекцию, проиндексировать, найти, выгрузить, загрузить.
+    *Итог:* 11 методов `knowledge.*` в `in/rpc/method`, `RpcKnowledgeMapper`, обработчик
+    `RpcKnowledgeErrorHandler` (префикс — как у остальных: имя без него занято бином CLI).
+    Коллекция задаётся `id` или именем; `id` находит её из любой папки
+    (`KnowledgeCatalog.resolve`), иначе настройки desktop не достали бы коллекцию, имя которой
+    перекрыто, или коллекцию удалённого проекта. `knowledge.index`, `knowledge.import` и
+    `knowledge.addSession` отвечают, когда закончат: каждый запрос и так идёт в своём виртуальном
+    потоке, остальные методы не ждут. При `shutdown` и закрытии stdin `RpcKnowledge` прерывает
+    эту работу, иначе процесс жил бы до конца индексации. `knowledge.cancel` останавливает только
+    индексацию, отмены загрузки с переэмбеддингом нет. `session.start {knowledge}` — как
+    `memory`. `knowledge.changed {collection, action: saved|deleted|indexed}`. DTO сразу в
+    `NativeHintsConfig`. Сценарий IT — в `ServeTurnIT`: там уже есть диалог с процессом и
+    заглушка Ollama. Протокол `3`: старые desktop и harness вместе не работают. Размера на диске
+    в `KnowledgeCollection` пока нет — добавить в шаге 11; `api.ts` и preload — там же.
 11. **Desktop.** Настройки → вкладка «База знаний»: коллекции по областям, источники (выбор
     папки или файла в системном диалоге), прогресс и отмена индексации, размер на диске,
     «Переиндексировать», «Выгрузить…» (формат, с векторами или без, предупреждение о тексте

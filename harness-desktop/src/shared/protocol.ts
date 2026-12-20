@@ -1,11 +1,11 @@
 /**
- * Harness stdio JSON-RPC protocol, version 2 (docs/desktop-plan.md#протокол, ADR-007,
- * docs/assistant-context-plan.md#изменения-протокола).
+ * Harness stdio JSON-RPC protocol, version 3 (docs/desktop-plan.md#протокол, ADR-007,
+ * docs/assistant-context-plan.md#изменения-протокола, ADR-012).
  * Shared by main, preload and renderer. The Java side mirrors these types as records in
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '2.1';
+export const PROTOCOL_VERSION = '3';
 
 /** Major part of a protocol version: the client and the harness must agree on it. */
 export function protocolMajor(version: string): string {
@@ -30,6 +30,64 @@ export interface SessionState {
   toolsSupported: boolean;
   /** The session sees the long-term memory and offers the model the memory tools. */
   memoryEnabled: boolean;
+  /** The session searches the knowledge base. */
+  knowledgeEnabled: boolean;
+}
+
+export type KnowledgeScope = 'global' | 'project';
+
+export interface KnowledgeSource {
+  /** `imported` — documents of a bundle: they exist only in the index. */
+  kind: 'folder' | 'file' | 'session' | 'imported';
+  /** Absolute path, session id or name in the bundle. */
+  location: string;
+}
+
+/** A collection of the knowledge base (`~/.harness/knowledge`). */
+export interface KnowledgeCollection {
+  id: string;
+  /** Slug, unique in its scope. */
+  name: string;
+  scope: KnowledgeScope;
+  /** Project folder of a project collection; `null` for a global one. */
+  project: string | null;
+  sources: KnowledgeSource[];
+  embeddingModel: string;
+  dimensions: number;
+  /** Searches use it. */
+  enabled: boolean;
+  documents: number;
+  indexing: boolean;
+}
+
+/** Which collection: its id, or its name as `cwd` (the current folder by default) sees it. */
+export interface KnowledgeReference {
+  collection: string;
+  cwd?: string;
+}
+
+export interface KnowledgeIndexing {
+  collection: string;
+  /** New and changed documents embedded. */
+  indexed: number;
+  removed: number;
+  unchanged: number;
+  chunks: number;
+  /** Stopped by `knowledge.cancel`. */
+  cancelled: boolean;
+}
+
+export interface KnowledgeHit {
+  collection: string;
+  /** Path of the file or id of the session. */
+  source: string;
+  startLine: number;
+  endLine: number;
+  /** Heading of the Markdown section. */
+  title: string | null;
+  /** Cosine similarity, higher is closer. */
+  score: number;
+  text: string;
 }
 
 export type MemoryScope = 'global' | 'project';
@@ -316,7 +374,14 @@ export interface RequestMap {
   initialize: { params: { protocolVersion: string; client: string }; result: InitializeResult };
   shutdown: { params: undefined; result: Record<string, never> };
   'session.start': {
-    params: { cwd: string; provider?: Provider; model?: string; mode?: Mode; memory?: boolean };
+    params: {
+      cwd: string;
+      provider?: Provider;
+      model?: string;
+      mode?: Mode;
+      memory?: boolean;
+      knowledge?: boolean;
+    };
     result: SessionState;
   };
   'session.resume': { params: { cwd: string; reference?: string }; result: SessionState };
@@ -370,6 +435,44 @@ export interface RequestMap {
   /** Switch of the open session, stored in its JSONL; refused during a turn. */
   'memory.toggle': { params: { enabled: boolean }; result: { enabled: boolean } };
   'memory.export': { params: { cwd?: string; path?: string }; result: MemoryExport };
+  /** Without `cwd` — every collection; with it — the global ones and those of its project. */
+  'knowledge.list': { params: { cwd?: string }; result: { collections: KnowledgeCollection[] } };
+  /** An empty collection; `knowledge.index` fills it. */
+  'knowledge.create': {
+    params: { name: string; scope?: KnowledgeScope; sources?: string[]; cwd?: string };
+    result: KnowledgeCollection;
+  };
+  'knowledge.update': {
+    params: KnowledgeReference & {
+      addSources?: string[];
+      /** Locations as listed. */
+      removeSources?: string[];
+      enabled?: boolean;
+    };
+    result: KnowledgeCollection;
+  };
+  'knowledge.delete': { params: KnowledgeReference; result: KnowledgeCollection };
+  /** Answers when the indexing is done; `knowledge.progress` comes meanwhile. */
+  'knowledge.index': { params: KnowledgeReference; result: KnowledgeIndexing };
+  'knowledge.cancel': { params: KnowledgeReference; result: { cancelled: boolean } };
+  'knowledge.search': {
+    params: { query: string; collection?: string; limit?: number; cwd?: string };
+    result: { hits: KnowledgeHit[] };
+  };
+  /** The file contains the text of the documents: warn the user first. */
+  'knowledge.export': {
+    params: KnowledgeReference & { path?: string; format?: 'bundle' | 'jsonl'; vectors?: boolean };
+    result: { collection: string; file: string; chunks: number; vectors: boolean };
+  };
+  /** Answers when done; text without vectors of the active model is embedded again. */
+  'knowledge.import': {
+    params: { path: string; cwd?: string };
+    result: { collection: string; documents: number; chunks: number; reembedded: boolean };
+  };
+  /** Switch of the open session, stored in its JSONL; refused during a turn. */
+  'knowledge.toggle': { params: { enabled: boolean }; result: { enabled: boolean } };
+  /** Saves a session, the current one by default, to the `conversations` collection. */
+  'knowledge.addSession': { params: { sessionId?: string }; result: KnowledgeIndexing };
   /** Writes `INIT.md` of the project of the current session; refused in a chat. */
   'project.init': { params: undefined; result: ProjectInitResult };
   /** Skills a folder sees; without `cwd` — the global ones only. */
@@ -421,6 +524,17 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'memory.delete',
   'memory.toggle',
   'memory.export',
+  'knowledge.list',
+  'knowledge.create',
+  'knowledge.update',
+  'knowledge.delete',
+  'knowledge.index',
+  'knowledge.cancel',
+  'knowledge.search',
+  'knowledge.export',
+  'knowledge.import',
+  'knowledge.toggle',
+  'knowledge.addSession',
   'project.init',
   'skills.list',
   'answer.save',
@@ -459,6 +573,10 @@ export interface NotificationMap {
   'session.compacted': Compaction;
   /** The model saved or forgot an entry with `memory_save` / `memory_forget` during a turn. */
   'memory.changed': { entry: MemoryEntry; action: 'saved' | 'forgotten' };
+  /** Progress of an indexing or of an import that embeds again. */
+  'knowledge.progress': { collectionId: string; collection: string; done: number; total: number };
+  /** Lists of collections are out of date. */
+  'knowledge.changed': { collection: string; action: 'saved' | 'deleted' | 'indexed' };
   /** A provider was saved or removed: lists of providers are out of date. */
   'provider.changed': { provider: Provider; action: 'saved' | 'deleted' };
   'mcp.status': {
@@ -505,6 +623,14 @@ export const RpcErrorCode = {
   INIT_REQUIRES_PROJECT: 200003,
   MEMORY_REQUIRES_PROJECT: 200004,
   MEMORY_ENTRY_NOT_FOUND: 300007,
+  COLLECTION_NAME_INVALID: 200010,
+  KNOWLEDGE_REQUIRES_PROJECT: 200011,
+  EMBEDDING_MODEL_MISMATCH: 200012,
+  KNOWLEDGE_BUNDLE_INVALID: 200013,
+  INDEXING_IN_PROGRESS: 200014,
+  COLLECTION_NOT_FOUND: 300012,
+  EMBEDDING_MODEL_NOT_FOUND: 300013,
+  KNOWLEDGE_SOURCE_NOT_FOUND: 300014,
   SKILL_NOT_FOUND: 300008,
   PROVIDER_UNREACHABLE: 500001,
   LLM_RESPONSE_ERROR: 500002,

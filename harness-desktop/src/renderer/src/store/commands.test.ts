@@ -29,6 +29,7 @@ const SESSION: SessionState = {
   thinkingSupported: true,
   toolsSupported: true,
   memoryEnabled: true,
+  knowledgeEnabled: true,
 };
 
 function summary(sessionId: string, title: string): SessionSummary {

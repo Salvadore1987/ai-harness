@@ -168,7 +168,7 @@ class ClaudeCodeLiveIT {
     received.clear();
     consumed.clear();
     nextId = 1;
-    request("initialize", "{\"protocolVersion\":\"2\",\"client\":\"live-it\"}");
+    request("initialize", "{\"protocolVersion\":\"3\",\"client\":\"live-it\"}");
   }
 
   private static String draft() {

@@ -11,9 +11,31 @@ import org.springframework.context.annotation.ImportRuntimeHints;
 import dev.localllm.harness.infrastructure.in.rpc.dto.AnswerSaveParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.EngineUsageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.InitializeResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeAddSessionParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeCancelResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeChangedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeCollectionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeCreateParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeExportParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeExportResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeHitDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeImportParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeImportResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeIndexResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeListParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeProgressParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeReferenceParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeSearchParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeSearchResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeSourceDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeToggleDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeToggleParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeUpdateParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.LogParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryAddParams;
@@ -44,10 +66,9 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderDraftDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderKindParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderModelDto;
-import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOverridesDto;
-import dev.localllm.harness.infrastructure.in.rpc.dto.EngineUsageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOptionChoiceDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOptionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderOverridesDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderPresetListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ProviderSaveParams;
@@ -156,6 +177,14 @@ public class NativeHintsConfig {
         KnowledgeBundleManifest.class, KnowledgeBundleLine.class,
         JsonlMemoryLine.class, ProvidersFile.class, StoredProvider.class,
         StoredProviderModel.class, VaultFile.class, VaultEntry.class,
+        KnowledgeSourceDto.class, KnowledgeCollectionDto.class, KnowledgeListParams.class,
+        KnowledgeListResult.class, KnowledgeCreateParams.class, KnowledgeUpdateParams.class,
+        KnowledgeReferenceParams.class, KnowledgeIndexResult.class, KnowledgeCancelResult.class,
+        KnowledgeSearchParams.class, KnowledgeHitDto.class, KnowledgeSearchResult.class,
+        KnowledgeExportParams.class, KnowledgeExportResult.class, KnowledgeImportParams.class,
+        KnowledgeImportResult.class, KnowledgeToggleParams.class, KnowledgeToggleDto.class,
+        KnowledgeAddSessionParams.class, KnowledgeProgressParams.class,
+        KnowledgeChangedParams.class,
         MemoryAddParams.class, MemoryDeleteParams.class,
         MemoryDeleteResult.class, MemoryEntryDto.class, MemoryExportParams.class,
         MemoryExportResult.class, MemoryToggleDto.class, MemoryToggleParams.class,

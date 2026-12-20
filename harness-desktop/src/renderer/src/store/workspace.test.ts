@@ -66,6 +66,7 @@ class FakeHarness {
       thinkingSupported: true,
       toolsSupported: this.tools,
       memoryEnabled: true,
+      knowledgeEnabled: true,
     };
   }
 
@@ -208,7 +209,7 @@ function failure(code: number, message: string): HarnessFailure {
 }
 
 const INFO: InitializeResult = {
-  protocolVersion: '2',
+  protocolVersion: '3',
   harnessVersion: 'test',
   providers: [],
   state: {
@@ -222,6 +223,7 @@ const INFO: InitializeResult = {
     thinkingSupported: false,
     toolsSupported: true,
     memoryEnabled: true,
+    knowledgeEnabled: true,
   },
 };
 

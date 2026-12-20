@@ -92,15 +92,22 @@ public class KnowledgeCatalog {
 
   /**
    * Finds a collection the session sees by name; a project collection wins over a global one
-   * with the same name.
+   * with the same name. The full id names any collection, whatever the directory: a client that
+   * lists them all can reach a hidden one or one whose project is gone.
    *
-   * @param name collection name
+   * @param name collection name or id
    * @param workingDirectory directory of the session
    * @return the collection
    * @throws CollectionNotFoundException if the session sees no collection with that name
    */
   public KnowledgeCollection resolve(String name, Path workingDirectory) {
     String stripped = name.strip();
+    Optional<KnowledgeCollection> byId = catalogPort.findAll().stream()
+        .filter(collection -> collection.id().toString().equals(stripped))
+        .findFirst();
+    if (byId.isPresent()) {
+      return byId.get();
+    }
     List<KnowledgeCollection> matching = visible(workingDirectory).stream()
         .filter(collection -> collection.name().equals(stripped))
         .toList();

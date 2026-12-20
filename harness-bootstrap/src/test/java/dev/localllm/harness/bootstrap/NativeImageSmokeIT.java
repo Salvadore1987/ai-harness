@@ -370,7 +370,7 @@ class NativeImageSmokeIT {
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
       stdin.write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"2.1\"}}\n"
+          + "\"params\":{\"protocolVersion\":\"3\"}}\n"
           + "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"session.start\","
           + "\"params\":{\"cwd\":\"" + cwd.toString().replace("\\", "\\\\") + "\"}}\n")
           .getBytes(StandardCharsets.UTF_8));
@@ -417,7 +417,7 @@ class NativeImageSmokeIT {
     try (BufferedReader stdout = new BufferedReader(
         new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       OutputStream stdin = process.getOutputStream();
-      send(stdin, 1, "initialize", "{\"protocolVersion\":\"2.1\"}");
+      send(stdin, 1, "initialize", "{\"protocolVersion\":\"3\"}");
       readUntil(stdout, lines, "\"id\":1");
       send(stdin, 2, "provider.presets.list", "{}");
       readUntil(stdout, lines, "\"id\":2");

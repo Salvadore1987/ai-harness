@@ -20,6 +20,7 @@ const SESSION: SessionState = {
   thinkingSupported: true,
   toolsSupported: true,
   memoryEnabled: true,
+  knowledgeEnabled: true,
 };
 
 /** Records the export requests; `saveAs` is what the save dialog of main returns. */

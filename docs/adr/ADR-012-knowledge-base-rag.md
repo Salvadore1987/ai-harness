@@ -263,7 +263,9 @@ Chroma `add`, LlamaIndex `TextNode`). Больше по размеру, зато
 | RPC | `knowledge.list`, `knowledge.create`, `knowledge.update`, `knowledge.delete`, `knowledge.index`, `knowledge.cancel`, `knowledge.search`, `knowledge.export`, `knowledge.import`, `knowledge.toggle`, `knowledge.addSession`; уведомления `knowledge.progress`, `knowledge.changed` |
 | Desktop | Настройки → «База знаний»: коллекции по областям, источники, прогресс, «Переиндексировать», «Выгрузить…», «Загрузить…»; switch «База знаний» в шапке и на вкладке «Контекст»; «Добавить в базу знаний» в меню сессии; карточки источников в ответе |
 
-Протокол desktop — версия `3` (ADR-007).
+Протокол desktop — версия `3` (ADR-007). Коллекция в запросе — `id` или имя; имя ищется среди
+коллекций папки `cwd` (без неё — текущей), `id` — среди всех. Индексация и загрузка отвечают по
+окончании и прерываются вместе с сервером.
 
 ### 9. Ошибки
 

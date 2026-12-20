@@ -17,6 +17,7 @@ function session(cwd: string): SessionState {
     thinkingSupported: true,
     toolsSupported: true,
     memoryEnabled: true,
+    knowledgeEnabled: true,
   };
 }
 

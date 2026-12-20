@@ -87,6 +87,19 @@ class KnowledgeCatalogTest {
   }
 
   @Test
+  void resolve_ById_FindsCollectionOfAnotherProject() {
+    // Arrange
+    KnowledgeCollection other = save("docs", KnowledgeScope.PROJECT, OTHER);
+    save("docs", KnowledgeScope.PROJECT, APP);
+
+    // Act
+    KnowledgeCollection resolved = catalog.resolve(other.id().toString(), APP);
+
+    // Assert
+    assertThat(resolved).isEqualTo(other);
+  }
+
+  @Test
   void resolve_OtherProjectCollection_Throws() {
     // Arrange
     save("docs", KnowledgeScope.PROJECT, OTHER);

@@ -426,7 +426,7 @@ HTTP-сервер и сетевые порты в harness, разбор ANSI-в�
 ## Протокол
 
 Решения и их причины — [ADR-007](adr/ADR-007-desktop-stdio-json-rpc.md). Версия протокола —
-`1`. Типы ниже — в нотации TypeScript, как в `src/shared/protocol.ts`; на Java им
+`3`. Типы ниже — в нотации TypeScript, как в `src/shared/protocol.ts`; на Java им
 соответствуют records в `in/rpc/dto`.
 
 ### Транспорт
@@ -531,6 +531,10 @@ interface SessionSummary {        // SessionSummaryResult
 `ProviderPreset`, `ProviderDraft` — в `harness-desktop/src/shared/protocol.ts`; `kind` —
 `ollama`, `anthropic` или `openai-compatible`. Ошибки настроек: `200007` (с причиной в тексте),
 `200008` (id занят), `200009` (провайдер окружения), `300010` (не найден).
+
+Методы `knowledge.*` и уведомления `knowledge.progress`, `knowledge.changed` — протокол 3
+([ADR-012](adr/ADR-012-knowledge-base-rag.md), п. 8); типы — в том же `protocol.ts`. Без сессии
+не работают только `knowledge.toggle` и `knowledge.addSession` без `sessionId`.
 
 ```ts
 interface ProviderSummary {
