@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Макет мультиагентных workflow</title>
+<style>
+:root{color-scheme:dark;--surface:#1f1f1f;--side:#181818;--raised:#232323;--active:#2a2a2a;--line:#2c2c2c;--line2:#343434;--fg:#ececec;--soft:#d4d4d4;--muted:#9a9a9a;--accent:#e5a65a;--ok:#6cc08b;--bad:#f08a73;--blue:#9cc4f2;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#0f0f0f;color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,p{margin:0}h1{font-size:15px}h2{font-size:14px}h3{font-size:12px;color:var(--muted);font-weight:400}
+.mono{font-family:var(--mono);font-size:12px}.muted{color:var(--muted)}.grow{flex:1}
+#scenes{display:flex;gap:4px;padding:8px 12px;overflow-x:auto;flex:none}
+#scenes button{flex:none;padding:7px 12px;border-radius:8px;color:var(--muted)}
+#scenes [aria-current=true]{background:#ececec;color:#111}
+#note{padding:0 16px 10px;color:var(--soft);flex:none}
+#app{flex:1;min-height:0;margin:0 12px 12px;border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:var(--surface);display:grid;grid-template-columns:220px minmax(0,1fr);position:relative}
+aside{background:var(--side);padding:16px 8px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+aside b{padding:0 10px 12px;font-size:15px}aside b i{color:var(--accent);font-style:normal}
+aside button,aside span{padding:7px 10px;border-radius:8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+aside h3{padding:14px 10px 4px}aside .on{background:var(--active)}
+main{display:flex;flex-direction:column;min-height:0}
+header{display:flex;align-items:center;gap:10px;padding:8px 16px;min-height:49px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.btn{padding:6px 12px;border-radius:8px;border:1px solid var(--line2);background:var(--raised)}.btn:hover{background:var(--active)}
+.main{background:var(--accent);color:#1b1206;border-color:var(--accent);font-weight:600}.main:hover{background:#f0b56c}
+.tag{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--active);color:var(--soft);white-space:nowrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.run{color:var(--accent)}.blue{color:var(--blue)}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 370px}
+#canvas{position:relative;overflow:hidden;background:radial-gradient(#333 1px,transparent 1px) 0 0/20px 20px}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#stage svg{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.node{position:absolute;display:flex;flex-direction:column;justify-content:center;text-align:left;padding:6px 12px;background:var(--raised);border:1px solid #4a4a4a;border-radius:10px;touch-action:none}
+.node.sel{box-shadow:0 0 0 2px var(--fg)}.node.join,.node.end{align-items:center;border-radius:99px;padding:0}
+.node.s-ok{border-color:var(--ok)}.node.s-run{border-color:var(--accent);background:#2d261c}.node.s-bad{border-color:var(--bad);background:#30211d}.node.s-wait{border-style:dashed;color:var(--muted)}
+.node .t{display:flex;gap:8px;align-items:baseline;font-weight:600}.node .t small{margin-left:auto;font-weight:400;font-size:12px;white-space:nowrap}
+.node .m{font:12px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel{border-left:1px solid var(--line);padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+label,.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+label input,label select,label textarea,.row select,.row input{background:var(--side);border:1px solid var(--line2);border-radius:8px;padding:7px 9px;color:var(--fg);font-size:13px}
+textarea{resize:vertical;min-height:96px;font-family:var(--mono)!important;font-size:12px!important;line-height:1.5}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>.fix{flex:none}
+.tools{display:flex;flex-wrap:wrap;gap:6px}.tools label{flex-direction:row;align-items:center;font:12px var(--mono);padding:4px 8px;border:1px solid var(--line2);border-radius:7px;color:var(--soft)}.tools .w{color:var(--accent)}
+.card{border:1px solid var(--line);background:var(--raised);border-radius:10px;padding:9px 12px}
+.tool{display:flex;gap:10px;font:12px var(--mono)}.tool span:nth-child(2){flex:1;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list{padding:18px 20px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 14px;border:1px solid var(--line);background:var(--raised);border-radius:10px;text-align:left;width:100%}.item:hover{border-color:#555}.item>div{flex:1 1 220px}
+.list h2{margin-top:14px}
+dialog{position:absolute;inset:0;margin:auto;width:min(560px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--line2);border-radius:14px;background:var(--surface);color:var(--fg);padding:20px;flex-direction:column;gap:14px;box-shadow:0 0 0 2000px #000a;z-index:5}
+dialog[open]{display:flex}
+pre{margin:0;padding:20px;overflow:auto;font:13px/1.65 var(--mono);flex:1}
+@media(max-width:900px){body{height:auto}#app{grid-template-columns:minmax(0,1fr);min-height:760px;flex:none}aside{display:none}.body{grid-template-columns:minmax(0,1fr);grid-template-rows:520px auto}.panel{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<nav id="scenes" aria-label="Экраны макета"></nav>
+<p id="note"></p>
+<div id="app">
+  <aside aria-label="Навигация приложения">
+    <b><i>H</i> Harness</b>
+    <button>Новый чат</button><button>Поиск и команды</button><button class="on" data-go="list">Workflows</button>
+    <h3>Чаты</h3><span>Разбор логов nginx</span><span>Идеи для доклада</span>
+    <h3>Проекты</h3><span>shop-backend</span><span class="muted">&nbsp; Миграция на Boot 4</span><span class="muted">&nbsp; Ошибка в корзине</span>
+  </aside>
+  <main id="main"></main>
+</div>
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const MODELS=[['anthropic','claude-opus-5-5'],['anthropic','claude-sonnet-5-5'],['ollama','qwen3.5:27b'],['claude-code','fable']];
+const READ=['read_file','list_dir','glob','grep','http_fetch','skill','knowledge_search'], WRITE=['write_file','edit_file','run_command'];
+const R=['read_file','glob','grep'];
+// Пример из spec.md: [тип, модель, x, y, ширина, высота, исходы, инструменты, промпт]
+const mk=(type,m,x,y,w,h,out,tools=[],prompt='')=>({type,m,x,y,w,h,out,tools,prompt});
+const nodes={
+ plan:mk('agent',0,190,10,220,60,[['done',['approve']]],[...R,'list_dir'],'Составь план реализации. Файлы не меняй.\nЗадача: {{input}}\nЗамечания к прошлой версии плана: {{approve}}'),
+ approve:mk('decision',null,190,112,220,60,[['approved',['code']],['rework',['plan']]],[],'Утвердить план?\n\n{{plan}}'),
+ code:mk('agent',2,190,214,220,60,[['done',['bugs','style']]],[...R,...WRITE],'Реализуй план: {{plan}}\nЗамечания ревью, если есть: {{review}}'),
+ bugs:mk('agent',1,50,324,230,60,[['done',['reviews']]],R,'Найди ошибки в реализации плана: {{plan}}'),
+ style:mk('agent',2,320,324,230,60,[['done',['reviews']]],R,'Проверь стиль изменений. Отчёт автора: {{code}}'),
+ reviews:mk('join',null,235,430,130,32,[['done',['review']]]),
+ review:mk('agent',1,190,500,220,60,[['approved',['end']],['changes_requested',['code']]],[],'Сведи замечания и реши, нужны ли правки.\nОшибки: {{bugs}}\nСтиль: {{style}}'),
+ end:mk('end',null,227,610,80,30,[])};
+const TYPE={agent:'Агент',decision:'Решение человека',join:'Ждёт все ветки',end:'Конец'};
+const ST={ok:['ok','готово'],run:['run','выполняется'],wait:['muted','ожидает'],ask:['run','ждёт вас'],bad:['bad','ошибка']};
+const states={
+ run:{plan:['ok','0:42'],approve:['ok','вы'],code:['ok','6:18'],bugs:['run','1:07'],style:['run','0:51'],reviews:['wait'],review:['wait'],end:['wait']},
+ decision:{plan:['ok','0:42'],approve:['ask'],code:['wait'],bugs:['wait'],style:['wait'],reviews:['wait'],review:['wait'],end:['wait']},
+ failed:{plan:['ok','0:42'],approve:['ok','вы'],code:['ok','6:18'],bugs:['bad'],style:['ok','1:40'],reviews:['wait'],review:['wait'],end:['wait']}};
+const tool=(n,a,r='✓')=>`<div class="card tool"><span>${n}</span><span>${a}</span><span class="${r=='✓'?'ok':'run'}">${r}</span></div>`;
+const feed={
+ plan:'<p>План из трёх шагов: таблица <code>coupon</code>, сервис применения купона, проверка срока действия в корзине.</p>'+tool('grep','class Cart')+tool('read_file','cart/CartService.java'),
+ approve:'<p>Вы выбрали <b>approved</b>.</p><div class="card">Купоны не должны суммироваться.</div>',
+ code:'<p>Добавлены миграция, <code>CouponService</code> и тесты. Все тесты проходят.</p>'+tool('write_file','coupon/CouponService.java  +84')+tool('edit_file','cart/CartService.java  +12 −3')+tool('run_command','./gradlew test'),
+ bugs:tool('read_file','coupon/CouponService.java')+tool('grep','expiresAt','…')+'<p>Срок действия сравнивается с локальным временем сервера. Проверяю, где ещё используется это поле</p>',
+ style:tool('read_file','coupon/CouponService.java')+'<p>Имена и структура соответствуют правилам из INIT.md. Осталось проверить тесты</p>'};
+const SC=[
+ ['list','Список','Все workflow и запуски. Глобальные доступны везде, проектные лежат в репозитории.'],
+ ['editor','Редактор','Узлы можно двигать, выбирать и добавлять. Справа меняются модель, инструменты, промпт и стрелки исходов.'],
+ ['start','Перед запуском','Задача и сводка: куда уйдут данные проекта и кто может менять файлы.'],
+ ['decision','Ваше решение','Запуск остановился на узле approve. Чат в это время свободен.'],
+ ['run','Запуск','Две ветки ревью работают одновременно на разных моделях. Нажмите на узел, чтобы увидеть его ленту.'],
+ ['failed','Сбой','Провайдер одного узла недоступен. Остальные результаты сохранены, повторится только этот узел.'],
+ ['cli','Терминал','Тот же файл workflow, запущенный из CLI.']];
+let scene='list', sel='plan', drag=null;
+
+const model=n=>n.m==null?TYPE[n.type]:MODELS[n.m][1];
+const writes=n=>n.tools.some(t=>WRITE.includes(t));
+const problems=()=>{
+ const seen=new Set(), go=k=>{if(nodes[k]&&!seen.has(k)){seen.add(k);nodes[k].out.forEach(o=>o[1].forEach(go))}};go('plan');
+ return Object.keys(nodes).filter(k=>!seen.has(k)).map(k=>`${k}: узел недостижим от начала`);
+};
+function round(p){let d=`M${p[0]}`;for(let i=1;i<p.length-1;i++){const[a,b,c]=[p[i-1],p[i],p[i+1]],k=q=>{const l=Math.hypot(q[0]-b[0],q[1]-b[1])||1,r=Math.min(10,l/2);return[b[0]+(q[0]-b[0])*r/l,b[1]+(q[1]-b[1])*r/l]};d+=`L${k(a)}Q${b} ${k(c)}`}return d+`L${p.at(-1)}`}
+function edges(st){
+ let s='<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#9a9a9a"/></marker></defs>';
+ for(const n of Object.values(nodes))n.out.forEach(([name,to],i)=>to.forEach(k=>{
+  const t=nodes[k];if(!t)return;
+  const x=n.x+n.w*(n.out.length>1?(i+1)/(n.out.length+1):.5),y=n.y+n.h,multi=n.out.length>1;let d,lx,ly;
+  if(t.y>=y){const tx=t.x+t.w/2,m=(y+t.y)/2;d=`M${x},${y}C${x},${m} ${tx},${m} ${tx},${t.y-2}`;lx=x-8;ly=y+19}
+  else{const X=Math.max(...Object.values(nodes).filter(q=>q.y+q.h>t.y&&q.y<y+14).map(q=>q.x+q.w))+26;d=round([[x,y],[x,y+16],[X,y+16],[X,t.y+t.h/2],[t.x+t.w+3,t.y+t.h/2]]);lx=null;ly=y+31}
+  s+=`<path d="${d}" fill="none" stroke="${multi&&t.y<y?'#b98a50':'#777'}" stroke-width="1.5" marker-end="url(#a)"/>`;
+  if(multi)s+=`<text x="${lx??x+8}" y="${ly}" text-anchor="${lx==null?'start':'end'}" fill="#d4d4d4" font-size="12">${esc(name)}</text>`;
+ }));
+ return `<svg width="1" height="1" aria-hidden="true">${s}</svg>`;
+}
+function graph(){
+ const st=states[scene],c=$('#canvas');if(!c)return;
+ $('#stage').innerHTML=edges()+Object.entries(nodes).map(([k,n])=>{
+  const s=st?.[k],cls=s?(s[0]=='ask'?'run':s[0]):'',small=s?`<small class="${ST[s[0]][0]}">${ST[s[0]][1]}${s[1]?' · '+s[1]:''}</small>`:writes(n)?'<small class="run">меняет файлы</small>':'';
+  const inner=n.type=='end'?'Конец':n.type=='join'?'join: '+esc(k):`<span class="t">${esc(k)}${small}</span><span class="m">${esc(model(n))}</span>`;
+  return `<button class="node ${n.type} ${cls?'s-'+cls:''} ${k==sel?'sel':''}" data-n="${esc(k)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">${inner}</button>`}).join('');
+ const W=620,H=655,z=Math.min(1.25,(c.clientWidth-24)/W,(c.clientHeight-24)/H);
+ c.dataset.z=z;$('#stage').style.transform=`translate(${(c.clientWidth-W*z)/2}px,${(c.clientHeight-H*z)/2}px) scale(${z})`;
+}
+const opt=(v,l,on)=>`<option value="${esc(v)}" ${on?'selected':''}>${esc(l)}</option>`;
+function form(){
+ const n=nodes[sel],p=problems();
+ const prob=p.length?`<div class="card bad" role="status">${p.map(esc).join('<br>')}</div>`:'<p class="ok" role="status">Проблем нет, можно запускать</p>';
+ if(n.type=='end')return prob+'<p class="muted">Ответ последнего узла станет результатом запуска.</p>';
+ return prob+`<h2>${esc(sel)} <span class="tag">${TYPE[n.type]}</span></h2>`+
+ (n.type=='agent'?`<label for="fm">Провайдер и модель<select id="fm">${MODELS.map((m,i)=>opt(i,m.join(' / '),i==n.m)).join('')}</select></label>`:'')+
+ (n.type!='join'?`<label for="fp">Промпт<textarea id="fp">${esc(n.prompt)}</textarea></label><p class="muted" style="font-size:12px">{{input}} — задача, {{имя узла}} — его последний ответ</p>`:'<p class="muted">Узел ждёт, пока закончат все параллельные ветки.</p>')+
+ (n.type=='agent'?`<div class="f">Инструменты<div class="tools">${[...READ,...WRITE].map(t=>`<label class="${WRITE.includes(t)?'w':''}"><input type="checkbox" data-t="${t}" ${n.tools.includes(t)?'checked':''}>${t}</label>`).join('')}</div></div>`:'')+
+ `<div class="f">Исходы и куда они ведут${n.out.map((o,i)=>o[1].map((k,j)=>`<div class="row"><span class="mono">${esc(o[0])}</span><select aria-label="Цель исхода ${esc(o[0])}" data-o="${i},${j}">${Object.keys(nodes).map(x=>opt(x,x,x==k)).join('')}</select></div>`).join('')).join('')}</div>`+
+ (n.type=='join'?'':`<label for="fv">Сколько раз узел может выполниться<input id="fv" type="number" min="1" max="20" value="3"></label>`);
+}
+function runPanel(){
+ const n=nodes[sel],s=(states[scene][sel]||['wait']);
+ let h=`<h2>${esc(sel)} <span class="${ST[s[0]][0]}" style="font-weight:400">${ST[s[0]][1]}</span></h2><p class="mono muted">${esc(n.m==null?TYPE[n.type]:MODELS[n.m].join(' / '))}</p>`;
+ if(s[0]=='ask')return h+'<div class="card"><b>План от claude-opus-5-5</b><p>1. Таблица coupon и миграция.<br>2. CouponService: поиск и применение купона.<br>3. Проверка срока действия в корзине.<br>4. Тесты на сервис и корзину.</p></div><label for="cm">Комментарий (необязательно)<textarea id="cm">Купоны не должны суммироваться.</textarea></label><div class="row"><button class="btn main" data-go="run">approved</button><button class="btn">rework</button></div><p class="muted">approved → code, rework → plan. Комментарий увидит следующий узел, если в его промпте есть {{approve}}.</p>';
+ if(s[0]=='bad')return h+'<div class="card bad">Провайдер anthropic не ответил: превышено время ожидания.</div><p>Продолжение запустит заново только <b>bugs</b>. Ответы plan, code и style сохранены.</p><p class="muted">Этот узел только читает файлы. Если бы он успел что-то изменить, изменения остались бы на диске.</p><button class="btn main" data-go="run">Продолжить с bugs</button>';
+ if(s[0]=='wait')return h+'<p class="muted">Узел ещё не запускался.</p>';
+ return h+(feed[sel]||'')+(n.type=='agent'?`<p class="muted" style="font-size:12px">${s[0]=='ok'?'12 480 токенов на входе, 1 920 на выходе':'Идёт ответ…'}</p>`:'');
+}
+const split=(head,panel)=>`<header>${head}</header><div class="body"><div id="canvas"><div id="stage"></div></div><section class="panel" id="panel" aria-label="Узел">${panel}</section></div>`;
+const item=(t,d,right,go)=>`<button class="item" data-go="${go}"><div><b>${t}</b><br><span class="muted">${d}</span></div>${right}</button>`;
+const views={
+ list:()=>`<header><h1>Workflows</h1><span class="tag">shop-backend</span><span class="grow"></span><button class="btn main" data-go="editor">Создать workflow</button></header><div class="list">
+  ${item('feature','План, код и ревью на разных моделях','<span class="tag">проект</span><span class="muted">7 узлов</span>','editor')}
+  ${item('bug-hunt','Поиск причины ошибки и исправление','<span class="tag">проект</span><span class="bad">1 проблема</span>','editor')}
+  ${item('article','Черновик, критика, редактура','<span class="tag">глобальный</span><span class="muted">4 узла</span>','editor')}
+  <h2>Запуски</h2>
+  ${item('Добавь купоны в корзину','feature · начат 8 минут назад','<span class="run">выполняется: bugs, style</span>','run')}
+  ${item('Экспорт заказов в CSV','feature · сегодня, 11:20','<span class="run">ждёт вашего решения</span>','decision')}
+  ${item('Двойное списание при повторе','feature · вчера, 18:05','<span class="bad">ошибка в bugs</span>','failed')}
+  ${item('Статья про RAG','article · вчера, 15:40','<span class="ok">готово за 9 минут</span>','run')}</div>`,
+ editor:()=>split('<button class="btn" data-go="list">Назад</button><h1>feature</h1><span class="tag">проект</span><span class="grow"></span><button class="btn" data-add="agent">+ Агент</button><button class="btn" data-add="decision">+ Решение</button><button class="btn" data-add="join">+ join</button><button class="btn">Сохранить</button><button class="btn main" data-go="start">Запустить</button>',form()),
+ start:()=>views.editor()+`<dialog open aria-labelledby="dt"><h1 id="dt">Запустить feature</h1><label for="task">Задача<textarea id="task">Добавь купоны в корзину: процент или сумма, срок действия, один купон на заказ.</textarea></label>
+  <div class="card"><h2>Куда уйдут данные проекта</h2><p><span class="run">anthropic</span>: plan, bugs, review<br><span class="blue">ollama</span>, на этом компьютере: code, style</p></div>
+  <div class="card"><h2>Кто может менять файлы и выполнять команды</h2><p class="run">code: write_file, edit_file, run_command</p></div>
+  <p class="muted">Пока агенты работают, отправить сообщение в чат нельзя. Запуск можно отменить и продолжить.</p>
+  <div class="row"><span></span><button class="btn fix" data-go="editor">Отмена</button><button class="btn main fix" data-go="decision">Запустить</button></div></dialog>`,
+ run:()=>split('<button class="btn" data-go="list">Назад</button><h1>Добавь купоны в корзину</h1><span class="run">выполняется, 8:07</span><span class="grow"></span><button class="btn">Отменить</button>',runPanel()),
+ decision:()=>split('<button class="btn" data-go="list">Назад</button><h1>Добавь купоны в корзину</h1><span class="run">ждёт вашего решения</span><span class="grow"></span><button class="btn">Отменить</button>',runPanel()),
+ failed:()=>split('<button class="btn" data-go="list">Назад</button><h1>Двойное списание при повторе</h1><span class="bad">остановлен из-за ошибки</span><span class="grow"></span><button class="btn">Удалить</button>',runPanel()),
+ cli:()=>`<header><h1>Терминал</h1></header><pre tabindex="0">$ harness workflow run feature -p "Добавь купоны в корзину"
+
+Данные проекта получат:  anthropic (plan, bugs, review), ollama (code, style)
+Меняют файлы:            code
+Запустить? [y/N] y
+
+<span class="ok">✓</span> plan     claude-opus-5-5     0:42
+<span class="run">?</span> approve  Утвердить план?
+  1. Таблица coupon и миграция.
+  2. CouponService: поиск и применение купона.
+  3. Проверка срока действия в корзине.
+  Исход [approved/rework]: approved
+  Комментарий: Купоны не должны суммироваться.
+<span class="ok">✓</span> code     qwen3.5:27b         6:18
+<span class="blue">[style]</span> read_file coupon/CouponService.java
+<span class="run">[bugs]</span>  grep expiresAt
+<span class="run">[bugs]</span>  Срок действия сравнивается с локальным временем сервера.
+<span class="ok">✓</span> style    qwen3.5:27b         1:40
+<span class="bad">✗</span> bugs     claude-sonnet-5-5   провайдер не ответил
+
+Запуск остановлен, готовые узлы сохранены. Продолжить:
+  harness workflow resume 019b3a7c-5e10-7c41-9d55-2f6f0c1a8e11</pre>`};
+function go(s,keep){
+ scene=s;if(!keep)sel={run:'bugs',decision:'approve',failed:'bugs'}[s]||'code';
+ $('#scenes').innerHTML=SC.map(x=>`<button data-go="${x[0]}" aria-current="${x[0]==s}">${x[1]}</button>`).join('');
+ $('#note').textContent=SC.find(x=>x[0]==s)[2];$('#main').innerHTML=views[s]();graph();
+}
+const refresh=()=>{$('#panel').innerHTML=states[scene]?runPanel():form();graph()};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-go],[data-add],[data-n]');if(!b)return;
+ if(b.dataset.go)return go(b.dataset.go);
+ if(b.dataset.n){sel=b.dataset.n;refresh();return $(`[data-n="${CSS.escape(sel)}"]`).focus()}
+ let i=1;while(nodes['node'+i])i++;const t=b.dataset.add;
+ nodes[sel='node'+i]=mk(t,t=='agent'?2:null,20,120+(i%4)*24,t=='join'?130:160,t=='join'?32:60,[['done',['end']]]);refresh();
+});
+document.addEventListener('change',e=>{
+ const n=nodes[sel],d=e.target;if(scene!='editor')return;
+ if(d.id=='fm')n.m=+d.value;else if(d.id=='fp')n.prompt=d.value;
+ else if(d.dataset.t)n.tools=d.checked?[...n.tools,d.dataset.t]:n.tools.filter(x=>x!=d.dataset.t);
+ else if(d.dataset.o){const[i,j]=d.dataset.o.split(',');n.out[i][1][j]=d.value}else return;
+ refresh();
+});
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('.node');if(b&&scene=='editor'){const n=nodes[b.dataset.n];drag={n,x:e.clientX,y:e.clientY,ox:n.x,oy:n.y}}});
+document.addEventListener('pointermove',e=>{if(!drag)return;const z=+$('#canvas').dataset.z,dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)<4)return;drag.n.x=drag.ox+dx/z;drag.n.y=drag.oy+dy/z;graph()});
+for(const t of['pointerup','pointercancel'])document.addEventListener(t,()=>drag=null);
+addEventListener('resize',graph);
+addEventListener('hashchange',()=>go(SC.some(x=>'#'+x[0]==location.hash)?location.hash.slice(1):'list'));
+go(SC.some(x=>'#'+x[0]==location.hash)?location.hash.slice(1):'list');
+}
+</script>
+</body>
+</html>
