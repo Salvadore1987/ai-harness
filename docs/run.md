@@ -74,7 +74,7 @@ Harness работает с каталогом, из которого запущ
 cd ~/projects/my-app
 harness                                   # интерактивный REPL
 harness -p "Объясни, что такое CAP"       # один запрос: ответ в stdout, код выхода 0/1
-harness --mode agent                      # REPL в агентном режиме: модель читает и правит файлы
+harness --mode auto                       # агент правит файлы и запускает команды без вопросов
 harness --resume                          # продолжить последнюю сессию этого каталога
 harness --provider anthropic              # REPL с Claude (нужен ANTHROPIC_API_KEY)
 harness list                              # модели провайдера по умолчанию и их возможности
@@ -105,7 +105,7 @@ qwen3.5:27b                         20 GB 100% GPU          32768  через 9 
 | `--provider <id>` | Провайдер новой сессии: `ollama`, `anthropic` или добавленный `harness providers add`; по умолчанию `HARNESS_PROVIDER` (`ollama`); `--resume` продолжает провайдера сессии |
 | `--model <тег>` | Модель вместо модели по умолчанию провайдера (`qwen3.5:27b` у Ollama, `claude-opus-5-5` у Claude) |
 | `--cwd <каталог>` | Рабочая директория вместо текущей |
-| `--mode chat\|agent` | Режим на старте, по умолчанию `chat` |
+| `--mode plan\|manual\|accept-edits\|auto` | Режим агента на старте, по умолчанию `manual`: перед каждым изменением вопрос ([README](../README.md#режимы-агента)) |
 | `--resume [ID]` | Продолжить последнюю сессию каталога или указанную |
 | `--no-think` | Начать с выключенным режимом размышлений |
 | `--no-memory` | Не подставлять долговременную память в промпт |

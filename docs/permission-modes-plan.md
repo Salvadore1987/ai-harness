@@ -10,7 +10,7 @@
 | P3 | `settings.json` и CLI | ✅ |
 | P4 | Режим plan | ✅ |
 | P5 | Протокол и desktop | ✅ |
-| P6 | Документация и приёмка | ⬜ |
+| P6 | Документация и приёмка | ✅ |
 
 ## P1. Решение и проверка
 
@@ -75,10 +75,17 @@ CLI. Вопросы направляет `RoutingApprovalAdapter`: термин�
 
 ## P6. Документация и приёмка
 
-- ⬜ README, `docs/usage.md`, `docs/desktop.md`, PDF-руководства
-- ⬜ `./gradlew clean check`, прогоны `live` и `native`
-- ⬜ `npm run typecheck && npm run lint && npm test && npm run e2e`
-- ⬜ Исходный сценарий вручную: новая папка, `/init`, «создай проект на Java 25»
+- ✅ README, `docs/usage.md`, `docs/desktop.md`, PDF-руководства
+- ✅ `./gradlew clean check`, прогоны `live` и `native`
+- ✅ `npm run typecheck && npm run lint && npm test && npm run e2e`
+- ✅ Исходный сценарий вручную: новая папка, `/init`, «создай проект на Java 25»
+
+*Итог:* исходный сценарий пройден 2026-12-20 на нативном образе с `qwen3.5:27b` в режиме `manual`: `/init`
+записал `INIT.md`, следующее сообщение создало проект с Gradle. Прогон `live` нашёл ошибку: модель не
+закрывает теги длинного вызова, Ollama 0.40.19 выбрасывает его и возвращает пустой ответ, а harness молча
+завершал ход. Теперь `OllamaChatAdapter` один раз просит такой вызов текстом (`text-json`), а `ToolLoop` в
+`plan` добавляет к запросу напоминание о `present_plan`. До исправления тест плана падал, после него прошёл
+6 раз из 6. `live` прогнан для Ollama; `live-claude-code`, Claude API и `live-openai` не запускались.
 
 После слияния ветка `feature/multi-agent-workflows` подтягивает `main`. Её спецификация уточняется до W3:
 узлы идут в `auto`, опасные команды и запись вне проекта отклоняются, версия протокола `4.1`.

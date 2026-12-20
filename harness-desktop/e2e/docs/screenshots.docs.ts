@@ -86,15 +86,23 @@ async function start(base: string, binary = HARNESS_BIN): Promise<Running> {
 
 const shot = (page: Page, name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
 
-/** Sends a message and waits until the answer matching `done` is complete. */
-async function send(page: Page, text: string, done: RegExp): Promise<void> {
+/** Sends a message, allows `questions` calls and waits until the answer matching `done` is complete. */
+async function send(page: Page, text: string, done: RegExp, questions = 0): Promise<void> {
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
   await message.fill(text);
   await message.press('Enter');
+  await allow(page, questions);
   await expect(page.getByText(done).last()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Отправить' })).toBeVisible();
   await page.waitForTimeout(400);
+}
+
+/** Answers the next `questions` approval cards with «Разрешить». */
+async function allow(page: Page, questions: number): Promise<void> {
+  for (let i = 0; i < questions; i++) {
+    await page.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  }
 }
 
 test('manual screenshots', async () => {
@@ -120,13 +128,21 @@ test('manual screenshots', async () => {
 
   // Project session: /init
   await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
-  await send(page, '/init', /Записал/);
+  await send(page, '/init', /Записал/, 1);
   await shot(page, '03-init');
   await panel.screenshot({ path: join(SHOTS, '04-context.png') });
 
   // Agent turn and the file preview
   await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
-  await send(page, 'Исправь деление на ноль в Calc, опиши изменение и проверь сборку', /Готово:/);
+  await message.fill('Исправь деление на ноль в Calc, опиши изменение и проверь сборку');
+  await message.press('Enter');
+  await expect(page.getByRole('region', { name: 'Разрешить edit_file?' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await shot(page, '25-approval');
+  await allow(page, 3);
+  await expect(page.getByText(/Готово:/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Отправить' })).toBeVisible();
+  await page.waitForTimeout(400);
   await page
     .getByRole('button', { name: /run_command/ })
     .first()
@@ -143,6 +159,20 @@ test('manual screenshots', async () => {
   await shot(page, '06-preview-diff');
   await panel.getByRole('button', { name: 'Назад к списку' }).click();
 
+  // A plan waits for approval; stopping the turn takes the question away
+  await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
+  await page.waitForTimeout(400);
+  await message.fill('/mode plan');
+  await message.press('Enter');
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('plan');
+  await message.fill('Спланируй проверку делителя в Calc');
+  await message.press('Enter');
+  await expect(page.getByRole('region', { name: 'Выполнить план?' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await shot(page, '26-plan');
+  await page.getByRole('button', { name: 'Остановить ход' }).click();
+  await expect(page.getByText('Ход остановлен')).toBeVisible();
+
   // Memory, skill, MCP
   await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
   await send(
@@ -157,7 +187,7 @@ test('manual screenshots', async () => {
     .click();
   await page.waitForTimeout(300);
   await shot(page, '07-memory-skill');
-  await send(page, 'Сколько времени в Москве?', /по Москве/);
+  await send(page, 'Сколько времени в Москве?', /по Москве/, 1);
   await shot(page, '08-mcp');
   await panel.screenshot({ path: join(SHOTS, '09-panel-tools.png') });
 
