@@ -8,7 +8,8 @@ import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 
 /**
- * Takes the arguments text of a call as its command or plan and finds every file in one location.
+ * Takes the arguments text of a call as its command, plan
+ * or outcome and finds every file in one location.
  */
 public final class FakeToolCallInspectorPort implements ToolCallInspectorPort {
 
@@ -30,6 +31,11 @@ public final class FakeToolCallInspectorPort implements ToolCallInspectorPort {
 
   @Override
   public Optional<String> plan(ToolCall call) {
+    return Optional.of(call.argumentsJson());
+  }
+
+  @Override
+  public Optional<String> outcome(ToolCall call) {
     return Optional.of(call.argumentsJson());
   }
 

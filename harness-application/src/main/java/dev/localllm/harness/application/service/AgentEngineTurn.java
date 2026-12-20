@@ -16,7 +16,6 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.EngineUsage;
 import dev.localllm.harness.application.model.PromptMode;
-import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.ProviderState;
@@ -122,10 +121,8 @@ public class AgentEngineTurn {
 
   private TurnResult runTurn(ToolTurn turn, List<ToolSpec> tools) {
     // No question for the memory: an engine restarts when its system prompt changes.
-    String systemPrompt = systemPromptBuilder.build(new PromptContext(turn.mode(),
-        turn.workingDirectory(), turn.memoryEnabled(), TurnTools.hasMemoryTools(tools),
-        TurnTools.hasSkillTool(tools), TurnTools.hasKnowledgeTool(tools),
-        TurnTools.hasPlanTool(tools), null, null)).text();
+    String systemPrompt = systemPromptBuilder
+        .build(TurnTools.promptContext(turn, tools, null)).text();
     AgentEngineRequest request = new AgentEngineRequest(turn.sessionId(),
         turn.workingDirectory(), turn.provider(), turn.model(), turn.mode(),
         turn.thinkingEnabled(), systemPrompt, turn.text(), engineState(turn));

@@ -4,10 +4,15 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
+import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ToolSpec;
+import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.LoadSkillQuery;
+import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.ApprovalPort;
@@ -101,6 +106,22 @@ public class TurnTools {
   public static boolean hasPlanTool(List<ToolSpec> tools) {
     return tools.stream()
         .anyMatch(tool -> ApprovalPort.PRESENT_PLAN_TOOL.equals(tool.name()));
+  }
+
+  /**
+   * Tells what the system prompt of a turn with tools depends on.
+   *
+   * @param turn the turn
+   * @param tools selected tools
+   * @param memoryQuery question that picks the memory entries, {@code null} to keep the newest
+   * @return the context of the prompt
+   */
+  static PromptContext promptContext(ToolTurn turn, List<ToolSpec> tools,
+      @Nullable String memoryQuery) {
+    return new PromptContext(turn.mode(), turn.workingDirectory(), turn.memoryEnabled(),
+        hasMemoryTools(tools), hasSkillTool(tools), hasKnowledgeTool(tools), hasPlanTool(tools),
+        tools.stream().anyMatch(tool -> SaveAnswerUseCase.TOOL_NAME.equals(tool.name())),
+        null, memoryQuery);
   }
 
   /**

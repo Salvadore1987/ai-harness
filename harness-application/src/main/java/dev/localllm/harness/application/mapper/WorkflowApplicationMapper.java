@@ -8,7 +8,10 @@ import org.mapstruct.Mapping;
 import dev.localllm.harness.application.dto.result.SavedWorkflowResult;
 import dev.localllm.harness.application.dto.result.WorkflowResult;
 import dev.localllm.harness.application.dto.result.WorkflowSummaryResult;
+import dev.localllm.harness.application.model.NodeVisit;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.StoredWorkflow;
+import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.model.WorkflowProblem;
 
 /**
@@ -45,4 +48,30 @@ public interface WorkflowApplicationMapper {
    * @return the result
    */
   SavedWorkflowResult toSavedResult(String revision, List<WorkflowProblem> problems);
+
+  /**
+   * Builds a turn of an agent node: an agent turn in the mode {@code auto} without the memory.
+   *
+   * @param visit the visit of the node
+   * @param text message to the agent
+   * @return the turn
+   */
+  @Mapping(target = "provider", source = "visit.node.provider")
+  @Mapping(target = "model", source = "visit.node.model")
+  @Mapping(target = "thinkingEnabled", source = "visit.node.thinking")
+  @Mapping(target = "memoryEnabled", constant = "false")
+  @Mapping(target = "knowledgeEnabled", constant = "false")
+  @Mapping(target = "mode", constant = "AGENT")
+  @Mapping(target = "permissionMode", constant = "AUTO")
+  ToolTurn toToolTurn(NodeVisit visit, String text);
+
+  /**
+   * Converts the provider name of a workflow file.
+   *
+   * @param provider name of the provider
+   * @return its id
+   */
+  default ProviderId toProviderId(String provider) {
+    return new ProviderId(provider);
+  }
 }
