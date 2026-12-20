@@ -98,10 +98,10 @@ class MemoryLiveIT {
   private SendMessageService service() {
     HarnessProperties properties = TestProperties.create(cwd.resolve("home"), false);
     TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
-    MemoryCatalog catalog = new MemoryCatalog(memory, new ProjectDirectoryAdapter(properties));
+    MemoryCatalog catalog = memory.catalog(new ProjectDirectoryAdapter(properties));
     MemoryTools memoryTools = new MemoryTools(
         new SaveModelMemoryService(
-            new AddMemoryService(catalog, memory, Clock.systemUTC(), mapper), output, mapper),
+            new AddMemoryService(catalog, Clock.systemUTC(), mapper), output, mapper),
         new ForgetModelMemoryService(
             new DeleteMemoryService(catalog, memory, mapper), output, mapper),
         Mappers.getMapper(MemoryToolMapper.class));

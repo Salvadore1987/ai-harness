@@ -1,9 +1,11 @@
 package dev.localllm.harness.application.fixture;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
@@ -53,9 +55,19 @@ public final class InMemoryVectorIndexPort implements VectorIndexPort {
     chunks.getOrDefault(collection, new LinkedHashMap<>()).remove(path);
   }
 
+  /** The hits set by {@link #found}, or without them the chunks by the similarity of vectors. */
   @Override
   public List<SearchHit> search(KnowledgeCollectionId collection, float[] query, int limit) {
-    return hits.getOrDefault(collection, List.of()).stream().limit(limit).toList();
+    List<SearchHit> found = hits.get(collection);
+    if (found != null) {
+      return found.stream().limit(limit).toList();
+    }
+    return chunks(collection, query.length).stream()
+        .map(item -> new SearchHit(collection, item.chunk(), IntStream.range(0, query.length)
+            .mapToDouble(i -> Objects.requireNonNull(item.vector())[i] * query[i]).sum()))
+        .sorted(Comparator.comparingDouble(SearchHit::score).reversed())
+        .limit(limit)
+        .toList();
   }
 
   @Override

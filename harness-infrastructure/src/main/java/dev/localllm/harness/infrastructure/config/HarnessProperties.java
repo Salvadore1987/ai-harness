@@ -221,7 +221,7 @@ public record HarnessProperties(
    * Long-term memory.
    *
    * @param enabled whether a new session uses the memory; each session can switch it
-   * @param maxChars characters of the memory entries in the system prompt; older entries that
+   * @param maxChars characters of the memory entries in the system prompt; entries that
    *     do not fit are left out
    */
   public record Memory(

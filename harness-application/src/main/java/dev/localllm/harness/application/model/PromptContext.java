@@ -16,13 +16,15 @@ import org.jspecify.annotations.Nullable;
  *     collections
  * @param knowledgeQuery question to search the knowledge base for before the turn, for a model
  *     that cannot call tools; {@code null} for no search
+ * @param memoryQuery question that picks the memory entries when they do not all fit;
+ *     {@code null} to keep the newest
  */
 public record PromptContext(PromptMode mode, Path workingDirectory, boolean memoryEnabled,
     boolean memoryTools, boolean skillTool, boolean knowledgeTool,
-    @Nullable String knowledgeQuery) {
+    @Nullable String knowledgeQuery, @Nullable String memoryQuery) {
 
   /**
-   * A context without the knowledge base.
+   * A context without the knowledge base and the question.
    *
    * @param mode mode of the turn
    * @param workingDirectory directory of the session
@@ -32,7 +34,7 @@ public record PromptContext(PromptMode mode, Path workingDirectory, boolean memo
    */
   public PromptContext(PromptMode mode, Path workingDirectory, boolean memoryEnabled,
       boolean memoryTools, boolean skillTool) {
-    this(mode, workingDirectory, memoryEnabled, memoryTools, skillTool, false, null);
+    this(mode, workingDirectory, memoryEnabled, memoryTools, skillTool, false, null, null);
   }
 
   /**

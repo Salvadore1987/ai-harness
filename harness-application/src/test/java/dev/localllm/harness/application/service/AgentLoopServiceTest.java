@@ -19,7 +19,6 @@ import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
@@ -75,8 +74,7 @@ class AgentLoopServiceTest {
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final MemoryCatalog memoryCatalog = memory.catalog();
   private AgentLoopService service;
 
   @BeforeEach

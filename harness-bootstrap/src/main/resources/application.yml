@@ -53,7 +53,8 @@ harness:
   memory:
     # Whether a new session uses the long-term memory (~/.harness/memory.jsonl).
     enabled: ${HARNESS_MEMORY_ENABLED:true}
-    # Characters of the memory entries in the system prompt; the newest entries are kept.
+    # Characters of the memory entries in the system prompt; over it, those closest to the
+    # question and the newest are kept.
     max-chars: ${HARNESS_MEMORY_MAX_CHARS:4000}
   knowledge:
     # Whether a new session searches the knowledge base (~/.harness/knowledge).

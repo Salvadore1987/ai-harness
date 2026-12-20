@@ -23,7 +23,6 @@ import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
 import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -203,8 +202,7 @@ final class RpcTestContext {
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
   final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final MemoryCatalog memoryCatalog = memory.catalog();
   final FakeChatModelPort chatModel = new FakeChatModelPort();
   final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
       .withMcpTool("mcp__fs__list_directory", "fs");
@@ -358,10 +356,10 @@ final class RpcTestContext {
         new SkillsListMethod(new ListSkillsQueryService(skills.catalog(), applicationMapper),
             mapper),
         new MemoryAddMethod(
-            new AddMemoryService(memoryCatalog, memory, CLOCK, applicationMapper), connection,
+            new AddMemoryService(memoryCatalog, CLOCK, applicationMapper), connection,
             mapper),
         new MemoryUpdateMethod(
-            new UpdateMemoryService(memoryCatalog, memory, CLOCK, applicationMapper), mapper),
+            new UpdateMemoryService(memoryCatalog, CLOCK, applicationMapper), mapper),
         new MemoryDeleteMethod(
             new DeleteMemoryService(memoryCatalog, memory, applicationMapper), mapper),
         new MemoryExportMethod(new ExportMemoryService(memoryCatalog,

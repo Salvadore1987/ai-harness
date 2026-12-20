@@ -97,7 +97,8 @@ public class SendMessageService implements SendMessageUseCase {
     ChatMessage userMessage = new ChatMessage(Role.USER, command.text());
     List<ChatMessage> messages = systemPromptBuilder.requestMessages(
         new PromptContext(PromptMode.CHAT, command.workingDirectory(), command.memoryEnabled(),
-            false, false, false, command.knowledgeEnabled() ? command.text() : null),
+            false, false, false, command.knowledgeEnabled() ? command.text() : null,
+            command.text()),
         conversationPort.history(command.sessionId()));
     messages.add(userMessage);
     ChatRequest request = new ChatRequest(

@@ -16,7 +16,6 @@ import org.mapstruct.factory.Mappers;
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
 import dev.localllm.harness.application.dto.result.ExportedSessionResult;
 import dev.localllm.harness.application.exception.NothingToExportException;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
@@ -60,7 +59,7 @@ class ExportSessionServiceTest {
   private final InMemoryAnswerFilePort files = new InMemoryAnswerFilePort();
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final ExportSessionService service = new ExportSessionService(catalog, transcripts,
-      renderer, files, new MemoryCatalog(memory, new FakeProjectDirectoryPort()),
+      renderer, files, memory.catalog(),
       Clock.fixed(NOW, ZoneOffset.UTC),
       Mappers.getMapper(TurnApplicationMapper.class));
   private final SessionId sessionId = SessionId.newId();

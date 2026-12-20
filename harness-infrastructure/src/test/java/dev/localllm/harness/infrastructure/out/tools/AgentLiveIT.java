@@ -26,7 +26,6 @@ import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
@@ -52,7 +51,6 @@ import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
-import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToolLoop;
@@ -221,7 +219,7 @@ class AgentLiveIT {
         new InMemorySessionSettingsPort(), new InMemorySessionSettingsPort(),
         Clock.systemUTC());
     SystemPromptBuilder prompt = new SystemPromptBuilder(new FakeInstructionsPort(),
-        new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
+        new InMemoryMemoryPort().catalog(),
         new InMemorySkillCatalogPort().catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
         criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     TurnCancellation cancellation = new TurnCancellation();

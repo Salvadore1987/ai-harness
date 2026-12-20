@@ -65,7 +65,9 @@ public class GetContextUsageQueryService implements GetContextUsageQuery {
         criteria.memoryEnabled(),
         TurnTools.offersMemoryTools(criteria.memoryEnabled(), toolsSupported), toolsSupported,
         criteria.knowledgeEnabled() && toolsSupported,
-        criteria.knowledgeEnabled() && !toolsSupported ? lastQuestion(history) : null);
+        criteria.knowledgeEnabled() && !toolsSupported ? lastQuestion(history) : null,
+        // The memory takes up to the same limit whichever entries are picked.
+        null);
     SystemPrompt prompt = systemPromptBuilder.build(context);
     List<ChatMessage> messages = systemPromptBuilder.requestMessages(context, history);
     Optional<EngineUsage> engine = engineTurn.usage(criteria.sessionId(), criteria.provider());

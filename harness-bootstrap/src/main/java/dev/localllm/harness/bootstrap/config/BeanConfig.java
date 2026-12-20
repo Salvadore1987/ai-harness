@@ -118,6 +118,7 @@ import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.LoadSkillQueryService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.MemoryCatalog;
+import dev.localllm.harness.application.service.MemoryVectors;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
@@ -713,42 +714,44 @@ public class BeanConfig {
    *
    * @param memoryPort storage of the entries
    * @param projectDirectoryPort tells a project from a chat
+   * @param vectorIndexPort stores the vectors of the entries
+   * @param embeddingPort embeds the entries and the questions
    * @return the catalog
    */
   @Bean
   public MemoryCatalog memoryCatalog(MemoryPort memoryPort,
-      ProjectDirectoryPort projectDirectoryPort) {
-    return new MemoryCatalog(memoryPort, projectDirectoryPort);
+      ProjectDirectoryPort projectDirectoryPort, VectorIndexPort vectorIndexPort,
+      EmbeddingPort embeddingPort) {
+    return new MemoryCatalog(memoryPort, projectDirectoryPort,
+        new MemoryVectors(memoryPort, vectorIndexPort, embeddingPort));
   }
 
   /**
    * Saves a fact to the long-term memory.
    *
-   * @param memoryCatalog checks the text and finds the project
-   * @param memoryPort stores the entry
+   * @param memoryCatalog checks the text, finds the project and stores the entry
    * @param clock time of saving
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
-  public AddMemoryUseCase addMemoryUseCase(MemoryCatalog memoryCatalog, MemoryPort memoryPort,
-      Clock clock, TurnApplicationMapper mapper) {
-    return new AddMemoryService(memoryCatalog, memoryPort, clock, mapper);
+  public AddMemoryUseCase addMemoryUseCase(MemoryCatalog memoryCatalog, Clock clock,
+      TurnApplicationMapper mapper) {
+    return new AddMemoryService(memoryCatalog, clock, mapper);
   }
 
   /**
    * Changes the text of a memory entry.
    *
-   * @param memoryCatalog finds the entry and checks the text
-   * @param memoryPort stores the change
+   * @param memoryCatalog finds the entry, checks the text and stores the change
    * @param clock time of the change
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public UpdateMemoryUseCase updateMemoryUseCase(MemoryCatalog memoryCatalog,
-      MemoryPort memoryPort, Clock clock, TurnApplicationMapper mapper) {
-    return new UpdateMemoryService(memoryCatalog, memoryPort, clock, mapper);
+      Clock clock, TurnApplicationMapper mapper) {
+    return new UpdateMemoryService(memoryCatalog, clock, mapper);
   }
 
   /**

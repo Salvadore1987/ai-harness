@@ -18,7 +18,6 @@ import dev.localllm.harness.application.exception.AgentEngineUnavailableExceptio
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
@@ -86,7 +85,7 @@ class AgentEngineTurnTest {
         new SessionRegistrar(catalog, settings, settings,
             Clock.fixed(NOW, ZoneOffset.UTC));
     SystemPromptBuilder prompt = new SystemPromptBuilder(instructions,
-        new MemoryCatalog(new InMemoryMemoryPort(), new FakeProjectDirectoryPort()),
+        new InMemoryMemoryPort().catalog(),
         skills.catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
         criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     ConversationCompactor compactor = new ConversationCompactor(conversation, chatModel,

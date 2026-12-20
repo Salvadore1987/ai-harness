@@ -17,7 +17,6 @@ import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
 import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -134,8 +133,7 @@ final class CliTestContext {
   final InMemoryConversationPort conversation = new InMemoryConversationPort();
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
   final InMemoryMemoryPort memory = new InMemoryMemoryPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final MemoryCatalog memoryCatalog = memory.catalog();
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
   final InMemorySessionTranscriptPort transcripts =
@@ -246,7 +244,7 @@ final class CliTestContext {
   MemorySlashCommands memoryCommands() {
     return new MemorySlashCommands(
         new ListMemoryQueryService(memoryCatalog, applicationMapper),
-        new AddMemoryService(memoryCatalog, memory, CLOCK, applicationMapper),
+        new AddMemoryService(memoryCatalog, CLOCK, applicationMapper),
         new DeleteMemoryService(memoryCatalog, memory, applicationMapper),
         new ExportMemoryService(memoryCatalog, new MarkdownMemoryAdapter(), answerFiles, CLOCK,
             applicationMapper),

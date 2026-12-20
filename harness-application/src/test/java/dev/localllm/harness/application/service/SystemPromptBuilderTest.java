@@ -8,11 +8,13 @@ import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.exception.EmbeddingModelMismatchException;
+import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.InstructionScope;
@@ -41,8 +43,10 @@ class SystemPromptBuilderTest {
 
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final FakeEmbeddingPort embeddings = new FakeEmbeddingPort();
+  private final MemoryCatalog memoryCatalog = new MemoryCatalog(memory,
+      new FakeProjectDirectoryPort(),
+      new MemoryVectors(memory, new InMemoryVectorIndexPort(), embeddings));
   private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
 
   @Test
@@ -226,7 +230,42 @@ class SystemPromptBuilderTest {
         .doesNotContain(oldest.text())
         .contains(newest.id().shortId() + "] (global) " + newest.text() + "\n- ["
             + middle.id().shortId())
-        .endsWith("\n[1 older entries did not fit the limit of the memory.]");
+        .endsWith("\n[1 more entries did not fit the limit of the memory.]");
+  }
+
+  @Test
+  void build_MemoryOverLimitWithQuestion_KeepsTheClosestEntryThenTheNewest() {
+    // Arrange: 34 characters per line, half of the limit holds one entry
+    MemoryEntry close = remember(MemoryScope.GLOBAL, "a".repeat(10), 1);
+    MemoryEntry middle = remember(MemoryScope.GLOBAL, "b".repeat(10), 2);
+    MemoryEntry newest = remember(MemoryScope.GLOBAL, "c".repeat(10), 3);
+    embeddings.place(close.text(), 0, 1, 0, 0);
+    embeddings.place("question", 0, 1, 0, 0);
+
+    // Act
+    SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+        new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(8000, 70, 4000, 4000))
+        .build(new PromptContext(
+            PromptMode.CHAT, CWD, true, false, false, false, null, "question"));
+
+    // Assert
+    assertThat(prompt.text()).contains(close.text(), newest.text())
+        .doesNotContain(middle.text());
+  }
+
+  @Test
+  void build_MemoryWithinLimit_DoesNotEmbedTheQuestion() {
+    // Arrange
+    remember(MemoryScope.GLOBAL, "Факт", 1);
+
+    // Act
+    SystemPrompt prompt = builder(8000).build(new PromptContext(
+        PromptMode.CHAT, CWD, true, false, false, false, null, "question"));
+
+    // Assert
+    assertThat(prompt.text()).endsWith("Факт");
+    assertThat(embeddings.embedded()).isEmpty();
   }
 
   @Test
@@ -342,7 +381,7 @@ class SystemPromptBuilderTest {
     return new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
         new InMemoryKnowledgeCatalogPort().catalog(), search,
         new PromptPolicy(8000, 4000, 4000, maxChars)).build(new PromptContext(
-            PromptMode.CHAT, CWD, false, false, false, false, "question"));
+            PromptMode.CHAT, CWD, false, false, false, false, "question", null));
   }
 
   private static KnowledgeHitResult hit(String text) {

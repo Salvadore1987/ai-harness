@@ -40,7 +40,6 @@ import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.LoadSkillQueryService;
-import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SkillCatalog;
@@ -125,7 +124,7 @@ class SkillLiveIT {
         new InMemorySessionSettingsPort(), new InMemorySessionSettingsPort(),
         Clock.systemUTC());
     SystemPromptBuilder prompt = new SystemPromptBuilder(new FakeInstructionsPort(),
-        new MemoryCatalog(new InMemoryMemoryPort(), new ProjectDirectoryAdapter(properties)),
+        new InMemoryMemoryPort().catalog(new ProjectDirectoryAdapter(properties)),
         skills, new InMemoryKnowledgeCatalogPort().catalog(),
         criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,

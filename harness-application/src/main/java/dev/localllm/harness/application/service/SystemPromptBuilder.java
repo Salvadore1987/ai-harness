@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.dto.query.SearchKnowledgeCriteria;
 import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.exception.HarnessException;
@@ -42,7 +44,8 @@ import dev.localllm.harness.application.port.out.InstructionsPort;
  * the next turn. Empty sections are left out: in chat mode without rules the request is the
  * stored history unchanged. The rules of all files together are cut to
  * {@link PromptPolicy#instructionsMaxChars()}, the global file first; the memory to
- * {@link PromptPolicy#memoryMaxChars()}, keeping the most recently changed entries; the skills to
+ * {@link PromptPolicy#memoryMaxChars()}, up to half of it for the entries closest to the
+ * question, then the most recently changed ones; the skills to
  * {@link PromptPolicy#skillsMaxChars()}, in the order of their names; the found fragments
  * to {@link PromptPolicy#knowledgeMaxChars()}, the closest first.
  */
@@ -159,7 +162,7 @@ public class SystemPromptBuilder {
       skills(workingDirectory).ifPresent(sections::add);
     }
     if (context.memoryEnabled()) {
-      memory(workingDirectory, context.memoryTools()).ifPresent(sections::add);
+      memory(context).ifPresent(sections::add);
     }
     knowledge(context).ifPresent(sections::add);
     return new SystemPrompt(sections, files);
@@ -219,23 +222,16 @@ public class SystemPromptBuilder {
 
   /**
    * The memory section: the entries in the order they are listed; when they do not all fit
-   * the limit, the most recently changed ones are kept. With the memory tools the section says
-   * what to save, and it is there even without entries.
+   * the limit, {@link #fitting} picks them. With the memory tools the section says what to save,
+   * and it is there even without entries.
    */
-  private Optional<PromptSection> memory(Path workingDirectory, boolean tools) {
-    List<MemoryEntry> entries = memoryCatalog.visible(workingDirectory);
+  private Optional<PromptSection> memory(PromptContext context) {
+    boolean tools = context.memoryTools();
+    List<MemoryEntry> entries = memoryCatalog.visible(context.workingDirectory());
     if (entries.isEmpty() && !tools) {
       return Optional.empty();
     }
-    Set<MemoryId> kept = new HashSet<>();
-    int remaining = policy.memoryMaxChars();
-    for (MemoryEntry entry : entries.stream().sorted(NEWEST_FIRST).toList()) {
-      int length = line(entry).length() + 1;
-      if (length <= remaining) {
-        kept.add(entry.id());
-        remaining -= length;
-      }
-    }
+    Set<MemoryId> kept = fitting(entries, context.memoryQuery());
     StringBuilder text = new StringBuilder(MEMORY_HEADER);
     if (tools) {
       text.append('\n').append(MEMORY_TOOLS_HINT);
@@ -249,9 +245,40 @@ public class SystemPromptBuilder {
     int omitted = entries.size() - kept.size();
     if (omitted > 0) {
       text.append(String.format(Locale.ROOT,
-          "\n[%d older entries did not fit the limit of the memory.]", omitted));
+          "\n[%d more entries did not fit the limit of the memory.]", omitted));
     }
     return Optional.of(new PromptSection(PromptSectionKind.MEMORY, text.toString()));
+  }
+
+  /**
+   * Picks the entries of the section. Over the limit, those closest to the question take up to
+   * half of it: the rest is for the newest, as a standing preference resembles no question.
+   */
+  private Set<MemoryId> fitting(List<MemoryEntry> entries, @Nullable String question) {
+    int limit = policy.memoryMaxChars();
+    Set<MemoryId> kept = new HashSet<>();
+    int used = 0;
+    if (question != null && entries.stream().mapToInt(SystemPromptBuilder::length).sum() > limit) {
+      used = keep(memoryCatalog.closest(entries, question), kept, 0, limit / 2);
+    }
+    keep(entries.stream().sorted(NEWEST_FIRST).toList(), kept, used, limit);
+    return kept;
+  }
+
+  /** Adds the entries that fit, in order, and returns the characters used. */
+  private static int keep(List<MemoryEntry> entries, Set<MemoryId> kept, int used, int limit) {
+    int total = used;
+    for (MemoryEntry entry : entries) {
+      int length = length(entry);
+      if (total + length <= limit && kept.add(entry.id())) {
+        total += length;
+      }
+    }
+    return total;
+  }
+
+  private static int length(MemoryEntry entry) {
+    return line(entry).length() + 1;
   }
 
   private Optional<PromptSection> knowledge(PromptContext context) {

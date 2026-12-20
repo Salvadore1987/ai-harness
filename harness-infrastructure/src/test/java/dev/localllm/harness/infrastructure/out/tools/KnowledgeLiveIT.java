@@ -52,7 +52,6 @@ import dev.localllm.harness.application.service.CreateCollectionService;
 import dev.localllm.harness.application.service.IndexCollectionService;
 import dev.localllm.harness.application.service.KnowledgeCatalog;
 import dev.localllm.harness.application.service.KnowledgeIndexer;
-import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.SearchKnowledgeQueryService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
@@ -158,7 +157,7 @@ class KnowledgeLiveIT {
         new InMemorySessionSettingsPort(), new InMemorySessionSettingsPort(),
         Clock.systemUTC());
     SystemPromptBuilder prompt = new SystemPromptBuilder(new FakeInstructionsPort(),
-        new MemoryCatalog(new InMemoryMemoryPort(), new ProjectDirectoryAdapter(properties)),
+        new InMemoryMemoryPort().catalog(new ProjectDirectoryAdapter(properties)),
         skills, knowledge,
         search, new PromptPolicy(8000, 4000, 4000, 4000));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
