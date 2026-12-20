@@ -129,7 +129,7 @@ public class RpcTurns {
 
   /**
    * Prepares the agent turn that writes the project rules; {@link #startPrepared} runs it.
-   * The turn runs in the agent mode whatever the mode of the session.
+   * The turn runs in the mode of the session, {@code plan} becomes {@code manual}.
    *
    * @return id of the turn
    * @throws dev.localllm.harness.application.exception.TurnInProgressException if a turn runs
@@ -210,7 +210,7 @@ public class RpcTurns {
       turn.problems().forEach(problem -> notifier.log(RpcNotifier.WARN, problem));
       if (turn.init()) {
         initProjectUseCase.execute(mapper.toInitProjectCommand(turn.state()));
-      } else if (turn.state().getMode() == SessionMode.AGENT) {
+      } else if (turn.state().getMode() != SessionMode.CHAT) {
         runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(turn.state(), turn.text()));
       } else {
         sendMessageUseCase.execute(mapper.toSendMessageCommand(turn.state(), turn.text()));

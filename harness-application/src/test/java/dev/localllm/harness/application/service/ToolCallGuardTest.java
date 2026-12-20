@@ -1,0 +1,362 @@
+package dev.localllm.harness.application.service;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
+import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
+import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
+import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
+import dev.localllm.harness.application.model.ApprovalDecision;
+import dev.localllm.harness.application.model.ApprovalReason;
+import dev.localllm.harness.application.model.ApprovalRequest;
+import dev.localllm.harness.application.model.FileLocation;
+import dev.localllm.harness.application.model.PermissionMode;
+import dev.localllm.harness.application.model.PermissionRule;
+import dev.localllm.harness.application.model.PromptMode;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.ToolResult;
+import dev.localllm.harness.application.model.ToolSource;
+import dev.localllm.harness.application.model.ToolSpec;
+import dev.localllm.harness.application.model.ToolTurn;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Timeout(value = 10, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class ToolCallGuardTest {
+
+  private static final Path CWD = Path.of("/work/project");
+
+  private final FakeToolExecutorPort tools = new FakeToolExecutorPort();
+  private final FakeToolCallInspectorPort inspector = new FakeToolCallInspectorPort();
+  private final InMemoryPermissionSettingsPort settings = new InMemoryPermissionSettingsPort();
+  private final FakeApprovalPort user = new FakeApprovalPort();
+  private final TurnCancellation cancellation = new TurnCancellation();
+  private final ToolCallGuard guard =
+      new ToolCallGuard(tools, inspector, settings, user, cancellation);
+
+  /** The table of ADR-015, one line per row. */
+  @ParameterizedTest
+  @CsvSource({
+      "read_file,        BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "list_dir,         BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "glob,             BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "grep,             BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "skill,            BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "knowledge_search, BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "memory_save,      BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "memory_forget,    BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "chat_create,      BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "present_plan,     BUILTIN, PROJECT, ASK,    RUN, RUN, RUN",
+      "present_plan,     MCP,     PROJECT, REFUSE, ASK, ASK, RUN",
+      "write_file,       BUILTIN, PROJECT, REFUSE, ASK, RUN, RUN",
+      "edit_file,        BUILTIN, PROJECT, REFUSE, ASK, RUN, RUN",
+      "save_answer,      BUILTIN, PROJECT, REFUSE, ASK, RUN, RUN",
+      "write_file,       BUILTIN, OUTSIDE, REFUSE, ASK, ASK, ASK",
+      "write_file,       BUILTIN, PERMISSION_SETTINGS, REFUSE, ASK, ASK, ASK",
+      "http_fetch,       BUILTIN, PROJECT, ASK,    ASK, ASK, RUN",
+      "run_command,      BUILTIN, PROJECT, REFUSE, ASK, ASK, RUN",
+      "new_tool,         BUILTIN, PROJECT, REFUSE, ASK, ASK, RUN",
+      "browser_click,    MCP,     PROJECT, REFUSE, ASK, ASK, RUN",
+      "read_file,        MCP,     PROJECT, REFUSE, ASK, ASK, RUN",
+  })
+  void execute_EveryMode_FollowsTheTable(String name, ToolSource source, FileLocation location,
+      String plan, String manual, String acceptEdits, String auto) {
+    // Arrange
+    inspector.locate(location);
+
+    // Act / Assert
+    assertThat(outcome(PermissionMode.PLAN, name, source, "ls")).isEqualTo(plan);
+    assertThat(outcome(PermissionMode.MANUAL, name, source, "ls")).isEqualTo(manual);
+    assertThat(outcome(PermissionMode.ACCEPT_EDITS, name, source, "ls")).isEqualTo(acceptEdits);
+    assertThat(outcome(PermissionMode.AUTO, name, source, "ls")).isEqualTo(auto);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"PLAN, REFUSE", "MANUAL, ASK", "ACCEPT_EDITS, ASK", "AUTO, ASK"})
+  void execute_DangerousCommand_IsNeverRunUnasked(PermissionMode mode, String expected) {
+    // Arrange
+    settings.withAllow("run_command");
+
+    // Act
+    String outcome = outcome(mode, "run_command", ToolSource.BUILTIN, "rm -rf build");
+
+    // Assert
+    assertThat(outcome).isEqualTo(expected);
+  }
+
+  @Test
+  void execute_AllowRule_RunsWithoutAQuestion() {
+    // Arrange
+    settings.withAllow("run_command(npm test*)", "http_fetch", "browser_click", "write_file");
+
+    // Act / Assert
+    assertThat(outcome(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, "npm test"))
+        .isEqualTo("RUN");
+    assertThat(outcome(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, "npm test; id"))
+        .isEqualTo("ASK");
+    assertThat(outcome(PermissionMode.PLAN, "http_fetch", ToolSource.BUILTIN, "{}"))
+        .isEqualTo("RUN");
+    assertThat(outcome(PermissionMode.MANUAL, "browser_click", ToolSource.MCP, "{}"))
+        .isEqualTo("RUN");
+    assertThat(outcome(PermissionMode.MANUAL, "write_file", ToolSource.BUILTIN, "{}"))
+        .isEqualTo("RUN");
+    assertThat(outcome(PermissionMode.PLAN, "run_command", ToolSource.BUILTIN, "npm test"))
+        .isEqualTo("REFUSE");
+  }
+
+  @Test
+  void execute_AllowRule_DoesNotCoverFilesOutsideOrTheSettings() {
+    // Arrange
+    settings.withAllow("write_file");
+
+    // Act / Assert
+    inspector.locate(FileLocation.OUTSIDE);
+    assertThat(outcome(PermissionMode.AUTO, "write_file", ToolSource.BUILTIN, "{}"))
+        .isEqualTo("ASK");
+    inspector.locate(FileLocation.PERMISSION_SETTINGS);
+    assertThat(outcome(PermissionMode.AUTO, "write_file", ToolSource.BUILTIN, "{}"))
+        .isEqualTo("ASK");
+    assertThat(user.requests()).extracting(ApprovalRequest::reason)
+        .containsExactly(ApprovalReason.OUTSIDE_PROJECT, ApprovalReason.PERMISSION_SETTINGS);
+  }
+
+  @Test
+  void execute_AlwaysAllow_StoresTheRuleAndDoesNotAskAgain() {
+    // Arrange
+    user.answer(ApprovalDecision.alwaysAllow());
+
+    // Act
+    String first = outcome(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, "npm test");
+    String second = outcome(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, "npm test");
+
+    // Assert
+    assertThat(first).isEqualTo("ASK");
+    assertThat(second).isEqualTo("RUN");
+    assertThat(settings.load(CWD).allow())
+        .containsExactly(PermissionRule.parse("run_command(npm test)"));
+  }
+
+  @Test
+  void execute_AlwaysAllowWhereItIsNotOffered_RunsOnceAndStoresNothing() {
+    // Arrange
+    user.answer(ApprovalDecision.alwaysAllow());
+
+    // Act
+    execute(PermissionMode.AUTO, "run_command", ToolSource.BUILTIN, "sudo ls");
+
+    // Assert
+    assertThat(user.requests().getFirst().alwaysRule()).isNull();
+    assertThat(tools.executed()).hasSize(1);
+    assertThat(settings.load(CWD).allow()).isEmpty();
+  }
+
+  @Test
+  void execute_Rejected_TellsTheModelTheComment() {
+    // Arrange
+    user.answer(ApprovalDecision.reject("Use Gradle"));
+
+    // Act
+    ToolResult result =
+        execute(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, "mvn test");
+
+    // Assert
+    assertThat(tools.executed()).isEmpty();
+    assertThat(result.error()).isTrue();
+    assertThat(result.output()).contains("rejected").endsWith("Use Gradle");
+  }
+
+  @Test
+  void execute_QuestionFails_DoesNotRunTheCall() {
+    // Arrange
+    user.answer(CompletableFuture.failedFuture(new IllegalStateException("closed")));
+
+    // Act
+    ToolResult result = execute(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, "ls");
+
+    // Assert
+    assertThat(tools.executed()).isEmpty();
+    assertThat(result.error()).isTrue();
+  }
+
+  @Test
+  void execute_CancelledDuringTheQuestion_WithdrawsItAndDoesNotRunTheCall() {
+    // Arrange
+    CompletableFuture<ApprovalDecision> answer = new CompletableFuture<>();
+    user.answer(answer);
+    CompletableFuture<ToolResult> result = executeInBackground("ls");
+    awaitQuestions(1);
+
+    // Act
+    cancellation.request();
+
+    // Assert
+    assertThat(result).succeedsWithin(Duration.ofSeconds(5))
+        .satisfies(rejected -> assertThat(rejected.output()).startsWith("Cancelled"));
+    assertThat(answer).isCancelled();
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @Test
+  void execute_InterruptedDuringTheQuestion_WithdrawsIt() throws InterruptedException {
+    // Arrange
+    CompletableFuture<ApprovalDecision> answer = new CompletableFuture<>();
+    user.answer(answer);
+    Thread call = Thread.ofVirtual().start(() ->
+        execute(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, "ls"));
+    awaitQuestions(1);
+
+    // Act
+    call.interrupt();
+    call.join();
+
+    // Assert
+    assertThat(answer).isCancelled();
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @Test
+  void execute_ParallelCalls_AskOneAtATimeAndReuseTheStoredAnswer() {
+    // Arrange
+    CompletableFuture<ApprovalDecision> answer = new CompletableFuture<>();
+    user.answer(answer);
+    CompletableFuture<ToolResult> first = executeInBackground("npm test");
+    awaitQuestions(1);
+    CompletableFuture<ToolResult> second = executeInBackground("npm test");
+
+    // Act
+    answer.complete(ApprovalDecision.alwaysAllow());
+
+    // Assert
+    assertThat(first).succeedsWithin(Duration.ofSeconds(5));
+    assertThat(second).succeedsWithin(Duration.ofSeconds(5));
+    assertThat(user.requests()).hasSize(1);
+    assertThat(tools.executed()).hasSize(2);
+  }
+
+  @Test
+  void execute_PlanApproved_MovesTheRestOfTheTurnToTheChosenMode() {
+    // Arrange
+    ToolTurn edits = turn(PermissionMode.PLAN);
+    ToolTurn manual = turn(PermissionMode.PLAN);
+    user.answer(ApprovalDecision.alwaysAllow()).answer(ApprovalDecision.allow());
+
+    // Act
+    ToolResult approved = execute(edits, "present_plan", "1. Write a file");
+    ToolResult written = execute(edits, "write_file", "{}");
+    execute(manual, "present_plan", "1. Write a file");
+    execute(manual, "write_file", "{}");
+
+    // Assert
+    assertThat(approved.error()).isFalse();
+    assertThat(written.error()).isFalse();
+    assertThat(user.requests()).extracting(ApprovalRequest::reason)
+        .containsExactly(ApprovalReason.PLAN, ApprovalReason.PLAN, ApprovalReason.MODE);
+  }
+
+  @Test
+  void execute_PlanApproved_NextPlanTurnWithTheSameMessageIsStillReadOnly() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.PLAN);
+    ToolTurn same = new ToolTurn(turn.sessionId(), CWD, turn.provider(), turn.model(),
+        turn.text(), false, false, false, turn.mode(), PermissionMode.PLAN);
+    execute(turn, "present_plan", "1. Write a file");
+
+    // Act
+    ToolResult result = execute(same, "write_file", "{}");
+
+    // Assert
+    assertThat(result.error()).isTrue();
+  }
+
+  @Test
+  void execute_PlanRejected_StaysInPlanModeAndTellsTheComment() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.PLAN);
+    user.answer(ApprovalDecision.reject("Add tests"));
+
+    // Act
+    ToolResult rejected = execute(turn, "present_plan", "1. Write a file");
+    ToolResult written = execute(turn, "write_file", "{}");
+
+    // Assert
+    assertThat(rejected.error()).isTrue();
+    assertThat(rejected.output()).contains("present_plan again").endsWith("Add tests");
+    assertThat(written.output()).contains("plan mode");
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @Test
+  void execute_EmptyPlan_IsNotShownAndDoesNotLeavePlanMode() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.PLAN);
+
+    // Act
+    execute(turn, "present_plan", " ");
+    ToolResult written = execute(turn, "write_file", "{}");
+
+    // Assert
+    assertThat(user.requests()).isEmpty();
+    assertThat(written.error()).isTrue();
+  }
+
+  @Test
+  void execute_PlanWithNobodyToAsk_AsksForThePlanAsText() {
+    // Arrange
+    user.answer(CompletableFuture.failedFuture(new IllegalStateException("no terminal")));
+
+    // Act
+    ToolResult result = execute(turn(PermissionMode.PLAN), "present_plan", "1. Write a file");
+
+    // Assert
+    assertThat(result.error()).isTrue();
+    assertThat(result.output()).contains("Write the plan as your answer");
+  }
+
+  private CompletableFuture<ToolResult> executeInBackground(String command) {
+    CompletableFuture<ToolResult> result = new CompletableFuture<>();
+    Thread.ofVirtual().start(() -> result.complete(
+        execute(PermissionMode.MANUAL, "run_command", ToolSource.BUILTIN, command)));
+    return result;
+  }
+
+  private void awaitQuestions(int count) {
+    while (user.requests().size() < count) {
+      Thread.onSpinWait();
+    }
+  }
+
+  private String outcome(PermissionMode mode, String name, ToolSource source, String arguments) {
+    int asked = user.requests().size();
+    ToolResult result = execute(mode, name, source, arguments);
+    if (user.requests().size() > asked) {
+      return "ASK";
+    }
+    return result.error() ? "REFUSE" : "RUN";
+  }
+
+  private ToolResult execute(PermissionMode mode, String name, ToolSource source,
+      String arguments) {
+    return guard.execute(turn(mode), new ToolSpec(name, "", "{}", source, null),
+        new ToolCall("c1", name, arguments));
+  }
+
+  private ToolResult execute(ToolTurn turn, String name, String arguments) {
+    return guard.execute(turn, new ToolSpec(name, "", "{}", ToolSource.BUILTIN, null),
+        new ToolCall("c1", name, arguments));
+  }
+
+  private static ToolTurn turn(PermissionMode mode) {
+    return new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi",
+        false, false, false, PromptMode.AGENT, mode);
+  }
+}

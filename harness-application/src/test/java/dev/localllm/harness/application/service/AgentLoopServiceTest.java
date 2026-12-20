@@ -17,6 +17,7 @@ import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.AgentLimitExceededException;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
@@ -35,6 +36,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
@@ -49,6 +51,7 @@ import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
+import dev.localllm.harness.application.port.out.ApprovalPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,7 +112,7 @@ class AgentLoopServiceTest {
 
     // Act
     withMemoryTools.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -127,7 +130,7 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -144,7 +147,7 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -157,7 +160,8 @@ class AgentLoopServiceTest {
     ToolLoop loop = new ToolLoop(conversation,
         new SessionRegistrar(catalog, settings, settings,
             Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
-        registry, output, new ConversationCompactor(conversation, chatModel, meter),
+        FakeApprovalPort.consentingGuard(registry, cancellation),
+        output, new ConversationCompactor(conversation, chatModel, meter),
         new SystemPromptBuilder(instructions, memoryCatalog,
             skills.catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
             criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
@@ -165,7 +169,8 @@ class AgentLoopServiceTest {
     AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
         new FakeAgentEnginePort(), conversation,
         new SessionRegistrar(catalog, settings, settings,
-            Clock.fixed(NOW, ZoneOffset.UTC)), registry,
+            Clock.fixed(NOW, ZoneOffset.UTC)),
+            FakeApprovalPort.consentingGuard(registry, cancellation),
         output, new SystemPromptBuilder(instructions, memoryCatalog,
             skills.catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
             criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
@@ -210,6 +215,24 @@ class AgentLoopServiceTest {
     assertThat(request.messages().getFirst().content()).endsWith("Working directory: " + CWD);
     assertThat(tools.executed()).isEmpty();
     assertThat(catalog.find(sessionId)).isPresent();
+  }
+
+  @Test
+  void execute_PlanMode_RefusesTheCommandAndGoesOn() {
+    // Arrange
+    FakeToolExecutorPort shell = new FakeToolExecutorPort("run_command");
+    chatModel.thenCall(new ToolCall("c1", "run_command", "{}"))
+        .thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    TurnResult result = service(shell).execute(new RunAgentTurnCommand(sessionId, CWD,
+        ProviderId.OLLAMA, MODEL, "Hi", true, true, true, PermissionMode.PLAN));
+
+    // Assert
+    assertThat(shell.executed()).isEmpty();
+    assertThat(output.toolResults()).singleElement()
+        .satisfies(refused -> assertThat(refused.output()).contains("plan mode"));
+    assertThat(result.content()).isEqualTo("ok");
   }
 
   @Test
@@ -307,6 +330,25 @@ class AgentLoopServiceTest {
     assertThat(tools.executed()).isEmpty();
     assertThat(conversation.history(sessionId).get(2).content())
         .isEqualTo("Unknown tool rm_rf. Available tools: glob, read_file");
+  }
+
+  @Test
+  void execute_InPlanMode_RemindsOfPresentPlanInTheRequestOnly() {
+    // Arrange
+    AgentLoopService withPlanTool =
+        service(new FakeToolExecutorPort("read_file", ApprovalPort.PRESENT_PLAN_TOOL));
+    chatModel.thenCall(new ToolCall("c1", "read_file", "{}"))
+        .thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    withPlanTool.execute(new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL,
+        "Fix it", false, false, false, PermissionMode.PLAN));
+
+    // Assert
+    assertThat(chatModel.requests()).hasSize(2).allSatisfy(request ->
+        assertThat(request.messages().get(1).content())
+            .startsWith("Fix it").containsOnlyOnce("calling present_plan"));
+    assertThat(conversation.history(sessionId).getFirst().content()).isEqualTo("Fix it");
   }
 
   @Test
@@ -493,6 +535,6 @@ class AgentLoopServiceTest {
 
   private RunAgentTurnCommand command(String text) {
     return new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL, text,
-        true, true, true);
+        true, true, true, PermissionMode.AUTO);
   }
 }

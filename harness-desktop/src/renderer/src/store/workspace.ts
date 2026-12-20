@@ -75,7 +75,7 @@ export interface WorkspaceState {
 
   /** Starts a chat: a session in the chats folder, always in `chat` mode (⌘N). */
   newChat(): Promise<void>;
-  /** Starts a session of the project, in `agent` mode when the model can call tools. */
+  /** Starts a session of the project, in `manual` mode when the model can call tools. */
   newProjectSession(path: string): Promise<void>;
   /** Starts a session in the current context: a chat or the active project (`/clear`). */
   newSession(): Promise<void>;
@@ -166,9 +166,6 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
   let queue: Promise<unknown> = Promise.resolve();
   // The first session after the app starts takes the provider of the settings.
   let startupPending = true;
-  // Whether the model of the last known state can call tools: a project session starts in
-  // `agent` only then. `null` — unknown, `agent` is tried.
-  let toolsSupported: boolean | null = null;
 
   return createStore<WorkspaceState>()((set, get) => {
     function serial<T>(task: () => Promise<T>): Promise<T | undefined> {
@@ -217,14 +214,9 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       }));
     }
 
-    function track(state: SessionState): SessionState {
-      toolsSupported = state.toolsSupported;
-      return state;
-    }
-
     async function openSession(state: SessionState): Promise<void> {
       setContext(state.cwd);
-      set({ session: track(state), contextUsage: null });
+      set({ session: state, contextUsage: null });
       await Promise.all([
         loadSessions(state.cwd),
         get().refreshProviders(),
@@ -238,7 +230,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         return;
       }
       await serial(async () => {
-        set({ session: track(await change()) });
+        set({ session: await change() });
         await get().refreshContext();
       });
     }
@@ -256,43 +248,26 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
     }
 
     /**
-     * Starts a session in the folder without opening it. The harness carries the mode of the
-     * previous session over, so it is always given: `chat` for a chat, `agent` for a project when
-     * the model can call tools, and `chat` again if the harness refuses `agent` for the model.
+     * Starts a session in the folder without opening it. The harness chooses the mode: `chat` in
+     * the chats folder and for a model without tools, `manual` in a project.
      */
-    async function startSession(cwd: string): Promise<SessionState> {
+    function startSession(cwd: string): Promise<SessionState> {
       const provider = startupPending ? startupProvider() : undefined;
       startupPending = false;
       const { memoryEnabled: memory, knowledgeEnabled: knowledge } = get().prefs;
       const switches = { cwd, memory, knowledge };
       const params = provider === undefined ? switches : { ...switches, provider };
-      // Another provider brings another model: what was known about tools no longer holds.
-      const noTools = provider === undefined && toolsSupported === false;
-      if (cwd === get().chatsDirectory || noTools) {
-        return api.session.start({ ...params, mode: 'chat' });
-      }
-      try {
-        return await api.session.start({ ...params, mode: 'agent' });
-      } catch (error) {
-        if (!isHarnessFailure(error) || error.code !== RpcErrorCode.INVALID_PARAMS) {
-          throw error;
-        }
-        return api.session.start({ ...params, mode: 'chat' });
-      }
+      return api.session.start(params);
     }
 
     async function startIn(cwd: string): Promise<void> {
       await openSession(await startSession(cwd));
     }
 
-    /** Continues a stored session; a chat is brought back to `chat` if the harness kept `agent`. */
+    /** Continues a stored session in the default mode of its folder. */
     async function resumeIn(cwd: string, sessionId: string): Promise<void> {
       startupPending = false;
-      let state = await api.session.resume({ cwd, reference: sessionId });
-      if (cwd === get().chatsDirectory && state.mode !== 'chat') {
-        state = await api.mode.set({ mode: 'chat' });
-      }
-      await openSession(state);
+      await openSession(await api.session.resume({ cwd, reference: sessionId }));
     }
 
     /** The provider of the settings, if the harness can use it. */
@@ -329,7 +304,6 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
 
       async onConnected(info) {
         const previous = get().session;
-        toolsSupported = info.state.toolsSupported;
         set({ connected: true, providers: info.providers, session: null });
         const cwd = contextCwd(get());
         if (cwd === null) {
@@ -528,8 +502,8 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       },
 
       async setMode(mode) {
-        // A chat never calls tools: `agent` belongs to project sessions.
-        if (get().session?.mode === mode || (mode === 'agent' && isChatSession(get()))) {
+        // A chat never calls tools: the other modes belong to project sessions.
+        if (get().session?.mode === mode || (mode !== 'chat' && isChatSession(get()))) {
           return;
         }
         await changeSession(() => api.mode.set({ mode }));
@@ -618,7 +592,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
           // The harness refuses to delete the session in use: move to a new one first.
           const current = get().session;
           if (current?.sessionId === sessionId) {
-            set({ session: track(await startSession(current.cwd)), contextUsage: null });
+            set({ session: await startSession(current.cwd), contextUsage: null });
           }
           await api.session.delete({ sessionId });
           updatePrefs((prefs) => {

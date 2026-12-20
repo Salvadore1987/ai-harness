@@ -68,4 +68,13 @@ public class ToolCallModeResolver {
       case TEXT_JSON -> textJsonMode;
     };
   }
+
+  /**
+   * Tool calls written as text, whatever the model is configured to use.
+   *
+   * @return the text mode
+   */
+  public ToolCallMode textJson() {
+    return textJsonMode;
+  }
 }

@@ -12,6 +12,7 @@ import picocli.CommandLine;
 
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
 import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
@@ -21,7 +22,9 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
+import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeBundlePort;
@@ -87,6 +90,7 @@ import dev.localllm.harness.application.service.TextChunker;
 import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
+import dev.localllm.harness.application.service.ToolCallGuard;
 import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.TurnTools;
@@ -140,7 +144,7 @@ final class CliTestContext {
       new InMemorySessionTranscriptPort(conversation);
   final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
-  final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
+  final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob", "present_plan")
       .withMcpTool("mcp__fs__list_directory", "fs");
   final TurnCancellation cancellation = new TurnCancellation();
   final DisplayOptions displayOptions = new DisplayOptions();
@@ -320,7 +324,9 @@ final class CliTestContext {
    * {@link FakeProviderCatalogPort#CLAUDE_CODE}, runs its turns in {@link #engine()}.
    */
   AgentEngineTurn engineTurn() {
-    return new AgentEngineTurn(providers, engine, conversation, registrar, tools, output,
+    return new AgentEngineTurn(providers, engine, conversation, registrar,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output,
         promptBuilder, cancellation, applicationMapper);
   }
 
@@ -328,8 +334,16 @@ final class CliTestContext {
     return engine;
   }
 
+  /** Consents to every call, unless the test has prepared answers in {@link #prompt}. */
   TurnExecutor turnExecutor() {
-    ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
+    CliApprovalAdapter approvals =
+        new CliApprovalAdapter(prompt, displayOptions, terminal.terminal());
+    ToolCallGuard guard = prompt.interactive()
+        ? new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
+            new InMemoryPermissionSettingsPort(), approvals, cancellation)
+        : FakeApprovalPort.consentingGuard(tools, cancellation);
+    ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, guard,
+        output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
             knowledge.catalog(), output);
@@ -344,6 +358,7 @@ final class CliTestContext {
             agent, applicationMapper),
         new ExpandSkillQueryService(skills.catalog(), applicationMapper),
         new CancelTurnService(chatModel, cancellation, new FakeAgentEnginePort()),
+        approvals,
         mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }
 
@@ -362,6 +377,7 @@ final class CliTestContext {
   SessionState session() {
     SessionState session = new SessionState(FakeModelCatalogPort.QWEN.name(), true, CWD);
     session.startNew(SessionId.newId());
+    session.setMode(session.defaultMode());
     return session;
   }
 }

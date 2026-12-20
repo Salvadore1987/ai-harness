@@ -61,7 +61,11 @@ public class TerminalConsolePrompt implements ConsolePrompt {
   }
 
   private String read(String prompt, @Nullable Character mask) {
-    LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+    LineReader reader = LineReaderBuilder.builder()
+        .terminal(terminal)
+        // An answer is text, "!" in it does not recall the history.
+        .option(LineReader.Option.DISABLE_EVENT_EXPANSION, true)
+        .build();
     try {
       return reader.readLine(prompt, mask).strip();
     } catch (EndOfFileException e) {

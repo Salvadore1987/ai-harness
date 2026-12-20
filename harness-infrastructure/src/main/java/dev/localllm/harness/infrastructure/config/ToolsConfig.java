@@ -11,6 +11,7 @@ import dev.localllm.harness.infrastructure.out.tools.FileTools;
 import dev.localllm.harness.infrastructure.out.tools.HttpTools;
 import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
 import dev.localllm.harness.infrastructure.out.tools.MemoryTools;
+import dev.localllm.harness.infrastructure.out.tools.PlanTools;
 import dev.localllm.harness.infrastructure.out.tools.ShellTools;
 import dev.localllm.harness.infrastructure.out.tools.SkillTools;
 
@@ -31,16 +32,17 @@ public class ToolsConfig {
    * @param skillTools {@code skill}
    * @param knowledgeTools {@code knowledge_search}
    * @param chatTools {@code chat_create}
+   * @param planTools {@code present_plan}
    * @return provider of the built-in tool callbacks
    */
   @Bean
   public ToolCallbackProvider builtinToolCallbacks(
       FileTools fileTools, ShellTools shellTools, HttpTools httpTools, AnswerTools answerTools,
       MemoryTools memoryTools, SkillTools skillTools, KnowledgeTools knowledgeTools,
-      ChatTools chatTools) {
+      ChatTools chatTools, PlanTools planTools) {
     return MethodToolCallbackProvider.builder()
         .toolObjects(fileTools, shellTools, httpTools, answerTools, memoryTools,
-            skillTools, knowledgeTools, chatTools)
+            skillTools, knowledgeTools, chatTools, planTools)
         .build();
   }
 }

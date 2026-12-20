@@ -15,8 +15,8 @@ import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
- * {@code session.resume}: continues a stored session with its provider and model; the mode and
- * thinking carry over from the current conversation.
+ * {@code session.resume}: continues a stored session with its provider and model; thinking carries
+ * over from the current conversation, the mode starts again from the default one.
  */
 @Component
 public class SessionResumeMethod implements RpcMethod {
@@ -61,6 +61,7 @@ public class SessionResumeMethod implements RpcMethod {
       SessionState next = current.copyIn(cwd);
       next.resume(resumed);
       settings.selectModel(next, resumed.model());
+      settings.resetMode(next);
       connection.replaceState(next);
       return mapper.toSessionStateDto(next);
     });

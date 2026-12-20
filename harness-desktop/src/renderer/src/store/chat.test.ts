@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { HarnessApi, HarnessFailure } from '@shared/api';
 import type {
+  ApprovalRequest,
   HistoryMessage,
   NotificationMap,
   NotificationMethod,
@@ -20,6 +21,9 @@ class FakeHarness {
   readonly sent: string[] = [];
   readonly cancelled: string[] = [];
   readonly copied: string[] = [];
+  readonly answers: object[] = [];
+  /** Answer of `approval.respond`; `null` — the request fails. */
+  accepted: boolean | null = true;
   history = new Map<string, HistoryMessage[]>();
   saveDialogPath: string | null = '/project/answer.md';
   saved: string[] = [];
@@ -58,6 +62,15 @@ class FakeHarness {
       cancel: ({ turnId }: { turnId: string }) => {
         this.cancelled.push(turnId);
         return Promise.resolve({ cancelled: true });
+      },
+    },
+    approval: {
+      respond: (params: object) => {
+        this.answers.push(params);
+        return this.accepted === null
+          ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+            Promise.reject(failure(-32603, 'Сбой'))
+          : Promise.resolve({ accepted: this.accepted });
       },
     },
     project: {
@@ -111,7 +124,7 @@ function sessionState(sessionId: string): SessionState {
     cwd: '/project',
     provider: 'ollama',
     model: 'qwen3.5:27b',
-    mode: 'agent',
+    mode: 'manual',
     thinkingEnabled: true,
     thinkingSupported: true,
     toolsSupported: true,
@@ -319,6 +332,84 @@ describe('chat store', () => {
     // Assert
     expect(opened?.cwd).toBe('/chats');
     expect(harness.sent).toEqual(['Тема']);
+  });
+
+  describe('questions of the harness', () => {
+    const question: ApprovalRequest = {
+      turnId: 't1',
+      approvalId: 'a1',
+      name: 'run_command',
+      arguments: '{"command":"ls"}',
+      reason: 'mode',
+      alwaysRule: 'run_command(ls)',
+    };
+
+    it('shows the question of the running turn and sends the answer', async () => {
+      // Arrange
+      await chat.getState().send('посмотри');
+      harness.emit('approval.requested', { ...question, turnId: 'other' });
+      const foreign = chat.getState().approval;
+      harness.emit('approval.requested', question);
+      const asked = chat.getState().approval;
+
+      // Act
+      await chat.getState().answerApproval('reject', ' не надо ');
+
+      // Assert
+      expect(foreign).toBeNull();
+      expect(asked).toEqual(question);
+      expect(harness.answers).toEqual([{ approvalId: 'a1', answer: 'reject', comment: 'не надо' }]);
+      expect(chat.getState().approval).toBeNull();
+    });
+
+    it('drops the question when the turn ends or the connection is lost', async () => {
+      // Arrange
+      await chat.getState().send('посмотри');
+      harness.emit('approval.requested', question);
+
+      // Act
+      harness.emit('turn.complete', {
+        turnId: 't1',
+        status: 'cancelled',
+        promptTokens: 0,
+        completionTokens: 0,
+        durationMs: 1,
+      });
+      const afterCancel = chat.getState().approval;
+      await chat.getState().send('ещё раз');
+      harness.emit('approval.requested', { ...question, turnId: 't2' });
+      workspace.store.setState({ connected: false });
+
+      // Assert
+      expect(afterCancel).toBeNull();
+      expect(chat.getState().approval).toBeNull();
+    });
+
+    it('keeps the question when the answer could not be sent, reports a closed one', async () => {
+      // Arrange
+      await chat.getState().send('посмотри');
+      harness.emit('approval.requested', question);
+      harness.accepted = null;
+
+      // Act
+      await chat.getState().answerApproval('allow');
+      const afterFailure = chat.getState().approval;
+      harness.accepted = false;
+      await chat.getState().answerApproval('allow');
+
+      // Assert
+      expect(afterFailure).toEqual(question);
+      expect(chat.getState().approval).toBeNull();
+      expect(chat.getState().notice?.text).toContain('Вопрос уже закрыт');
+    });
+
+    it('follows the mode an approved plan chose', () => {
+      // Act
+      harness.emit('session.modeChanged', { mode: 'accept-edits' });
+
+      // Assert
+      expect(workspace.store.getState().session?.mode).toBe('accept-edits');
+    });
   });
 
   it('accepts notifications that overtake the turn.send response', async () => {

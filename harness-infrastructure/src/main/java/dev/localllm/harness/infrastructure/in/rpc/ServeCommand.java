@@ -14,6 +14,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
 import dev.localllm.harness.infrastructure.in.shared.HarnessSubcommand;
+import dev.localllm.harness.infrastructure.out.routing.RoutingApprovalAdapter;
 import dev.localllm.harness.infrastructure.out.routing.RoutingTurnOutputAdapter;
 
 /**
@@ -39,6 +40,8 @@ public class ServeCommand implements Callable<Integer>, HarnessSubcommand {
   private final RpcServer server;
   private final RoutingTurnOutputAdapter turnOutput;
   private final RpcTurnOutputAdapter rpcTurnOutput;
+  private final RoutingApprovalAdapter approvals;
+  private final RpcApprovalAdapter rpcApprovals;
 
   /**
    * Creates the command.
@@ -46,12 +49,17 @@ public class ServeCommand implements Callable<Integer>, HarnessSubcommand {
    * @param server serves the client
    * @param turnOutput presentation of the turns, the terminal until routed
    * @param rpcTurnOutput presentation as notifications
+   * @param approvals asks the user, at the terminal until routed
+   * @param rpcApprovals asks the user of the client
    */
   public ServeCommand(RpcServer server, RoutingTurnOutputAdapter turnOutput,
-      RpcTurnOutputAdapter rpcTurnOutput) {
+      RpcTurnOutputAdapter rpcTurnOutput, RoutingApprovalAdapter approvals,
+      RpcApprovalAdapter rpcApprovals) {
     this.server = server;
     this.turnOutput = turnOutput;
     this.rpcTurnOutput = rpcTurnOutput;
+    this.approvals = approvals;
+    this.rpcApprovals = rpcApprovals;
   }
 
   @Override
@@ -62,6 +70,7 @@ public class ServeCommand implements Callable<Integer>, HarnessSubcommand {
     try (OutputStream protocol = new FileOutputStream(FileDescriptor.out)) {
       System.setOut(System.err);
       turnOutput.route(rpcTurnOutput);
+      approvals.route(rpcApprovals);
       return server.serve(System.in, protocol);
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot close stdout", e);

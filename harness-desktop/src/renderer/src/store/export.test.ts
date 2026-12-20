@@ -15,7 +15,7 @@ const SESSION: SessionState = {
   cwd: '/work/app',
   provider: 'ollama',
   model: 'qwen3.5:27b',
-  mode: 'agent',
+  mode: 'manual',
   thinkingEnabled: false,
   thinkingSupported: true,
   toolsSupported: true,

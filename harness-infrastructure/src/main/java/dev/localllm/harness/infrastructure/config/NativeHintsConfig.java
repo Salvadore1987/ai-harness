@@ -9,6 +9,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
 import dev.localllm.harness.infrastructure.in.rpc.dto.AnswerSaveParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRequestedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRespondParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRespondResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.EngineUsageDto;
@@ -94,6 +97,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.SessionExportResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionHistoryResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionModeChangedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionResumeParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStartParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionStateDto;
@@ -139,6 +143,7 @@ import dev.localllm.harness.infrastructure.out.tools.HttpTools;
 import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
 import dev.localllm.harness.infrastructure.out.tools.MemoryTools;
 import dev.localllm.harness.infrastructure.out.tools.PlainTextResultConverter;
+import dev.localllm.harness.infrastructure.out.tools.PlanTools;
 import dev.localllm.harness.infrastructure.out.tools.ShellTools;
 import dev.localllm.harness.infrastructure.out.tools.SkillTools;
 
@@ -172,7 +177,7 @@ public class NativeHintsConfig {
     private static final Class<?>[] TOOLS = {
         FileTools.class, ShellTools.class, HttpTools.class, AnswerTools.class,
         MemoryTools.class, SkillTools.class, KnowledgeTools.class, ChatTools.class,
-        PlainTextResultConverter.class,
+        PlanTools.class, PlainTextResultConverter.class,
     };
 
     /** Read and written by Jackson. */
@@ -222,7 +227,8 @@ public class NativeHintsConfig {
         LogParams.class, McpStatusParams.class, RpcNotification.class, TurnCancelParams.class,
         TurnCancelResult.class, TurnCompleteParams.class, TurnErrorParams.class,
         TurnSendParams.class, TurnSendResult.class, TurnTextParams.class, TurnToolCallParams.class,
-        TurnToolResultParams.class,
+        TurnToolResultParams.class, ApprovalRequestedParams.class, ApprovalRespondParams.class,
+        ApprovalRespondResult.class, SessionModeChangedParams.class,
     };
 
     @Override

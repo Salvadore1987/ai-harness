@@ -22,7 +22,7 @@ class RpcServerTest {
     assertThat(session.messages()).hasSize(2)
         .allSatisfy(message -> assertThat(message.path("jsonrpc").asString()).isEqualTo("2.0"));
     JsonNode result = session.response(1).path("result");
-    assertThat(result.path("protocolVersion").asString()).isEqualTo("3");
+    assertThat(result.path("protocolVersion").asString()).isEqualTo("4");
     assertThat(result.path("harnessVersion").asString()).isEqualTo("0.1.0");
     assertThat(result.path("providers")).hasSize(2);
     assertThat(result.path("providers").get(0).path("provider").asString()).isEqualTo("ollama");
@@ -146,7 +146,7 @@ class RpcServerTest {
   void serve_NotificationWithoutId_GetsNoResponse() {
     // Act
     RpcTestContext.Session session = context.serve(
-        "{\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"3\"}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"4\"}}",
         SHUTDOWN);
 
     // Assert

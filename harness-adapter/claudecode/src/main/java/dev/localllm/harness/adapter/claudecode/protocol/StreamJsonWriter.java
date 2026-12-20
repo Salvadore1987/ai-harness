@@ -1,5 +1,7 @@
 package dev.localllm.harness.adapter.claudecode.protocol;
 
+import java.time.Duration;
+
 import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -10,6 +12,12 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @Component
 public class StreamJsonWriter {
+
+  /**
+   * How long claude waits for a tool. Without it claude gives up after 60 seconds, which is less
+   * than a long command takes or a user thinks over a question (ADR-015).
+   */
+  private static final Duration TOOL_TIMEOUT = Duration.ofHours(1);
 
   private final JsonMapper json = JsonMapper.builder().build();
 
@@ -53,7 +61,8 @@ public class StreamJsonWriter {
     ObjectNode config = json.createObjectNode();
     ObjectNode server = config.putObject("mcpServers").putObject(name)
         .put("type", "http")
-        .put("url", url);
+        .put("url", url)
+        .put("timeout", TOOL_TIMEOUT.toMillis());
     server.putObject("headers").put("Authorization", "Bearer " + token);
     return json.writeValueAsString(config);
   }

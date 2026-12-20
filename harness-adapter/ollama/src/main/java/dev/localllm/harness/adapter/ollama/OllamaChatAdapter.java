@@ -1,6 +1,7 @@
 package dev.localllm.harness.adapter.ollama;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -37,11 +38,14 @@ import dev.localllm.harness.application.model.TurnStatus;
  * text protocol. The {@code ToolCallingAdvisor} that {@link ChatClient} registers by default is
  * turned off: tool calls are returned to the application, which executes them in its own loop.
  * The stream ends early when the mode reports the answer complete. An answer that ends without
- * a single token, a known failure of the MLX runner, is requested once more.
+ * a single token, a known failure of the MLX runner, is requested once more. So is a native tool
+ * call Ollama dropped, this time as text.
  */
 public class OllamaChatAdapter {
 
   private static final Logger log = LoggerFactory.getLogger(OllamaChatAdapter.class);
+  private static final String LOST_CALL =
+      "the reply was empty: a tool call in it could not be read";
 
   private final ChatClient chatClient;
   private final ChatResponseSpringAiMapper responseMapper;
@@ -77,20 +81,24 @@ public class OllamaChatAdapter {
    */
   public ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunkConsumer) {
     long startedAt = System.nanoTime();
-    ChatCompletion completion = streamOnce(request, chunkConsumer, startedAt);
+    ToolCallMode mode = toolCallModes.resolve(request.model());
+    ChatCompletion completion = streamOnce(request, mode, chunkConsumer, startedAt);
     if (isEmpty(completion)) {
       log.warn("Ollama ended the answer of model {} without a single token; asking again",
           request.model());
-      completion = streamOnce(request, chunkConsumer, startedAt);
+      completion = streamOnce(request, mode, chunkConsumer, startedAt);
     }
-    return completion;
+    if (isLostCall(request, completion)) {
+      log.warn("Ollama dropped a tool call of model {}; asking for it as text", request.model());
+      completion = streamOnce(request, toolCallModes.textJson(), chunkConsumer, startedAt);
+    }
+    return isLostCall(request, completion) ? withLostCall(completion) : completion;
   }
 
-  private ChatCompletion streamOnce(
-      ChatRequest request, Consumer<ChatChunk> chunkConsumer, long startedAt) {
+  private ChatCompletion streamOnce(ChatRequest request, ToolCallMode toolCallMode,
+      Consumer<ChatChunk> chunkConsumer, long startedAt) {
     ActiveTurn turn = new ActiveTurn();
     activeTurn.set(turn);
-    ToolCallMode toolCallMode = toolCallModes.resolve(request.model());
     TurnAccumulator accumulator =
         new TurnAccumulator(chunkConsumer, toolCallMode.newCollector(request.tools()));
     try {
@@ -135,11 +143,29 @@ public class OllamaChatAdapter {
    * fully cached: {@code done} without content, reasoning, tool calls or {@code eval_count}.
    */
   private static boolean isEmpty(ChatCompletion completion) {
+    return hasNoAnswer(completion) && completion.usage().completionTokens() == 0;
+  }
+
+  private static boolean hasNoAnswer(ChatCompletion completion) {
     return completion.status() == TurnStatus.COMPLETED
-        && completion.content().isEmpty()
+        && completion.content().isBlank()
         && completion.toolCalls().isEmpty()
-        && completion.toolCallError() == null
-        && completion.usage().completionTokens() == 0;
+        && completion.toolCallError() == null;
+  }
+
+  /**
+   * Ollama 0.40 drops a tool call it cannot parse: tokens are counted, but the message is empty.
+   * qwen3.5 causes it by ending a long call without its closing tags, and does so again when
+   * asked again; a call written as text is read by the harness itself.
+   */
+  private static boolean isLostCall(ChatRequest request, ChatCompletion completion) {
+    return !request.tools().isEmpty() && hasNoAnswer(completion)
+        && completion.usage().completionTokens() > 0;
+  }
+
+  private static ChatCompletion withLostCall(ChatCompletion completion) {
+    return new ChatCompletion(completion.content(), completion.status(), completion.usage(),
+        completion.elapsed(), List.of(), LOST_CALL);
   }
 
   private static OllamaChatOptions.Builder options(ChatRequest request) {

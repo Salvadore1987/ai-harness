@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * @param cwd working directory of the session
  * @param provider {@code ollama} or {@code anthropic}
  * @param model model tag
- * @param mode {@code chat} or {@code agent}
+ * @param mode {@code chat}, {@code plan}, {@code manual}, {@code accept-edits} or {@code auto}
  * @param thinkingEnabled whether thinking is requested
  * @param thinkingSupported whether the model can think
  * @param toolsSupported whether the model can call tools

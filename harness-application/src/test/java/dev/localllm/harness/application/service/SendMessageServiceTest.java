@@ -16,6 +16,7 @@ import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
@@ -96,7 +97,8 @@ class SendMessageServiceTest {
         new ToolLoop(conversation,
             new SessionRegistrar(catalog, settings, settings,
             Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
-            tools, output, new ConversationCompactor(conversation, chatModel, meter),
+            FakeApprovalPort.consentingGuard(tools, new TurnCancellation()),
+            output, new ConversationCompactor(conversation, chatModel, meter),
             new SystemPromptBuilder(instructions, memoryCatalog,
             skills.catalog(), knowledge.catalog(),
             search, new PromptPolicy(8000, 4000, 4000, 4000)),
@@ -105,7 +107,8 @@ class SendMessageServiceTest {
         new AgentEngineTurn(new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
             conversation,
             new SessionRegistrar(catalog, settings, settings,
-            Clock.fixed(NOW, ZoneOffset.UTC)), tools,
+            Clock.fixed(NOW, ZoneOffset.UTC)),
+            FakeApprovalPort.consentingGuard(tools, new TurnCancellation()),
             output, new SystemPromptBuilder(instructions, memoryCatalog,
             skills.catalog(), knowledge.catalog(),
             search, new PromptPolicy(8000, 4000, 4000, 4000)),

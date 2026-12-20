@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import dev.localllm.harness.application.dto.result.SessionSummaryResult;
@@ -175,7 +176,7 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
-  void dispatch_InitInChatMode_RunsAgentTurnThatWritesRules() {
+  void dispatch_Init_RunsAgentTurnThatWritesRules() {
     // Arrange
     context.chatModel.respondWith(new ChatChunk.Content("Записал INIT.md"));
 
@@ -187,7 +188,7 @@ class SlashCommandDispatcherTest {
     assertThat(request.tools()).isNotEmpty();
     assertThat(request.messages().getLast().content())
         .startsWith("/init — study this project and write its rules file /work/project/INIT.md");
-    assertThat(session.getMode()).isEqualTo(SessionMode.CHAT);
+    assertThat(session.getMode()).isEqualTo(SessionMode.MANUAL);
     assertThat(context.output.content()).containsExactly("Записал INIT.md");
     assertThat(context.terminal.plainText()).contains("Правила проекта: /work/project/INIT.md");
   }
@@ -738,14 +739,16 @@ class SlashCommandDispatcherTest {
     assertThat(context.terminal.plainText()).contains("История сжата");
   }
 
-  @Test
-  void dispatch_ModeAgent_SwitchesMode() {
+  @ParameterizedTest
+  @CsvSource({"plan, PLAN", "manual, MANUAL", "Accept-Edits, ACCEPT_EDITS", "auto, AUTO",
+      "agent, AUTO"})
+  void dispatch_ModeWithName_SwitchesMode(String name, SessionMode expected) {
     // Act
-    dispatcher.dispatch("/mode agent", session);
+    dispatcher.dispatch("/mode " + name, session);
 
     // Assert
-    assertThat(session.getMode()).isEqualTo(SessionMode.AGENT);
-    assertThat(context.terminal.plainText()).contains("Режим: agent");
+    assertThat(session.getMode()).isEqualTo(expected);
+    assertThat(context.terminal.plainText()).contains("Режим: " + expected.label());
   }
 
   @Test
@@ -754,7 +757,7 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/mode", session);
 
     // Assert
-    assertThat(context.terminal.plainText()).contains("Режим: chat");
+    assertThat(context.terminal.plainText()).contains("Режим: manual");
   }
 
   @Test
@@ -763,8 +766,59 @@ class SlashCommandDispatcherTest {
     dispatcher.dispatch("/mode turbo", session);
 
     // Assert
+    assertThat(session.getMode()).isEqualTo(SessionMode.MANUAL);
+    assertThat(context.terminal.plainText())
+        .contains("Использование: /mode plan|manual|accept-edits|auto");
+  }
+
+  @Test
+  void dispatch_ModeChatInProject_IsRefusedWithHint() {
+    // Act
+    dispatcher.dispatch("/mode chat", session);
+
+    // Assert
+    assertThat(session.getMode()).isEqualTo(SessionMode.MANUAL);
+    assertThat(context.terminal.plainText()).contains("выберите режим plan");
+  }
+
+  @Test
+  void dispatch_ModeChatOutsideProject_SwitchesMode() {
+    // Arrange
+    session.setProject(false);
+
+    // Act
+    dispatcher.dispatch("/mode chat", session);
+
+    // Assert
     assertThat(session.getMode()).isEqualTo(SessionMode.CHAT);
-    assertThat(context.terminal.plainText()).contains("Использование: /mode chat|agent");
+  }
+
+  @Test
+  void dispatch_ModelWithToolsAfterChat_ReturnsToManual() {
+    // Arrange
+    dispatcher.dispatch("/model codellama:7b-instruct", session);
+
+    // Act
+    dispatcher.dispatch("/model qwen3.5:27b", session);
+
+    // Assert
+    assertThat(session.getMode()).isEqualTo(SessionMode.MANUAL);
+    assertThat(context.terminal.plainText()).contains("режим manual");
+  }
+
+  @Test
+  void dispatch_ResumeInAutoMode_ReturnsToManual() {
+    // Arrange
+    context.catalog.register(new SessionInfo(SessionId.newId(), CliTestContext.CWD,
+        ProviderId.OLLAMA, FakeModelCatalogPort.QWEN.name(), "Old work",
+        Instant.parse("2026-10-29T10:00:00Z"), 2));
+    dispatcher.dispatch("/mode auto", session);
+
+    // Act
+    dispatcher.dispatch("/resume", session);
+
+    // Assert
+    assertThat(session.getMode()).isEqualTo(SessionMode.MANUAL);
   }
 
   @Test
@@ -878,6 +932,7 @@ class SlashCommandDispatcherTest {
   void dispatch_Context_PrintsUsage() {
     // Arrange
     session.setMemoryEnabled(false);
+    session.setMode(SessionMode.CHAT);
 
     // Act
     dispatcher.dispatch("/context", session);

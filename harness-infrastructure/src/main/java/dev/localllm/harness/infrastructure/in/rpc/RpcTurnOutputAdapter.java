@@ -124,6 +124,11 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   }
 
   @Override
+  public void onWarning(String message) {
+    notifier.log(RpcNotifier.WARN, message);
+  }
+
+  @Override
   public boolean opensChats() {
     return true;
   }

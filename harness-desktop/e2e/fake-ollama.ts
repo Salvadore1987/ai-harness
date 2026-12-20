@@ -16,6 +16,9 @@ export const SEARCH_DONE = 'Ответ по базе знаний.';
 /** A request with this word makes the model ask for a new chat with `FORK_MESSAGE`. */
 export const FORK_TRIGGER = 'открой чат';
 export const FORK_MESSAGE = 'Расскажи про GraalVM';
+/** A request with this word makes the model present a plan and, once approved, write the note. */
+export const PLAN_TRIGGER = 'спланируй';
+export const PLAN_TITLE = 'План заметки';
 export const INIT_DONE = 'INIT.md записан.';
 
 interface ChatMessage {
@@ -27,7 +30,7 @@ interface ChatRequest {
   messages?: ChatMessage[];
   stream?: boolean;
   think?: boolean;
-  /** Tools offered to the model: only in `agent` mode. */
+  /** Tools offered to the model. */
   tools?: { function: { name: string } }[];
 }
 
@@ -106,7 +109,23 @@ export class FakeOllama {
     // The turn answers the `/init` request when the latest user message is that request.
     const lastUser = messages.filter((item) => item.role === 'user').at(-1);
     const init = (lastUser?.content ?? '').startsWith('/init — ');
-    if (last?.role === 'tool') {
+    const planning = (lastUser?.content ?? '').includes(PLAN_TRIGGER);
+    const results = messages.slice(messages.lastIndexOf(lastUser ?? { role: '' })).length - 1;
+    const writeNote = {
+      function: { name: 'write_file', arguments: { path: NOTE_PATH, content: NOTE_CONTENT } },
+    };
+    if (planning && last === lastUser) {
+      const plan = `# ${PLAN_TITLE}\n\n1. Создать ${NOTE_PATH}`;
+      chunks.push(
+        message({
+          content: '',
+          tool_calls: [{ function: { name: 'present_plan', arguments: { plan } } }],
+        }),
+      );
+    } else if (planning && results === 2) {
+      // The assistant message with the plan and its result: the plan was approved.
+      chunks.push(message({ content: '', tool_calls: [writeNote] }));
+    } else if (last?.role === 'tool') {
       const searched = (lastUser?.content ?? '').includes(SEARCH_TRIGGER);
       chunks.push(message({ content: init ? INIT_DONE : searched ? SEARCH_DONE : NOTE_DONE }));
     } else if (init && last === lastUser) {
@@ -142,14 +161,7 @@ export class FakeOllama {
       chunks.push(
         message({
           content: '',
-          tool_calls: [
-            {
-              function: {
-                name: 'write_file',
-                arguments: { path: NOTE_PATH, content: NOTE_CONTENT },
-              },
-            },
-          ],
+          tool_calls: [writeNote],
         }),
       );
     } else {

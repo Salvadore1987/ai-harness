@@ -1,7 +1,6 @@
 package dev.localllm.harness.infrastructure.in.cli;
 
 import java.nio.file.Path;
-import java.util.Locale;
 
 import org.jline.keymap.KeyMap;
 import org.jline.reader.Binding;
@@ -33,7 +32,6 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 public class ReplRunner {
 
   private static final String PROMPT = "› ";
-  private static final String AGENT_PROMPT = "agent› ";
   private static final String INSERT_NEWLINE_WIDGET = "harness-insert-newline";
   private static final AttributedStyle HINT_STYLE = AttributedStyle.DEFAULT.faint();
 
@@ -82,7 +80,8 @@ public class ReplRunner {
     while (true) {
       try {
         return normalize(
-            reader.readLine(session.getMode() == SessionMode.AGENT ? AGENT_PROMPT : PROMPT));
+            reader.readLine(session.getMode() == SessionMode.CHAT
+                ? PROMPT : session.getMode().label() + PROMPT));
       } catch (UserInterruptException e) {
         boolean emptyPrompt = e.getPartialLine().isEmpty();
         if (emptyPrompt && exitArmed) {
@@ -148,7 +147,7 @@ public class ReplRunner {
     String title = session.getTitle();
     hint("harness · " + session.getProvider().value()
         + " · модель " + session.getModel()
-        + " · режим " + session.getMode().name().toLowerCase(Locale.ROOT)
+        + " · режим " + session.getMode().label()
         + " · размышления " + (session.isThinkingEnabled() ? "on" : "off")
         + " · " + session.getWorkingDirectory()
         + " · /help — команды");

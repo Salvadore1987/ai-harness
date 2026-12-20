@@ -5,6 +5,7 @@ import java.util.List;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
@@ -42,7 +43,8 @@ public class AgentLoopService implements RunAgentTurnUseCase {
   public TurnResult execute(RunAgentTurnCommand command) {
     ToolTurn turn = mapper.toToolTurn(command, PromptMode.AGENT);
     List<ToolSpec> tools = turnTools.select(PromptMode.AGENT, command.workingDirectory(),
-        command.memoryEnabled(), command.knowledgeEnabled(), true);
+        command.memoryEnabled(), command.knowledgeEnabled(), true,
+        command.permissionMode() == PermissionMode.PLAN);
     if (engineTurn.drives(command.provider())) {
       return engineTurn.run(turn, tools);
     }

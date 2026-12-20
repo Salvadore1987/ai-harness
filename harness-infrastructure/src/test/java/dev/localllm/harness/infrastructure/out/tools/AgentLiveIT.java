@@ -25,6 +25,7 @@ import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.result.InitProjectResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -32,13 +33,18 @@ import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
+import dev.localllm.harness.application.model.ApprovalDecision;
+import dev.localllm.harness.application.model.ApprovalReason;
+import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.InitOutcome;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
@@ -53,6 +59,7 @@ import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.ToolCallGuard;
 import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.TurnTools;
@@ -85,6 +92,7 @@ class AgentLiveIT {
 
   @TempDir
   private Path cwd;
+  private final FakeApprovalPort user = new FakeApprovalPort();
 
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
@@ -144,6 +152,32 @@ class AgentLiveIT {
         .containsPattern("return a \\+ b;|return b \\+ a;").doesNotContain("a * b");
   }
 
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void execute_ChangeInPlanMode_PresentsThePlanAndCarriesItOut(boolean thinking)
+      throws IOException {
+    // Arrange
+    writeCalc();
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    AgentLoopService service = service(OllamaTestSupport.chatAdapter(BASE_URL), output);
+    user.answer(ApprovalDecision.reject("Добавь в план javadoc для метода add"))
+        .answer(ApprovalDecision.alwaysAllow());
+
+    // Act
+    TurnResult result = service.execute(new RunAgentTurnCommand(SessionId.newId(), cwd,
+        ProviderId.OLLAMA, OllamaTestSupport.MODEL,
+        "Исправь метод add в Calc.java, чтобы он возвращал сумму a и b.", thinking, false, true,
+        PermissionMode.PLAN));
+
+    // Assert
+    report("plan, thinking=" + thinking, result, output);
+    assertThat(result.status()).isEqualTo(TurnStatus.COMPLETED);
+    assertThat(user.requests()).extracting(ApprovalRequest::reason)
+        .startsWith(ApprovalReason.PLAN, ApprovalReason.PLAN);
+    assertThat(Files.readString(cwd.resolve("Calc.java")))
+        .containsPattern("return a \\+ b;|return b \\+ a;").contains("/**");
+  }
+
   @Test
   void execute_AskingForAnMcpTool_CallsItOnTheStdioServer() {
     // Arrange
@@ -186,7 +220,8 @@ class AgentLiveIT {
 
     // Act
     InitProjectResult result = service.execute(new InitProjectCommand(SessionId.newId(), cwd,
-        ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false, true));
+        ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false, true,
+        PermissionMode.AUTO));
 
     // Assert
     TurnResult turn = result.turn();
@@ -212,7 +247,7 @@ class AgentLiveIT {
         new ContextPolicy(0.8, 0.25, 3.5));
     SpringAiToolExecutorAdapter tools = new SpringAiToolExecutorAdapter(
         List.of(MethodToolCallbackProvider.builder().toolObjects(new FileTools(),
-            new ShellTools(properties), new HttpTools(properties)).build()),
+            new ShellTools(properties), new HttpTools(properties), new PlanTools()).build()),
         mcpConnector, Mappers.getMapper(ToolSpecSpringAiMapper.class), properties);
     TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
     SessionRegistrar registrar = new SessionRegistrar(new FakeSessionCatalogPort(),
@@ -223,11 +258,16 @@ class AgentLiveIT {
         new InMemorySkillCatalogPort().catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
         criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     TurnCancellation cancellation = new TurnCancellation();
-    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel, tools, output,
+    ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
+        new ToolCallGuard(tools, new JsonToolCallInspectorAdapter(),
+            new InMemoryPermissionSettingsPort(), user, cancellation),
+        output,
         new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
         new AgentPolicy(10, 2), mapper);
     AgentEngineTurn engineTurn = new AgentEngineTurn(new FakeProviderCatalogPort(),
-        new FakeAgentEnginePort(), conversation, registrar, tools, output, prompt, cancellation,
+        new FakeAgentEnginePort(), conversation, registrar,
+        FakeApprovalPort.consentingGuard(tools, cancellation),
+        output, prompt, cancellation,
         mapper);
     return new AgentLoopService(loop, engineTurn,
         new TurnTools(tools, new InMemorySkillCatalogPort().catalog(),
@@ -236,7 +276,7 @@ class AgentLiveIT {
 
   private RunAgentTurnCommand command(String text, boolean thinking) {
     return new RunAgentTurnCommand(SessionId.newId(), cwd, ProviderId.OLLAMA,
-        OllamaTestSupport.MODEL, text, thinking, false, true);
+        OllamaTestSupport.MODEL, text, thinking, false, true, PermissionMode.AUTO);
   }
 
   private void writeCalc() throws IOException {

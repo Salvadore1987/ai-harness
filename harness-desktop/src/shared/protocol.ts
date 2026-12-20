@@ -1,11 +1,11 @@
 /**
- * Harness stdio JSON-RPC protocol, version 3 (docs/desktop-plan.md#протокол, ADR-007,
- * docs/assistant-context-plan.md#изменения-протокола, ADR-012).
+ * Harness stdio JSON-RPC protocol, version 4 (docs/desktop-plan.md#протокол, ADR-007,
+ * docs/assistant-context-plan.md#изменения-протокола, ADR-012, ADR-015).
  * Shared by main, preload and renderer. The Java side mirrors these types as records in
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '3';
+export const PROTOCOL_VERSION = '4';
 
 /** Major part of a protocol version: the client and the harness must agree on it. */
 export function protocolMajor(version: string): string {
@@ -16,7 +16,30 @@ export function protocolMajor(version: string): string {
 export type Provider = string;
 /** Protocol a provider speaks. */
 export type ProviderKind = 'ollama' | 'anthropic' | 'openai-compatible' | 'claude-code';
-export type Mode = 'chat' | 'agent';
+/** `chat` — no tools; the others are the permission modes of the agent in a project (ADR-015). */
+export type Mode = 'chat' | 'plan' | 'manual' | 'accept-edits' | 'auto';
+
+/** Why a tool call needs the consent of the user. */
+export type ApprovalReason =
+  'mode' | 'outside_project' | 'permission_settings' | 'dangerous_command' | 'plan';
+
+/** For a plan: carry it out in `manual`, carry it out in `accept-edits`, or revise it. */
+export type ApprovalAnswer = 'allow' | 'always_allow' | 'reject';
+
+/** A question of the harness: the call waits until it is answered or the turn ends. */
+export interface ApprovalRequest {
+  turnId: string;
+  approvalId: string;
+  /** Tool name. */
+  name: string;
+  /** Arguments as JSON text, as the model sent them. */
+  arguments: string;
+  reason: ApprovalReason;
+  /** Rule `always_allow` adds to the project settings; absent when it is not offered. */
+  alwaysRule?: string;
+  /** Unified diff of the change of a file. */
+  diff?: string;
+}
 
 export interface SessionState {
   sessionId: string | null;
@@ -396,6 +419,11 @@ export interface RequestMap {
   /** With `skill`, the text holds the arguments of the call and may be empty. */
   'turn.send': { params: { text: string; skill?: string }; result: { turnId: string } };
   'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
+  /** `accepted: false` — the question is no longer open. The comment is for `reject`. */
+  'approval.respond': {
+    params: { approvalId: string; answer: ApprovalAnswer; comment?: string };
+    result: { accepted: boolean };
+  };
   'provider.list': { params: undefined; result: { providers: ProviderSummary[] } };
   'provider.switch': { params: { provider: Provider }; result: SessionState };
   'provider.definitions.list': {
@@ -505,6 +533,7 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'session.export',
   'turn.send',
   'turn.cancel',
+  'approval.respond',
   'provider.list',
   'provider.switch',
   'provider.definitions.list',
@@ -572,6 +601,9 @@ export interface NotificationMap {
     durationMs: number;
   };
   'turn.error': { turnId: string; code: number; message: string };
+  'approval.requested': ApprovalRequest;
+  /** An approved plan moved the open session to another mode during the turn. */
+  'session.modeChanged': { mode: Mode };
   'session.compacted': Compaction;
   /** The model saved or forgot an entry with `memory_save` / `memory_forget` during a turn. */
   'memory.changed': { entry: MemoryEntry; action: 'saved' | 'forgotten' };
