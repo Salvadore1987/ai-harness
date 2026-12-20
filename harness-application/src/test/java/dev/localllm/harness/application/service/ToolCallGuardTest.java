@@ -56,6 +56,8 @@ class ToolCallGuardTest {
       "memory_save,      BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
       "memory_forget,    BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
       "chat_create,      BUILTIN, PROJECT, RUN,    RUN, RUN, RUN",
+      "present_plan,     BUILTIN, PROJECT, ASK,    RUN, RUN, RUN",
+      "present_plan,     MCP,     PROJECT, REFUSE, ASK, ASK, RUN",
       "write_file,       BUILTIN, PROJECT, REFUSE, ASK, RUN, RUN",
       "edit_file,        BUILTIN, PROJECT, REFUSE, ASK, RUN, RUN",
       "save_answer,      BUILTIN, PROJECT, REFUSE, ASK, RUN, RUN",
@@ -241,6 +243,85 @@ class ToolCallGuardTest {
     assertThat(tools.executed()).hasSize(2);
   }
 
+  @Test
+  void execute_PlanApproved_MovesTheRestOfTheTurnToTheChosenMode() {
+    // Arrange
+    ToolTurn edits = turn(PermissionMode.PLAN);
+    ToolTurn manual = turn(PermissionMode.PLAN);
+    user.answer(ApprovalDecision.alwaysAllow()).answer(ApprovalDecision.allow());
+
+    // Act
+    ToolResult approved = execute(edits, "present_plan", "1. Write a file");
+    ToolResult written = execute(edits, "write_file", "{}");
+    execute(manual, "present_plan", "1. Write a file");
+    execute(manual, "write_file", "{}");
+
+    // Assert
+    assertThat(approved.error()).isFalse();
+    assertThat(written.error()).isFalse();
+    assertThat(user.requests()).extracting(ApprovalRequest::reason)
+        .containsExactly(ApprovalReason.PLAN, ApprovalReason.PLAN, ApprovalReason.MODE);
+  }
+
+  @Test
+  void execute_PlanApproved_NextPlanTurnWithTheSameMessageIsStillReadOnly() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.PLAN);
+    ToolTurn same = new ToolTurn(turn.sessionId(), CWD, turn.provider(), turn.model(),
+        turn.text(), false, false, false, turn.mode(), PermissionMode.PLAN);
+    execute(turn, "present_plan", "1. Write a file");
+
+    // Act
+    ToolResult result = execute(same, "write_file", "{}");
+
+    // Assert
+    assertThat(result.error()).isTrue();
+  }
+
+  @Test
+  void execute_PlanRejected_StaysInPlanModeAndTellsTheComment() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.PLAN);
+    user.answer(ApprovalDecision.reject("Add tests"));
+
+    // Act
+    ToolResult rejected = execute(turn, "present_plan", "1. Write a file");
+    ToolResult written = execute(turn, "write_file", "{}");
+
+    // Assert
+    assertThat(rejected.error()).isTrue();
+    assertThat(rejected.output()).contains("present_plan again").endsWith("Add tests");
+    assertThat(written.output()).contains("plan mode");
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @Test
+  void execute_EmptyPlan_IsNotShownAndDoesNotLeavePlanMode() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.PLAN);
+
+    // Act
+    execute(turn, "present_plan", " ");
+    ToolResult written = execute(turn, "write_file", "{}");
+
+    // Assert
+    assertThat(user.requests()).isEmpty();
+    assertThat(written.error()).isTrue();
+  }
+
+  @Test
+  void execute_PlanWithNobodyToAsk_AsksForThePlanAsText() {
+    // Arrange
+    user.answer(CompletableFuture.failedFuture(new IllegalStateException("no terminal")));
+
+    // Act
+    ToolResult result = execute(turn(PermissionMode.PLAN), "present_plan", "1. Write a file");
+
+    // Assert
+    assertThat(result.error()).isTrue();
+    assertThat(result.output()).contains("Write the plan as your answer");
+  }
+
   private CompletableFuture<ToolResult> executeInBackground(String command) {
     CompletableFuture<ToolResult> result = new CompletableFuture<>();
     Thread.ofVirtual().start(() -> result.complete(
@@ -265,9 +346,17 @@ class ToolCallGuardTest {
 
   private ToolResult execute(PermissionMode mode, String name, ToolSource source,
       String arguments) {
-    ToolTurn turn = new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi",
-        false, false, false, PromptMode.AGENT, mode);
-    return guard.execute(turn, new ToolSpec(name, "", "{}", source, null),
+    return guard.execute(turn(mode), new ToolSpec(name, "", "{}", source, null),
         new ToolCall("c1", name, arguments));
+  }
+
+  private ToolResult execute(ToolTurn turn, String name, String arguments) {
+    return guard.execute(turn, new ToolSpec(name, "", "{}", ToolSource.BUILTIN, null),
+        new ToolCall("c1", name, arguments));
+  }
+
+  private static ToolTurn turn(PermissionMode mode) {
+    return new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi",
+        false, false, false, PromptMode.AGENT, mode);
   }
 }

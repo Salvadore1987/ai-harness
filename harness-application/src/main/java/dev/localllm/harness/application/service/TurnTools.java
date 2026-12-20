@@ -10,6 +10,7 @@ import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
+import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 
@@ -18,9 +19,10 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  *
  * <p>{@code agent} gets every tool, but the memory tools only while the memory of the session is
  * on, {@code skill} only when the session sees a skill, {@code knowledge_search} only while the
- * knowledge base of the session is on and it sees an enabled collection, and {@code chat_create}
- * only when the client opens chats. {@code chat} gets only these context tools, and only when the
- * model can call tools. Without any of them the chat turn is streamed without tools.
+ * knowledge base of the session is on and it sees an enabled collection, {@code chat_create}
+ * only when the client opens chats, and {@code present_plan} only in plan mode. {@code chat}
+ * gets only the context tools, and only when the model can call tools. Without any of them the
+ * chat turn is streamed without tools.
  */
 public class TurnTools {
 
@@ -91,6 +93,17 @@ public class TurnTools {
   }
 
   /**
+   * Tells whether the selected tools include {@code present_plan}.
+   *
+   * @param tools selected tools
+   * @return whether the turn started in plan mode
+   */
+  public static boolean hasPlanTool(List<ToolSpec> tools) {
+    return tools.stream()
+        .anyMatch(tool -> ApprovalPort.PRESENT_PLAN_TOOL.equals(tool.name()));
+  }
+
+  /**
    * Selects the tools of a turn.
    *
    * @param mode mode of the turn
@@ -98,10 +111,11 @@ public class TurnTools {
    * @param memoryEnabled memory switch of the session
    * @param knowledgeEnabled knowledge base switch of the session
    * @param toolsSupported whether the model can call tools
+   * @param planning whether an agent turn starts in plan mode
    * @return tools in registration order; empty if the turn is answered without tools
    */
   public List<ToolSpec> select(PromptMode mode, Path workingDirectory, boolean memoryEnabled,
-      boolean knowledgeEnabled, boolean toolsSupported) {
+      boolean knowledgeEnabled, boolean toolsSupported, boolean planning) {
     if (!toolsSupported) {
       return List.of();
     }
@@ -114,6 +128,7 @@ public class TurnTools {
       return List.of();
     }
     return toolExecutorPort.available().stream()
+        .filter(tool -> planning || !ApprovalPort.PRESENT_PLAN_TOOL.equals(tool.name()))
         .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge, chats))
         .toList();
   }

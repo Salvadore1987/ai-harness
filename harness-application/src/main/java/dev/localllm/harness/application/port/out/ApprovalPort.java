@@ -6,9 +6,12 @@ import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalRequest;
 
 /**
- * Asks the user whether a tool call may run.
+ * Asks the user whether a tool call may run, or whether a plan may be carried out.
  */
 public interface ApprovalPort {
+
+  /** Name of the tool with which the model asks the user to approve its plan. */
+  String PRESENT_PLAN_TOOL = "present_plan";
 
   /**
    * Shows a question. The harness has at most one open question at a time.

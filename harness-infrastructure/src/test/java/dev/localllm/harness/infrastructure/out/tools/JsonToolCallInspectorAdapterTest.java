@@ -131,6 +131,8 @@ class JsonToolCallInspectorAdapterTest {
     assertThat(inspector.command(
         new ToolCall("c", "run_command", "{\"command\":\"ls -la\",\"timeoutSec\":5}")))
         .contains("ls -la");
+    assertThat(inspector.plan(new ToolCall("c", "present_plan", "{\"plan\":\"1. Do\"}")))
+        .contains("1. Do");
     assertThat(inspector.command(new ToolCall("c", "run_command", "{\"command\":")))
         .isEmpty();
   }

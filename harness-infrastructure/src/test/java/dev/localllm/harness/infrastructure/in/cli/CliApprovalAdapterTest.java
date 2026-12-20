@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PermissionRule;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -66,6 +67,28 @@ class CliApprovalAdapterTest {
     assertThat(ask(ended, COMMAND, null).join()).isEqualTo(ApprovalDecision.reject(""));
     assertThat(ended.questions()).hasSize(3);
     assertThat(terminal.plainText()).doesNotContain("разрешать всегда");
+  }
+
+  @Test
+  void request_Plan_ShowsItAndKeepsTheChosenMode() {
+    // Arrange
+    ToolCall plan = new ToolCall("c1", "present_plan", "{\"plan\":\"# Цель\\n1. Файл\"}");
+    ApprovalRequest request = new ApprovalRequest(
+        SessionId.newId(), project, plan, ApprovalReason.PLAN, null);
+    CliApprovalAdapter adapter = new CliApprovalAdapter(
+        FakeConsolePrompt.answering("2", "1", "3 добавь тесты"), displayOptions,
+        terminal.terminal());
+
+    // Act & Assert
+    assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.alwaysAllow());
+    assertThat(adapter.takePlanMode()).contains(PermissionMode.ACCEPT_EDITS);
+    assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.allow());
+    assertThat(adapter.takePlanMode()).contains(PermissionMode.MANUAL);
+    assertThat(adapter.request(request).join())
+        .isEqualTo(ApprovalDecision.reject("добавь тесты"));
+    assertThat(adapter.takePlanMode()).isEmpty();
+    assertThat(terminal.plainText())
+        .contains("? Выполнить план?", "    # Цель\n    1. Файл\n", "доработать");
   }
 
   @Test

@@ -179,7 +179,7 @@ public class ToolLoop {
     return systemPromptBuilder.requestMessages(
         new PromptContext(command.mode(), command.workingDirectory(), command.memoryEnabled(),
             TurnTools.hasMemoryTools(tools), TurnTools.hasSkillTool(tools),
-            TurnTools.hasKnowledgeTool(tools), null, command.text()),
+            TurnTools.hasKnowledgeTool(tools), TurnTools.hasPlanTool(tools), null, command.text()),
         conversationPort.history(command.sessionId()));
   }
 

@@ -102,6 +102,14 @@ public interface ReplCliMapper {
   PermissionMode toPermissionMode(SessionMode mode);
 
   /**
+   * Converts the permissions chosen during a turn into the session mode.
+   *
+   * @param mode permission mode
+   * @return session mode of the same name
+   */
+  SessionMode toSessionMode(PermissionMode mode);
+
+  /**
    * Converts the session mode into the mode of the system prompt.
    *
    * @param mode session mode

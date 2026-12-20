@@ -124,7 +124,8 @@ public class AgentEngineTurn {
     // No question for the memory: an engine restarts when its system prompt changes.
     String systemPrompt = systemPromptBuilder.build(new PromptContext(turn.mode(),
         turn.workingDirectory(), turn.memoryEnabled(), TurnTools.hasMemoryTools(tools),
-        TurnTools.hasSkillTool(tools), TurnTools.hasKnowledgeTool(tools), null, null)).text();
+        TurnTools.hasSkillTool(tools), TurnTools.hasKnowledgeTool(tools),
+        TurnTools.hasPlanTool(tools), null, null)).text();
     AgentEngineRequest request = new AgentEngineRequest(turn.sessionId(),
         turn.workingDirectory(), turn.provider(), turn.model(), turn.mode(),
         turn.thinkingEnabled(), systemPrompt, turn.text(), engineState(turn));

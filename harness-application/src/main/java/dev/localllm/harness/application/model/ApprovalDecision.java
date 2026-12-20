@@ -1,5 +1,7 @@
 package dev.localllm.harness.application.model;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Answer of the user to an {@link ApprovalRequest}.
  *
@@ -44,5 +46,19 @@ public record ApprovalDecision(Answer answer, String comment) {
    */
   public static ApprovalDecision reject(String comment) {
     return new ApprovalDecision(Answer.REJECT, comment);
+  }
+
+  /**
+   * Reads the decision as the answer to a presented plan.
+   *
+   * @return mode the plan is carried out in: {@code MANUAL} for a single consent,
+   *     {@code ACCEPT_EDITS} for a lasting one; {@code null} if the plan needs more work
+   */
+  public @Nullable PermissionMode planMode() {
+    return switch (answer) {
+      case ALLOW -> PermissionMode.MANUAL;
+      case ALWAYS_ALLOW -> PermissionMode.ACCEPT_EDITS;
+      case REJECT -> null;
+    };
   }
 }

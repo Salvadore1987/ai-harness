@@ -33,7 +33,8 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  *
  * <p>Both ways to run a turn execute their calls here: {@link ToolLoop} and the gateway of the
  * agent engines. A refused call becomes a failed result, so the model can go on without it.
- * Calls may come from several threads; questions are asked one at a time.
+ * Calls may come from several threads; questions are asked one at a time. An approved plan moves
+ * the rest of its turn to the mode the user chose.
  */
 public class ToolCallGuard {
 
@@ -44,7 +45,15 @@ public class ToolCallGuard {
   private static final String FETCH_TOOL = "http_fetch";
 
   private static final String PLAN_REFUSAL = "Not executed: the session is in plan mode, which "
-      + "only reads the project. Finish the plan without changing anything.";
+      + "only reads the project. Finish the plan without changing anything and call "
+      + ApprovalPort.PRESENT_PLAN_TOOL + ".";
+  private static final String PLAN_REJECTED = "The user did not approve the plan and wants it "
+      + "changed. Stay in plan mode, revise the plan and call "
+      + ApprovalPort.PRESENT_PLAN_TOOL + " again.";
+  private static final String PLAN_REJECTED_SILENTLY =
+      "The user did not approve the plan. Ask what to change.";
+  private static final String PLAN_NOT_ASKED = "The user could not be asked to approve the plan. "
+      + "Write the plan as your answer and change nothing.";
   private static final String REJECTED = "Not executed: the user rejected this call.";
   private static final String CANCELLED = "Cancelled by the user before execution";
   private static final String NOT_ASKED =
@@ -56,6 +65,7 @@ public class ToolCallGuard {
   private final ApprovalPort approvalPort;
   private final TurnCancellation cancellation;
   private final ReentrantLock questions = new ReentrantLock(true);
+  private volatile @Nullable ApprovedPlan approvedPlan;
 
   /**
    * Creates the guard.
@@ -104,7 +114,10 @@ public class ToolCallGuard {
     if (READ_TOOLS.contains(known) || TurnTools.MEMORY_TOOLS.contains(known)) {
       return Verdict.RUN;
     }
-    if (turn.permissionMode() == PermissionMode.PLAN && !FETCH_TOOL.equals(known)) {
+    if (ApprovalPort.PRESENT_PLAN_TOOL.equals(known)) {
+      return planVerdict(turn, call);
+    }
+    if (mode(turn) == PermissionMode.PLAN && !FETCH_TOOL.equals(known)) {
       return Verdict.REFUSE;
     }
     if (EDIT_TOOLS.contains(known)) {
@@ -116,11 +129,17 @@ public class ToolCallGuard {
     return modeVerdict(turn, tool.name(), null);
   }
 
+  private Verdict planVerdict(ToolTurn turn, ToolCall call) {
+    // The tool itself rejects an empty plan, there is nothing to ask about.
+    return mode(turn) == PermissionMode.PLAN && !inspectorPort.plan(call).orElse("").isBlank()
+        ? Verdict.ask(ApprovalReason.PLAN, null) : Verdict.RUN;
+  }
+
   private Verdict editVerdict(ToolTurn turn, ToolCall call) {
     return switch (inspectorPort.location(call, turn.workingDirectory())) {
       case OUTSIDE -> Verdict.ask(ApprovalReason.OUTSIDE_PROJECT, null);
       case PERMISSION_SETTINGS -> Verdict.ask(ApprovalReason.PERMISSION_SETTINGS, null);
-      case PROJECT -> turn.permissionMode() == PermissionMode.MANUAL
+      case PROJECT -> mode(turn) == PermissionMode.MANUAL
           && !rules(turn).allows(call.name(), null)
           ? Verdict.ask(ApprovalReason.MODE, null) : Verdict.RUN;
     };
@@ -135,9 +154,16 @@ public class ToolCallGuard {
   }
 
   private Verdict modeVerdict(ToolTurn turn, String toolName, @Nullable String command) {
-    return turn.permissionMode() == PermissionMode.AUTO || rules(turn).allows(toolName, command)
+    return mode(turn) == PermissionMode.AUTO || rules(turn).allows(toolName, command)
         ? Verdict.RUN
         : Verdict.ask(ApprovalReason.MODE, PermissionRules.exactRule(toolName, command));
+  }
+
+  /** Mode of the turn, or the one the user chose when they approved its plan. */
+  @SuppressWarnings("ReferenceEquality") // the same message may be sent again in plan mode
+  private PermissionMode mode(ToolTurn turn) {
+    ApprovedPlan plan = approvedPlan;
+    return plan != null && plan.turn() == turn ? plan.mode() : turn.permissionMode();
   }
 
   private PermissionRules rules(ToolTurn turn) {
@@ -169,11 +195,14 @@ public class ToolCallGuard {
     } catch (CancellationException e) {
       return CANCELLED;
     } catch (ExecutionException e) {
-      return NOT_ASKED;
+      return ApprovalPort.PRESENT_PLAN_TOOL.equals(call.name()) ? PLAN_NOT_ASKED : NOT_ASKED;
     }
   }
 
   private @Nullable String apply(ToolTurn turn, Verdict verdict, ApprovalDecision decision) {
+    if (verdict.reason() == ApprovalReason.PLAN) {
+      return applyToPlan(turn, decision);
+    }
     if (decision.answer() == ApprovalDecision.Answer.REJECT) {
       return decision.comment().isBlank() ? REJECTED : REJECTED + " " + decision.comment();
     }
@@ -181,6 +210,20 @@ public class ToolCallGuard {
       settingsPort.allow(turn.workingDirectory(), verdict.rule());
     }
     return null;
+  }
+
+  private @Nullable String applyToPlan(ToolTurn turn, ApprovalDecision decision) {
+    PermissionMode chosen = decision.planMode();
+    if (chosen == null) {
+      return decision.comment().isBlank()
+          ? PLAN_REJECTED_SILENTLY : PLAN_REJECTED + " " + decision.comment();
+    }
+    approvedPlan = new ApprovedPlan(turn, chosen);
+    return null;
+  }
+
+  /** The turn whose plan was approved last and the mode it goes on in. */
+  private record ApprovedPlan(ToolTurn turn, PermissionMode mode) {
   }
 
   private enum Outcome { RUN, ASK, REFUSE }

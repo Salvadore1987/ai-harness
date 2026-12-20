@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jline.terminal.Terminal;
 import org.jline.utils.AttributedString;
@@ -15,7 +16,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.model.ApprovalDecision;
+import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PermissionRule;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.port.out.ApprovalPort;
@@ -41,6 +44,7 @@ public class CliApprovalAdapter implements ApprovalPort {
   private final ConsolePrompt prompt;
   private final DisplayOptions displayOptions;
   private final Terminal terminal;
+  private final AtomicReference<@Nullable PermissionMode> planMode = new AtomicReference<>();
 
   /**
    * Creates the adapter.
@@ -64,7 +68,11 @@ public class CliApprovalAdapter implements ApprovalPort {
     }
     show(request);
     try {
-      return CompletableFuture.completedFuture(answer(request.alwaysRule()));
+      ApprovalDecision decision = answer(request);
+      if (request.reason() == ApprovalReason.PLAN) {
+        planMode.set(decision.planMode());
+      }
+      return CompletableFuture.completedFuture(decision);
     } catch (InputCancelledException e) {
       // The line reader took the signal, the turn has to get it too.
       terminal.raise(Terminal.Signal.INT);
@@ -74,7 +82,17 @@ public class CliApprovalAdapter implements ApprovalPort {
     }
   }
 
-  private ApprovalDecision answer(@Nullable PermissionRule alwaysRule) {
+  /**
+   * Takes the mode the user chose when they approved a plan; the session goes on in it.
+   *
+   * @return the mode; empty if no plan was approved since the last call
+   */
+  public Optional<PermissionMode> takePlanMode() {
+    return Optional.ofNullable(planMode.getAndSet(null));
+  }
+
+  private ApprovalDecision answer(ApprovalRequest request) {
+    boolean lasting = request.alwaysRule() != null || request.reason() == ApprovalReason.PLAN;
     // The end of the input looks like an empty answer, so the attempts are limited.
     for (int i = 0; i < ATTEMPTS; i++) {
       String[] answer = prompt.ask(QUESTION).strip().split("\\s+", 2);
@@ -85,21 +103,23 @@ public class CliApprovalAdapter implements ApprovalPort {
       if (comment.isEmpty() && "1".equals(answer[0])) {
         return ApprovalDecision.allow();
       }
-      if (comment.isEmpty() && "2".equals(answer[0]) && alwaysRule != null) {
+      if (comment.isEmpty() && "2".equals(answer[0]) && lasting) {
         return ApprovalDecision.alwaysAllow();
       }
-      println(choices(alwaysRule), AttributedStyle.DEFAULT);
+      println(choices(request), AttributedStyle.DEFAULT);
     }
     return ApprovalDecision.reject("");
   }
 
   private void show(ApprovalRequest request) {
     ToolCall call = request.call();
-    println("? Разрешить " + call.name() + "?" + switch (request.reason()) {
-      case MODE -> "";
-      case OUTSIDE_PROJECT -> " Файл вне папки проекта";
-      case PERMISSION_SETTINGS -> " Это настройки разрешений проекта";
-      case DANGEROUS_COMMAND -> " Опасная команда";
+    String allow = "? Разрешить " + call.name() + "?";
+    println(switch (request.reason()) {
+      case MODE -> allow;
+      case OUTSIDE_PROJECT -> allow + " Файл вне папки проекта";
+      case PERMISSION_SETTINGS -> allow + " Это настройки разрешений проекта";
+      case DANGEROUS_COMMAND -> allow + " Опасная команда";
+      case PLAN -> "? Выполнить план?";
     }, TITLE_STYLE);
     Optional<String> diff = EditPreview.diff(call, request.workingDirectory());
     if (diff.isPresent()) {
@@ -110,7 +130,7 @@ public class CliApprovalAdapter implements ApprovalPort {
       arguments(call).lines()
           .forEach(line -> println(INDENT + line, AttributedStyle.DEFAULT));
     }
-    println(choices(request.alwaysRule()), AttributedStyle.DEFAULT);
+    println(choices(request), AttributedStyle.DEFAULT);
   }
 
   private void showDiff(String diff) {
@@ -127,7 +147,13 @@ public class CliApprovalAdapter implements ApprovalPort {
     }
   }
 
-  private static String choices(@Nullable PermissionRule alwaysRule) {
+  private static String choices(ApprovalRequest request) {
+    if (request.reason() == ApprovalReason.PLAN) {
+      return "  1 — выполнять, спрашивать о каждом изменении (manual)"
+          + " · 2 — выполнять, правки без вопросов (accept-edits)"
+          + " · 3 [что изменить] — доработать";
+    }
+    PermissionRule alwaysRule = request.alwaysRule();
     return "  1 — разрешить"
         + (alwaysRule == null ? "" : " · 2 — разрешать всегда: " + alwaysRule)
         + " · 3 [причина] — отклонить";
@@ -138,13 +164,17 @@ public class CliApprovalAdapter implements ApprovalPort {
         .normalize().toString();
   }
 
-  /** The command of {@code run_command}, {@code name: value} lines for other tools. */
+  /** The command of {@code run_command}, the plan, {@code name: value} lines for other tools. */
   private static String arguments(ToolCall call) {
     try {
       JsonNode node = JSON.readTree(call.argumentsJson());
-      if (PermissionRule.COMMAND_TOOL.equals(call.name()) && node.size() == 1
-          && node.path("command").isString()) {
-        return node.path("command").asString();
+      String only = switch (call.name()) {
+        case PermissionRule.COMMAND_TOOL -> "command";
+        case PRESENT_PLAN_TOOL -> "plan";
+        default -> "";
+      };
+      if (node.size() == 1 && node.path(only).isString()) {
+        return node.path(only).asString();
       }
       StringBuilder text = new StringBuilder();
       node.properties().forEach(argument -> text.append(argument.getKey()).append(": ")

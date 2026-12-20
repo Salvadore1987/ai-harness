@@ -11,5 +11,7 @@ public enum ApprovalReason {
   /** The call changes the permission settings of the project. */
   PERMISSION_SETTINGS,
   /** The command is on the list of dangerous commands. */
-  DANGEROUS_COMMAND
+  DANGEROUS_COMMAND,
+  /** The call presents a plan, see {@link ApprovalDecision#planMode()}. */
+  PLAN
 }

@@ -139,6 +139,7 @@ import dev.localllm.harness.infrastructure.out.tools.HttpTools;
 import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
 import dev.localllm.harness.infrastructure.out.tools.MemoryTools;
 import dev.localllm.harness.infrastructure.out.tools.PlainTextResultConverter;
+import dev.localllm.harness.infrastructure.out.tools.PlanTools;
 import dev.localllm.harness.infrastructure.out.tools.ShellTools;
 import dev.localllm.harness.infrastructure.out.tools.SkillTools;
 
@@ -172,7 +173,7 @@ public class NativeHintsConfig {
     private static final Class<?>[] TOOLS = {
         FileTools.class, ShellTools.class, HttpTools.class, AnswerTools.class,
         MemoryTools.class, SkillTools.class, KnowledgeTools.class, ChatTools.class,
-        PlainTextResultConverter.class,
+        PlanTools.class, PlainTextResultConverter.class,
     };
 
     /** Read and written by Jackson. */
