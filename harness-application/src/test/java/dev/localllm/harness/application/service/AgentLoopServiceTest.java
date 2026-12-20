@@ -51,6 +51,7 @@ import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
+import dev.localllm.harness.application.port.out.ApprovalPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -329,6 +330,25 @@ class AgentLoopServiceTest {
     assertThat(tools.executed()).isEmpty();
     assertThat(conversation.history(sessionId).get(2).content())
         .isEqualTo("Unknown tool rm_rf. Available tools: glob, read_file");
+  }
+
+  @Test
+  void execute_InPlanMode_RemindsOfPresentPlanInTheRequestOnly() {
+    // Arrange
+    AgentLoopService withPlanTool =
+        service(new FakeToolExecutorPort("read_file", ApprovalPort.PRESENT_PLAN_TOOL));
+    chatModel.thenCall(new ToolCall("c1", "read_file", "{}"))
+        .thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    withPlanTool.execute(new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL,
+        "Fix it", false, false, false, PermissionMode.PLAN));
+
+    // Assert
+    assertThat(chatModel.requests()).hasSize(2).allSatisfy(request ->
+        assertThat(request.messages().get(1).content())
+            .startsWith("Fix it").containsOnlyOnce("calling present_plan"));
+    assertThat(conversation.history(sessionId).getFirst().content()).isEqualTo("Fix it");
   }
 
   @Test

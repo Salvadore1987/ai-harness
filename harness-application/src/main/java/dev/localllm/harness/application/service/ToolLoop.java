@@ -53,6 +53,9 @@ public class ToolLoop {
   private static final String TOOL_ERROR_PREFIX = "TOOL_ERROR: ";
   private static final String TOOL_ERROR_SUFFIX = ". Repeat the call in the correct format.";
 
+  private static final String PLAN_REMINDER = "\n\n[Plan mode: until a plan is approved, hand it "
+      + "in by calling present_plan, not as text.]";
+
   private final ConversationPort conversationPort;
   private final SessionRegistrar sessionRegistrar;
   private final ChatModelPort chatModelPort;
@@ -153,6 +156,9 @@ public class ToolLoop {
     if (firstStep) {
       messages.add(progress.userMessage);
     }
+    if (TurnTools.hasPlanTool(tools)) {
+      remindOfPlan(messages);
+    }
     StringBuilder thinking = new StringBuilder();
     ChatCompletion completion = chatModelPort.stream(
         new ChatRequest(
@@ -181,6 +187,19 @@ public class ToolLoop {
             TurnTools.hasMemoryTools(tools), TurnTools.hasSkillTool(tools),
             TurnTools.hasKnowledgeTool(tools), TurnTools.hasPlanTool(tools), null, command.text()),
         conversationPort.history(command.sessionId()));
+  }
+
+  /**
+   * Adds the reminder to the request only: with the rule in the system prompt alone qwen3.5
+   * mostly writes the plan as its answer, which the user cannot approve.
+   */
+  private static void remindOfPlan(List<ChatMessage> messages) {
+    for (int i = messages.size() - 1; i >= 0; i--) {
+      if (messages.get(i).role() == Role.USER) {
+        messages.set(i, new ChatMessage(Role.USER, messages.get(i).content() + PLAN_REMINDER));
+        return;
+      }
+    }
   }
 
   private static List<ToolCall> requestedCalls(ChatCompletion completion) {
