@@ -5,22 +5,31 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.port.in.AddMemoryUseCase;
+import dev.localllm.harness.application.port.in.AddSessionToKnowledgeUseCase;
+import dev.localllm.harness.application.port.in.CancelIndexingUseCase;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
+import dev.localllm.harness.application.port.in.CreateCollectionUseCase;
+import dev.localllm.harness.application.port.in.DeleteCollectionUseCase;
 import dev.localllm.harness.application.port.in.DeleteMemoryUseCase;
 import dev.localllm.harness.application.port.in.DeleteSessionUseCase;
 import dev.localllm.harness.application.port.in.ExpandSkillQuery;
+import dev.localllm.harness.application.port.in.ExportCollectionUseCase;
 import dev.localllm.harness.application.port.in.ExportMemoryUseCase;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.GetContextUsageQuery;
 import dev.localllm.harness.application.port.in.GetSessionHistoryQuery;
+import dev.localllm.harness.application.port.in.ImportCollectionUseCase;
+import dev.localllm.harness.application.port.in.IndexCollectionUseCase;
 import dev.localllm.harness.application.port.in.InitProjectUseCase;
+import dev.localllm.harness.application.port.in.ListCollectionsQuery;
 import dev.localllm.harness.application.port.in.ListInstructionsQuery;
 import dev.localllm.harness.application.port.in.ListMemoryQuery;
 import dev.localllm.harness.application.port.in.ListModelsQuery;
@@ -36,20 +45,28 @@ import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
+import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.in.SendMessageUseCase;
 import dev.localllm.harness.application.port.in.StartSessionUseCase;
 import dev.localllm.harness.application.port.in.StopModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchModelUseCase;
 import dev.localllm.harness.application.port.in.SwitchProviderUseCase;
+import dev.localllm.harness.application.port.in.ToggleKnowledgeUseCase;
 import dev.localllm.harness.application.port.in.ToggleMemoryUseCase;
 import dev.localllm.harness.application.port.in.ToggleThinkingUseCase;
+import dev.localllm.harness.application.port.in.UpdateCollectionUseCase;
 import dev.localllm.harness.application.port.in.UpdateMemoryUseCase;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.AnswerFilePort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ContextBudgetPort;
 import dev.localllm.harness.application.port.out.ConversationPort;
+import dev.localllm.harness.application.port.out.DocumentSourcePort;
+import dev.localllm.harness.application.port.out.EmbeddingPort;
 import dev.localllm.harness.application.port.out.InstructionsPort;
+import dev.localllm.harness.application.port.out.KnowledgeBundlePort;
+import dev.localllm.harness.application.port.out.KnowledgeCatalogPort;
+import dev.localllm.harness.application.port.out.KnowledgeSettingsPort;
 import dev.localllm.harness.application.port.out.MemoryPort;
 import dev.localllm.harness.application.port.out.MemoryRendererPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
@@ -63,22 +80,33 @@ import dev.localllm.harness.application.port.out.SkillCatalogPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TranscriptRendererPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
+import dev.localllm.harness.application.port.out.VectorIndexPort;
 import dev.localllm.harness.application.service.AddMemoryService;
+import dev.localllm.harness.application.service.AddSessionToKnowledgeService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.CreateCollectionService;
+import dev.localllm.harness.application.service.DeleteCollectionService;
 import dev.localllm.harness.application.service.DeleteMemoryService;
 import dev.localllm.harness.application.service.DeleteSessionService;
 import dev.localllm.harness.application.service.ExpandSkillQueryService;
+import dev.localllm.harness.application.service.ExportCollectionService;
 import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.ForgetModelMemoryService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
+import dev.localllm.harness.application.service.ImportCollectionService;
+import dev.localllm.harness.application.service.IndexCollectionService;
 import dev.localllm.harness.application.service.InitProjectService;
+import dev.localllm.harness.application.service.KnowledgeCatalog;
+import dev.localllm.harness.application.service.KnowledgeIndexer;
+import dev.localllm.harness.application.service.ListCollectionsQueryService;
 import dev.localllm.harness.application.service.ListInstructionsQueryService;
 import dev.localllm.harness.application.service.ListMemoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
@@ -90,10 +118,12 @@ import dev.localllm.harness.application.service.ListToolsQueryService;
 import dev.localllm.harness.application.service.LoadSkillQueryService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
 import dev.localllm.harness.application.service.MemoryCatalog;
+import dev.localllm.harness.application.service.MemoryVectors;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
 import dev.localllm.harness.application.service.SaveModelMemoryService;
+import dev.localllm.harness.application.service.SearchKnowledgeQueryService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SkillCatalog;
@@ -102,11 +132,14 @@ import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.TextChunker;
+import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.TurnTools;
+import dev.localllm.harness.application.service.UpdateCollectionService;
 import dev.localllm.harness.application.service.UpdateMemoryService;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 
@@ -150,7 +183,8 @@ public class BeanConfig {
   @Bean
   public PromptPolicy promptPolicy(HarnessProperties properties) {
     return new PromptPolicy(properties.instructions().maxChars(),
-        properties.memory().maxChars(), properties.skills().maxChars());
+        properties.memory().maxChars(), properties.skills().maxChars(),
+        properties.knowledge().maxChars());
   }
 
   /**
@@ -160,13 +194,17 @@ public class BeanConfig {
    * @param instructionsPort reads the rules files
    * @param memoryCatalog selects the memory of the session
    * @param skillCatalog lists the skills of the session
+   * @param knowledgeCatalog lists the knowledge collections of the session
+   * @param searchKnowledgeQuery finds the fragments for a model without tools
    * @param policy limits of the sections
    * @return the builder
    */
   @Bean
   public SystemPromptBuilder systemPromptBuilder(InstructionsPort instructionsPort,
-      MemoryCatalog memoryCatalog, SkillCatalog skillCatalog, PromptPolicy policy) {
-    return new SystemPromptBuilder(instructionsPort, memoryCatalog, skillCatalog, policy);
+      MemoryCatalog memoryCatalog, SkillCatalog skillCatalog, KnowledgeCatalog knowledgeCatalog,
+      SearchKnowledgeQuery searchKnowledgeQuery, PromptPolicy policy) {
+    return new SystemPromptBuilder(instructionsPort, memoryCatalog, skillCatalog,
+        knowledgeCatalog, searchKnowledgeQuery, policy);
   }
 
   /**
@@ -280,14 +318,17 @@ public class BeanConfig {
    * Stores the session metadata on the first answered turn.
    *
    * @param sessionCatalogPort session metadata storage
-   * @param sessionSettingsPort storage of the session switches
+   * @param sessionSettingsPort storage of the memory switch
+   * @param knowledgeSettingsPort storage of the knowledge base switch
    * @param clock source of session timestamps
    * @return the registrar
    */
   @Bean
   public SessionRegistrar sessionRegistrar(SessionCatalogPort sessionCatalogPort,
-      SessionSettingsPort sessionSettingsPort, Clock clock) {
-    return new SessionRegistrar(sessionCatalogPort, sessionSettingsPort, clock);
+      SessionSettingsPort sessionSettingsPort, KnowledgeSettingsPort knowledgeSettingsPort,
+      Clock clock) {
+    return new SessionRegistrar(
+        sessionCatalogPort, sessionSettingsPort, knowledgeSettingsPort, clock);
   }
 
   /**
@@ -317,11 +358,13 @@ public class BeanConfig {
    *
    * @param toolExecutorPort tool registry
    * @param skillCatalog tells whether a session sees skills
+   * @param knowledgeCatalog tells whether a session sees knowledge collections
    * @return the selection
    */
   @Bean
-  public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog) {
-    return new TurnTools(toolExecutorPort, skillCatalog);
+  public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
+      KnowledgeCatalog knowledgeCatalog) {
+    return new TurnTools(toolExecutorPort, skillCatalog, knowledgeCatalog);
   }
 
   /**
@@ -573,16 +616,17 @@ public class BeanConfig {
    *
    * @param sessionCatalogPort session metadata storage
    * @param providerCatalogPort providers and their availability
-   * @param sessionSettingsPort stored switches of the session
+   * @param sessionSettingsPort stored memory switch of the session
+   * @param knowledgeSettingsPort stored knowledge base switch of the session
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public ResumeSessionUseCase resumeSessionUseCase(SessionCatalogPort sessionCatalogPort,
       ProviderCatalogPort providerCatalogPort, SessionSettingsPort sessionSettingsPort,
-      TurnApplicationMapper mapper) {
-    return new ResumeSessionService(
-        sessionCatalogPort, providerCatalogPort, sessionSettingsPort, mapper);
+      KnowledgeSettingsPort knowledgeSettingsPort, TurnApplicationMapper mapper) {
+    return new ResumeSessionService(sessionCatalogPort, providerCatalogPort,
+        sessionSettingsPort, knowledgeSettingsPort, mapper);
   }
 
   /**
@@ -670,42 +714,44 @@ public class BeanConfig {
    *
    * @param memoryPort storage of the entries
    * @param projectDirectoryPort tells a project from a chat
+   * @param vectorIndexPort stores the vectors of the entries
+   * @param embeddingPort embeds the entries and the questions
    * @return the catalog
    */
   @Bean
   public MemoryCatalog memoryCatalog(MemoryPort memoryPort,
-      ProjectDirectoryPort projectDirectoryPort) {
-    return new MemoryCatalog(memoryPort, projectDirectoryPort);
+      ProjectDirectoryPort projectDirectoryPort, VectorIndexPort vectorIndexPort,
+      EmbeddingPort embeddingPort) {
+    return new MemoryCatalog(memoryPort, projectDirectoryPort,
+        new MemoryVectors(memoryPort, vectorIndexPort, embeddingPort));
   }
 
   /**
    * Saves a fact to the long-term memory.
    *
-   * @param memoryCatalog checks the text and finds the project
-   * @param memoryPort stores the entry
+   * @param memoryCatalog checks the text, finds the project and stores the entry
    * @param clock time of saving
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
-  public AddMemoryUseCase addMemoryUseCase(MemoryCatalog memoryCatalog, MemoryPort memoryPort,
-      Clock clock, TurnApplicationMapper mapper) {
-    return new AddMemoryService(memoryCatalog, memoryPort, clock, mapper);
+  public AddMemoryUseCase addMemoryUseCase(MemoryCatalog memoryCatalog, Clock clock,
+      TurnApplicationMapper mapper) {
+    return new AddMemoryService(memoryCatalog, clock, mapper);
   }
 
   /**
    * Changes the text of a memory entry.
    *
-   * @param memoryCatalog finds the entry and checks the text
-   * @param memoryPort stores the change
+   * @param memoryCatalog finds the entry, checks the text and stores the change
    * @param clock time of the change
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
   public UpdateMemoryUseCase updateMemoryUseCase(MemoryCatalog memoryCatalog,
-      MemoryPort memoryPort, Clock clock, TurnApplicationMapper mapper) {
-    return new UpdateMemoryService(memoryCatalog, memoryPort, clock, mapper);
+      Clock clock, TurnApplicationMapper mapper) {
+    return new UpdateMemoryService(memoryCatalog, clock, mapper);
   }
 
   /**
@@ -830,5 +876,236 @@ public class BeanConfig {
   public ListToolsQuery listToolsQuery(
       ToolExecutorPort toolExecutorPort, TurnApplicationMapper mapper) {
     return new ListToolsQueryService(toolExecutorPort, mapper);
+  }
+
+  /**
+   * Rules of the knowledge base shared by its use cases.
+   *
+   * @param catalogPort storage of the collection manifests
+   * @param projectDirectoryPort tells a project from a chat
+   * @return the catalog
+   */
+  @Bean
+  public KnowledgeCatalog knowledgeCatalog(KnowledgeCatalogPort catalogPort,
+      ProjectDirectoryPort projectDirectoryPort) {
+    return new KnowledgeCatalog(catalogPort, projectDirectoryPort);
+  }
+
+  /**
+   * Cuts documents into chunks.
+   *
+   * @return the chunker
+   */
+  @Bean
+  public TextChunker textChunker() {
+    return new TextChunker();
+  }
+
+  /**
+   * Indexes the collections, one indexing per collection.
+   *
+   * @param catalogPort stores a collection whose embedding model changed
+   * @param vectorIndexPort the index
+   * @param documentSourcePort lists and reads the documents
+   * @param embeddingPort the active embedding model
+   * @param chunker cuts documents into chunks
+   * @param cancellation tells whether a turn runs
+   * @param turnOutputPort receives the progress
+   * @param mapper builds the progress and the result
+   * @return the indexer
+   */
+  @Bean
+  public KnowledgeIndexer knowledgeIndexer(KnowledgeCatalogPort catalogPort,
+      VectorIndexPort vectorIndexPort, DocumentSourcePort documentSourcePort,
+      EmbeddingPort embeddingPort, TextChunker chunker, TurnCancellation cancellation,
+      TurnOutputPort turnOutputPort, KnowledgeApplicationMapper mapper) {
+    return new KnowledgeIndexer(catalogPort, vectorIndexPort, documentSourcePort, embeddingPort,
+        chunker, cancellation, turnOutputPort, mapper);
+  }
+
+  /**
+   * Creates a knowledge collection.
+   *
+   * @param knowledgeCatalog checks the name and finds the project
+   * @param catalogPort stores the collection
+   * @param documentSourcePort tells a folder from a file
+   * @param embeddingPort the active embedding model
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public CreateCollectionUseCase createCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      KnowledgeCatalogPort catalogPort, DocumentSourcePort documentSourcePort,
+      EmbeddingPort embeddingPort, KnowledgeApplicationMapper mapper) {
+    return new CreateCollectionService(knowledgeCatalog, catalogPort, documentSourcePort,
+        embeddingPort, mapper);
+  }
+
+  /**
+   * Changes the sources or the switch of a collection.
+   *
+   * @param knowledgeCatalog finds the collection
+   * @param catalogPort stores the change
+   * @param documentSourcePort tells a folder from a file
+   * @param vectorIndexPort counts the indexed documents
+   * @param indexer drops the documents of removed sources
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public UpdateCollectionUseCase updateCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      KnowledgeCatalogPort catalogPort, DocumentSourcePort documentSourcePort,
+      VectorIndexPort vectorIndexPort, KnowledgeIndexer indexer,
+      KnowledgeApplicationMapper mapper) {
+    return new UpdateCollectionService(knowledgeCatalog, catalogPort, documentSourcePort,
+        vectorIndexPort, indexer, mapper);
+  }
+
+  /**
+   * Deletes a collection with its index.
+   *
+   * @param knowledgeCatalog finds the collection
+   * @param catalogPort removes the manifest
+   * @param vectorIndexPort removes the index
+   * @param indexer refuses a collection being indexed
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public DeleteCollectionUseCase deleteCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      KnowledgeCatalogPort catalogPort, VectorIndexPort vectorIndexPort,
+      KnowledgeIndexer indexer, KnowledgeApplicationMapper mapper) {
+    return new DeleteCollectionService(knowledgeCatalog, catalogPort, vectorIndexPort, indexer,
+        mapper);
+  }
+
+  /**
+   * Indexes a collection.
+   *
+   * @param knowledgeCatalog finds the collection
+   * @param indexer indexes it
+   * @return the use case
+   */
+  @Bean
+  public IndexCollectionUseCase indexCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      KnowledgeIndexer indexer) {
+    return new IndexCollectionService(knowledgeCatalog, indexer);
+  }
+
+  /**
+   * Stops the indexing of a collection.
+   *
+   * @param knowledgeCatalog finds the collection
+   * @param indexer runs the indexing
+   * @return the use case
+   */
+  @Bean
+  public CancelIndexingUseCase cancelIndexingUseCase(KnowledgeCatalog knowledgeCatalog,
+      KnowledgeIndexer indexer) {
+    return new CancelIndexingService(knowledgeCatalog, indexer);
+  }
+
+  /**
+   * Lists the knowledge collections.
+   *
+   * @param knowledgeCatalog tells the visible collections
+   * @param vectorIndexPort counts the indexed documents
+   * @param indexer tells the collections being indexed
+   * @param mapper result mapper
+   * @return the query
+   */
+  @Bean
+  public ListCollectionsQuery listCollectionsQuery(KnowledgeCatalog knowledgeCatalog,
+      VectorIndexPort vectorIndexPort, KnowledgeIndexer indexer,
+      KnowledgeApplicationMapper mapper) {
+    return new ListCollectionsQueryService(knowledgeCatalog, vectorIndexPort, indexer, mapper);
+  }
+
+  /**
+   * Searches the knowledge base by meaning.
+   *
+   * @param knowledgeCatalog tells the collections a session searches
+   * @param vectorIndexPort finds the closest chunks
+   * @param embeddingPort embeds the query
+   * @param mapper result mapper
+   * @return the query
+   */
+  @Bean
+  public SearchKnowledgeQuery searchKnowledgeQuery(KnowledgeCatalog knowledgeCatalog,
+      VectorIndexPort vectorIndexPort, EmbeddingPort embeddingPort,
+      KnowledgeApplicationMapper mapper) {
+    return new SearchKnowledgeQueryService(
+        knowledgeCatalog, vectorIndexPort, embeddingPort, mapper);
+  }
+
+  /**
+   * Knowledge base switch of a session.
+   *
+   * @param sessionCatalogPort tells whether the session is stored
+   * @param knowledgeSettingsPort stores the switch
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ToggleKnowledgeUseCase toggleKnowledgeUseCase(SessionCatalogPort sessionCatalogPort,
+      KnowledgeSettingsPort knowledgeSettingsPort, KnowledgeApplicationMapper mapper) {
+    return new ToggleKnowledgeService(sessionCatalogPort, knowledgeSettingsPort, mapper);
+  }
+
+  /**
+   * Adds a session to the collection of saved conversations.
+   *
+   * @param catalogPort finds or stores the collection
+   * @param transcriptPort tells whether the session has messages
+   * @param embeddingPort the active embedding model
+   * @param indexer indexes the collection
+   * @return the use case
+   */
+  @Bean
+  public AddSessionToKnowledgeUseCase addSessionToKnowledgeUseCase(
+      KnowledgeCatalogPort catalogPort, SessionTranscriptPort transcriptPort,
+      EmbeddingPort embeddingPort, KnowledgeIndexer indexer) {
+    return new AddSessionToKnowledgeService(catalogPort, transcriptPort, embeddingPort, indexer);
+  }
+
+  /**
+   * Exports a collection for another system.
+   *
+   * @param knowledgeCatalog finds the collection
+   * @param vectorIndexPort reads its chunks
+   * @param indexer refuses a collection being indexed
+   * @param bundlePort writes the file
+   * @param answerFilePort tells directories from files
+   * @param clock time of the export
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ExportCollectionUseCase exportCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      VectorIndexPort vectorIndexPort, KnowledgeIndexer indexer, KnowledgeBundlePort bundlePort,
+      AnswerFilePort answerFilePort, Clock clock, KnowledgeApplicationMapper mapper) {
+    return new ExportCollectionService(knowledgeCatalog, vectorIndexPort, indexer, bundlePort,
+        answerFilePort, clock, mapper);
+  }
+
+  /**
+   * Creates a collection from an exported bundle.
+   *
+   * @param knowledgeCatalog finds the project and a free name
+   * @param catalogPort stores the collection
+   * @param vectorIndexPort drops an index that could not be completed
+   * @param embeddingPort the active embedding model
+   * @param bundlePort reads the file
+   * @param indexer embeds and stores the chunks
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ImportCollectionUseCase importCollectionUseCase(KnowledgeCatalog knowledgeCatalog,
+      KnowledgeCatalogPort catalogPort, VectorIndexPort vectorIndexPort,
+      EmbeddingPort embeddingPort, KnowledgeBundlePort bundlePort, KnowledgeIndexer indexer,
+      KnowledgeApplicationMapper mapper) {
+    return new ImportCollectionService(knowledgeCatalog, catalogPort, vectorIndexPort,
+        embeddingPort, bundlePort, indexer, mapper);
   }
 }

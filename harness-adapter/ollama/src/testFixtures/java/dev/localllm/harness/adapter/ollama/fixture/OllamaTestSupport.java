@@ -8,8 +8,10 @@ import io.micrometer.observation.ObservationRegistry;
 import org.mapstruct.factory.Mappers;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.ollama.OllamaChatModel;
+import org.springframework.ai.ollama.OllamaEmbeddingModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.ai.ollama.api.OllamaEmbeddingOptions;
 import org.springframework.ai.ollama.management.ModelManagementOptions;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -17,11 +19,13 @@ import org.springframework.web.reactive.function.client.WebClient;
 import dev.localllm.harness.adapter.ollama.OllamaChatAdapter;
 import dev.localllm.harness.adapter.ollama.OllamaClients;
 import dev.localllm.harness.adapter.ollama.OllamaContextBudgetAdapter;
+import dev.localllm.harness.adapter.ollama.OllamaEmbeddingAdapter;
 import dev.localllm.harness.adapter.ollama.OllamaErrorTranslator;
 import dev.localllm.harness.adapter.ollama.OllamaModelCatalogAdapter;
 import dev.localllm.harness.adapter.ollama.OllamaProviderAdapters;
 import dev.localllm.harness.adapter.ollama.OllamaProviderFactory;
 import dev.localllm.harness.adapter.ollama.OllamaPsClient;
+import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
 import dev.localllm.harness.adapter.ollama.config.OllamaProperties.ToolCallModeType;
 import dev.localllm.harness.adapter.ollama.mapper.ChatMessageSpringAiMapper;
 import dev.localllm.harness.adapter.ollama.mapper.ChatResponseSpringAiMapper;
@@ -93,6 +97,22 @@ public final class OllamaTestSupport {
         Mappers.getMapper(ModelInfoOllamaMapper.class),
         translator(baseUrl),
         toolCallModes(Map.of("codellama", ToolCallModeType.TEXT_JSON)));
+  }
+
+  /**
+   * Embedding adapter of the given settings.
+   *
+   * @param baseUrl Ollama address
+   * @param settings embedding model, batch size, prefix and instruction
+   * @return the adapter
+   */
+  public static OllamaEmbeddingAdapter embeddingAdapter(
+      String baseUrl, OllamaProperties.Knowledge settings) {
+    OllamaEmbeddingModel model = OllamaEmbeddingModel.builder()
+        .ollamaApi(OllamaApi.builder().baseUrl(baseUrl).build())
+        .options(OllamaEmbeddingOptions.builder().model(settings.embeddingModel()).build())
+        .build();
+    return new OllamaEmbeddingAdapter(model, settings, translator(baseUrl));
   }
 
   /**

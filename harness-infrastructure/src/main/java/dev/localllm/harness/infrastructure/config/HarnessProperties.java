@@ -32,6 +32,7 @@ import dev.localllm.harness.application.model.ProviderId;
  * @param instructions limits of the {@code INIT.md} rules
  * @param memory long-term memory switch and limit
  * @param skills limit of the skills list
+ * @param knowledge knowledge base switch and limits
  * @param secrets where the master key of the API keys is kept
  */
 @ConfigurationProperties("harness")
@@ -48,6 +49,7 @@ public record HarnessProperties(
     @DefaultValue @NotNull @Valid Instructions instructions,
     @DefaultValue @NotNull @Valid Memory memory,
     @DefaultValue @NotNull @Valid Skills skills,
+    @DefaultValue @NotNull @Valid Knowledge knowledge,
     @DefaultValue @NotNull @Valid Secrets secrets) {
 
   /**
@@ -111,6 +113,15 @@ public record HarnessProperties(
    */
   public Path memoryFile() {
     return home.resolve("memory.jsonl");
+  }
+
+  /**
+   * Directory of the knowledge collections, one folder per collection.
+   *
+   * @return knowledge directory
+   */
+  public Path knowledgeDirectory() {
+    return home.resolve("knowledge");
   }
 
   /**
@@ -210,7 +221,7 @@ public record HarnessProperties(
    * Long-term memory.
    *
    * @param enabled whether a new session uses the memory; each session can switch it
-   * @param maxChars characters of the memory entries in the system prompt; older entries that
+   * @param maxChars characters of the memory entries in the system prompt; entries that
    *     do not fit are left out
    */
   public record Memory(
@@ -224,6 +235,20 @@ public record HarnessProperties(
    *     are left out
    */
   public record Skills(@DefaultValue("4000") @Min(0) int maxChars) {
+  }
+
+  /**
+   * Knowledge base; its embedding model is bound by {@code OllamaProperties}.
+   *
+   * @param enabled whether a new session searches the knowledge base; each session can switch it
+   * @param maxChars characters of the found fragments in the system prompt of a model without
+   *     tools; fragments that do not fit are left out
+   * @param maxFileBytes largest file a folder or file source indexes; bigger files are skipped
+   */
+  public record Knowledge(
+      @DefaultValue("true") boolean enabled,
+      @DefaultValue("4000") @Min(0) int maxChars,
+      @DefaultValue("1048576") @Min(1) long maxFileBytes) {
   }
 
   /**

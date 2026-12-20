@@ -6,14 +6,17 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
 import org.jline.utils.AttributedString;
 import org.jline.utils.AttributedStyle;
+import org.jline.utils.InfoCmp.Capability;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
@@ -21,11 +24,13 @@ import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
+import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisplay;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.out.tools.EditDiff;
+import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
 
 /**
  * Prints a streamed turn to the terminal.
@@ -43,7 +48,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   private static final double CHARS_PER_TOKEN = 3.5;
   private static final String THINKING_PREFIX = "✻ ";
-  private static final String MEMORY_PREFIX = "◆ ";
+  private static final String NOTE_PREFIX = "◆ ";
   private static final AttributedStyle THINKING_STYLE = AttributedStyle.DEFAULT.italic();
   private static final AttributedStyle WARNING_STYLE =
       AttributedStyle.DEFAULT.foreground(AttributedStyle.YELLOW);
@@ -142,6 +147,15 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   @Override
   public synchronized void onToolResult(ToolResult result) {
     boolean verbose = displayOptions.isVerbose();
+    boolean isKnowledge =
+        SearchKnowledgeQuery.TOOL_NAME.equals(result.toolName()) && !result.error();
+    if (isKnowledge) {
+      printNote(knowledgeSummary(KnowledgeTools.foundCollections(result)));
+    }
+    if (isKnowledge && !verbose) {
+      endResult();
+      return;
+    }
     List<String> lines = new ArrayList<>(formatter.outputLines(result, verbose));
     if (verbose) {
       lines.add(String.format(Locale.ROOT, "%.1f с%s", result.duration().toMillis() / 1000.0,
@@ -157,6 +171,13 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     }
   }
 
+  private void endResult() {
+    if (isInteractive()) {
+      println("");
+      writer().flush();
+    }
+  }
+
   private void printStyledResult(ToolResult result, List<String> lines) {
     AttributedStyle style = result.error() ? ERROR_STYLE : TOOL_OUTPUT_STYLE;
     boolean diff = EditDiff.isDiff(result);
@@ -164,8 +185,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
       String line = lines.get(i);
       println(resultPrefix(i) + styled(line, diff && i > 0 ? diffStyle(line) : style));
     }
-    println("");
-    writer().flush();
+    endResult();
   }
 
   private static String resultPrefix(int index) {
@@ -294,12 +314,40 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     String message = (change.action() == MemoryChangeAction.SAVED
         ? "Запомнено (" + scope + "): " : "Забыто: ")
         + entry.shortId() + "  " + entry.text().replace("\n", " ");
+    printNote(message);
+  }
+
+  /**
+   * Redraws the status line of the indexing and leaves the cursor at its start, so the next
+   * output replaces it. Redirected output gets no progress.
+   */
+  @Override
+  public synchronized void onKnowledgeProgress(KnowledgeProgressResult progress) {
+    if (!isInteractive()) {
+      return;
+    }
+    if (progress.done() < progress.total()) {
+      writer().print(styled(String.format(Locale.ROOT, "↻ %s: %d из %d документов",
+          progress.collection(), progress.done(), progress.total()), THINKING_STYLE));
+    }
+    terminal.puts(Capability.clr_eol);
+    writer().print('\r');
+    writer().flush();
+  }
+
+  private static String knowledgeSummary(List<String> collections) {
+    return collections.isEmpty() ? "База знаний: ничего не найдено"
+        : "База знаний: фрагментов — " + collections.size() + " ("
+            + collections.stream().distinct().collect(Collectors.joining(", ")) + ")";
+  }
+
+  private void printNote(String message) {
     if (isInteractive()) {
       endLine();
-      println(styled(MEMORY_PREFIX + message, TOOL_STYLE));
+      println(styled(NOTE_PREFIX + message, TOOL_STYLE));
       writer().flush();
     } else {
-      diagnostics.println(MEMORY_PREFIX + message);
+      diagnostics.println(NOTE_PREFIX + message);
       diagnostics.flush();
     }
   }

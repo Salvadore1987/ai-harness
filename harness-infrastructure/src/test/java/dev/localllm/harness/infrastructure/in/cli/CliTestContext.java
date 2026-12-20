@@ -13,9 +13,10 @@ import picocli.CommandLine;
 import dev.localllm.harness.application.dto.result.ProviderDefinitionResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
+import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -23,11 +24,15 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeBundlePort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
+import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
@@ -38,16 +43,25 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.CreateCollectionService;
+import dev.localllm.harness.application.service.DeleteCollectionService;
 import dev.localllm.harness.application.service.DeleteMemoryService;
 import dev.localllm.harness.application.service.ExpandSkillQueryService;
+import dev.localllm.harness.application.service.ExportCollectionService;
 import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
+import dev.localllm.harness.application.service.ImportCollectionService;
+import dev.localllm.harness.application.service.IndexCollectionService;
 import dev.localllm.harness.application.service.InitProjectService;
+import dev.localllm.harness.application.service.KnowledgeCatalog;
+import dev.localllm.harness.application.service.KnowledgeIndexer;
+import dev.localllm.harness.application.service.ListCollectionsQueryService;
 import dev.localllm.harness.application.service.ListInstructionsQueryService;
 import dev.localllm.harness.application.service.ListMemoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
@@ -61,6 +75,7 @@ import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
+import dev.localllm.harness.application.service.SearchKnowledgeQueryService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
@@ -68,11 +83,14 @@ import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.TextChunker;
+import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.TurnTools;
+import dev.localllm.harness.application.service.UpdateCollectionService;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
@@ -82,6 +100,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.AnswerErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ExportErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
+import dev.localllm.harness.infrastructure.in.cli.handlers.KnowledgeErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.LlmErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.MemoryErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ModelErrorHandler;
@@ -91,6 +110,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.ProviderErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.SkillErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.ToolErrorHandler;
+import dev.localllm.harness.infrastructure.in.cli.mapper.KnowledgeCliMapper;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ProviderCliMapper;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
@@ -113,8 +133,7 @@ final class CliTestContext {
   final InMemoryConversationPort conversation = new InMemoryConversationPort();
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
   final InMemoryMemoryPort memory = new InMemoryMemoryPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final MemoryCatalog memoryCatalog = memory.catalog();
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
   final InMemorySessionTranscriptPort transcripts =
@@ -125,6 +144,16 @@ final class CliTestContext {
       .withMcpTool("mcp__fs__list_directory", "fs");
   final TurnCancellation cancellation = new TurnCancellation();
   final DisplayOptions displayOptions = new DisplayOptions();
+  final InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
+  final InMemoryVectorIndexPort vectors = new InMemoryVectorIndexPort();
+  final FakeDocumentSourcePort documents = new FakeDocumentSourcePort();
+  final FakeEmbeddingPort embedding = new FakeEmbeddingPort();
+  FakeConsolePrompt prompt = FakeConsolePrompt.piped("");
+  private final InMemoryKnowledgeBundlePort bundles = new InMemoryKnowledgeBundlePort();
+  private final KnowledgeApplicationMapper knowledgeMapper =
+      Mappers.getMapper(KnowledgeApplicationMapper.class);
+  private final KnowledgeIndexer indexer = new KnowledgeIndexer(knowledge, vectors, documents,
+      embedding, new TextChunker(), cancellation, output, knowledgeMapper);
   final FakeProviderCatalogPort providers;
   final List<ProviderDefinitionResult> definitions = new ArrayList<>();
   final FakeModelCatalogPort models =
@@ -137,7 +166,7 @@ final class CliTestContext {
       List.of(new LlmErrorHandler(), new ModelErrorHandler(), new SessionErrorHandler(),
           new ToolErrorHandler(), new AnswerErrorHandler(), new ProviderErrorHandler(),
           new ExportErrorHandler(), new ProjectErrorHandler(), new MemoryErrorHandler(),
-          new SkillErrorHandler(), new AgentEngineErrorHandler(),
+          new SkillErrorHandler(), new AgentEngineErrorHandler(), new KnowledgeErrorHandler(),
           new FallbackErrorHandler()),
       terminal.terminal());
   final HarnessProperties properties =
@@ -153,9 +182,11 @@ final class CliTestContext {
   final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final SystemPromptBuilder promptBuilder =
       new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
-          new PromptPolicy(8000, 4000, 4000));
+          knowledge.catalog(),
+          criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
   private final SessionRegistrar registrar = 
-      new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
+      new SessionRegistrar(catalog, sessionSettings, sessionSettings,
+          Clock.systemUTC());
 
   /** Ollama is available, Anthropic has no API key. */
   CliTestContext() {
@@ -173,7 +204,8 @@ final class CliTestContext {
 
   SlashCommandDispatcher dispatcher() {
     return new SlashCommandDispatcher(sessionCommands(), modelCommands(), providerCommands(),
-        agentCommands(), projectCommands(), memoryCommands(), skillCommands(), reporter,
+        agentCommands(), projectCommands(), memoryCommands(), knowledgeCommands(), skillCommands(),
+        reporter,
         terminal.terminal());
   }
 
@@ -182,10 +214,37 @@ final class CliTestContext {
         turnExecutor(), mapper, terminal.terminal());
   }
 
+  KnowledgeSlashCommands knowledgeCommands() {
+    return new KnowledgeSlashCommands(knowledgeCommand(),
+        new ToggleKnowledgeService(catalog, sessionSettings, knowledgeMapper),
+        new ListCollectionsQueryService(knowledge.catalog(), vectors, indexer, knowledgeMapper),
+        new PicocliExceptionHandler(reporter), Mappers.getMapper(KnowledgeCliMapper.class),
+        terminal.terminal());
+  }
+
+  KnowledgeCommand knowledgeCommand() {
+    KnowledgeCatalog collections = knowledge.catalog();
+    return new KnowledgeCommand(
+        new ListCollectionsQueryService(collections, vectors, indexer, knowledgeMapper),
+        new CreateCollectionService(collections, knowledge, documents, embedding,
+            knowledgeMapper),
+        new UpdateCollectionService(collections, knowledge, documents, vectors, indexer,
+            knowledgeMapper),
+        new DeleteCollectionService(collections, knowledge, vectors, indexer, knowledgeMapper),
+        new IndexCollectionService(collections, indexer),
+        new CancelIndexingService(collections, indexer),
+        new SearchKnowledgeQueryService(collections, vectors, embedding, knowledgeMapper),
+        new ExportCollectionService(collections, vectors, indexer, bundles, answerFiles, CLOCK,
+            knowledgeMapper),
+        new ImportCollectionService(collections, knowledge, vectors, embedding, bundles, indexer,
+            knowledgeMapper),
+        Mappers.getMapper(KnowledgeCliMapper.class), prompt, terminal.terminal());
+  }
+
   MemorySlashCommands memoryCommands() {
     return new MemorySlashCommands(
         new ListMemoryQueryService(memoryCatalog, applicationMapper),
-        new AddMemoryService(memoryCatalog, memory, CLOCK, applicationMapper),
+        new AddMemoryService(memoryCatalog, CLOCK, applicationMapper),
         new DeleteMemoryService(memoryCatalog, memory, applicationMapper),
         new ExportMemoryService(memoryCatalog, new MarkdownMemoryAdapter(), answerFiles, CLOCK,
             applicationMapper),
@@ -213,7 +272,7 @@ final class CliTestContext {
     return new SessionSlashCommands(
         new StartSessionService(applicationMapper),
         new ResumeSessionService(catalog, providers, sessionSettings,
-            applicationMapper),
+            sessionSettings, applicationMapper),
         new ListSessionsQueryService(catalog, applicationMapper),
         new PurgeSessionsService(catalog, applicationMapper),
         new CompactSessionService(compactor, engineTurn(), applicationMapper),
@@ -271,7 +330,8 @@ final class CliTestContext {
   TurnExecutor turnExecutor() {
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
-    TurnTools turnTools = new TurnTools(tools, skills.catalog());
+    TurnTools turnTools = new TurnTools(tools, skills.catalog(),
+            knowledge.catalog());
     AgentEngineTurn engineTurn = engineTurn();
     AgentLoopService agent =
         new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);
@@ -290,7 +350,7 @@ final class CliTestContext {
     return new HarnessCommand(
         new StartSessionService(applicationMapper),
         new ResumeSessionService(catalog, providers, sessionSettings,
-            applicationMapper),
+            sessionSettings, applicationMapper),
         new SwitchModelService(models, providers, applicationMapper),
         new SwitchProviderService(providers, applicationMapper),
         mapper, turnExecutor(),

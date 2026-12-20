@@ -9,8 +9,8 @@ import org.jline.reader.LineReader;
 import org.jline.reader.ParsedLine;
 
 /**
- * Completes the first argument of a slash command, such as the provider id of
- * {@code /provider}.
+ * Completes the arguments of a slash command, such as the provider id of {@code /provider} or
+ * the collection name of {@code /kb index}.
  */
 public final class SlashArgumentCompleter implements Completer {
 
@@ -19,7 +19,8 @@ public final class SlashArgumentCompleter implements Completer {
   /**
    * Creates the completer.
    *
-   * @param arguments candidates by command name, such as {@code /provider}
+   * @param arguments candidates by the words before the argument, such as {@code /provider}
+   *     or {@code /kb index}
    */
   public SlashArgumentCompleter(Function<String, List<String>> arguments) {
     this.arguments = arguments;
@@ -28,9 +29,10 @@ public final class SlashArgumentCompleter implements Completer {
   @Override
   public void complete(LineReader reader, ParsedLine line, List<Candidate> candidates) {
     List<String> words = line.words();
-    if (line.wordIndex() != 1 || words.isEmpty() || !words.get(0).startsWith("/")) {
+    if (line.wordIndex() < 1 || !words.get(0).startsWith("/")) {
       return;
     }
-    arguments.apply(words.get(0)).forEach(argument -> candidates.add(new Candidate(argument)));
+    arguments.apply(String.join(" ", words.subList(0, line.wordIndex())))
+        .forEach(argument -> candidates.add(new Candidate(argument)));
   }
 }

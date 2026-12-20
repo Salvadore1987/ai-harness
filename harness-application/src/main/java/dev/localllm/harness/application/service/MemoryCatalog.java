@@ -4,8 +4,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -13,6 +16,7 @@ import dev.localllm.harness.application.exception.AmbiguousMemoryReferenceExcept
 import dev.localllm.harness.application.exception.InvalidMemoryTextException;
 import dev.localllm.harness.application.exception.MemoryEntryNotFoundException;
 import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.port.out.MemoryPort;
 import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
@@ -31,16 +35,20 @@ public class MemoryCatalog {
 
   private final MemoryPort memoryPort;
   private final ProjectDirectoryPort projectDirectoryPort;
+  private final MemoryVectors vectors;
 
   /**
    * Creates the catalog.
    *
    * @param memoryPort storage of the entries
    * @param projectDirectoryPort tells a project from a chat
+   * @param vectors finds the entries close to a question
    */
-  public MemoryCatalog(MemoryPort memoryPort, ProjectDirectoryPort projectDirectoryPort) {
+  public MemoryCatalog(MemoryPort memoryPort, ProjectDirectoryPort projectDirectoryPort,
+      MemoryVectors vectors) {
     this.memoryPort = memoryPort;
     this.projectDirectoryPort = projectDirectoryPort;
+    this.vectors = vectors;
   }
 
   /**
@@ -67,6 +75,30 @@ public class MemoryCatalog {
     projects.sort(BY_PROJECT);
     global.addAll(projects);
     return global;
+  }
+
+  /**
+   * Saves an entry and embeds it for the choice by a question.
+   *
+   * @param entry new or changed entry
+   */
+  public void save(MemoryEntry entry) {
+    memoryPort.save(entry);
+    vectors.refresh();
+  }
+
+  /**
+   * Orders entries by their similarity to a question.
+   *
+   * @param entries entries a session sees
+   * @param question text of the user
+   * @return the entries, closest first; empty if they cannot be compared
+   */
+  public List<MemoryEntry> closest(List<MemoryEntry> entries, String question) {
+    Map<MemoryId, MemoryEntry> byId = entries.stream()
+        .collect(Collectors.toMap(MemoryEntry::id, Function.identity()));
+    return vectors.closest(question).stream()
+        .map(byId::get).filter(Objects::nonNull).toList();
   }
 
   /**

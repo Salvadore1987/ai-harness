@@ -9,6 +9,7 @@ import {
   ipcMain,
   shell,
   type IpcMainInvokeEvent,
+  type OpenDialogOptions,
 } from 'electron';
 import {
   IpcChannel,
@@ -17,6 +18,7 @@ import {
   type FileEntry,
   type FilePreview,
   type IpcResponse,
+  type KnowledgePick,
   type PickedFiles,
   type ProjectFileRequest,
   type SaveFileOptions,
@@ -40,6 +42,7 @@ import { HarnessProcess } from './harness-process';
 import { loginShellEnv } from './login-env';
 import { PrefsFile } from './prefs-file';
 import {
+  knowledgeSourceOf,
   listProjectFolder,
   readProjectFile,
   relativeToProject,
@@ -227,6 +230,14 @@ function registerIpc(): void {
       });
     },
   );
+  ipcMain.handle(IpcChannel.PICK_KNOWLEDGE, async (event, kind: unknown): Promise<string[]> => {
+    const options = KNOWLEDGE_DIALOGS[kind as KnowledgePick];
+    if (!fromMainWindow(event) || mainWindow === null || options === undefined) {
+      return [];
+    }
+    const result = await dialog.showOpenDialog(mainWindow, options);
+    return result.canceled ? [] : result.filePaths;
+  });
   ipcMain.handle(IpcChannel.PICK_DIRECTORY, async (event): Promise<string | null> => {
     if (!fromMainWindow(event) || mainWindow === null) {
       return null;
@@ -282,6 +293,15 @@ function registerIpc(): void {
     }
     return listProjectFolder(root, path);
   });
+  /** Folder or file the user indexed that holds the path: the harness keeps the list. */
+  const knowledgeRoot = async (path: string): Promise<string | null> => {
+    try {
+      const listed = await harness?.request('knowledge.list', {});
+      return listed === undefined ? null : knowledgeSourceOf(listed.collections, path);
+    } catch {
+      return null;
+    }
+  };
   const projectFile = async (
     event: IpcMainInvokeEvent,
     request: unknown,
@@ -291,7 +311,17 @@ function registerIpc(): void {
     }
     const { root: value, path } = request as Partial<Record<keyof ProjectFileRequest, unknown>>;
     const root = await projectRoot(value);
-    return root === null || typeof path !== 'string' ? null : { root, path };
+    if (typeof path !== 'string') {
+      return null;
+    }
+    if (root !== null) {
+      const resolved = await resolveProjectFile(root, path);
+      if (!('problem' in resolved) || resolved.problem !== 'outside') {
+        return { root, path };
+      }
+    }
+    const source = await knowledgeRoot(path);
+    return source === null ? null : { root: source, path };
   };
   ipcMain.handle(IpcChannel.READ_FILE, async (event, request: unknown): Promise<FilePreview> => {
     const target = await projectFile(event, request);
@@ -354,6 +384,25 @@ function registerIpc(): void {
     }
   });
 }
+
+const KNOWLEDGE_DIALOGS: Partial<Record<KnowledgePick, OpenDialogOptions>> = {
+  folder: {
+    title: 'Папки для базы знаний',
+    buttonLabel: 'Добавить',
+    properties: ['openDirectory', 'multiSelections'],
+  },
+  file: {
+    title: 'Файлы для базы знаний',
+    buttonLabel: 'Добавить',
+    properties: ['openFile', 'multiSelections'],
+  },
+  bundle: {
+    title: 'Архив базы знаний',
+    buttonLabel: 'Загрузить',
+    filters: [{ name: 'Архив базы знаний', extensions: ['zip'] }],
+    properties: ['openFile'],
+  },
+};
 
 const FILTER_NAME: Record<ExportFormat, string> = { markdown: 'Markdown', pdf: 'PDF' };
 

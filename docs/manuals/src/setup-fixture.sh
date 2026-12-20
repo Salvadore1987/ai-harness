@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Usage: setup-fixture.sh <base-dir>  — creates <base>/calc (project), <base>/home (HARNESS_HOME)
-# and <base>/bin/claude, the demo Claude Code CLI
+# Usage: setup-fixture.sh <base-dir>  — creates <base>/calc (project), <base>/home (HARNESS_HOME),
+# <base>/handbook (documents of the knowledge base) and <base>/bin/claude, the demo Claude Code CLI
 set -e
 BASE=$1; DOCS=${0:A:h}
-rm -rf "$BASE"; mkdir -p "$BASE/bin" "$BASE/calc/src/main/java/demo" "$BASE/calc/src/test/java/demo" "$BASE/calc/.harness/skills/commit-message" "$BASE/home/skills/code-review" "$BASE/home/skills/explain-error"
+rm -rf "$BASE"; mkdir -p "$BASE/bin" "$BASE/handbook" "$BASE/calc/src/main/java/demo" "$BASE/calc/src/test/java/demo" "$BASE/calc/.harness/skills/commit-message" "$BASE/home/skills/code-review" "$BASE/home/skills/explain-error"
 cat > "$BASE/calc/README.md" <<'X'
 # calc
 
@@ -76,6 +76,21 @@ cat > "$BASE/home/mcp.json" <<X
     "clock": { "command": "node", "args": ["$DOCS/clock-mcp.mjs"] }
   }
 }
+X
+cat > "$BASE/handbook/release.md" <<'X'
+# Выпуск релиза
+
+Релиз выпускает дежурный по четвергам: обновить версию в build.gradle.kts, дописать CHANGELOG.md,
+поставить тег vX.Y.Z. Сборку релиза публикует CI.
+
+## Откат релиза
+
+Откат: удалить тег и заново выложить предыдущую версию.
+X
+cat > "$BASE/handbook/onboarding.md" <<'X'
+# Первый день
+
+Попросить доступ к репозиторию, поставить JDK 25 и собрать проект командой ./gradlew build.
 X
 cat > "$BASE/bin/claude" <<X
 #!/bin/sh

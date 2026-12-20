@@ -22,13 +22,13 @@ export interface PanelState {
   preview: PreviewState | null;
 
   refreshTools(): Promise<void>;
-  /** Opens a file of the project in the panel, showing the panel if it was hidden. */
+  /** Opens a file of the project or of the knowledge base in the panel, showing the panel if it was hidden. */
   openFile(path: string, view?: PreviewView): Promise<void>;
   /** Reads the open file again, after the agent changed it. */
   reloadPreview(): Promise<void>;
   setPreviewView(view: PreviewView): void;
   closePreview(): void;
-  /** Shows a project file in Finder; `false` if it is gone or outside the project. */
+  /** Shows such a file in Finder; `false` if it is gone or outside both. */
   reveal(path: string): Promise<boolean>;
   dispose(): void;
 }
@@ -78,10 +78,6 @@ export function createPanelStore(api: HarnessApi, workspace: WorkspaceStore): Pa
       if (preview === null) {
         return;
       }
-      if (root === null) {
-        set({ preview: { ...preview, file: { ok: false, problem: 'outside' }, loading: false } });
-        return;
-      }
       const read = ++readCounter;
       set({ preview: { ...preview, loading: true } });
       let file: FilePreview;
@@ -110,9 +106,6 @@ export function createPanelStore(api: HarnessApi, workspace: WorkspaceStore): Pa
 
     async reveal(path) {
       const root = workspace.getState().prefs.activeProject;
-      if (root === null) {
-        return false;
-      }
       try {
         return await api.files.reveal({ root, path });
       } catch {

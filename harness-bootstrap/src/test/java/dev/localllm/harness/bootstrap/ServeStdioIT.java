@@ -45,7 +45,7 @@ class ServeStdioIT {
     Process process = builder.start();
     try (OutputStream stdin = process.getOutputStream()) {
       stdin.write("""
-          {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2"}}
+          {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"3"}}
           {"jsonrpc":"2.0","id":2,"method":
           {"jsonrpc":"2.0","id":3,"method":"shutdown"}
           """.getBytes(StandardCharsets.UTF_8));
@@ -62,7 +62,7 @@ class ServeStdioIT {
         assertThat(message.path("jsonrpc").asString()).isEqualTo("2.0"));
     assertThat(messages).anySatisfy(message -> {
       assertThat(message.path("id").asInt()).isEqualTo(1);
-      assertThat(message.path("result").path("protocolVersion").asString()).isEqualTo("2.1");
+      assertThat(message.path("result").path("protocolVersion").asString()).isEqualTo("3");
     });
     assertThat(messages).anySatisfy(message ->
         assertThat(message.path("error").path("code").asInt()).isEqualTo(-32_700));

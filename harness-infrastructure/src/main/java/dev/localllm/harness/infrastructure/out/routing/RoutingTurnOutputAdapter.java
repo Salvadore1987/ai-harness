@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ToolCall;
@@ -73,5 +74,10 @@ public class RoutingTurnOutputAdapter implements TurnOutputPort {
   @Override
   public void onMemoryChanged(MemoryChangeResult change) {
     target.onMemoryChanged(change);
+  }
+
+  @Override
+  public void onKnowledgeProgress(KnowledgeProgressResult progress) {
+    target.onKnowledgeProgress(progress);
   }
 }

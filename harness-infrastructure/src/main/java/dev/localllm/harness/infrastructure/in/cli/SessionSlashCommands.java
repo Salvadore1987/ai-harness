@@ -250,6 +250,7 @@ public class SessionSlashCommands {
       case INSTRUCTIONS -> "правила INIT.md";
       case SKILLS -> "skills";
       case MEMORY -> "память";
+      case KNOWLEDGE -> "база знаний";
       case HISTORY -> "история";
     };
   }

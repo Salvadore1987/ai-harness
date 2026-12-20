@@ -7,6 +7,8 @@ import {
   INIT_RULE,
   NOTE_DONE,
   NOTE_PATH,
+  SEARCH_DONE,
+  SEARCH_TRIGGER,
   THOUGHT,
   type FakeOllama,
 } from './fake-ollama';
@@ -216,6 +218,45 @@ test('keeps memory facts in the settings and switches memory off for the session
   const stored = await readFile(join(harnessHome, 'memory.jsonl'), 'utf-8');
   expect(stored).toContain('Тесты пишем по AAA');
   expect(stored).toContain('Порт 8080');
+});
+
+test('indexes a folder, asks about it and opens the found source', async ({
+  launch,
+  harnessHome,
+}) => {
+  // Arrange: the folder is outside the project
+  const docs = join(harnessHome, '..', 'handbook');
+  await mkdir(docs, { recursive: true });
+  await writeFile(join(docs, 'ports.md'), '# Порты\n\nСервис слушает порт 7431.\n');
+  const { app, page } = await launch();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({ timeout: 30_000 });
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [folder] });
+  }, docs);
+
+  // Act
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const settings = page.getByRole('dialog', { name: 'Настройки' });
+  await settings.getByRole('tab', { name: 'База знаний' }).click();
+  const group = settings.getByRole('region', { name: 'База знаний: Общие' });
+  await group.getByRole('textbox', { name: 'Новая коллекция: Общие' }).fill('handbook');
+  await group.getByRole('button', { name: 'Создать коллекцию: Общие' }).click();
+  const collection = group.getByRole('listitem', { name: 'handbook', exact: true });
+  await collection.getByRole('button', { name: 'Папка…' }).click();
+  await expect(collection).toContainText('документов: 1');
+  await expect(collection).toContainText(docs);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Новая сессия в project' }).click();
+  await send(page, `${SEARCH_TRIGGER} порт сервиса`);
+
+  // Assert
+  await expect(page.getByText(SEARCH_DONE)).toBeVisible();
+  const source = page.getByRole('list', { name: 'Источники' }).getByRole('button');
+  await expect(source).toContainText('ports.md');
+  await expect(source).toContainText('handbook');
+  await source.click();
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+  await expect(panel.getByText('Сервис слушает порт 7431.')).toBeVisible();
 });
 
 test('shows the project rules in the context and calls a project skill from the / menu', async ({

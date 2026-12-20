@@ -83,6 +83,16 @@ const SCENARIOS = [
     ],
   },
   {
+    match: (t) => /релиз/i.test(t),
+    steps: [
+      tc('knowledge_search', { query: 'как выпустить релиз' }),
+      {
+        content:
+          'По вашему справочнику (`release.md`) релиз выпускает дежурный по четвергам:\n\n1. обновить версию в `build.gradle.kts`;\n2. дописать `CHANGELOG.md`;\n3. поставить тег `vX.Y.Z` — сборку опубликует CI.',
+      },
+    ],
+  },
+  {
     match: (t) => /сообщение коммита/i.test(t),
     steps: [
       tc('skill', { name: 'commit-message' }),
@@ -144,6 +154,18 @@ function plan(messages) {
   return scenario.steps[Math.min(step, scenario.steps.length - 1)];
 }
 
+/** Texts with common words get close vectors: enough for the demo to find the right document. */
+function embed(text) {
+  const vector = new Array(256).fill(0);
+  for (const word of text.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? []) {
+    let hash = 0;
+    for (const char of word.slice(0, 5)) hash = (hash * 31 + char.codePointAt(0)) % 256;
+    vector[hash] += 1;
+  }
+  vector[0] += 0.1;
+  return vector;
+}
+
 const DONE = { done: true, done_reason: 'stop', prompt_eval_count: 1840, eval_count: 96 };
 const msg = (fields) => ({ model: MODEL, created_at: new Date().toISOString(), message: { role: 'assistant', content: '', ...fields }, done: false });
 
@@ -157,6 +179,10 @@ export function startDemoOllama(port = 0) {
     if (route === 'GET /api/tags') return json({ models: [{ name: MODEL, model: MODEL }, { name: 'gemma3:12b', model: 'gemma3:12b' }] });
     if (route === 'POST /api/show') return json({ details: { parameter_size: '27B', quantization_level: 'Q4_K_M' }, capabilities: ['completion', 'tools', 'thinking'] });
     if (route === 'GET /api/ps') return json({ models: [{ name: MODEL, model: MODEL, size: 17e9, size_vram: 17e9, context_length: 65536, expires_at: new Date(Date.now() + 1800e3).toISOString() }] });
+    if (route === 'POST /api/embed') {
+      const { model, input } = JSON.parse(body);
+      return json({ model, embeddings: [input].flat().map(embed) });
+    }
     if (route === 'POST /api/generate') return json({ done: true });
     // The same model behind an OpenAI-compatible /v1, for the providers chapter.
     if (route === 'GET /v1/models') return json({ object: 'list', data: [{ id: MODEL, object: 'model', context_length: 65536 }] });

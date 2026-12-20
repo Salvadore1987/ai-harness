@@ -312,6 +312,23 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 `memory_save`, и в выводе появится строка `◆ Запомнено …`; неверную запись удалит
 `/forget <id>`.
 
+Чтобы модель отвечала по вашим документам, соберите из них базу знаний
+([README](../README.md#база-знаний)). Нужна модель эмбеддингов: `ollama pull qwen3-embedding:0.6b`.
+
+```text
+/kb add docs ~/projects/my-app/docs     коллекция для всех сессий; --project — только для этого проекта
+/kb index docs                          проиндексировать; после правок файлов — ещё раз
+Как выпустить релиз?                    модель сама вызовет knowledge_search
+/kb search выпуск релиза                посмотреть, что находит поиск
+/kb export docs                         архив docs.harness-kb.zip для другой машины или системы
+/kb off                                 не искать в этой сессии
+```
+
+Когда модель искала, в выводе есть строка `◆ База знаний: фрагментов — …`; `--verbose` показывает
+сами фрагменты. Разговор добавляется в базу знаний из Harness Desktop. Архив загружается командой
+`/kb import <файл>`, в Qdrant и другие хранилища — по
+[knowledge-export.md](knowledge-export.md). В архиве лежит текст документов.
+
 Повторяющиеся задачи удобно оформить skill-ом ([README](../README.md#skills)): папка
 `~/.harness/skills/commit-message/` с файлом `SKILL.md` (frontmatter `name`, `description` и
 инструкции). Модель сама загрузит его, когда просьба подходит под описание, а вызвать вручную
@@ -320,7 +337,8 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 
 В Harness Desktop всё это доступно без командной строки ([desktop.md](desktop.md)): правила
 `INIT.md` видны на вкладке «Контекст», `/init` есть в меню проекта; память — в настройках,
-раздел «Память», и switch «Память» в шапке сессии; skills — в меню `/`, палитре `⌘K` и
+раздел «Память», и switch «Память» в шапке сессии; база знаний — в разделе «База знаний» и под
+своим switch (команды `/kb` там нет); skills — в меню `/`, палитре `⌘K` и
 разделе настроек «Skills». Команды `/init`, `/memory`, `/remember`, `/forget`, `/skills` и
 `/<skill>` работают в поле ввода так же, как в REPL.
 
@@ -346,6 +364,9 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 | `⚠ MCP-сервер «…» недоступен` | Команда из `~/.harness/mcp.json` запускается вручную; остальные инструменты работают |
 | «Claude Code (…) не запустился: …» | `claude --version` в терминале; вход `claude /login` или ключ при `auth=api-key`; путь — `harness providers edit <id> --option executable=<путь>` |
 | «Claude Code (…) завершил ход с ошибкой: …» | В тексте — ответ Claude Code: лимит подписки, неизвестная модель, `--max-turns` |
+| «Модель эмбеддингов … не установлена» | `ollama pull qwen3-embedding:0.6b` (или модель из `HARNESS_KNOWLEDGE_EMBEDDING_MODEL`) |
+| «Коллекция … проиндексирована другой моделью эмбеддингов» | `harness kb index <имя>` пересчитает векторы |
+| Модель не ищет в базе знаний | `/kb` — включена ли она и есть ли документы в коллекции; `/kb search <запрос>` — что находит поиск |
 | Первый запуск на macOS около 2 с | Система проверяет новый бинарник, следующие запуски быстрые |
 
 Подробности ошибок — в `~/.harness/logs/harness.log`: в консоль логи не пишутся.

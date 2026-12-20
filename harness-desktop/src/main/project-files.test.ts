@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PREVIEW_LIMIT } from '../shared/api';
-import { listProjectFolder, readProjectFile, relativeToProject } from './project-files';
+import {
+  knowledgeSourceOf,
+  listProjectFolder,
+  readProjectFile,
+  relativeToProject,
+} from './project-files';
+import type { KnowledgeCollection } from '../shared/protocol';
 
 describe('listProjectFolder', () => {
   let base: string;
@@ -148,6 +154,30 @@ describe('readProjectFile', () => {
     expect(missing).toEqual({ ok: false, problem: 'missing' });
     expect(folder).toEqual({ ok: false, problem: 'directory' });
     expect(binary).toEqual({ ok: false, problem: 'binary' });
+  });
+
+  it('finds the knowledge source of an absolute path, not of a neighbour or a session', () => {
+    // Arrange
+    const collection = {
+      sources: [
+        { kind: 'session', location: '/' },
+        { kind: 'folder', location: '/work/docs' },
+        { kind: 'file', location: '/work/notes.md' },
+      ],
+    } as KnowledgeCollection;
+    const paths = [
+      '/work/docs/a/b.md',
+      '/work/notes.md',
+      '/work/docs-2/b.md',
+      '/work/docs/../secret.txt',
+      'docs/b.md',
+    ];
+
+    // Act
+    const sources = paths.map((path) => knowledgeSourceOf([collection], path));
+
+    // Assert
+    expect(sources).toEqual(['/work/docs', '/work/notes.md', null, null, null]);
   });
 
   it('reads only the beginning of a large file', async () => {

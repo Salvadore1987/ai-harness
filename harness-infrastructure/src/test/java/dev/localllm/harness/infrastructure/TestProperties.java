@@ -25,6 +25,19 @@ public final class TestProperties {
    * @return settings
    */
   public static HarnessProperties create(Path home, boolean persistThinking) {
+    return create(home, persistThinking, 1_048_576);
+  }
+
+  /**
+   * Settings with the given home directory and file size limit of the knowledge base.
+   *
+   * @param home harness home directory
+   * @param persistThinking whether reasoning is written to session files
+   * @param maxFileBytes largest file the knowledge base indexes
+   * @return settings
+   */
+  public static HarnessProperties create(Path home, boolean persistThinking,
+      long maxFileBytes) {
     return new HarnessProperties("ollama", "qwen3.5:27b", home,
         new HarnessProperties.Thinking(true, HarnessProperties.ThinkingDisplay.STREAM,
             persistThinking),
@@ -35,6 +48,7 @@ public final class TestProperties {
         new HarnessProperties.Mcp(Map.of()),
         new HarnessProperties.Instructions(8000), new HarnessProperties.Memory(true, 4000),
         new HarnessProperties.Skills(4000),
+        new HarnessProperties.Knowledge(true, 4000, maxFileBytes),
         new HarnessProperties.Secrets(HarnessProperties.MasterKeyStore.FILE));
   }
 }

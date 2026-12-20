@@ -8,7 +8,7 @@ const { chromium } = require(resolve(__dirname, '../../../harness-desktop/node_m
 const [work, out] = process.argv.slice(2);
 const DOCS = [
   ['harness-desktop', 'Harness Desktop — руководство'],
-  ['harness-cli', 'Harness CLI — INIT.md, память, skills и MCP'],
+  ['harness-cli', 'Harness CLI — INIT.md, память, база знаний, skills и MCP'],
 ];
 
 /** Chromium of this Playwright version, or else any headless shell already downloaded. */

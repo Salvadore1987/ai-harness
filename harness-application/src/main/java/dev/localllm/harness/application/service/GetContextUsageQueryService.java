@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
 import dev.localllm.harness.application.dto.result.ContextSectionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
@@ -58,12 +60,16 @@ public class GetContextUsageQueryService implements GetContextUsageQuery {
   @Override
   public ContextUsageResult execute(ContextUsageCriteria criteria) {
     boolean toolsSupported = criteria.mode() == PromptMode.AGENT || criteria.toolsSupported();
+    List<ChatMessage> history = conversationPort.history(criteria.sessionId());
     PromptContext context = new PromptContext(criteria.mode(), criteria.workingDirectory(),
         criteria.memoryEnabled(),
-        TurnTools.offersMemoryTools(criteria.memoryEnabled(), toolsSupported), toolsSupported);
+        TurnTools.offersMemoryTools(criteria.memoryEnabled(), toolsSupported), toolsSupported,
+        criteria.knowledgeEnabled() && toolsSupported,
+        criteria.knowledgeEnabled() && !toolsSupported ? lastQuestion(history) : null,
+        // The memory takes up to the same limit whichever entries are picked.
+        null);
     SystemPrompt prompt = systemPromptBuilder.build(context);
-    List<ChatMessage> messages = systemPromptBuilder.requestMessages(
-        context, conversationPort.history(criteria.sessionId()));
+    List<ChatMessage> messages = systemPromptBuilder.requestMessages(context, history);
     Optional<EngineUsage> engine = engineTurn.usage(criteria.sessionId(), criteria.provider());
     ContextUsage usage = engine.map(GetContextUsageQueryService::toContextUsage)
         .orElseGet(() -> contextMeter.measure(messages, criteria.provider(), criteria.model()));
@@ -81,6 +87,12 @@ public class GetContextUsageQueryService implements GetContextUsageQuery {
     return mapper.toContextUsageResult(usage, sections,
         mapper.toInstructionFileResults(prompt.instructions()),
         engine.map(mapper::toEngineUsageResult).orElse(null));
+  }
+
+  /** The next question is unknown, so the fragments are estimated by those of the last one. */
+  private static @Nullable String lastQuestion(List<ChatMessage> history) {
+    return history.reversed().stream().filter(message -> message.role() == Role.USER)
+        .findFirst().map(ChatMessage::content).orElse(null);
   }
 
   /** The counters of the engine; the window is the one of the model the engine used. */

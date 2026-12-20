@@ -4,6 +4,7 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 # Working folder of build.sh: fixtures, terminal recordings (cli/), screenshots, build/.
 D = os.path.realpath(os.environ['HARNESS_DOCS_WORK'])
 PATHS = [(f'{D}/cli-fx/calc', '~/projects/calc'), (f'{D}/cli-fx/home', '~/.harness'),
+         (f'{D}/cli-fx/handbook', '~/Documents/handbook'),
          (os.path.expanduser('~'), '~')]
 # The demo model's random port reads as the usual address of LM Studio.
 if os.path.exists(f'{D}/port.txt'):

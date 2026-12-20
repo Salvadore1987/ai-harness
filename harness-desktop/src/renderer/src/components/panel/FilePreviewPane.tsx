@@ -14,7 +14,7 @@ const kilobytes = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 
 const PROBLEMS: Readonly<Record<FilePreviewProblem, string>> = {
   missing: 'Файл не найден: его удалили или переименовали.',
-  outside: 'Файл лежит вне папки проекта, приложение его не открывает.',
+  outside: 'Файл лежит вне проекта и базы знаний, приложение его не открывает.',
   directory: 'Это папка, а не файл.',
   binary: 'Двоичный файл: превью недоступно.',
   unreadable: 'Файл не удалось прочитать.',
@@ -69,7 +69,7 @@ export function FilePreviewPane({ preview, output }: FilePreviewPaneProps) {
       </div>
       {revealFailed && (
         <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
-          Файл не найден в проекте.
+          Файл не найден.
         </p>
       )}
       {diff !== null && (

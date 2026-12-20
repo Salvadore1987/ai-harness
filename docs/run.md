@@ -85,6 +85,11 @@ harness ps                                # модели в памяти Ollama:
 `harness providers list|add|edit|remove|test` настраивает другие API — OpenAI, Gemini, Grok,
 Kimi, DeepSeek и любой OpenAI-совместимый сервер ([usage.md](usage.md#свои-провайдеры)).
 
+`harness kb list|add|index|search|export|import|remove` ведёт базу знаний
+([README](../README.md#база-знаний)); коллекции проекта берутся из текущей папки или `kb --cwd`.
+Код выхода — 0, при ошибке и остановке по Ctrl+C — 1. Нужна модель эмбеддингов:
+`ollama pull qwen3-embedding:0.6b`.
+
 Подкоманды `list` и `ps` печатают таблицу и сразу выходят (код 0, при ошибке 1), сессию не
 открывают. Обе принимают префикс имени: `harness list qwen`. `list --provider P` показывает
 модели указанного провайдера, для недоступного — код 1; `ps` работает только с Ollama.
@@ -104,6 +109,7 @@ qwen3.5:27b                         20 GB 100% GPU          32768  через 9 
 | `--resume [ID]` | Продолжить последнюю сессию каталога или указанную |
 | `--no-think` | Начать с выключенным режимом размышлений |
 | `--no-memory` | Не подставлять долговременную память в промпт |
+| `--no-knowledge` | Не искать в базе знаний |
 | `--verbose` | Статистика токенов и полный вывод инструментов |
 | `-p`, `--print <запрос>` | Один запрос без REPL |
 | `-h`, `--help` / `-V`, `--version` | Справка и версия |
@@ -162,6 +168,8 @@ harness:
 | `vault.json` | Ключи этих провайдеров, зашифрованные AES-256-GCM |
 | `vault.key` | Мастер-ключ, только при `HARNESS_MASTER_KEY_STORE=file`; иначе он в Keychain |
 | `sessions/<id>.jsonl` | Сохранённые сессии |
+| `memory.jsonl` | Долговременная память |
+| `knowledge/<id>/` | Коллекции базы знаний: манифест, текст фрагментов и векторы; папка `00000000-…` — векторы записей памяти, без текста |
 | `history` | История ввода REPL |
 | `logs/harness.log` | Лог; в консоль логи не пишутся |
 
@@ -175,6 +183,7 @@ harness:
 | Ошибка соединения с Ollama | Ollama запущена, адрес совпадает с `HARNESS_OLLAMA_BASE_URL` |
 | Модель не найдена | `ollama pull <тег>`, тег совпадает с `--model` / `HARNESS_MODEL`; для Claude — `harness list --provider anthropic` |
 | «Провайдер anthropic недоступен» | Задайте `ANTHROPIC_API_KEY`; если ключ задан — Claude API его отклонил, проверьте ключ |
+| «Модель эмбеддингов … не установлена» | `ollama pull qwen3-embedding:0.6b` |
 | «Claude API недоступен на …» | Сеть и `ANTHROPIC_BASE_URL` |
 | «Провайдер … отклонил API-ключ» / «не отвечает» | `harness providers test <id>`, затем `harness providers edit <id> --set-key` или `--base-url` |
 | На Linux или в контейнере не сохраняется ключ провайдера | Нет Keychain: `HARNESS_MASTER_KEY_STORE=file` |

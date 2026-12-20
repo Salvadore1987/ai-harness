@@ -171,20 +171,24 @@ public interface TurnApplicationMapper {
    * Converts stored session metadata into its summary.
    *
    * @param session session metadata
-   * @return session summary without the memory switch
+   * @return session summary without the switches
    */
   @Mapping(target = "memoryEnabled", ignore = true)
+  @Mapping(target = "knowledgeEnabled", ignore = true)
   SessionSummaryResult toSessionSummary(SessionInfo session);
 
   /**
-   * Describes a resumed session with its stored memory switch.
+   * Describes a resumed session with its stored switches.
    *
    * @param session session metadata
-   * @param memoryEnabled stored switch, {@code null} if never stored
+   * @param memoryEnabled stored memory switch, {@code null} if never stored
+   * @param knowledgeEnabled stored knowledge base switch, {@code null} if never stored
    * @return session summary
    */
   @Mapping(target = "memoryEnabled", source = "memoryEnabled")
-  SessionSummaryResult toResumedSession(SessionInfo session, @Nullable Boolean memoryEnabled);
+  @Mapping(target = "knowledgeEnabled", source = "knowledgeEnabled")
+  SessionSummaryResult toResumedSession(SessionInfo session, @Nullable Boolean memoryEnabled,
+      @Nullable Boolean knowledgeEnabled);
 
   /**
    * Describes the memory switch after a change.
@@ -254,6 +258,7 @@ public interface TurnApplicationMapper {
   @Mapping(target = "text", source = "command.text")
   @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
   @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
+  @Mapping(target = "knowledgeEnabled", source = "command.knowledgeEnabled")
   @Mapping(target = "mode", source = "mode")
   ToolTurn toToolTurn(RunAgentTurnCommand command, PromptMode mode);
 
@@ -271,6 +276,7 @@ public interface TurnApplicationMapper {
   @Mapping(target = "text", source = "command.text")
   @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
   @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
+  @Mapping(target = "knowledgeEnabled", source = "command.knowledgeEnabled")
   @Mapping(target = "mode", source = "mode")
   ToolTurn toToolTurn(SendMessageCommand command, PromptMode mode);
 

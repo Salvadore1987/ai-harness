@@ -12,6 +12,8 @@ public enum PromptSectionKind {
   SKILLS,
   /** Long-term memory entries. */
   MEMORY,
+  /** Knowledge base: its collections, or the fragments found for the question. */
+  KNOWLEDGE,
   /** Stored conversation, including the compaction summary. */
   HISTORY
 }

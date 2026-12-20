@@ -65,7 +65,7 @@ class ServeProvidersIT {
         BufferedReader stdout = new BufferedReader(
             new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
       // Act
-      JsonNode init = call(stdin, stdout, 1, "initialize", Map.of("protocolVersion", "2.1"));
+      JsonNode init = call(stdin, stdout, 1, "initialize", Map.of("protocolVersion", "3"));
       JsonNode presets = call(stdin, stdout, 2, "provider.presets.list",
           Map.of("kind", "openai-compatible"));
       JsonNode tested = call(stdin, stdout, 3, "provider.test", Map.of("draft", draft));
@@ -79,7 +79,7 @@ class ServeProvidersIT {
       call(stdin, stdout, 9, "shutdown", Map.of());
 
       // Assert
-      assertThat(init.path("result").path("protocolVersion").asString()).isEqualTo("2.1");
+      assertThat(init.path("result").path("protocolVersion").asString()).isEqualTo("3");
       assertThat(presets.path("result").path("presets").findValuesAsString("id"))
           .contains("openai", "deepseek", "openai-compatible").doesNotContain("anthropic");
       assertThat(tested.path("result").path("models").get(0).asString())

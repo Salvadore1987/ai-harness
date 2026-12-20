@@ -36,6 +36,7 @@ import org.jspecify.annotations.Nullable;
  * @param replacedCount number of leading messages replaced by the compaction
  * @param providerState provider data of an assistant message; files written before it have none
  * @param memoryEnabled memory switch of a settings line
+ * @param knowledgeEnabled knowledge base switch of a settings line
  * @param createdAt time the line was written
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -55,6 +56,7 @@ public record JsonlLine(
     @Nullable Integer replacedCount,
     @Nullable JsonlProviderState providerState,
     @Nullable Boolean memoryEnabled,
+    @Nullable Boolean knowledgeEnabled,
     @Nullable Boolean toolError,
     Instant createdAt) {
 

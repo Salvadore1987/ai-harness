@@ -30,6 +30,7 @@ class FakeHarness {
   calls: string[] = [];
   /** `memory` of every `session.start`, in order. */
   memoryFlags: (boolean | undefined)[] = [];
+  knowledgeFlags: (boolean | undefined)[] = [];
   chats: string | null = CHATS;
   usageCalls = 0;
   private nextId = 1;
@@ -66,6 +67,7 @@ class FakeHarness {
       thinkingSupported: true,
       toolsSupported: this.tools,
       memoryEnabled: true,
+      knowledgeEnabled: true,
     };
   }
 
@@ -81,12 +83,15 @@ class FakeHarness {
         provider,
         mode,
         memory,
+        knowledge,
       }: {
         cwd: string;
         provider?: Provider;
         mode?: Mode;
         memory?: boolean;
+        knowledge?: boolean;
       }) => {
+        this.knowledgeFlags.push(knowledge);
         this.memoryFlags.push(memory);
         this.calls.push(
           [`start ${cwd}`, mode, provider].filter((part) => part !== undefined).join(' '),
@@ -98,6 +103,7 @@ class FakeHarness {
         this.current = {
           ...this.state(cwd, `new-${String(this.nextId++)}`, null, mode ?? this.mode),
           memoryEnabled: memory ?? true,
+          knowledgeEnabled: knowledge ?? true,
         };
         return Promise.resolve(this.current);
       },
@@ -177,6 +183,12 @@ class FakeHarness {
         return Promise.resolve({ enabled });
       },
     },
+    knowledge: {
+      toggle: ({ enabled }: { enabled: boolean }) => {
+        this.current = { ...this.requireCurrent(), knowledgeEnabled: enabled };
+        return Promise.resolve({ enabled });
+      },
+    },
     thinking: {
       toggle: ({ enabled }: { enabled: boolean }) => {
         this.calls.push(`thinking ${String(enabled)}`);
@@ -208,7 +220,7 @@ function failure(code: number, message: string): HarnessFailure {
 }
 
 const INFO: InitializeResult = {
-  protocolVersion: '2',
+  protocolVersion: '3',
   harnessVersion: 'test',
   providers: [],
   state: {
@@ -222,6 +234,7 @@ const INFO: InitializeResult = {
     thinkingSupported: false,
     toolsSupported: true,
     memoryEnabled: true,
+    knowledgeEnabled: true,
   },
 };
 
@@ -681,6 +694,23 @@ describe('workspace store', () => {
     expect(session?.model).toBe('llama3');
     expect(harness.calls.slice(-3)).toEqual(['mode chat', 'thinking true', 'model llama3']);
     expect(harness.usageCalls - usageBefore).toBe(3);
+  });
+
+  it('starts sessions with the global knowledge switch and toggles the open one alone', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+
+    // Act
+    await store.getState().setKnowledge(false);
+    const toggled = store.getState().session?.knowledgeEnabled;
+    const kept = store.getState().prefs.knowledgeEnabled;
+    await store.getState().setKnowledgeDefault(false);
+    await store.getState().newChat();
+
+    // Assert
+    expect([toggled, kept]).toEqual([false, true]);
+    expect(harness.knowledgeFlags).toEqual([true, true, false]);
+    expect(harness.savedPrefs.at(-1)?.knowledgeEnabled).toBe(false);
   });
 
   it('starts sessions with the global memory switch and toggles the open one alone', async () => {

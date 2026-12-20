@@ -29,6 +29,8 @@ public final class SessionState {
   private SessionMode mode = SessionMode.CHAT;
   private boolean memoryDefault = true;
   private boolean memoryEnabled = true;
+  private boolean knowledgeDefault = true;
+  private boolean knowledgeEnabled = true;
 
   /**
    * Creates the state before the first session is opened.
@@ -58,6 +60,8 @@ public final class SessionState {
     copy.mode = mode;
     copy.memoryDefault = memoryDefault;
     copy.memoryEnabled = memoryEnabled;
+    copy.knowledgeDefault = knowledgeDefault;
+    copy.knowledgeEnabled = knowledgeEnabled;
     return copy;
   }
 
@@ -92,8 +96,8 @@ public final class SessionState {
   }
 
   /**
-   * Switches to a stored session, its provider and its memory switch (the global value when it
-   * was never stored); the model is applied by the caller.
+   * Switches to a stored session, its provider and its switches (the global values when they
+   * were never stored); the model is applied by the caller.
    *
    * @param resumed the session to continue
    */
@@ -103,10 +107,12 @@ public final class SessionState {
     this.provider = resumed.provider();
     Boolean storedMemory = resumed.memoryEnabled();
     this.memoryEnabled = storedMemory == null ? memoryDefault : storedMemory;
+    Boolean storedKnowledge = resumed.knowledgeEnabled();
+    this.knowledgeEnabled = storedKnowledge == null ? knowledgeDefault : storedKnowledge;
   }
 
   /**
-   * Switches to a new, empty session with the global memory switch.
+   * Switches to a new, empty session with the global switches.
    *
    * @param newSessionId identifier of the new session
    */
@@ -114,6 +120,7 @@ public final class SessionState {
     this.sessionId = newSessionId;
     this.title = null;
     this.memoryEnabled = memoryDefault;
+    this.knowledgeEnabled = knowledgeDefault;
   }
 
   /**
@@ -207,6 +214,35 @@ public final class SessionState {
    */
   public void setMemoryEnabled(boolean memoryEnabled) {
     this.memoryEnabled = memoryEnabled;
+  }
+
+  /**
+   * Sets whether new sessions search the knowledge base, and switches the current one.
+   *
+   * @param enabled global value: {@code harness.knowledge.enabled} without
+   *     {@code --no-knowledge}
+   */
+  public void setKnowledgeDefault(boolean enabled) {
+    this.knowledgeDefault = enabled;
+    this.knowledgeEnabled = enabled;
+  }
+
+  /**
+   * Tells whether this session searches the knowledge base.
+   *
+   * @return the switch of the session
+   */
+  public boolean isKnowledgeEnabled() {
+    return knowledgeEnabled;
+  }
+
+  /**
+   * Switches the knowledge base of this session.
+   *
+   * @param knowledgeEnabled whether the session searches it
+   */
+  public void setKnowledgeEnabled(boolean knowledgeEnabled) {
+    this.knowledgeEnabled = knowledgeEnabled;
   }
 
   /**

@@ -7,6 +7,7 @@ const KINDS: Readonly<Record<ContextSectionKind, { label: string; color: string 
   instructions: { label: 'Правила', color: 'bg-accent' },
   skills: { label: 'Skills', color: 'bg-[#8fb7e8]' },
   memory: { label: 'Память', color: 'bg-[#9ccf8f]' },
+  knowledge: { label: 'База знаний', color: 'bg-[#d9b36c]' },
   history: { label: 'История', color: 'bg-[#6f6f6f]' },
 };
 

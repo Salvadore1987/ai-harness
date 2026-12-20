@@ -48,6 +48,10 @@ step "Запись CLI"
   printf '/remember Отвечай по-русски и кратко\n/remember --project Перед коммитом запускай ./gradlew build\nЗапомни, что тесты запускаются через ./gradlew test\n/memory\n/context\n' \
     | scene memory "$HARNESS" --mode agent
   printf '/memory off\n/memory\n/context\n' | scene memory-off "$HARNESS" --mode agent
+  printf '' | scene kb-add "$HARNESS" kb add handbook "$WORK/cli-fx/handbook"
+  printf '' | scene kb-index "$HARNESS" kb index handbook
+  printf '/kb\nКак выпустить релиз?\n/kb search откат релиза\n' | scene kb "$HARNESS"
+  printf '' | scene kb-export "$HARNESS" kb export handbook "$WORK/cli-fx/calc"
   printf '/skills\nНапиши сообщение коммита для последних изменений\n' | scene skills "$HARNESS" --mode agent
   printf '/commit-message только тема, без тела\n' | scene skill-invoke "$HARNESS" --mode agent
   printf '/tools mcp\nСколько времени в Москве?\n' | scene mcp "$HARNESS" --mode agent
@@ -75,13 +79,14 @@ crop() {
   sips -s format jpeg -s formatOptions 88 "$WORK/crop.png" --out "$WORK/build/img/$1-crop.jpg" >/dev/null
 }
 crop 17-project-menu 900 1150 1 1
-crop 18-session-menu 800 1150 1 1
+crop 18-session-menu 900 1150 1 1
 crop 13-settings 1300 1150 250 865
 crop 14-settings-memory 1300 1150 250 865
 crop 15-settings-skills 1300 1150 250 865
 crop 20-settings-providers 680 1150 600 865
 crop 21-provider-form 1500 1150 150 865
 crop 22-claude-code-form 1500 1150 150 865
+crop 23-settings-knowledge 1300 1150 250 865
 crop 16-export 1100 1100 350 890
 crop 12-palette 1150 1280 180 800
 

@@ -45,6 +45,13 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Aproject=${project.group}/${project.name}")
 }
 
+// The recipes of the docs are also the README of an exported knowledge collection.
+tasks.processResources {
+    from(rootProject.file("docs/knowledge-export.md")) {
+        into("knowledge")
+    }
+}
+
 tasks.jacocoTestCoverageVerification {
     violationRules {
         rule {

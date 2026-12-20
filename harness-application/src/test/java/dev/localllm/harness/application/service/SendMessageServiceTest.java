@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -11,17 +12,18 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
+import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
@@ -32,11 +34,11 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
@@ -48,6 +50,7 @@ import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
+import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,36 +73,45 @@ class SendMessageServiceTest {
   private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
   private final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file",
       SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME,
-      LoadSkillQuery.TOOL_NAME);
+      LoadSkillQuery.TOOL_NAME, SearchKnowledgeQuery.TOOL_NAME);
   private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
+  private final InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
+  private final List<KnowledgeHitResult> hits = new ArrayList<>();
+  private final SearchKnowledgeQuery search = criteria -> List.copyOf(hits);
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final MemoryCatalog memoryCatalog = memory.catalog();
   private SendMessageService service;
 
   @BeforeEach
   void setUp() {
     ContextMeter meter = new ContextMeter(budget, POLICY);
     service = new SendMessageService(conversation,
-        new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
+        new SessionRegistrar(catalog, settings, settings,
+            Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
         output,
         new ConversationCompactor(conversation, chatModel, meter),
         new SystemPromptBuilder(instructions, memoryCatalog,
-            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
+            skills.catalog(), knowledge.catalog(),
+            search, new PromptPolicy(8000, 4000, 4000, 4000)),
         new ToolLoop(conversation,
-            new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
+            new SessionRegistrar(catalog, settings, settings,
+            Clock.fixed(NOW, ZoneOffset.UTC)), chatModel,
             tools, output, new ConversationCompactor(conversation, chatModel, meter),
             new SystemPromptBuilder(instructions, memoryCatalog,
-            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
+            skills.catalog(), knowledge.catalog(),
+            search, new PromptPolicy(8000, 4000, 4000, 4000)),
             new TurnCancellation(), new AgentPolicy(5, 2),
             Mappers.getMapper(TurnApplicationMapper.class)),
         new AgentEngineTurn(new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
             conversation,
-            new SessionRegistrar(catalog, settings, Clock.fixed(NOW, ZoneOffset.UTC)), tools,
+            new SessionRegistrar(catalog, settings, settings,
+            Clock.fixed(NOW, ZoneOffset.UTC)), tools,
             output, new SystemPromptBuilder(instructions, memoryCatalog,
-            skills.catalog(), new PromptPolicy(8000, 4000, 4000)),
+            skills.catalog(), knowledge.catalog(),
+            search, new PromptPolicy(8000, 4000, 4000, 4000)),
             new TurnCancellation(), Mappers.getMapper(TurnApplicationMapper.class)),
-        new TurnTools(tools, skills.catalog()),
+        new TurnTools(tools, skills.catalog(),
+            knowledge.catalog()),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 
@@ -214,7 +226,7 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("ok"));
     SendMessageCommand command = new SendMessageCommand(
-        sessionId, CWD, ProviderId.ANTHROPIC, "claude-opus-5-5", "Hi", true, true, false);
+        sessionId, CWD, ProviderId.ANTHROPIC, "claude-opus-5-5", "Hi", true, true, true, false);
 
     // Act
     service.execute(command);
@@ -317,7 +329,7 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("Ок"));
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, true, false));
     chatModel.respondWith(new ChatChunk.Content("Ок"));
 
     // Act
@@ -340,7 +352,7 @@ class SendMessageServiceTest {
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Again", false, false, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Again", false, false, true, false));
 
     // Assert
     assertThat(chatModel.requests().getFirst().messages().getFirst().content())
@@ -351,7 +363,7 @@ class SendMessageServiceTest {
 
   private SendMessageCommand command(String text, boolean thinking) {
     return new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, thinking, true, false);
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, thinking, true, true, false);
   }
 
   @Test
@@ -418,7 +430,7 @@ class SendMessageServiceTest {
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, true, false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -427,8 +439,65 @@ class SendMessageServiceTest {
         .noneMatch(content -> content.contains("# Skills"));
   }
 
+  @Test
+  void execute_KnowledgeAndToolsSupported_OffersSearchAndNamesTheCollections() {
+    // Arrange
+    knowledge.global("docs", true);
+    chatModel.thenAnswer(new ChatChunk.Content("Готово"));
+
+    // Act
+    service.execute(toolCommand("Что в документах?", false));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).extracting(ToolSpec::name).containsExactly("knowledge_search");
+    assertThat(request.messages().getFirst().content())
+        .startsWith("# Knowledge").endsWith("Collections: docs");
+    assertThat(settings.knowledgeEnabled(sessionId)).contains(true);
+  }
+
+  @Test
+  void execute_KnowledgeWithoutToolSupport_PutsFragmentsIntoThePromptOnly() {
+    // Arrange
+    hits.add(new KnowledgeHitResult("docs", "/docs/a.md", 1, 3, null, 0.9, "Ответ"));
+    chatModel.respondWith(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(command("Что в документах?", false));
+
+    // Assert
+    ChatRequest request = chatModel.requests().getFirst();
+    assertThat(request.tools()).isEmpty();
+    assertThat(request.messages().getFirst().content())
+        .contains("## docs: /docs/a.md, lines 1-3\nОтвет");
+    assertThat(conversation.history(sessionId)).extracting(ChatMessage::content)
+        .containsExactly("Что в документах?", "Ок");
+  }
+
+  @Test
+  void execute_KnowledgeSwitchedOff_NeitherOffersNorSearches() {
+    // Arrange
+    knowledge.global("docs", true);
+    hits.add(new KnowledgeHitResult("docs", "/docs/a.md", 1, 3, null, 0.9, "Ответ"));
+    chatModel.respondWith(new ChatChunk.Content("Ок")).respondWith(new ChatChunk.Content("Ок"));
+
+    // Act
+    service.execute(new SendMessageCommand(
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false, true));
+    service.execute(new SendMessageCommand(
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false, false));
+
+    // Assert
+    assertThat(chatModel.requests()).allSatisfy(request -> {
+      assertThat(request.tools()).isEmpty();
+      assertThat(request.messages()).extracting(ChatMessage::content)
+          .noneMatch(content -> content.contains("# Knowledge"));
+    });
+    assertThat(settings.knowledgeEnabled(sessionId)).contains(false);
+  }
+
   private SendMessageCommand toolCommand(String text, boolean memoryEnabled) {
     return new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, false, memoryEnabled, true);
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, false, memoryEnabled, true, true);
   }
 }

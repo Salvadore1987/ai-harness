@@ -79,6 +79,19 @@ const api: HarnessApi = {
     toggle: method('memory.toggle'),
     export: method('memory.export'),
   },
+  knowledge: {
+    list: method('knowledge.list'),
+    create: method('knowledge.create'),
+    update: method('knowledge.update'),
+    delete: method('knowledge.delete'),
+    index: method('knowledge.index'),
+    cancel: method('knowledge.cancel'),
+    search: method('knowledge.search'),
+    export: method('knowledge.export'),
+    import: method('knowledge.import'),
+    toggle: method('knowledge.toggle'),
+    addSession: method('knowledge.addSession'),
+  },
   mode: { set: method('mode.set') },
   tools: { list: method('tools.list') },
   context: { usage: method('context.usage') },
@@ -129,6 +142,8 @@ const api: HarnessApi = {
       ipcRenderer.invoke(IpcChannel.SAVE_FILE, options) as Promise<string | null>,
     pickFiles: (root) =>
       ipcRenderer.invoke(IpcChannel.PICK_FILES, root) as Promise<PickedFiles | null>,
+    pickKnowledge: (kind) =>
+      ipcRenderer.invoke(IpcChannel.PICK_KNOWLEDGE, kind) as Promise<string[]>,
     pickBinary: () => ipcRenderer.invoke(IpcChannel.PICK_BINARY) as Promise<string | null>,
   },
 

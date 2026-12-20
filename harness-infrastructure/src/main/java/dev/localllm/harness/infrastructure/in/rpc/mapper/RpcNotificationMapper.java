@@ -9,6 +9,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
+import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
@@ -18,6 +19,8 @@ import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeChangedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeProgressParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.LogParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryChangedParams;
@@ -163,6 +166,25 @@ public interface RpcNotificationMapper {
    */
   @Mapping(target = "action", expression = "java(toWireName(change.action()))")
   MemoryChangedParams toMemoryChanged(MemoryChangeResult change);
+
+  /**
+   * Params of {@code knowledge.progress}.
+   *
+   * @param progress progress of an indexing
+   * @return params
+   */
+  KnowledgeProgressParams toKnowledgeProgress(KnowledgeProgressResult progress);
+
+  /**
+   * Params of {@code knowledge.changed}.
+   *
+   * @param collection collection name
+   * @param action {@code saved}, {@code deleted} or {@code indexed}
+   * @return params
+   */
+  @Mapping(target = "collection", source = "collection")
+  @Mapping(target = "action", source = "action")
+  KnowledgeChangedParams toKnowledgeChanged(String collection, String action);
 
   /**
    * Converts the entry of a memory change.

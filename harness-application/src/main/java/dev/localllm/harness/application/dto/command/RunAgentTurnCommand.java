@@ -15,6 +15,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param text user message text
  * @param thinkingEnabled whether the model is asked to reason before each step
  * @param memoryEnabled whether the long-term memory is in the system prompt
+ * @param knowledgeEnabled whether the session searches the knowledge base
  */
 public record RunAgentTurnCommand(
     SessionId sessionId,
@@ -23,5 +24,6 @@ public record RunAgentTurnCommand(
     String model,
     String text,
     boolean thinkingEnabled,
-    boolean memoryEnabled) {
+    boolean memoryEnabled,
+    boolean knowledgeEnabled) {
 }

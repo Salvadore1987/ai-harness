@@ -7,6 +7,7 @@ import {
   type FilePreviewProblem,
   type PickedFiles,
 } from '../shared/api';
+import type { KnowledgeCollection } from '../shared/protocol';
 
 /** At most this many children are listed, so a huge folder cannot flood the menu. */
 export const MAX_ENTRIES = 500;
@@ -86,6 +87,20 @@ export async function resolveProjectFile(
     return { problem: 'outside' };
   }
   return { file };
+}
+
+/** The folder or file of the knowledge base that holds an absolute path; `null` for none. */
+export function knowledgeSourceOf(
+  collections: readonly KnowledgeCollection[],
+  path: string,
+): string | null {
+  const locations = collections
+    .flatMap((collection) => collection.sources)
+    .filter((source) => source.kind === 'folder' || source.kind === 'file')
+    .map((source) => source.location);
+  return isAbsolute(path)
+    ? (locations.find((location) => inside(location, resolve(path))) ?? null)
+    : null;
 }
 
 /**

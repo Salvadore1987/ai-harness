@@ -6,10 +6,15 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
+import dev.localllm.harness.application.exception.EmbeddingModelMismatchException;
+import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.InstructionScope;
@@ -23,6 +28,7 @@ import dev.localllm.harness.application.model.PromptSection;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SystemPrompt;
+import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,8 +43,10 @@ class SystemPromptBuilderTest {
 
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final FakeEmbeddingPort embeddings = new FakeEmbeddingPort();
+  private final MemoryCatalog memoryCatalog = new MemoryCatalog(memory,
+      new FakeProjectDirectoryPort(),
+      new MemoryVectors(memory, new InMemoryVectorIndexPort(), embeddings));
   private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
 
   @Test
@@ -213,14 +221,51 @@ class SystemPromptBuilderTest {
 
     // Act
     SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
-        new PromptPolicy(8000, 70, 4000)).build(context(PromptMode.CHAT));
+        new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(8000, 70, 4000, 4000))
+        .build(context(PromptMode.CHAT));
 
     // Assert
     assertThat(prompt.text())
         .doesNotContain(oldest.text())
         .contains(newest.id().shortId() + "] (global) " + newest.text() + "\n- ["
             + middle.id().shortId())
-        .endsWith("\n[1 older entries did not fit the limit of the memory.]");
+        .endsWith("\n[1 more entries did not fit the limit of the memory.]");
+  }
+
+  @Test
+  void build_MemoryOverLimitWithQuestion_KeepsTheClosestEntryThenTheNewest() {
+    // Arrange: 34 characters per line, half of the limit holds one entry
+    MemoryEntry close = remember(MemoryScope.GLOBAL, "a".repeat(10), 1);
+    MemoryEntry middle = remember(MemoryScope.GLOBAL, "b".repeat(10), 2);
+    MemoryEntry newest = remember(MemoryScope.GLOBAL, "c".repeat(10), 3);
+    embeddings.place(close.text(), 0, 1, 0, 0);
+    embeddings.place("question", 0, 1, 0, 0);
+
+    // Act
+    SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+        new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(8000, 70, 4000, 4000))
+        .build(new PromptContext(
+            PromptMode.CHAT, CWD, true, false, false, false, null, "question"));
+
+    // Assert
+    assertThat(prompt.text()).contains(close.text(), newest.text())
+        .doesNotContain(middle.text());
+  }
+
+  @Test
+  void build_MemoryWithinLimit_DoesNotEmbedTheQuestion() {
+    // Arrange
+    remember(MemoryScope.GLOBAL, "Факт", 1);
+
+    // Act
+    SystemPrompt prompt = builder(8000).build(new PromptContext(
+        PromptMode.CHAT, CWD, true, false, false, false, null, "question"));
+
+    // Assert
+    assertThat(prompt.text()).endsWith("Факт");
+    assertThat(embeddings.embedded()).isEmpty();
   }
 
   @Test
@@ -293,7 +338,8 @@ class SystemPromptBuilderTest {
 
     // Act
     SystemPrompt prompt = new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
-        new PromptPolicy(8000, 4000, 40)).build(
+        new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(8000, 4000, 40, 4000)).build(
             new PromptContext(PromptMode.CHAT, CWD, false, false, true));
 
     // Assert
@@ -301,6 +347,45 @@ class SystemPromptBuilderTest {
         .contains("- alpha: " + "a".repeat(20))
         .doesNotContain("beta")
         .endsWith("\n[1 more skills did not fit the limit of the list.]");
+  }
+
+  @Test
+  void build_FragmentsOverTheLimit_KeepsTheClosest() {
+    // Arrange
+    SearchKnowledgeQuery search = criteria -> List.of(hit("near"), hit("far"));
+
+    // Act
+    SystemPrompt prompt = knowledgePrompt(search, 50);
+
+    // Assert
+    assertThat(prompt.sections()).extracting(PromptSection::kind)
+        .containsExactly(PromptSectionKind.KNOWLEDGE);
+    assertThat(prompt.text()).endsWith("## docs: /docs/a.md, lines 1-3\nnear");
+  }
+
+  @Test
+  void build_SearchFails_SaysWhyInsteadOfFailingTheTurn() {
+    // Arrange
+    SearchKnowledgeQuery search = criteria -> {
+      throw new EmbeddingModelMismatchException("docs", "old", "new");
+    };
+
+    // Act
+    SystemPrompt prompt = knowledgePrompt(search, 4000);
+
+    // Assert
+    assertThat(prompt.text()).contains("could not be searched", "reindex the collection");
+  }
+
+  private SystemPrompt knowledgePrompt(SearchKnowledgeQuery search, int maxChars) {
+    return new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
+        new InMemoryKnowledgeCatalogPort().catalog(), search,
+        new PromptPolicy(8000, 4000, 4000, maxChars)).build(new PromptContext(
+            PromptMode.CHAT, CWD, false, false, false, false, "question", null));
+  }
+
+  private static KnowledgeHitResult hit(String text) {
+    return new KnowledgeHitResult("docs", "/docs/a.md", 1, 3, null, 0.5, text);
   }
 
   private MemoryEntry remember(MemoryScope scope, String text, int minute) {
@@ -321,6 +406,7 @@ class SystemPromptBuilderTest {
 
   private SystemPromptBuilder builder(int maxChars) {
     return new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
-        new PromptPolicy(maxChars, 4000, 4000));
+        new InMemoryKnowledgeCatalogPort().catalog(),
+        criteria -> List.of(), new PromptPolicy(maxChars, 4000, 4000, 4000));
   }
 }

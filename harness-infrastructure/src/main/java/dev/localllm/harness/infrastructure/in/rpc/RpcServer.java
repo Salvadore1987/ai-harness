@@ -22,7 +22,8 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.RpcRequest;
  * {@code initialize} and {@code shutdown} run on the reading thread: every request after
  * {@code initialize} sees the client initialized, and {@code shutdown} stops the loop. Requests
  * still running when the loop stops are awaited before {@link #serve} returns; when the input
- * ends, the running turn is cancelled and awaited first.
+ * ends, the running turn is cancelled and awaited first. The indexing of the knowledge base is
+ * stopped in both cases.
  */
 @Component
 public class RpcServer {
@@ -32,6 +33,7 @@ public class RpcServer {
   private final RpcDispatcher dispatcher;
   private final NdjsonWriter writer;
   private final RpcTurns turns;
+  private final RpcKnowledge knowledge;
 
   /**
    * Creates the server.
@@ -39,11 +41,14 @@ public class RpcServer {
    * @param dispatcher parses and runs requests
    * @param writer writes responses
    * @param turns stopped when the input ends
+   * @param knowledge its jobs are stopped with the loop
    */
-  public RpcServer(RpcDispatcher dispatcher, NdjsonWriter writer, RpcTurns turns) {
+  public RpcServer(RpcDispatcher dispatcher, NdjsonWriter writer, RpcTurns turns,
+      RpcKnowledge knowledge) {
     this.dispatcher = dispatcher;
     this.writer = writer;
     this.turns = turns;
+    this.knowledge = knowledge;
   }
 
   /**
@@ -59,22 +64,31 @@ public class RpcServer {
     BufferedReader reader =
         new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
     try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-      boolean open = true;
-      while (open) {
-        String line = reader.readLine();
-        if (line == null) {
-          log.info("RPC input closed");
-          turns.cancelAndAwait();
-          open = false;
-        } else if (!line.isBlank()) {
-          open = handle(line, executor);
-        }
+      try {
+        readRequests(reader, executor);
+      } finally {
+        knowledge.stop();
       }
     } catch (IOException e) {
       log.warn("RPC input failed", e);
     }
     log.info("RPC server stopped");
     return 0;
+  }
+
+  private void readRequests(BufferedReader reader, ExecutorService executor)
+      throws IOException {
+    boolean open = true;
+    while (open) {
+      String line = reader.readLine();
+      if (line == null) {
+        log.info("RPC input closed");
+        turns.cancelAndAwait();
+        open = false;
+      } else if (!line.isBlank()) {
+        open = handle(line, executor);
+      }
+    }
   }
 
   private boolean handle(String line, ExecutorService executor) {

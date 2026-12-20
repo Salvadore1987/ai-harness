@@ -29,6 +29,7 @@ const SESSION: SessionState = {
   thinkingSupported: true,
   toolsSupported: true,
   memoryEnabled: true,
+  knowledgeEnabled: true,
 };
 
 function summary(sessionId: string, title: string): SessionSummary {
@@ -236,6 +237,13 @@ class Fixture {
         this.actions.push(`list ${cwd ?? ''}`);
         return Promise.resolve({ entries: this.memoryEntries });
       },
+    },
+    knowledge: {
+      addSession: ({ sessionId }: { sessionId: string }) =>
+        sessionId === 'gone'
+          ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+            Promise.reject(failure(300003, 'Сессия не найдена'))
+          : Promise.resolve({ collection: 'conversations' }),
     },
     tools: {
       list: () =>
@@ -706,6 +714,20 @@ describe('slash command runner', () => {
       'new /work/other',
       'init /work/other',
       'notify Дождитесь конца хода',
+    ]);
+  });
+
+  it('adds a session to the knowledge base and reports a refusal', async () => {
+    // Act
+    await runner.addSessionToKnowledge('s1');
+    await runner.addSessionToKnowledge('gone');
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'notify Добавляю сессию в базу знаний…',
+      'notify Сессия в базе знаний, коллекция conversations',
+      'notify Добавляю сессию в базу знаний…',
+      'notify База знаний: Сессия не найдена',
     ]);
   });
 

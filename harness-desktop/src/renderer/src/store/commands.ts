@@ -2,7 +2,7 @@ import { isHarnessFailure, type HarnessApi } from '@shared/api';
 import type { Mode } from '@shared/protocol';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, skillCall, type SlashInput } from '../lib/slash';
-import type { ChatStore } from './chat';
+import type { ChatNotice, ChatStore } from './chat';
 import type { ExportStore } from './export';
 import type { MemoryStore } from './memory';
 import type { SkillsStore } from './skills';
@@ -32,6 +32,8 @@ export interface CommandRunner {
    * lasting facts of the conversation with `memory_save`.
    */
   rememberSession(sessionId: string, cwd: string): Promise<void>;
+  /** «Добавить в базу знаний» of a session; the outcome is shown over the feed. */
+  addSessionToKnowledge(sessionId: string): Promise<void>;
 }
 
 /** Request of «Запомнить»: the model saves the facts itself, one `memory_save` call each. */
@@ -478,6 +480,17 @@ export function createCommandRunner(
         await chat.getState().send(rememberPrompt(!isChatSession(ws())));
       } catch (error) {
         fail(`Запомнить: ${describe(error)}`);
+      }
+    },
+
+    async addSessionToKnowledge(sessionId) {
+      const notify = (notice: ChatNotice) => chat.getState().notify(notice);
+      notify({ tone: 'info', text: 'Добавляю сессию в базу знаний…' });
+      try {
+        const { collection } = await api.knowledge.addSession({ sessionId });
+        notify({ tone: 'info', text: `Сессия в базе знаний, коллекция ${collection}` });
+      } catch (error) {
+        notify({ tone: 'error', text: `База знаний: ${describe(error)}` });
       }
     },
   };

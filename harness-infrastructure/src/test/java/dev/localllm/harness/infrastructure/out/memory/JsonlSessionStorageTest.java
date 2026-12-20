@@ -119,8 +119,8 @@ class JsonlSessionStorageTest {
     JsonlSessionSettingsAdapter settings = new JsonlSessionSettingsAdapter(repository);
     repository.writeMeta(info());
     repository.saveAll(id(), List.of(new UserMessage("q1"), new AssistantMessage("a1")));
-    settings.saveMemoryEnabled(sessionId, true);
     settings.saveMemoryEnabled(sessionId, false);
+    settings.saveKnowledgeEnabled(sessionId, true);
 
     // Act
     repository.saveAll(id(), List.of(new UserMessage("other")));
@@ -128,6 +128,7 @@ class JsonlSessionStorageTest {
     // Assert
     assertThat(fileLines()).hasSize(3);
     assertThat(settings.memoryEnabled(sessionId)).contains(false);
+    assertThat(settings.knowledgeEnabled(sessionId)).contains(true);
   }
 
   @Test

@@ -12,6 +12,7 @@ import java.nio.file.Path;
  * @param text user message
  * @param thinkingEnabled whether thinking is requested
  * @param memoryEnabled whether the session uses the long-term memory
+ * @param knowledgeEnabled whether the session searches the knowledge base
  * @param mode mode of the system prompt
  */
 public record ToolTurn(
@@ -22,5 +23,6 @@ public record ToolTurn(
     String text,
     boolean thinkingEnabled,
     boolean memoryEnabled,
+    boolean knowledgeEnabled,
     PromptMode mode) {
 }

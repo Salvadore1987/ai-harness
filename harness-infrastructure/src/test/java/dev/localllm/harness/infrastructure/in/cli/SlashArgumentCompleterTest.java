@@ -28,6 +28,20 @@ class SlashArgumentCompleterTest {
   }
 
   @Test
+  void complete_ThirdWord_AsksByTheWordsBeforeIt() {
+    // Arrange
+    List<Candidate> candidates = new ArrayList<>();
+    SlashArgumentCompleter names = new SlashArgumentCompleter(
+        command -> "/kb index".equals(command) ? List.of("docs") : List.of());
+
+    // Act
+    names.complete(null, parse("/kb index d"), candidates);
+
+    // Assert
+    assertThat(candidates).extracting(Candidate::value).containsExactly("docs");
+  }
+
+  @Test
   void complete_FirstWordOrOtherText_OffersNothing() {
     // Arrange
     List<Candidate> candidates = new ArrayList<>();

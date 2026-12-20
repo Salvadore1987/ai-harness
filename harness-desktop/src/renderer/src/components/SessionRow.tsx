@@ -1,4 +1,4 @@
-import { Brain, FileDown, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Brain, FileDown, Library, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { SessionItem } from '../lib/sessions';
 import { relativeTime } from '../lib/time';
@@ -15,6 +15,8 @@ interface SessionRowProps {
   onExport: () => void;
   /** Asks the model to save the lasting facts of the session with `memory_save`. */
   onRemember: () => void;
+  /** Saves the conversation to the knowledge base. */
+  onAddToKnowledge: () => void;
   onDelete: () => void;
 }
 
@@ -28,6 +30,7 @@ export function SessionRow({
   onRename,
   onExport,
   onRemember,
+  onAddToKnowledge,
   onDelete,
 }: SessionRowProps) {
   const [editing, setEditing] = useState(false);
@@ -116,6 +119,11 @@ export function SessionRow({
               onSelect: startEdit,
             },
             { label: 'Запомнить', icon: <Brain size={14} />, onSelect: onRemember },
+            {
+              label: 'Добавить в базу знаний',
+              icon: <Library size={14} />,
+              onSelect: onAddToKnowledge,
+            },
             { label: 'Экспорт…', icon: <FileDown size={14} />, onSelect: onExport },
             { label: 'Удалить', icon: <Trash2 size={14} />, danger: true, onSelect: onDelete },
           ]}

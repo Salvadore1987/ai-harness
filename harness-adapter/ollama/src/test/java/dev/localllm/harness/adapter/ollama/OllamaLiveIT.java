@@ -6,6 +6,8 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import dev.localllm.harness.adapter.ollama.config.OllamaProperties;
+import dev.localllm.harness.adapter.ollama.fixture.OllamaTestProperties;
 import dev.localllm.harness.adapter.ollama.fixture.OllamaTestSupport;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
@@ -19,7 +21,7 @@ import dev.localllm.harness.application.model.TurnStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Runs against the local Ollama with {@code qwen3.5:27b}.
+ * Runs against the local Ollama with {@code qwen3.5:27b} and {@code qwen3-embedding:0.6b}.
  *
  * <p>Started with {@code ./gradlew test -PincludeTags=live}.
  */
@@ -74,5 +76,29 @@ class OllamaLiveIT {
     assertThat(adapter.findModel(OllamaTestSupport.MODEL))
         .hasValueSatisfying(model -> assertThat(model.capabilities())
             .contains(ModelCapability.THINKING, ModelCapability.TOOLS));
+  }
+
+  @Test
+  void embedQuery_WithRealEmbeddingModel_RanksTheMatchingDocumentFirst() {
+    // Arrange
+    OllamaEmbeddingAdapter adapter = OllamaTestSupport.embeddingAdapter(BASE_URL,
+        new OllamaProperties.Knowledge(OllamaTestProperties.EMBEDDING_MODEL, 32, "", ""));
+    List<float[]> documents = adapter.embedDocuments(List.of(
+        "Кошка спит на подоконнике.", "The invoice is due on Friday."));
+
+    // Act
+    float[] query = adapter.embedQuery("When must the bill be paid?");
+
+    // Assert
+    assertThat(dot(query, documents.get(1))).isGreaterThan(dot(query, documents.get(0)));
+    assertThat(adapter.profile().dimensions()).isEqualTo(1024);
+  }
+
+  private static double dot(float[] left, float[] right) {
+    double sum = 0;
+    for (int i = 0; i < left.length; i++) {
+      sum += left[i] * right[i];
+    }
+    return sum;
   }
 }

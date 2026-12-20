@@ -52,7 +52,7 @@ class SessionStateTest {
     SessionState state = new SessionState("qwen3:14b", false, CWD);
     SessionId id = SessionId.newId();
     SessionSummaryResult resumed = new SessionSummaryResult(
-        id, "Обзор ADR", ProviderId.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4, null);
+        id, "Обзор ADR", ProviderId.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4, null, null);
 
     // Act
     state.resume(resumed);
@@ -121,7 +121,7 @@ class SessionStateTest {
 
     // Act
     state.resume(new SessionSummaryResult(
-        SessionId.newId(), "Старая", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2, null));
+        SessionId.newId(), "Старая", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2, null, null));
 
     // Assert
     assertThat(state.isMemoryEnabled()).isFalse();
@@ -135,7 +135,7 @@ class SessionStateTest {
     // Act
     state.resume(new SessionSummaryResult(
         SessionId.newId(), "Без памяти", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2,
-        false));
+        false, null));
 
     // Assert
     assertThat(state.isMemoryEnabled()).isFalse();

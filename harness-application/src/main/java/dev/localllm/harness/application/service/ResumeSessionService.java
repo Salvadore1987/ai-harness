@@ -13,6 +13,7 @@ import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
+import dev.localllm.harness.application.port.out.KnowledgeSettingsPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.SessionSettingsPort;
@@ -27,6 +28,7 @@ public class ResumeSessionService implements ResumeSessionUseCase {
   private final SessionCatalogPort sessionCatalogPort;
   private final ProviderCatalogPort providerCatalogPort;
   private final SessionSettingsPort sessionSettingsPort;
+  private final KnowledgeSettingsPort knowledgeSettingsPort;
   private final TurnApplicationMapper mapper;
 
   /**
@@ -34,15 +36,17 @@ public class ResumeSessionService implements ResumeSessionUseCase {
    *
    * @param sessionCatalogPort stored session metadata
    * @param providerCatalogPort providers and their availability
-   * @param sessionSettingsPort stored switches of the session
+   * @param sessionSettingsPort stored memory switch of the session
+   * @param knowledgeSettingsPort stored knowledge base switch of the session
    * @param mapper converts metadata into the result
    */
   public ResumeSessionService(SessionCatalogPort sessionCatalogPort,
       ProviderCatalogPort providerCatalogPort, SessionSettingsPort sessionSettingsPort,
-      TurnApplicationMapper mapper) {
+      KnowledgeSettingsPort knowledgeSettingsPort, TurnApplicationMapper mapper) {
     this.sessionCatalogPort = sessionCatalogPort;
     this.providerCatalogPort = providerCatalogPort;
     this.sessionSettingsPort = sessionSettingsPort;
+    this.knowledgeSettingsPort = knowledgeSettingsPort;
     this.mapper = mapper;
   }
 
@@ -57,7 +61,8 @@ public class ResumeSessionService implements ResumeSessionUseCase {
           session.provider(), provider.map(ProviderInfo::kind).orElse(null));
     }
     return mapper.toResumedSession(session,
-        sessionSettingsPort.memoryEnabled(session.sessionId()).orElse(null));
+        sessionSettingsPort.memoryEnabled(session.sessionId()).orElse(null),
+        knowledgeSettingsPort.knowledgeEnabled(session.sessionId()).orElse(null));
   }
 
   private Optional<SessionInfo> resolve(ResumeSessionCommand command, String reference) {

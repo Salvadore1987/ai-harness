@@ -47,11 +47,11 @@ class MemoryToolsTest {
   void setUp() {
     project = root.resolve("app");
     TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
-    MemoryCatalog catalog = new MemoryCatalog(memory,
+    MemoryCatalog catalog = memory.catalog(
         new ProjectDirectoryAdapter(TestProperties.create(root.resolve("home"), false)));
     MemoryTools tools = new MemoryTools(
         new SaveModelMemoryService(
-            new AddMemoryService(catalog, memory, Clock.systemUTC(), mapper), output, mapper),
+            new AddMemoryService(catalog, Clock.systemUTC(), mapper), output, mapper),
         new ForgetModelMemoryService(
             new DeleteMemoryService(catalog, memory, mapper), output, mapper),
         Mappers.getMapper(MemoryToolMapper.class));

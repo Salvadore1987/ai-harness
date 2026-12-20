@@ -24,7 +24,6 @@ import dev.localllm.harness.application.exception.InvalidMemoryTextException;
 import dev.localllm.harness.application.exception.MemoryEntryNotFoundException;
 import dev.localllm.harness.application.exception.MemoryRequiresProjectException;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.RecordingMemoryRendererPort;
@@ -47,13 +46,12 @@ class MemoryServicesTest {
   private static final Instant EARLIER = Instant.parse("2026-12-01T09:00:00Z");
 
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
-  private final MemoryCatalog catalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final MemoryCatalog catalog = memory.catalog();
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
   private final TurnApplicationMapper mapper = Mappers.getMapper(TurnApplicationMapper.class);
-  private final AddMemoryService add = new AddMemoryService(catalog, memory, clock, mapper);
+  private final AddMemoryService add = new AddMemoryService(catalog, clock, mapper);
   private final UpdateMemoryService update =
-      new UpdateMemoryService(catalog, memory, clock, mapper);
+      new UpdateMemoryService(catalog, clock, mapper);
   private final DeleteMemoryService delete = new DeleteMemoryService(catalog, memory, mapper);
   private final ListMemoryQueryService list = new ListMemoryQueryService(catalog, mapper);
   private final RecordingMemoryRendererPort renderer = new RecordingMemoryRendererPort();

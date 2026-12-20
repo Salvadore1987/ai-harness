@@ -12,11 +12,14 @@ import org.jspecify.annotations.Nullable;
  * @param memory whether the session uses the long-term memory; it also becomes the default of
  *     the connection, for {@code provider.switch} and the sessions started or resumed without
  *     it; absent for the current default, at first {@code harness.memory.enabled}
+ * @param knowledge whether the session searches the knowledge base, with the same effect on the
+ *     default; at first {@code harness.knowledge.enabled}
  */
 public record SessionStartParams(
     @Nullable String cwd,
     @Nullable String provider,
     @Nullable String model,
     @Nullable String mode,
-    @Nullable Boolean memory) {
+    @Nullable Boolean memory,
+    @Nullable Boolean knowledge) {
 }

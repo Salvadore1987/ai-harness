@@ -6,14 +6,14 @@ body = f'''
 <section class="cover">
   <div class="mark">⊢•⊣ Harness</div>
   <h1>Harness CLI</h1>
-  <div class="sub">Правила INIT.md и команда /init, долговременная память, skills и подключение MCP-серверов: как это устроено, как настроить и как пользоваться.</div>
+  <div class="sub">Правила INIT.md и команда /init, долговременная память, база знаний, skills и подключение MCP-серверов: как это устроено, как настроить и как пользоваться.</div>
   <div class="meta">harness 0.1.0 · Java 25, Spring AI, GraalVM native image · декабрь 2026</div>
 </section>
 
 <h2 class="first" style="break-before:page">Содержание</h2>
 <ol class="toc">
 <li>Обзор CLI</li><li>Что модель видит в каждом ходе</li><li>Правила INIT.md и /init</li>
-<li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>Конфигурация</li><li>Шпаргалка команд</li>
+<li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>База знаний</li><li>Конфигурация</li><li>Шпаргалка команд</li>
 </ol>
 <div class="note">Все терминальные фрагменты в документе — реальный вывод бинарника <code>harness</code>. Проект-пример — небольшой калькулятор на Java <code>~/projects/calc</code>, модель — <code>qwen3.5:27b</code> в Ollama; в разделе о Claude Code отвечает демо-<code>claude</code>.</div>
 
@@ -25,13 +25,14 @@ harness -p "Объясни, что такое CAP"       # один запрос
 harness --mode agent -p "Исправь Calc.add и запусти тесты"
 harness --resume                          # продолжить последнюю сессию папки
 harness --no-memory                       # запуск без долговременной памяти</pre>
-<p>Четыре механизма из этого документа настраивают поведение модели без изменения кода:</p>
+<p>Пять механизмов из этого документа настраивают поведение и знания модели без изменения кода:</p>
 <table>
 <tr><th>Механизм</th><th>Что это</th><th>Где хранится</th><th>Кто пишет</th></tr>
 <tr><td><b>INIT.md</b></td><td>Правила: как устроен проект, как собирать, что нельзя</td><td><code>~/.harness/INIT.md</code>, <code>&lt;проект&gt;/INIT.md</code></td><td>Вы или модель через <code>/init</code></td></tr>
 <tr><td><b>Память</b></td><td>Короткие факты и предпочтения</td><td><code>~/.harness/memory.jsonl</code></td><td>Вы (<code>/remember</code>) или модель (<code>memory_save</code>)</td></tr>
 <tr><td><b>Skills</b></td><td>Инструкции под задачу, загружаются по требованию</td><td><code>~/.harness/skills</code>, <code>&lt;проект&gt;/.harness/skills</code></td><td>Вы; формат Claude Code</td></tr>
 <tr><td><b>MCP</b></td><td>Инструменты внешних серверов</td><td><code>~/.harness/mcp.json</code>, <code>config.yml</code></td><td>Вы</td></tr>
+<tr><td><b>База знаний</b></td><td>Поиск по смыслу в ваших документах</td><td><code>~/.harness/knowledge</code></td><td>Вы (<code>harness kb</code>)</td></tr>
 </table>
 <p>Полный список опций — <code>harness --help</code>:</p>
 {term("help", cmd="harness --help")}
@@ -108,7 +109,7 @@ body += f'''
 <h3>Правила и ограничения</h3>
 <ul>
 <li>Память идёт в промпт после правил <code>INIT.md</code>; правила важнее.</li>
-<li>Раздел ограничен <code>HARNESS_MEMORY_MAX_CHARS</code> (4000) символами: если записи не помещаются, остаются самые свежие, а модель видит, сколько старых пропущено.</li>
+<li>Раздел ограничен <code>HARNESS_MEMORY_MAX_CHARS</code> (4000) символами: если записи не помещаются, до половины места получают близкие по смыслу к вопросу (нужна модель эмбеддингов, см. раздел 7), остальное — самые свежие, а модель видит, сколько пропущено.</li>
 <li>Секреты модель сохранять не должна — об этом сказано в её промпте. Не просите её запомнить пароли и ключи.</li>
 <li>В режиме <code>chat</code> инструменты памяти тоже работают, если модель умеет tool calling: ход идёт только с ними, к файлам и командам доступа нет.</li>
 </ul>
@@ -174,7 +175,22 @@ harness:
 <p>Вызов MCP-инструмента выглядит в выводе так же, как встроенный: строка <code>⏺ имя(аргументы)</code> и первые строки результата.</p>
 <div class="note">MCP-инструменты доступны в режиме <code>agent</code>. В Harness Desktop серверы и их состояние видны в правой панели, раздел «Инструменты».</div>
 
-<h2>7. Конфигурация</h2>
+<h2>7. База знаний</h2>
+<p>База знаний — коллекции ваших папок и файлов, в которых модель ищет по смыслу и отвечает со ссылкой на источник. Всё локально: векторы считает Ollama, индекс лежит в <code>~/.harness/knowledge</code>. Один раз скачайте модель эмбеддингов: <code>ollama pull qwen3-embedding:0.6b</code>.</p>
+<h3>Собрать коллекцию</h3>
+{term("kb-add", cmd="harness kb add handbook ~/Documents/handbook")}
+{term("kb-index", cmd="harness kb index handbook")}
+<p>Коллекция видна всем сессиям, с <code>--project</code> — только сессиям этого проекта. После правок файлов запустите <code>kb index</code> ещё раз: обрабатываются только новые и изменённые. Индексируются текст и код до 1 МБ; пропускаются <code>.gitignore</code> и <code>.harnessignore</code>, папки сборки и похожее на секреты (<code>.env*</code>, ключи, <code>*credentials*</code>). PDF и DOCX не поддерживаются.</p>
+<h3>Спросить</h3>
+<p>Модель сама вызывает <code>knowledge_search</code> в режимах <code>chat</code> и <code>agent</code>. Модели без tool calling harness подставляет найденные фрагменты в промпт. <code>/kb search</code> показывает, что находит поиск, без модели:</p>
+{term("kb")}
+<h3>Выгрузить и загрузить</h3>
+{term("kb-export", cmd="harness kb export handbook .")}
+<p>Архив загружается на другой машине командой <code>harness kb import</code>, а в Qdrant, Chroma, pgvector, LangChain и LlamaIndex — по примерам из <code>README.md</code> внутри архива. <code>--format jsonl</code> пишет один файл для других систем, <code>--no-vectors</code> — только текст.</p>
+<div class="warn">Выгрузка содержит текст ваших документов: передавайте её так же осторожно, как сами документы.</div>
+<div class="note">Векторы разных моделей несравнимы: после смены <code>HARNESS_KNOWLEDGE_EMBEDDING_MODEL</code> выполните <code>kb index</code> для каждой коллекции.</div>
+
+<h2>8. Конфигурация</h2>
 <p>Значения задаются переменными окружения или в <code>~/.harness/config.yml</code>.</p>
 <table>
 <tr><th>Переменная</th><th>По умолчанию</th><th>Назначение</th></tr>
@@ -182,6 +198,8 @@ harness:
 <tr><td><code>HARNESS_INSTRUCTIONS_MAX_CHARS</code></td><td>8000</td><td>Символов из <code>INIT.md</code> (общего и проекта вместе)</td></tr>
 <tr><td><code>HARNESS_MEMORY_ENABLED</code></td><td><code>true</code></td><td>Подставлять память в новые сессии</td></tr>
 <tr><td><code>HARNESS_MEMORY_MAX_CHARS</code></td><td>4000</td><td>Символов записей памяти в промпте</td></tr>
+<tr><td><code>HARNESS_KNOWLEDGE_ENABLED</code></td><td><code>true</code></td><td>Искать в базе знаний в новых сессиях</td></tr>
+<tr><td><code>HARNESS_KNOWLEDGE_EMBEDDING_MODEL</code></td><td><code>qwen3-embedding:0.6b</code></td><td>Модель эмбеддингов в Ollama</td></tr>
 <tr><td><code>HARNESS_SKILLS_MAX_CHARS</code></td><td>4000</td><td>Символов списка skills в промпте</td></tr>
 <tr><td><code>HARNESS_MCP_REQUEST_TIMEOUT</code></td><td><code>30s</code></td><td>Таймаут запроса к MCP-серверу</td></tr>
 <tr><td><code>HARNESS_AGENT_MAX_ITERATIONS</code></td><td>25</td><td>Запросов к модели в одном агентном ходе</td></tr>
@@ -204,7 +222,7 @@ harness:
 {term("claude-code-turn", cmd="harness --provider claude-code --mode agent -p 'Посмотри Calc.java: что может сломаться?'")}
 <p>Сессия держит один процесс <code>claude</code> и после перезапуска продолжается через <code>--resume</code>. <code>/compact</code> сжимает историю внутри Claude Code, <code>/context</code> показывает токены, окно и стоимость из последнего хода.</p>
 
-<h2>8. Шпаргалка команд</h2>
+<h2>9. Шпаргалка команд</h2>
 <table>
 <tr><th>Команда</th><th>Действие</th></tr>
 <tr><td colspan="2"><b>Правила</b></td></tr>
@@ -218,6 +236,14 @@ harness:
 <tr><td><code>/memory export [файл]</code></td><td>Память в Markdown</td></tr>
 <tr><td><code>/forget &lt;id&gt;</code></td><td>Удалить запись</td></tr>
 <tr><td><code>--no-memory</code></td><td>Запуск без памяти</td></tr>
+<tr><td colspan="2"><b>База знаний</b></td></tr>
+<tr><td><code>/kb</code></td><td>Включена ли база знаний и какие коллекции видит сессия</td></tr>
+<tr><td><code>/kb on|off</code>, <code>--no-knowledge</code></td><td>База знаний в этой сессии; запуск без неё</td></tr>
+<tr><td><code>/kb add [--project] &lt;имя&gt; &lt;путь&gt;…</code></td><td>Создать коллекцию или добавить источники</td></tr>
+<tr><td><code>/kb index &lt;имя&gt;</code></td><td>Проиндексировать изменения</td></tr>
+<tr><td><code>/kb search &lt;запрос&gt;</code></td><td>Ближайшие фрагменты</td></tr>
+<tr><td><code>/kb export &lt;имя&gt; [файл]</code>, <code>/kb import &lt;файл&gt;</code></td><td>Выгрузить коллекцию, загрузить архив</td></tr>
+<tr><td><code>/kb remove &lt;имя&gt;</code></td><td>Удалить коллекцию; документы остаются</td></tr>
 <tr><td colspan="2"><b>Skills</b></td></tr>
 <tr><td><code>/skills</code></td><td>Общие skills и skills проекта</td></tr>
 <tr><td><code>/&lt;skill&gt; [аргументы]</code></td><td>Вызвать skill</td></tr>
@@ -229,5 +255,5 @@ harness:
 <tr><td><code>/export [файл] [--memory]</code></td><td>Сессия в Markdown, с <code>--memory</code> — и записи памяти</td></tr>
 </table>
 '''
-open(f'{D}/build/harness-cli.html', 'w').write(page('Harness CLI — INIT.md, память, skills и MCP', body))
+open(f'{D}/build/harness-cli.html', 'w').write(page('Harness CLI — INIT.md, память, база знаний, skills и MCP', body))
 print('ok')

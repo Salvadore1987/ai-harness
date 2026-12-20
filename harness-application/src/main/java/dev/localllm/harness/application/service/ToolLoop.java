@@ -110,7 +110,15 @@ public class ToolLoop {
    *     sending calls that cannot be read
    */
   public TurnResult run(ToolTurn command, List<ToolSpec> tools) {
-    cancellation.reset();
+    cancellation.start();
+    try {
+      return runTurn(command, tools);
+    } finally {
+      cancellation.finish();
+    }
+  }
+
+  private TurnResult runTurn(ToolTurn command, List<ToolSpec> tools) {
     Set<String> toolNames = tools.stream().map(ToolSpec::name).collect(Collectors.toSet());
     TurnProgress progress = new TurnProgress(new ChatMessage(Role.USER, command.text()));
     for (int step = 0; step < policy.maxIterations(); step++) {
@@ -150,7 +158,8 @@ public class ToolLoop {
     progress.add(completion);
     if (firstStep) {
       sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
-          command.provider(), command.model(), command.text(), command.memoryEnabled());
+          command.provider(), command.model(), command.text(), command.memoryEnabled(),
+          command.knowledgeEnabled());
       conversationPort.append(command.sessionId(), progress.userMessage);
     }
     List<ToolCall> calls = completion.status() == TurnStatus.COMPLETED
@@ -166,7 +175,8 @@ public class ToolLoop {
   private List<ChatMessage> requestMessages(ToolTurn command, List<ToolSpec> tools) {
     return systemPromptBuilder.requestMessages(
         new PromptContext(command.mode(), command.workingDirectory(), command.memoryEnabled(),
-            TurnTools.hasMemoryTools(tools), TurnTools.hasSkillTool(tools)),
+            TurnTools.hasMemoryTools(tools), TurnTools.hasSkillTool(tools),
+            TurnTools.hasKnowledgeTool(tools), null, command.text()),
         conversationPort.history(command.sessionId()));
   }
 

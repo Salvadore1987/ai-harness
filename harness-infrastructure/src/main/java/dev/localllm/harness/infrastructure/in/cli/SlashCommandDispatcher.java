@@ -23,7 +23,7 @@ public class SlashCommandDispatcher {
       "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/providers",
       "/model",
       "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init", "/memory", "/remember",
-      "/forget", "/skills", "/skill");
+      "/forget", "/kb", "/skills", "/skill");
 
   private static final String HELP = """
       /help                 список команд
@@ -55,6 +55,16 @@ public class SlashCommandDispatcher {
       /remember [--project] <текст>
                             запомнить факт: общий или, с --project, для этого проекта
       /forget <id>          забыть запись памяти по id из /memory
+      /kb                   база знаний: коллекции, которые видит сессия
+      /kb on|off            поиск модели в базе знаний в этой сессии
+      /kb add [--project] <имя> <путь>…
+                            коллекция из папок и файлов: общая или этого проекта
+      /kb index <имя>       проиндексировать новые и изменённые документы
+      /kb search <запрос>   найти фрагменты по смыслу
+      /kb export <имя> [файл] [--format jsonl] [--no-vectors]
+                            выгрузить коллекцию для другой системы
+      /kb import <файл>     загрузить выгруженный архив
+      /kb remove <имя>      удалить коллекцию; сами документы остаются
       /skills               skills: общие и этого проекта
       /<skill> [аргументы]  вызвать skill; /skill <имя> [аргументы] — если имя занято командой
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
@@ -63,6 +73,7 @@ public class SlashCommandDispatcher {
   private final Map<String, BiConsumer<SessionState, String>> handlers;
   private final SkillSlashCommands skillCommands;
   private final ProviderSlashCommands providerCommands;
+  private final KnowledgeSlashCommands knowledgeCommands;
   private final CliErrorReporter errorReporter;
   private final Terminal terminal;
 
@@ -75,6 +86,7 @@ public class SlashCommandDispatcher {
    * @param agentCommands agent-related commands
    * @param projectCommands commands about the project rules
    * @param memoryCommands commands of the long-term memory
+   * @param knowledgeCommands commands of the knowledge base
    * @param skillCommands commands of the skills
    * @param errorReporter prints failures
    * @param terminal terminal to print to
@@ -86,6 +98,7 @@ public class SlashCommandDispatcher {
       AgentSlashCommands agentCommands,
       ProjectSlashCommands projectCommands,
       MemorySlashCommands memoryCommands,
+      KnowledgeSlashCommands knowledgeCommands,
       SkillSlashCommands skillCommands,
       CliErrorReporter errorReporter,
       Terminal terminal) {
@@ -115,10 +128,12 @@ public class SlashCommandDispatcher {
         Map.entry("/memory", memoryCommands::memory),
         Map.entry("/remember", memoryCommands::remember),
         Map.entry("/forget", memoryCommands::forget),
+        Map.entry("/kb", knowledgeCommands::kb),
         Map.entry("/skills", (session, argument) -> skillCommands.skills(session)),
         Map.entry("/skill", skillCommands::skill));
     this.skillCommands = skillCommands;
     this.providerCommands = providerCommands;
+    this.knowledgeCommands = knowledgeCommands;
     this.errorReporter = errorReporter;
     this.terminal = terminal;
   }
@@ -167,16 +182,22 @@ public class SlashCommandDispatcher {
 
 
   /**
-   * Completions of the argument of a command: the provider ids for {@code /provider}.
+   * Completions of the next argument of a command: the provider ids for {@code /provider}, the
+   * subcommands of {@code /kb} and the collection names after them.
    *
    * @param session CLI state
-   * @param command the first word, such as {@code /provider}
+   * @param command the words before the argument, such as {@code /provider} or
+   *     {@code /kb index}
    * @return candidates; empty for a command without completed arguments
    */
   public List<String> argumentCompletions(SessionState session, String command) {
-    return "/provider".equals(command.toLowerCase(Locale.ROOT))
-        ? providerCommands.completions(session)
-        : List.of();
+    return switch (command.toLowerCase(Locale.ROOT)) {
+      case "/provider" -> providerCommands.completions(session);
+      case "/kb" -> KnowledgeSlashCommands.SUBCOMMANDS;
+      case "/kb add", "/kb add --project", "/kb index", "/kb export", "/kb remove" ->
+          knowledgeCommands.completions(session);
+      default -> List.of();
+    };
   }
 
   private void println(String text) {

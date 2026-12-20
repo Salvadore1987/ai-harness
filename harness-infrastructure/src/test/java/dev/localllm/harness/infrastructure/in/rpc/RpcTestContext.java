@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.LockSupport;
@@ -18,9 +19,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
+import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
+import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
-import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
@@ -28,31 +30,45 @@ import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeBundlePort;
+import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
+import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.PromptPolicy;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.service.AddMemoryService;
+import dev.localllm.harness.application.service.AddSessionToKnowledgeService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
+import dev.localllm.harness.application.service.CreateCollectionService;
+import dev.localllm.harness.application.service.DeleteCollectionService;
 import dev.localllm.harness.application.service.DeleteMemoryService;
 import dev.localllm.harness.application.service.DeleteSessionService;
 import dev.localllm.harness.application.service.ExpandSkillQueryService;
+import dev.localllm.harness.application.service.ExportCollectionService;
 import dev.localllm.harness.application.service.ExportMemoryService;
 import dev.localllm.harness.application.service.ExportSessionService;
 import dev.localllm.harness.application.service.GetContextUsageQueryService;
 import dev.localllm.harness.application.service.GetSessionHistoryQueryService;
+import dev.localllm.harness.application.service.ImportCollectionService;
+import dev.localllm.harness.application.service.IndexCollectionService;
 import dev.localllm.harness.application.service.InitProjectService;
+import dev.localllm.harness.application.service.KnowledgeCatalog;
+import dev.localllm.harness.application.service.KnowledgeIndexer;
+import dev.localllm.harness.application.service.ListCollectionsQueryService;
 import dev.localllm.harness.application.service.ListMemoryQueryService;
 import dev.localllm.harness.application.service.ListModelsQueryService;
 import dev.localllm.harness.application.service.ListProvidersQueryService;
@@ -65,6 +81,7 @@ import dev.localllm.harness.application.service.MemoryCatalog;
 import dev.localllm.harness.application.service.PurgeSessionsService;
 import dev.localllm.harness.application.service.ResumeSessionService;
 import dev.localllm.harness.application.service.SaveAnswerService;
+import dev.localllm.harness.application.service.SearchKnowledgeQueryService;
 import dev.localllm.harness.application.service.SendMessageService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.StartSessionService;
@@ -72,11 +89,14 @@ import dev.localllm.harness.application.service.StopModelService;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.TextChunker;
+import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
 import dev.localllm.harness.application.service.ToolLoop;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.TurnTools;
+import dev.localllm.harness.application.service.UpdateCollectionService;
 import dev.localllm.harness.application.service.UpdateMemoryService;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
@@ -87,6 +107,7 @@ import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcAgentEngineErrorHa
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcAgentErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcErrorReporter;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcFallbackErrorHandler;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcKnowledgeErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcLlmErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcMemoryErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcModelErrorHandler;
@@ -96,11 +117,23 @@ import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcProviderErrorHandl
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcSessionErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcSkillErrorHandler;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcEnvelopeMapper;
+import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcKnowledgeMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcNotificationMapper;
 import dev.localllm.harness.infrastructure.in.rpc.method.AnswerSaveMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.ContextUsageMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.InitializeMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeAddSessionMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeCancelMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeCreateMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeDeleteMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeExportMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeImportMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeIndexMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeSearchMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeToggleMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.KnowledgeUpdateMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.MemoryAddMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.MemoryDeleteMethod;
 import dev.localllm.harness.infrastructure.in.rpc.method.MemoryExportMethod;
@@ -141,7 +174,7 @@ final class RpcTestContext {
 
   static final String INITIALIZE =
       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"2\",\"client\":\"test\"}}";
+          + "\"params\":{\"protocolVersion\":\"3\",\"client\":\"test\"}}";
   static final String SHUTDOWN = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"shutdown\"}";
   static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.25, 4.0);
   static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-29T16:30:51Z"), ZoneOffset.UTC);
@@ -155,7 +188,8 @@ final class RpcTestContext {
       List.of(new RpcProtocolErrorHandler(), new RpcLlmErrorHandler(), new RpcModelErrorHandler(),
           new RpcSessionErrorHandler(), new RpcAgentErrorHandler(), new RpcProviderErrorHandler(),
           new RpcProjectErrorHandler(), new RpcMemoryErrorHandler(), new RpcSkillErrorHandler(),
-          new RpcAgentEngineErrorHandler(), new RpcFallbackErrorHandler()),
+          new RpcAgentEngineErrorHandler(), new RpcKnowledgeErrorHandler(),
+          new RpcFallbackErrorHandler()),
       envelopes);
   final FakeProviderCatalogPort providers;
   final FakeModelCatalogPort models =
@@ -168,8 +202,7 @@ final class RpcTestContext {
   final InMemoryAnswerFilePort answerFiles = new InMemoryAnswerFilePort();
   final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
-  private final MemoryCatalog memoryCatalog =
-      new MemoryCatalog(memory, new FakeProjectDirectoryPort());
+  private final MemoryCatalog memoryCatalog = memory.catalog();
   final FakeChatModelPort chatModel = new FakeChatModelPort();
   final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob")
       .withMcpTool("mcp__fs__list_directory", "fs");
@@ -188,18 +221,26 @@ final class RpcTestContext {
   private final ContextMeter meter = new ContextMeter(new FixedContextBudgetPort(65536), POLICY);
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
+  final InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
+  final InMemoryVectorIndexPort vectors = new InMemoryVectorIndexPort();
+  final FakeDocumentSourcePort documents = new FakeDocumentSourcePort();
+  final FakeEmbeddingPort embedding = new FakeEmbeddingPort();
+  final RpcKnowledge rpcKnowledge = new RpcKnowledge(connection, notifier, notificationMapper);
   final FakeInstructionsPort instructions = new FakeInstructionsPort();
   final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final SystemPromptBuilder promptBuilder =
       new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
-          new PromptPolicy(8000, 4000, 4000));
+          knowledge.catalog(),
+          criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
   private final TurnCancellation cancellation = new TurnCancellation();
   private final SessionRegistrar registrar = 
-      new SessionRegistrar(catalog, sessionSettings, Clock.systemUTC());
+      new SessionRegistrar(catalog, sessionSettings, sessionSettings,
+          Clock.systemUTC());
   private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools,
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
-  private final TurnTools turnTools = new TurnTools(tools, skills.catalog());
+  private final TurnTools turnTools = new TurnTools(tools, skills.catalog(),
+            knowledge.catalog());
   private final AgentEngineTurn engineTurn = new AgentEngineTurn(
       new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
       conversation, registrar, tools, turnOutput, promptBuilder, cancellation,
@@ -262,7 +303,8 @@ final class RpcTestContext {
     SwitchProviderService switchProvider = new SwitchProviderService(providers, applicationMapper);
     ListProvidersQueryService listProviders =
         new ListProvidersQueryService(providers, applicationMapper);
-    return List.of(
+    List<RpcMethod> methods = new ArrayList<>(knowledgeMethods());
+    methods.addAll(List.of(
         new InitializeMethod(listProviders, connection, mapper, properties, mcpReporter,
             new RpcMcpStatusListener(notifier, notificationMapper)),
         new ShutdownMethod(turns()),
@@ -271,7 +313,7 @@ final class RpcTestContext {
         new TurnCancelMethod(turns(), mapper),
         new SessionStartMethod(start, switchProvider, settings, connection, mapper),
         new SessionResumeMethod(new ResumeSessionService(catalog, providers, sessionSettings,
-            applicationMapper),
+            sessionSettings, applicationMapper),
             settings, connection, mapper),
         new SessionListMethod(
             new ListSessionsQueryService(catalog, applicationMapper), connection, mapper),
@@ -314,10 +356,10 @@ final class RpcTestContext {
         new SkillsListMethod(new ListSkillsQueryService(skills.catalog(), applicationMapper),
             mapper),
         new MemoryAddMethod(
-            new AddMemoryService(memoryCatalog, memory, CLOCK, applicationMapper), connection,
+            new AddMemoryService(memoryCatalog, CLOCK, applicationMapper), connection,
             mapper),
         new MemoryUpdateMethod(
-            new UpdateMemoryService(memoryCatalog, memory, CLOCK, applicationMapper), mapper),
+            new UpdateMemoryService(memoryCatalog, CLOCK, applicationMapper), mapper),
         new MemoryDeleteMethod(
             new DeleteMemoryService(memoryCatalog, memory, applicationMapper), mapper),
         new MemoryExportMethod(new ExportMemoryService(memoryCatalog,
@@ -325,11 +367,45 @@ final class RpcTestContext {
             mapper),
         new MemoryToggleMethod(
             new ToggleMemoryService(catalog, sessionSettings, applicationMapper), connection,
-            mapper));
+            mapper)));
+    return methods;
+  }
+
+  private List<RpcMethod> knowledgeMethods() {
+    KnowledgeApplicationMapper results = Mappers.getMapper(KnowledgeApplicationMapper.class);
+    RpcKnowledgeMapper wire = Mappers.getMapper(RpcKnowledgeMapper.class);
+    KnowledgeCatalog collections = knowledge.catalog();
+    InMemoryKnowledgeBundlePort bundles = new InMemoryKnowledgeBundlePort();
+    KnowledgeIndexer indexer = new KnowledgeIndexer(knowledge, vectors, documents, embedding,
+        new TextChunker(), cancellation, turnOutput, results);
+    return List.of(
+        new KnowledgeListMethod(
+            new ListCollectionsQueryService(collections, vectors, indexer, results), wire),
+        new KnowledgeCreateMethod(new CreateCollectionService(
+            collections, knowledge, documents, embedding, results), rpcKnowledge, wire),
+        new KnowledgeUpdateMethod(new UpdateCollectionService(
+            collections, knowledge, documents, vectors, indexer, results), rpcKnowledge, wire),
+        new KnowledgeDeleteMethod(new DeleteCollectionService(
+            collections, knowledge, vectors, indexer, results), rpcKnowledge, wire),
+        new KnowledgeIndexMethod(
+            new IndexCollectionService(collections, indexer), rpcKnowledge, wire),
+        new KnowledgeCancelMethod(
+            new CancelIndexingService(collections, indexer), rpcKnowledge, wire),
+        new KnowledgeSearchMethod(new SearchKnowledgeQueryService(
+            collections, vectors, embedding, results), rpcKnowledge, wire),
+        new KnowledgeExportMethod(new ExportCollectionService(collections, vectors, indexer,
+            bundles, answerFiles, CLOCK, results), rpcKnowledge, wire),
+        new KnowledgeImportMethod(new ImportCollectionService(collections, knowledge, vectors,
+            embedding, bundles, indexer, results), rpcKnowledge, wire),
+        new KnowledgeToggleMethod(
+            new ToggleKnowledgeService(catalog, sessionSettings, results), connection, wire),
+        new KnowledgeAddSessionMethod(new AddSessionToKnowledgeService(knowledge,
+            new InMemorySessionTranscriptPort(conversation), embedding, indexer),
+            rpcKnowledge, connection, mapper, wire));
   }
 
   RpcServer server() {
-    return new RpcServer(dispatcher(), writer, turns());
+    return new RpcServer(dispatcher(), writer, turns(), rpcKnowledge);
   }
 
   /**
