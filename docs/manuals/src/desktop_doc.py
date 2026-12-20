@@ -174,7 +174,8 @@ body = f'''
 <h2>11. Slash-команды и палитра ⌘K</h2>
 <p>В композере <code>/</code> открывает меню команд REPL и skills. Стрелки выбирают пункт, <code>Enter</code> или <code>Tab</code> подставляет его.</p>
 {shot("10-slash-menu", "Меню / : команды с подсказками")}
-<p>Основные команды: <code>/clear</code>, <code>/resume</code>, <code>/model</code>, <code>/mode</code>, <code>/think</code>, <code>/compact</code>, <code>/context</code>, <code>/tools</code>, <code>/save</code>, <code>/export</code>, <code>/init</code>, <code>/skills</code>, <code>/memory</code>, <code>/remember</code>, <code>/forget</code>, <code>/kb</code>; полный список — <code>/help</code>.</p>
+<p>Основные команды: <code>/clear</code>, <code>/fork</code>, <code>/resume</code>, <code>/model</code>, <code>/mode</code>, <code>/think</code>, <code>/compact</code>, <code>/context</code>, <code>/tools</code>, <code>/save</code>, <code>/export</code>, <code>/init</code>, <code>/skills</code>, <code>/memory</code>, <code>/remember</code>, <code>/forget</code>, <code>/kb</code>; полный список — <code>/help</code>.</p>
+<p>Новый чат можно начать прямо из разговора: попросите модель («открой новый чат про GraalVM») или введите <code>/fork &lt;сообщение&gt;</code>. Сообщение уйдёт первым, и модель сразу ответит. Из текущего разговора ничего не переносится; в проекте открывается новая сессия того же проекта.</p>
 <p>Палитра <code>⌘K</code> («Поиск и команды») ищет по командам приложения, skills, чатам и сессиям проектов.</p>
 {shot("12-palette-crop", "Палитра ⌘K: команды приложения и skills", "72%")}
 

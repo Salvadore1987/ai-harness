@@ -13,6 +13,9 @@ export const INIT_CONTENT = `# Проект\n\n## Соглашения\n\n- ${IN
 /** A request with this word makes the model search the knowledge base. */
 export const SEARCH_TRIGGER = 'найди';
 export const SEARCH_DONE = 'Ответ по базе знаний.';
+/** A request with this word makes the model ask for a new chat with `FORK_MESSAGE`. */
+export const FORK_TRIGGER = 'открой чат';
+export const FORK_MESSAGE = 'Расскажи про GraalVM';
 export const INIT_DONE = 'INIT.md записан.';
 
 interface ChatMessage {
@@ -126,6 +129,13 @@ export class FakeOllama {
         message({
           content: '',
           tool_calls: [{ function: { name: 'knowledge_search', arguments: { query } } }],
+        }),
+      );
+    } else if ((last?.content ?? '').includes(FORK_TRIGGER)) {
+      chunks.push(
+        message({
+          content: '',
+          tool_calls: [{ function: { name: 'chat_create', arguments: { message: FORK_MESSAGE } } }],
         }),
       );
     } else if ((last?.content ?? '').includes('создай')) {

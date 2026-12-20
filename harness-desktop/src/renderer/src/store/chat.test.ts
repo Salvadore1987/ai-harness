@@ -123,6 +123,7 @@ function sessionState(sessionId: string): SessionState {
 /** Only what the chat reads from the workspace. */
 function fakeWorkspace(): { store: WorkspaceStore; refreshes: () => number } {
   let refreshes = 0;
+  let nextSession = 2;
   const store = createStore(() => ({
     session: sessionState('s1'),
     connected: true,
@@ -131,7 +132,15 @@ function fakeWorkspace(): { store: WorkspaceStore; refreshes: () => number } {
       return Promise.resolve();
     },
     refreshContext: () => Promise.resolve(),
+    chatsDirectory: '/chats',
+    newChat: () => open('/chats'),
+    newProjectSession: (cwd: string) => open(cwd),
   }));
+  const open = (cwd: string) => {
+    const id = `s${String(nextSession++)}`;
+    store.setState({ session: { ...sessionState(id), cwd } });
+    return Promise.resolve();
+  };
   return {
     store: store as unknown as WorkspaceStore,
     refreshes: () => refreshes,
@@ -233,6 +242,83 @@ describe('chat store', () => {
       kind: 'info',
       title: 'Забыто: Тесты по AAA',
     });
+  });
+
+  const askForChat = (turnId: string, status: 'completed' | 'cancelled' = 'completed') => {
+    harness.emit('turn.toolCall', {
+      turnId,
+      callId: 'c1',
+      name: 'chat_create',
+      arguments: '{"message":"Расскажи про GraalVM"}',
+    });
+    harness.emit('turn.toolResult', {
+      turnId,
+      callId: 'c1',
+      name: 'chat_create',
+      ok: true,
+      output: 'The new chat opens when this answer ends.',
+      truncated: false,
+      durationMs: 1,
+    });
+    harness.emit('turn.complete', {
+      turnId,
+      status,
+      promptTokens: 1,
+      completionTokens: 1,
+      durationMs: 1,
+    });
+  };
+
+  it('opens the chat the model asked for and sends its message, but only once in a row', async () => {
+    // Arrange
+    await chat.getState().send('Создай чат про GraalVM');
+
+    // Act
+    askForChat('t1');
+    await flush();
+    const opened = workspace.store.getState().session;
+    askForChat('t2');
+    await flush();
+
+    // Assert
+    expect(opened).toMatchObject({ sessionId: 's2', cwd: '/project' });
+    expect(harness.sent).toEqual(['Создай чат про GraalVM', 'Расскажи про GraalVM']);
+    expect(workspace.store.getState().session?.sessionId).toBe('s2');
+    expect(chat.getState().entries.at(-1)).toMatchObject({ title: 'Новый чат не открыт' });
+  });
+
+  it('does not open a chat after a cancelled turn', async () => {
+    // Arrange
+    await chat.getState().send('Создай чат');
+
+    // Act
+    askForChat('t1', 'cancelled');
+    await flush();
+
+    // Assert
+    expect(harness.sent).toEqual(['Создай чат']);
+  });
+
+  it('fork opens a chat from a chat, and nothing is sent when it was not opened', async () => {
+    // Arrange
+    workspace.store.setState({ session: { ...sessionState('c1'), cwd: '/chats' } });
+
+    // Act
+    await chat.getState().fork('Тема');
+    const opened = workspace.store.getState().session;
+    workspace.store.setState({ newChat: () => Promise.resolve() });
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'completed',
+      promptTokens: 1,
+      completionTokens: 1,
+      durationMs: 1,
+    });
+    await chat.getState().fork('Другая');
+
+    // Assert
+    expect(opened?.cwd).toBe('/chats');
+    expect(harness.sent).toEqual(['Тема']);
   });
 
   it('accepts notifications that overtake the turn.send response', async () => {

@@ -186,6 +186,10 @@ class Fixture {
       this.actions.push(`send ${skill ?? '-'} ${text}`);
       return Promise.resolve();
     },
+    fork: (text: string) => {
+      this.actions.push(`fork ${text}`);
+      return Promise.resolve();
+    },
     initProject: () => {
       this.actions.push(`init ${this.workspace.getState().session.cwd}`);
       return Promise.resolve();
@@ -508,6 +512,18 @@ describe('slash command runner', () => {
     // Assert
     expect(fixture.infos.map((info) => info.title)).toEqual([
       'Экспортировать нечего: в сессии ещё нет сообщений',
+    ]);
+  });
+
+  it('/fork starts another chat with the message', async () => {
+    // Act
+    await runner.run({ name: '/fork', argument: 'Расскажи про GraalVM' });
+    await runner.run({ name: '/fork', argument: '' });
+
+    // Assert
+    expect(fixture.actions).toEqual(['fork Расскажи про GraalVM']);
+    expect(fixture.infos.map((item) => item.title)).toEqual([
+      'С чего начать новый чат? /fork <сообщение>',
     ]);
   });
 

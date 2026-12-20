@@ -134,6 +134,6 @@ class SkillLiveIT {
         new TurnCancellation(), mapper);
     return new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, new TurnTools(tools, skills,
-            new InMemoryKnowledgeCatalogPort().catalog()), mapper);
+            new InMemoryKnowledgeCatalogPort().catalog(), output), mapper);
   }
 }

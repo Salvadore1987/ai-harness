@@ -80,6 +80,13 @@ export function createCommandRunner(
       );
     },
     '/clear': () => ws().newSession(),
+    '/fork': async (argument) => {
+      if (argument === '') {
+        fail('С чего начать новый чат? /fork <сообщение>');
+        return;
+      }
+      await chat.getState().fork(argument);
+    },
     '/sessions': () => ws().setPaletteOpen(true),
     '/purge': () => ws().requestPurge(),
     '/resume': (argument) => resume(argument),

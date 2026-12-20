@@ -122,4 +122,9 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   public void onKnowledgeProgress(KnowledgeProgressResult progress) {
     notifier.notify("knowledge.progress", mapper.toKnowledgeProgress(progress));
   }
+
+  @Override
+  public boolean opensChats() {
+    return true;
+  }
 }

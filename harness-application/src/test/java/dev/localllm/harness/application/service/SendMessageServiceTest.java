@@ -111,7 +111,7 @@ class SendMessageServiceTest {
             search, new PromptPolicy(8000, 4000, 4000, 4000)),
             new TurnCancellation(), Mappers.getMapper(TurnApplicationMapper.class)),
         new TurnTools(tools, skills.catalog(),
-            knowledge.catalog()),
+            knowledge.catalog(), output),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 

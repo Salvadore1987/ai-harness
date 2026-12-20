@@ -80,4 +80,9 @@ public class RoutingTurnOutputAdapter implements TurnOutputPort {
   public void onKnowledgeProgress(KnowledgeProgressResult progress) {
     target.onKnowledgeProgress(progress);
   }
+
+  @Override
+  public boolean opensChats() {
+    return target.opensChats();
+  }
 }

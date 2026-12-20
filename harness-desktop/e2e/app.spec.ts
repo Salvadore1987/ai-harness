@@ -11,6 +11,8 @@ import {
   SEARCH_TRIGGER,
   THOUGHT,
   type FakeOllama,
+  FORK_MESSAGE,
+  FORK_TRIGGER,
 } from './fake-ollama';
 import { OPENAI_ANSWER } from './fake-openai';
 import {
@@ -116,7 +118,7 @@ test('exports the session to Markdown and to PDF', async ({ launch, project }) =
   expect(app.windows()).toHaveLength(1);
 });
 
-test('starts a chat without a project: an answer in chat mode, only memory tools', async ({
+test('starts a chat without a project: an answer in chat mode, only the chat and memory tools', async ({
   launch,
   ollama,
   harnessHome,
@@ -134,7 +136,7 @@ test('starts a chat without a project: an answer in chat mode, only memory tools
 
   // Assert
   const tools = (ollama.chats.at(-1)?.tools ?? []).map((tool) => tool.function.name).sort();
-  expect(tools).toEqual(['memory_forget', 'memory_save']);
+  expect(tools).toEqual(['chat_create', 'memory_forget', 'memory_save']);
   expect((await stat(join(harnessHome, 'chats'))).isDirectory()).toBe(true);
   await expect(page.getByRole('listbox', { name: 'Файлы проекта' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);
@@ -144,6 +146,37 @@ test('starts a chat without a project: an answer in chat mode, only memory tools
     panel.getByText(/Файлы, инструменты и режим agent — в сессиях проектов/),
   ).toBeVisible();
   await expect(page.getByRole('region', { name: 'Чаты' }).getByText('Привет')).toBeVisible();
+});
+
+test('opens another chat when the model is asked to, and with /fork', async ({
+  launch,
+  ollama,
+}) => {
+  // Arrange
+  const { page } = await launch({ withProject: false });
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const title = page.getByRole('heading', { level: 1 });
+  const chats = page.getByRole('region', { name: 'Чаты' });
+
+  // Act
+  await message.fill(FORK_TRIGGER);
+  await message.press('Enter');
+  await expect(title).toHaveText(FORK_MESSAGE);
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  const asked = ollama.chats.at(-1)?.messages ?? [];
+  await message.fill('/fork Третья тема');
+  await message.press('Enter');
+
+  // Assert
+  await expect(title).toHaveText('Третья тема');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  expect(asked.filter((item) => item.role === 'user').map((item) => item.content)).toEqual([
+    FORK_MESSAGE,
+  ]);
+  for (const name of [FORK_TRIGGER, FORK_MESSAGE, 'Третья тема']) {
+    await expect(chats.getByRole('button', { name, exact: true })).toBeVisible();
+  }
 });
 
 test('lists chats and project sessions in their sections and keeps them after a restart', async ({

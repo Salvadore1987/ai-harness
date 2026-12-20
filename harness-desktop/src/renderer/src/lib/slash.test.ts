@@ -16,11 +16,12 @@ function skill(name: string, source: SkillSummary['source'] = 'global'): SkillSu
 const SKILLS = [skill('commit-message'), skill('init'), skill('review', 'project')];
 
 describe('slash commands', () => {
-  it('mirror the REPL commands without /exit and the skill calls', () => {
+  it('mirror the REPL commands without /exit and add /fork', () => {
     // Arrange
     const repl = [
       '/help',
       '/clear',
+      '/fork',
       '/sessions',
       '/purge',
       '/resume',

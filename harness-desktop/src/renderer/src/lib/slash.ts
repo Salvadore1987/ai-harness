@@ -10,10 +10,14 @@ export interface SlashCommand {
   argumentRequired: boolean;
 }
 
-/** Commands of the REPL (`SlashCommandDispatcher`) without `/exit`, in the same order. */
+/**
+ * Commands of the REPL (`SlashCommandDispatcher`) without `/exit`, in the same order, and `/fork`,
+ * which only the app has.
+ */
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   command('/help', '', 'список команд'),
   command('/clear', '', 'новая сессия; текущая сохраняется'),
+  command('/fork', '<сообщение>', 'новый чат с этим сообщением; текущий сохраняется', true),
   command('/sessions', '', 'сохранённые сессии проекта'),
   command('/purge', '', 'удалить сессии проекта, кроме текущей'),
   command('/resume', '[id]', 'продолжить сессию; без id — последнюю'),

@@ -231,7 +231,7 @@ class AgentLiveIT {
         mapper);
     return new AgentLoopService(loop, engineTurn,
         new TurnTools(tools, new InMemorySkillCatalogPort().catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog()), mapper);
+            new InMemoryKnowledgeCatalogPort().catalog(), output), mapper);
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {
