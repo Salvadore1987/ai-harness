@@ -149,6 +149,9 @@ import dev.localllm.harness.infrastructure.out.tools.SkillTools;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowFile;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowFileNode;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowFilePosition;
+import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunEventLine;
+import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFile;
+import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFileNode;
 
 /**
  * Reflection that Spring AOT does not register on its own, needed by the native image.
@@ -233,6 +236,7 @@ public class NativeHintsConfig {
         TurnToolResultParams.class, ApprovalRequestedParams.class, ApprovalRespondParams.class,
         ApprovalRespondResult.class, SessionModeChangedParams.class,
         WorkflowFile.class, WorkflowFileNode.class, WorkflowFilePosition.class,
+        WorkflowRunFile.class, WorkflowRunFileNode.class, WorkflowRunEventLine.class,
     };
 
     @Override

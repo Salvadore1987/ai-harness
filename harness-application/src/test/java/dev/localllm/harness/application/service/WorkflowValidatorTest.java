@@ -1,5 +1,6 @@
 package dev.localllm.harness.application.service;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,8 +47,9 @@ class WorkflowValidatorTest {
     Set<Kind> covered = brokenWorkflows().flatMap(row -> ((List<?>) row.get()[2]).stream())
         .map(problem -> ((WorkflowProblem) problem).kind()).collect(Collectors.toSet());
 
-    // Assert
-    assertThat(covered).containsExactlyInAnyOrder(Kind.values());
+    // Assert: the kinds from FORK_NOT_SUPPORTED on belong to the check before a run
+    assertThat(covered).containsExactlyInAnyOrderElementsOf(
+        EnumSet.range(Kind.INVALID_NAME, Kind.PARALLEL_WRITERS));
   }
 
   @Test

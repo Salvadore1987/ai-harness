@@ -7,12 +7,14 @@ import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.result.SavedWorkflowResult;
 import dev.localllm.harness.application.dto.result.WorkflowResult;
+import dev.localllm.harness.application.dto.result.WorkflowRunSummaryResult;
 import dev.localllm.harness.application.dto.result.WorkflowSummaryResult;
 import dev.localllm.harness.application.model.NodeVisit;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.model.WorkflowProblem;
+import dev.localllm.harness.application.model.WorkflowRun;
 
 /**
  * Converts workflow files into use case results.
@@ -48,6 +50,16 @@ public interface WorkflowApplicationMapper {
    * @return the result
    */
   SavedWorkflowResult toSavedResult(String revision, List<WorkflowProblem> problems);
+
+  /**
+   * Describes a run in a list.
+   *
+   * @param run the run
+   * @return the result
+   */
+  @Mapping(target = "runId", source = "id")
+  @Mapping(target = "workflowName", source = "definition.name")
+  WorkflowRunSummaryResult toRunSummary(WorkflowRun run);
 
   /**
    * Builds a turn of an agent node: an agent turn in the mode {@code auto} without the memory.

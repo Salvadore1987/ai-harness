@@ -43,6 +43,10 @@ public class WorkflowNodeFailedException extends HarnessException {
     /** The answer broke off; a part of it is not passed on. */
     ANSWER_CUT_SHORT,
     /** A tool of the node is not registered. */
-    UNKNOWN_TOOL
+    UNKNOWN_TOOL,
+    /** The node has used all its visits. */
+    VISIT_LIMIT,
+    /** Anything else, such as an error of the provider or the step limit of the agent. */
+    ERROR
   }
 }

@@ -64,6 +64,22 @@ public record WorkflowProblem(Kind kind, @Nullable String node, @Nullable String
     /** No fork leads to the join. */
     JOIN_WITHOUT_FORK,
     /** More than one branch of a fork can change files. */
-    PARALLEL_WRITERS
+    PARALLEL_WRITERS,
+    /** Parallel branches cannot run yet. */
+    FORK_NOT_SUPPORTED,
+    /** The provider is not configured. */
+    PROVIDER_NOT_FOUND,
+    /** The provider cannot be used now. */
+    PROVIDER_UNAVAILABLE,
+    /** The provider does not offer the model. */
+    MODEL_NOT_FOUND,
+    /** The node needs tools, but the model cannot call them. */
+    MODEL_WITHOUT_TOOLS,
+    /** The node asks for thinking, but the model cannot think. */
+    MODEL_WITHOUT_THINKING,
+    /** The tool is not registered. */
+    TOOL_NOT_FOUND,
+    /** A warning: the node can search, but the project sees no enabled collection. */
+    NO_KNOWLEDGE
   }
 }

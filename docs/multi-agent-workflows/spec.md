@@ -209,7 +209,7 @@ desktop (экран Workflows)     CLI (harness workflow)
 | `Workflow*Method`, `RpcWorkflowOutputAdapter` | infrastructure/in/rpc | Протокол desktop |
 
 Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflowRun`,
-`CancelWorkflowRun`, `DecideWorkflowNode`, `DeleteWorkflowRun`. Запросы: `ListWorkflows`,
+`ExecuteWorkflowRun` (выполняет подготовленный запуск), `CancelWorkflowRun`, `DecideWorkflowNode`, `DeleteWorkflowRun`. Запросы: `ListWorkflows`,
 `GetWorkflow`, `ValidateWorkflow`, `ListWorkflowRuns`, `GetWorkflowRun`. Каждый — отдельный класс
 с одним Command или Criteria на входе; преобразования делает MapStruct.
 
@@ -293,7 +293,8 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 ### Лимиты
 
 - `maxVisits` ограничивает цикл. При превышении запуск останавливается с `VISIT_LIMIT`;
-  продолжение даёт узлу ещё `maxVisits` посещений.
+  продолжение даёт каждому узлу ещё `maxVisits` посещений, иначе цикл сразу упёрся бы в лимит
+  соседнего узла.
 - Внутри узла действует `harness.agent.max-iterations`.
 - В одном процессе активен один запуск. Пока он выполняется, ход чата отклоняется, как сейчас
   при идущем ходе. Пока запуск ждёт решения человека, чат свободен.
@@ -316,9 +317,11 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 
 **WorkflowRun**: `runId` (UUIDv7), `workflowName`, `definition` (копия на момент запуска),
 `workingDirectory`, `input`, `status`, `active` (узлы в работе), `arrived` (ветки, дошедшие до
-`join`), `nodes`, `startedAt`, `finishedAt`.
+`join`; появится в W6), `nodes`, `result`, `startedAt`, `finishedAt`.
 
-**NodeState**: `visits`, `status`, `answer`, `outcome`, `usage`, `elapsed`, `error`.
+**NodeState**: `visits`, `visitsBeforeResume`, `status`, `question` (текст узла решения), `answer`,
+`outcome`, `usage`, `elapsed`, `failure` (причина и текст). Ответ, токены и время относятся к
+последнему завершённому посещению.
 
 Статусы запуска:
 
