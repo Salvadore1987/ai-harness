@@ -146,6 +146,9 @@ body = f'''
 <tr><td>«Добавить в базу знаний» в меню сессии</td><td>Вопросы и ответы сессии попадают в коллекцию <code>conversations</code></td></tr>
 <tr><td>Карточки источников в ответе</td><td>Коллекция, путь и строки; клик открывает файл или разговор</td></tr>
 <tr><td>Switch «База знаний» в шапке и на вкладке «Контекст»</td><td>Поиск в открытой сессии; сохраняется в ней</td></tr>
+<tr><td><code>/kb</code>, <code>/kb on|off</code></td><td>Коллекции сессии и включён ли поиск; switch сессии</td></tr>
+<tr><td><code>/kb search &lt;запрос&gt;</code></td><td>Найденные фрагменты, без модели</td></tr>
+<tr><td><code>/kb index &lt;имя&gt;</code></td><td>Переиндексировать коллекцию</td></tr>
 </table>
 {shot("23-settings-knowledge-crop", "Настройки → База знаний: общая коллекция handbook", "62%")}
 
@@ -171,7 +174,7 @@ body = f'''
 <h2>11. Slash-команды и палитра ⌘K</h2>
 <p>В композере <code>/</code> открывает меню команд REPL и skills. Стрелки выбирают пункт, <code>Enter</code> или <code>Tab</code> подставляет его.</p>
 {shot("10-slash-menu", "Меню / : команды с подсказками")}
-<p>Основные команды: <code>/clear</code>, <code>/resume</code>, <code>/model</code>, <code>/mode</code>, <code>/think</code>, <code>/compact</code>, <code>/context</code>, <code>/tools</code>, <code>/save</code>, <code>/export</code>, <code>/init</code>, <code>/skills</code>, <code>/memory</code>, <code>/remember</code>, <code>/forget</code>; полный список — <code>/help</code>.</p>
+<p>Основные команды: <code>/clear</code>, <code>/resume</code>, <code>/model</code>, <code>/mode</code>, <code>/think</code>, <code>/compact</code>, <code>/context</code>, <code>/tools</code>, <code>/save</code>, <code>/export</code>, <code>/init</code>, <code>/skills</code>, <code>/memory</code>, <code>/remember</code>, <code>/forget</code>, <code>/kb</code>; полный список — <code>/help</code>.</p>
 <p>Палитра <code>⌘K</code> («Поиск и команды») ищет по командам приложения, skills, чатам и сессиям проектов.</p>
 {shot("12-palette-crop", "Палитра ⌘K: команды приложения и skills", "72%")}
 

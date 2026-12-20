@@ -39,6 +39,11 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   command('/memory', '[on|off|export]', 'память сессии; on/off — включить или выключить'),
   command('/remember', '[--project] <текст>', 'запомнить факт; --project — для проекта', true),
   command('/forget', '<id>', 'удалить запись памяти', true),
+  command(
+    '/kb',
+    '[on|off|search <запрос>|index <имя>]',
+    'база знаний: коллекции, поиск, индексация; on/off — для сессии',
+  ),
 ];
 
 function command(

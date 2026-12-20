@@ -42,6 +42,7 @@ describe('slash commands', () => {
       '/memory',
       '/remember',
       '/forget',
+      '/kb',
     ];
 
     // Act

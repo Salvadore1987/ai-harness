@@ -60,6 +60,16 @@ function skill(name: string, description: string, source: SkillSummary['source']
   return { name, description, source, path: `/work/app/.harness/skills/${name}` };
 }
 
+const HIT = {
+  collection: 'docs',
+  source: '/work/app/run.md',
+  startLine: 3,
+  endLine: 12,
+  title: null,
+  score: 0.614,
+  text: 'Порт\n  7431',
+};
+
 function failure(code: number, message: string): HarnessFailure {
   return { code, message, harnessCode: String(code) };
 }
@@ -148,6 +158,12 @@ class Fixture {
     },
     setMemory: (enabled: boolean) => {
       this.actions.push(`memory ${String(enabled)}`);
+      return Promise.resolve();
+    },
+    setKnowledge: (enabled: boolean) => {
+      this.actions.push(`knowledge ${String(enabled)}`);
+      const { session } = this.workspace.getState();
+      this.workspace.setState({ session: { ...session, knowledgeEnabled: enabled } });
       return Promise.resolve();
     },
     setSettingsOpen: (open: boolean, tab?: string) => {
@@ -239,6 +255,24 @@ class Fixture {
       },
     },
     knowledge: {
+      list: ({ cwd }: { cwd?: string }) => {
+        this.actions.push(`collections ${cwd ?? ''}`);
+        return Promise.resolve({
+          collections: [
+            { name: 'docs', scope: 'project', documents: 12, indexing: false, enabled: true },
+            { name: 'notes', scope: 'global', documents: 1, indexing: true, enabled: false },
+          ],
+        });
+      },
+      search: ({ query, cwd }: { query: string; cwd?: string }) => {
+        this.actions.push(`search ${cwd ?? ''} ${query}`);
+        return Promise.resolve({ hits: query === 'пусто' ? [] : [HIT] });
+      },
+      index: ({ collection }: { collection: string }) =>
+        collection === 'gone'
+          ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+            Promise.reject(failure(300011, 'Коллекция не найдена'))
+          : Promise.resolve({ collection, indexed: 2, unchanged: 5, cancelled: false }),
       addSession: ({ sessionId }: { sessionId: string }) =>
         sessionId === 'gone'
           ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
@@ -474,6 +508,61 @@ describe('slash command runner', () => {
     // Assert
     expect(fixture.infos.map((info) => info.title)).toEqual([
       'Экспортировать нечего: в сессии ещё нет сообщений',
+    ]);
+  });
+
+  it('/kb lists the collections, switches the session and opens the settings', async () => {
+    // Act
+    await runner.run({ name: '/kb', argument: '' });
+    await runner.run({ name: '/kb', argument: 'OFF' });
+    await runner.run({ name: '/kb', argument: 'add docs ./docs' });
+    await runner.run({ name: '/kb', argument: 'search' });
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'collections /work/app',
+      'knowledge false',
+      'settings true knowledge',
+    ]);
+    expect(fixture.infos.map((item) => [item.title, item.tone])).toEqual([
+      ['База знаний в этой сессии включена', 'info'],
+      ['База знаний в этой сессии выключена', 'info'],
+      ['Ожидается /kb, /kb on, /kb off, /kb search <запрос> или /kb index <имя>', 'error'],
+    ]);
+    expect(fixture.infos[0]?.lines.map((line) => line.replace(/ +/gu, ' '))).toEqual([
+      'docs проект документов: 12',
+      'notes общая документов: 1, индексируется, поиск выключен',
+    ]);
+  });
+
+  it('/kb search shows the fragments', async () => {
+    // Act
+    await runner.run({ name: '/kb', argument: 'search какой  порт?' });
+    await runner.run({ name: '/kb', argument: 'search пусто' });
+
+    // Assert
+    expect(fixture.actions).toEqual(['search /work/app какой  порт?', 'search /work/app пусто']);
+    expect(fixture.infos).toEqual([
+      {
+        title: 'Найдено фрагментов: 1',
+        lines: ['0.61 [docs] /work/app/run.md:3-12', '     Порт 7431'],
+        tone: 'info',
+      },
+      { title: 'В базе знаний ничего не найдено', lines: [], tone: 'info' },
+    ]);
+  });
+
+  it('/kb index reports the outcome over the feed', async () => {
+    // Act
+    await runner.run({ name: '/kb', argument: 'index docs' });
+    await runner.run({ name: '/kb', argument: 'index gone' });
+
+    // Assert
+    expect(fixture.actions).toEqual([
+      'notify Индексирую коллекцию docs…',
+      'notify docs: проиндексировано документов: 2, без изменений: 5',
+      'notify Индексирую коллекцию gone…',
+      'notify База знаний: Коллекция не найдена',
     ]);
   });
 
