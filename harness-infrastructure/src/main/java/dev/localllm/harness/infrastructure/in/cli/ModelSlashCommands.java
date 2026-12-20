@@ -175,9 +175,13 @@ public class ModelSlashCommands {
     if (thinkingDisabled) {
       notice.append(" (модель не поддерживает размышления — режим выключен)");
     }
-    if (session.getMode() == SessionMode.AGENT && !session.isToolsSupported()) {
+    if (session.getMode() != SessionMode.CHAT && !session.isToolsSupported()) {
       session.setMode(SessionMode.CHAT);
       notice.append(" (модель не поддерживает инструменты — режим chat)");
+    } else if (session.getMode() == SessionMode.CHAT
+        && session.defaultMode() != SessionMode.CHAT) {
+      session.setMode(session.defaultMode());
+      notice.append(" (модель поддерживает инструменты — режим manual)");
     }
     println("Модель: " + selected.name() + notice);
   }

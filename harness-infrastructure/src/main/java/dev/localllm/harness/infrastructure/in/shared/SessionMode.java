@@ -1,11 +1,49 @@
 package dev.localllm.harness.infrastructure.in.shared;
 
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Optional;
+
 /**
- * How user messages are handled.
+ * How user messages are handled: a plain chat, or an agent with one of the permission modes
+ * (ADR-015).
  */
 public enum SessionMode {
-  /** Plain chat: the model answers without tools. */
+  /** Plain chat: the model answers without the tools of the agent. */
   CHAT,
-  /** Agent loop: the model may call tools before answering. */
-  AGENT
+  /** Agent that only reads the project. */
+  PLAN,
+  /** Agent that asks before every change, command and request to the network. */
+  MANUAL,
+  /** Agent that changes files of the project without a question. */
+  ACCEPT_EDITS,
+  /** Agent that asks only before dangerous commands and changes outside the project. */
+  AUTO;
+
+  /** The modes of an agent as the user types them. */
+  public static final String AGENT_MODES = "plan|manual|accept-edits|auto";
+
+  private static final String AUTO_SYNONYM = "agent";
+
+  /**
+   * Finds a mode by the name the user types, case ignored.
+   *
+   * @param name label of a mode, or {@code agent} for {@link #AUTO}
+   * @return the mode; empty for another name
+   */
+  public static Optional<SessionMode> find(String name) {
+    if (AUTO_SYNONYM.equalsIgnoreCase(name)) {
+      return Optional.of(AUTO);
+    }
+    return Arrays.stream(values()).filter(mode -> mode.label().equalsIgnoreCase(name)).findFirst();
+  }
+
+  /**
+   * Name of the mode for the user.
+   *
+   * @return for example {@code accept-edits}
+   */
+  public String label() {
+    return name().toLowerCase(Locale.ROOT).replace('_', '-');
+  }
 }

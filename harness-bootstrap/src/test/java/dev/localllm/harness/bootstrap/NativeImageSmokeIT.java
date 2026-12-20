@@ -114,7 +114,7 @@ class NativeImageSmokeIT {
     // Assert
     assertThat(result.exitCode()).isZero();
     assertThat(result.stdout())
-        .contains("/compact", "read_file", "mcp__echo__echo", MODEL, "65536", "Режим: agent");
+        .contains("/compact", "read_file", "mcp__echo__echo", MODEL, "65536", "Режим: auto");
   }
 
   @Test

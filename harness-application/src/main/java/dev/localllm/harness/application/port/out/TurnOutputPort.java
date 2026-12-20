@@ -73,6 +73,14 @@ public interface TurnOutputPort {
   }
 
   /**
+   * Shows a problem the user should know about, such as a broken settings file.
+   *
+   * @param message what is wrong, in the language of the user
+   */
+  default void onWarning(String message) {
+  }
+
+  /**
    * Tells whether the client opens a new chat when a completed turn has called
    * {@link #CREATE_CHAT_TOOL}; without that the tool is not offered.
    *

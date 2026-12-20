@@ -81,7 +81,7 @@ class SessionStateTest {
     // Arrange
     SessionState state = new SessionState("qwen3:14b", true, CWD);
     state.applyProvider(new ProviderResult(ProviderId.ANTHROPIC, "claude-opus-5-5"));
-    state.setMode(SessionMode.AGENT);
+    state.setMode(SessionMode.AUTO);
     state.startNew(SessionId.newId());
 
     // Act
@@ -94,7 +94,7 @@ class SessionStateTest {
     assertThat(copy.getProvider()).isEqualTo(ProviderId.ANTHROPIC);
     assertThat(copy.getModel()).isEqualTo("claude-opus-5-5");
     assertThat(copy.isThinkingEnabled()).isTrue();
-    assertThat(state.getMode()).isEqualTo(SessionMode.AGENT);
+    assertThat(state.getMode()).isEqualTo(SessionMode.AUTO);
   }
 
   @Test

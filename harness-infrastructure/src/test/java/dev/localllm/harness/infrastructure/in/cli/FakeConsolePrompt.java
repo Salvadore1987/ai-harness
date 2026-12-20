@@ -15,6 +15,7 @@ final class FakeConsolePrompt implements ConsolePrompt {
   private final List<String> questions = new ArrayList<>();
   private final List<String> secretQuestions = new ArrayList<>();
   private String standardInput = "";
+  private boolean interrupted;
 
   private FakeConsolePrompt(boolean interactive) {
     this.interactive = interactive;
@@ -23,6 +24,12 @@ final class FakeConsolePrompt implements ConsolePrompt {
   static FakeConsolePrompt answering(String... answers) {
     FakeConsolePrompt prompt = new FakeConsolePrompt(true);
     prompt.answers.addAll(List.of(answers));
+    return prompt;
+  }
+
+  static FakeConsolePrompt interrupted() {
+    FakeConsolePrompt prompt = new FakeConsolePrompt(true);
+    prompt.interrupted = true;
     return prompt;
   }
 
@@ -48,6 +55,9 @@ final class FakeConsolePrompt implements ConsolePrompt {
   @Override
   public String ask(String prompt) {
     questions.add(prompt);
+    if (interrupted) {
+      throw new InputCancelledException();
+    }
     return answers.isEmpty() ? "" : answers.poll();
   }
 

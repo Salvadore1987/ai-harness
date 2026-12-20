@@ -115,15 +115,16 @@ public class TurnExecutor {
   }
 
   private TurnResult run(SessionState session, String text) {
-    TurnResult result = session.getMode() == SessionMode.AGENT
-        ? runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, text))
-        : sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text));
+    TurnResult result = session.getMode() == SessionMode.CHAT
+        ? sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text))
+        : runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, text));
     printStatsIfVerbose(result);
     return result;
   }
 
   /**
-   * Lets the model write the project rules in an agent turn, whatever the session mode.
+   * Lets the model write the project rules in an agent turn with the permissions of the session
+   * mode; a plan session asks before it writes the file.
    *
    * @param session CLI state
    * @return what was done, or empty if it failed (the failure is already reported)

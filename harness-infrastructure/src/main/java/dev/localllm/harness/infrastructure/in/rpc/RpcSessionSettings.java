@@ -39,7 +39,7 @@ public class RpcSessionSettings {
     ModelSummaryResult selected =
         switchModelUseCase.execute(mapper.toSwitchModelCommand(state, model));
     state.applyModel(selected);
-    if (state.getMode() == SessionMode.AGENT && !state.isToolsSupported()) {
+    if (state.getMode() != SessionMode.CHAT && !state.isToolsSupported()) {
       state.setMode(SessionMode.CHAT);
     }
   }
@@ -53,7 +53,7 @@ public class RpcSessionSettings {
    *     model without tools
    */
   public void selectMode(SessionState state, SessionMode mode) {
-    if (mode == SessionMode.AGENT && !state.isToolsSupported()) {
+    if (mode != SessionMode.CHAT && !state.isToolsSupported()) {
       throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
           "Модель " + state.getModel() + " не поддерживает инструменты; режим agent недоступен",
           null);

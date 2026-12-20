@@ -188,7 +188,8 @@ class AgentLiveIT {
 
     // Act
     InitProjectResult result = service.execute(new InitProjectCommand(SessionId.newId(), cwd,
-        ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false, true));
+        ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false, true,
+        PermissionMode.AUTO));
 
     // Assert
     TurnResult turn = result.turn();

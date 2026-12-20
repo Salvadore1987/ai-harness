@@ -210,7 +210,7 @@ public class RpcTurns {
       turn.problems().forEach(problem -> notifier.log(RpcNotifier.WARN, problem));
       if (turn.init()) {
         initProjectUseCase.execute(mapper.toInitProjectCommand(turn.state()));
-      } else if (turn.state().getMode() == SessionMode.AGENT) {
+      } else if (turn.state().getMode() != SessionMode.CHAT) {
         runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(turn.state(), turn.text()));
       } else {
         sendMessageUseCase.execute(mapper.toSendMessageCommand(turn.state(), turn.text()));

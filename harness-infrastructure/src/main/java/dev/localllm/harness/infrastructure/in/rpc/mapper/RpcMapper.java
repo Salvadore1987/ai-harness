@@ -9,7 +9,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.MappingConstants;
 import org.mapstruct.NullValueCheckStrategy;
+import org.mapstruct.ValueMapping;
 
 import dev.localllm.harness.application.dto.command.AddMemoryCommand;
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
@@ -287,8 +289,10 @@ public interface RpcMapper {
    * Converts the session mode into the mode of the system prompt.
    *
    * @param mode session mode
-   * @return prompt mode of the same name
+   * @return the agent prompt for every mode with tools
    */
+  @ValueMapping(source = "CHAT", target = "CHAT")
+  @ValueMapping(source = MappingConstants.ANY_REMAINING, target = "AGENT")
   PromptMode toPromptMode(SessionMode mode);
 
   /**
@@ -855,6 +859,7 @@ public interface RpcMapper {
   @Mapping(target = "model", source = "model")
   @Mapping(target = "thinkingEnabled", source = "thinkingEnabled")
   @Mapping(target = "toolsSupported", source = "toolsSupported")
+  @Mapping(target = "permissionMode", constant = "AUTO")
   InitProjectCommand toInitProjectCommand(SessionState state);
 
   /**
@@ -952,10 +957,12 @@ public interface RpcMapper {
    * Wire name of a mode.
    *
    * @param mode mode
-   * @return lower-case name
+   * @return {@code chat} or {@code agent}
    */
   default String toWireName(SessionMode mode) {
-    return mode.name().toLowerCase(Locale.ROOT);
+    // shortcut: protocol 3 knows two modes, send the labels with protocol 4 in stage P5 of
+    // docs/permission-modes-plan.md.
+    return mode == SessionMode.CHAT ? "chat" : "agent";
   }
 
   /**
@@ -1058,11 +1065,11 @@ public interface RpcMapper {
    * Reads a mode from its wire name, case ignored.
    *
    * @param name {@code chat} or {@code agent}
-   * @return mode
+   * @return mode, {@code AUTO} for {@code agent}
    * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} for another name
    */
   default SessionMode toMode(String name) {
-    for (SessionMode mode : SessionMode.values()) {
+    for (SessionMode mode : List.of(SessionMode.CHAT, SessionMode.AUTO)) {
       if (toWireName(mode).equalsIgnoreCase(name.strip())) {
         return mode;
       }

@@ -82,6 +82,11 @@ public class RoutingTurnOutputAdapter implements TurnOutputPort {
   }
 
   @Override
+  public void onWarning(String message) {
+    target.onWarning(message);
+  }
+
+  @Override
   public boolean opensChats() {
     return target.opensChats();
   }

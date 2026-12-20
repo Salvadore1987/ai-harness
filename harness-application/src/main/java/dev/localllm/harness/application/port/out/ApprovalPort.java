@@ -15,7 +15,8 @@ public interface ApprovalPort {
    *
    * @param request the call and the reason of the question
    * @return the answer; the harness cancels it when the turn is cancelled, and the question must
-   *     then disappear. With nobody to ask it is a rejection that says so to the model.
+   *     then disappear. With nobody to ask it fails, and the model learns that the user could not
+   *     be asked.
    */
   CompletableFuture<ApprovalDecision> request(ApprovalRequest request);
 }

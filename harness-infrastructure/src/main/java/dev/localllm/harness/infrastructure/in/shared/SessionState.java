@@ -27,6 +27,7 @@ public final class SessionState {
   private boolean thinkingSupported = true;
   private boolean toolsSupported = true;
   private SessionMode mode = SessionMode.CHAT;
+  private boolean project = true;
   private boolean memoryDefault = true;
   private boolean memoryEnabled = true;
   private boolean knowledgeDefault = true;
@@ -261,6 +262,24 @@ public final class SessionState {
    */
   public void setMode(SessionMode mode) {
     this.mode = mode;
+  }
+
+  /**
+   * Tells whether the working directory is a project and not the folder of the chats.
+   *
+   * @param project whether the directory is a project
+   */
+  public void setProject(boolean project) {
+    this.project = project;
+  }
+
+  /**
+   * Mode of a session in which the user has not chosen one.
+   *
+   * @return {@code MANUAL}; {@code CHAT} outside a project and for a model without tools
+   */
+  public SessionMode defaultMode() {
+    return project && toolsSupported ? SessionMode.MANUAL : SessionMode.CHAT;
   }
 
   /**

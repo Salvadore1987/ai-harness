@@ -367,6 +367,7 @@ final class CliTestContext {
   SessionState session() {
     SessionState session = new SessionState(FakeModelCatalogPort.QWEN.name(), true, CWD);
     session.startNew(SessionId.newId());
+    session.setMode(session.defaultMode());
     return session;
   }
 }

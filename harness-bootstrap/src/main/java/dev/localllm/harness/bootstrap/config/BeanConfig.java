@@ -1,8 +1,6 @@
 package dev.localllm.harness.bootstrap.config;
 
-import java.nio.file.Path;
 import java.time.Clock;
-import java.util.concurrent.CompletableFuture;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,10 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
-import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ContextPolicy;
-import dev.localllm.harness.application.model.PermissionRule;
-import dev.localllm.harness.application.model.PermissionRules;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.port.in.AddMemoryUseCase;
 import dev.localllm.harness.application.port.in.AddSessionToKnowledgeUseCase;
@@ -393,39 +388,6 @@ public class BeanConfig {
       ApprovalPort approvalPort, TurnCancellation cancellation) {
     return new ToolCallGuard(
         toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation);
-  }
-
-  /**
-   * Consents to every call, as the agent worked before the permission modes.
-   *
-   * @return the consent
-   */
-  @Bean
-  public ApprovalPort approvalPort() {
-    // shortcut: nobody is asked yet, replace with the terminal question in stage P3 of
-    // docs/permission-modes-plan.md.
-    return request -> CompletableFuture.completedFuture(ApprovalDecision.allow());
-  }
-
-  /**
-   * Permission settings of a project without rules.
-   *
-   * @return the settings
-   */
-  @Bean
-  public PermissionSettingsPort permissionSettingsPort() {
-    // shortcut: .harness/settings.json is not read yet, replace with its adapter in stage P3.
-    return new PermissionSettingsPort() {
-      @Override
-      public PermissionRules load(Path workingDirectory) {
-        return PermissionRules.NONE;
-      }
-
-      @Override
-      public void allow(Path workingDirectory, PermissionRule rule) {
-        // Nothing is stored: the consent above never adds a rule.
-      }
-    };
   }
 
   /**

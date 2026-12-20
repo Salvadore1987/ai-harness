@@ -294,7 +294,16 @@ public class FileTools {
     return "Edited " + path + "\n" + TextDiff.unified(before, after);
   }
 
-  private static String replaceUnique(String text, String oldText, String newText, String path) {
+  /**
+   * Replaces the only occurrence of a text.
+   *
+   * @param text text of the file
+   * @param oldText what to replace
+   * @param newText replacement
+   * @param path path for the messages
+   * @return the changed text
+   */
+  static String replaceUnique(String text, String oldText, String newText, String path) {
     int first = text.indexOf(oldText);
     if (first < 0) {
       throw new IllegalArgumentException("oldText not found in " + path
@@ -364,7 +373,14 @@ public class FileTools {
     }
   }
 
-  private static String readText(Path file, String path) {
+  /**
+   * Reads a whole text file.
+   *
+   * @param file the file
+   * @param path path for the messages
+   * @return its UTF-8 text
+   */
+  static String readText(Path file, String path) {
     try {
       return Files.readString(file, StandardCharsets.UTF_8);
     } catch (CharacterCodingException e) {

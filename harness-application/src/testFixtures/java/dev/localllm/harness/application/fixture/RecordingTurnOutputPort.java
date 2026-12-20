@@ -16,6 +16,7 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  */
 public final class RecordingTurnOutputPort implements TurnOutputPort {
 
+  private final List<String> warnings = new ArrayList<>();
   private boolean opensChats;
   private final List<String> thinking = new ArrayList<>();
   private final List<String> content = new ArrayList<>();
@@ -151,5 +152,19 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
    */
   public List<ToolResult> toolResults() {
     return List.copyOf(toolResults);
+  }
+
+  @Override
+  public void onWarning(String message) {
+    warnings.add(message);
+  }
+
+  /**
+   * Problems shown to the user, in order.
+   *
+   * @return the messages
+   */
+  public List<String> warnings() {
+    return List.copyOf(warnings);
   }
 }

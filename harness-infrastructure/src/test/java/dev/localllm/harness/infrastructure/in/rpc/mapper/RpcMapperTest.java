@@ -42,7 +42,7 @@ class RpcMapperTest {
     // Arrange
     SessionState state = new SessionState("qwen3:14b", true, Path.of("/work/project"));
     state.applyProvider(new ProviderResult(ProviderId.ANTHROPIC, "claude-opus-5-5"));
-    state.setMode(SessionMode.AGENT);
+    state.setMode(SessionMode.AUTO);
     SessionId id = SessionId.newId();
     state.startNew(id);
 
@@ -166,7 +166,7 @@ class RpcMapperTest {
   void toProviderAndToMode_WireNames_IgnoreCase() {
     // Act & Assert
     assertThat(mapper.toProvider(" Anthropic ")).isEqualTo(ProviderId.ANTHROPIC);
-    assertThat(mapper.toMode("AGENT")).isEqualTo(SessionMode.AGENT);
+    assertThat(mapper.toMode("AGENT")).isEqualTo(SessionMode.AUTO);
   }
 
   @Test

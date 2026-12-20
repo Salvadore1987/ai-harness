@@ -6,6 +6,8 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
+import org.mapstruct.ValueMapping;
 
 import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
@@ -43,6 +45,7 @@ import dev.localllm.harness.application.dto.result.ToolSummaryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.ContextUsage;
@@ -398,8 +401,19 @@ public interface TurnApplicationMapper {
   @Mapping(target = "model", source = "command.model")
   @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
   @Mapping(target = "text", source = "text")
-  @Mapping(target = "permissionMode", constant = "AUTO")
+  @Mapping(target = "permissionMode", source = "command.permissionMode",
+      qualifiedByName = "writingMode")
   RunAgentTurnCommand toRunAgentTurnCommand(InitProjectCommand command, String text);
+
+  /**
+   * Mode of a turn that has to change a file.
+   *
+   * @param mode mode of the session
+   * @return the same mode, {@code MANUAL} instead of {@code PLAN}
+   */
+  @Named("writingMode")
+  @ValueMapping(source = "PLAN", target = "MANUAL")
+  PermissionMode toWritingMode(PermissionMode mode);
 
   /**
    * Asks for the rules file of the project being initialized.
