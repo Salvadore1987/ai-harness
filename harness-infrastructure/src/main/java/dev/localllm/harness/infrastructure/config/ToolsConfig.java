@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
+import dev.localllm.harness.infrastructure.out.tools.ChatTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
 import dev.localllm.harness.infrastructure.out.tools.HttpTools;
 import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
@@ -29,15 +30,17 @@ public class ToolsConfig {
    * @param memoryTools {@code memory_save} and {@code memory_forget}
    * @param skillTools {@code skill}
    * @param knowledgeTools {@code knowledge_search}
+   * @param chatTools {@code chat_create}
    * @return provider of the built-in tool callbacks
    */
   @Bean
   public ToolCallbackProvider builtinToolCallbacks(
       FileTools fileTools, ShellTools shellTools, HttpTools httpTools, AnswerTools answerTools,
-      MemoryTools memoryTools, SkillTools skillTools, KnowledgeTools knowledgeTools) {
+      MemoryTools memoryTools, SkillTools skillTools, KnowledgeTools knowledgeTools,
+      ChatTools chatTools) {
     return MethodToolCallbackProvider.builder()
         .toolObjects(fileTools, shellTools, httpTools, answerTools, memoryTools,
-            skillTools, knowledgeTools)
+            skillTools, knowledgeTools, chatTools)
         .build();
   }
 }

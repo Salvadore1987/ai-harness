@@ -12,6 +12,9 @@ import dev.localllm.harness.application.model.ToolResult;
  */
 public interface TurnOutputPort {
 
+  /** Name of the tool that asks the client for a new chat. */
+  String CREATE_CHAT_TOOL = "chat_create";
+
   /**
    * Shows a fragment of the model reasoning.
    *
@@ -67,5 +70,15 @@ public interface TurnOutputPort {
    * @param progress documents done so far
    */
   default void onKnowledgeProgress(KnowledgeProgressResult progress) {
+  }
+
+  /**
+   * Tells whether the client opens a new chat when a completed turn has called
+   * {@link #CREATE_CHAT_TOOL}; without that the tool is not offered.
+   *
+   * @return {@code false} unless the client can do it
+   */
+  default boolean opensChats() {
+    return false;
   }
 }

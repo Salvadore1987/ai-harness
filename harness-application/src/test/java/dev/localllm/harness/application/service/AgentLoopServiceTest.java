@@ -172,7 +172,7 @@ class AgentLoopServiceTest {
         cancellation, mapper);
     return new AgentLoopService(
         loop, engineTurn, new TurnTools(registry, skills.catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog()), mapper);
+            new InMemoryKnowledgeCatalogPort().catalog(), output), mapper);
   }
 
   @Test
@@ -468,7 +468,7 @@ class AgentLoopServiceTest {
   @Test
   void listTools_WithPrefix_ReturnsMatchingTools() {
     // Arrange
-    ListToolsQueryService query = new ListToolsQueryService(tools, mapper);
+    ListToolsQueryService query = new ListToolsQueryService(tools, output, mapper);
 
     // Act
     List<ToolSummaryResult> result = query.execute(new ListToolsCriteria("re"));
@@ -476,6 +476,19 @@ class AgentLoopServiceTest {
     // Assert
     assertThat(result).containsExactly(
         new ToolSummaryResult("read_file", "Fake read_file", ToolSource.BUILTIN, null));
+  }
+
+  @Test
+  void listTools_Terminal_HidesChatCreate() {
+    // Arrange
+    ListToolsQueryService query = new ListToolsQueryService(
+        new FakeToolExecutorPort("chat_create"), output, mapper);
+
+    // Act
+    List<ToolSummaryResult> result = query.execute(new ListToolsCriteria(""));
+
+    // Assert
+    assertThat(result).isEmpty();
   }
 
   private RunAgentTurnCommand command(String text) {

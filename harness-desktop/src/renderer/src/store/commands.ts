@@ -1,5 +1,6 @@
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
 import type { Mode } from '@shared/protocol';
+import { sourceSession } from '../lib/knowledge';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, skillCall, type SlashInput } from '../lib/slash';
 import type { ChatNotice, ChatStore } from './chat';
@@ -14,6 +15,8 @@ import {
   type WorkspaceStore,
 } from './workspace';
 
+/** Subcommands of the REPL that need a file dialog or a confirmation: the settings have both. */
+const KB_IN_SETTINGS = ['add', 'export', 'import', 'remove'];
 const MODES: readonly Mode[] = ['chat', 'agent'];
 const numbers = new Intl.NumberFormat('ru-RU');
 
@@ -77,6 +80,13 @@ export function createCommandRunner(
       );
     },
     '/clear': () => ws().newSession(),
+    '/fork': async (argument) => {
+      if (argument === '') {
+        fail('С чего начать новый чат? /fork <сообщение>');
+        return;
+      }
+      await chat.getState().fork(argument);
+    },
     '/sessions': () => ws().setPaletteOpen(true),
     '/purge': () => ws().requestPurge(),
     '/resume': (argument) => resume(argument),
@@ -267,6 +277,33 @@ export function createCommandRunner(
         removed === null ? null : `Забыто: ${removed.entry?.text ?? `запись ${removed.id}`}`,
       );
     },
+    '/kb': async (argument) => {
+      const session = ws().session;
+      if (session === null) {
+        return;
+      }
+      const [, word = '', rest = ''] = /^(\S*)\s*(.*)$/su.exec(argument) ?? [];
+      const action = word.toLowerCase();
+      if (action === '') {
+        await listCollections(session.cwd);
+      } else if ((action === 'on' || action === 'off') && rest === '') {
+        await ws().setKnowledge(action === 'on');
+        info(knowledgeState());
+      } else if (action === 'search' && rest !== '') {
+        await searchKnowledge(rest, session.cwd);
+      } else if (action === 'index' && rest !== '') {
+        await knowledgeJob(`Индексирую коллекцию ${rest}…`, async () => {
+          const result = await api.knowledge.index({ collection: rest, cwd: session.cwd });
+          return `${result.collection}: ${result.cancelled ? 'индексация остановлена, готово' : 'проиндексировано'} документов: ${String(result.indexed)}, без изменений: ${String(result.unchanged)}`;
+        });
+      } else if (KB_IN_SETTINGS.includes(action)) {
+        ws().setSettingsOpen(true, 'knowledge');
+      } else {
+        fail('Ожидается /kb, /kb on, /kb off, /kb search <запрос> или /kb index <имя>', [
+          'Добавить, выгрузить, загрузить, удалить — Настройки → База знаний',
+        ]);
+      }
+    },
     '/init': async (argument) => {
       const value = argument.toLowerCase();
       if (value === 'status') {
@@ -322,6 +359,53 @@ export function createCommandRunner(
       );
     },
   };
+
+  function knowledgeState(): string {
+    return `База знаний в этой сессии ${ws().session?.knowledgeEnabled === true ? 'включена' : 'выключена'}`;
+  }
+
+  async function listCollections(cwd: string): Promise<void> {
+    const { collections } = await api.knowledge.list({ cwd });
+    info(
+      knowledgeState(),
+      collections.length === 0
+        ? ['Коллекций нет: создать — Настройки → База знаний']
+        : collections.map(
+            (item) =>
+              `${item.name.padEnd(24)} ${(item.scope === 'project' ? 'проект' : 'общая').padEnd(7)} документов: ${numbers.format(item.documents)}${item.indexing ? ', индексируется' : ''}${item.enabled ? '' : ', поиск выключен'}`,
+          ),
+    );
+  }
+
+  /** `/kb search`: what the search finds, without the model. */
+  async function searchKnowledge(query: string, cwd: string): Promise<void> {
+    const { hits } = await api.knowledge.search({ query, cwd });
+    if (hits.length === 0) {
+      info('В базе знаний ничего не найдено');
+      return;
+    }
+    info(
+      `Найдено фрагментов: ${String(hits.length)}`,
+      hits.flatMap((hit) => {
+        const saved = sourceSession(hit.source, ws().sessionsByCwd, ws().prefs.titles);
+        return [
+          `${hit.score.toFixed(2)} [${hit.collection}] ${saved?.title ?? hit.source}:${String(hit.startLine)}-${String(hit.endLine)}`,
+          `     ${cut(hit.text.replace(/\s+/gu, ' ').trim(), EXCERPT_LENGTH)}`,
+        ];
+      }),
+    );
+  }
+
+  /** Reports a long job over the feed: the user may open another session meanwhile. */
+  async function knowledgeJob(started: string, job: () => Promise<string>): Promise<void> {
+    const notify = (notice: ChatNotice) => chat.getState().notify(notice);
+    notify({ tone: 'info', text: started });
+    try {
+      notify({ tone: 'info', text: await job() });
+    } catch (error) {
+      notify({ tone: 'error', text: `База знаний: ${describe(error)}` });
+    }
+  }
 
   /** `/init status`: the rules files in the prompt of the session. */
   async function showRules(): Promise<void> {
@@ -484,14 +568,10 @@ export function createCommandRunner(
     },
 
     async addSessionToKnowledge(sessionId) {
-      const notify = (notice: ChatNotice) => chat.getState().notify(notice);
-      notify({ tone: 'info', text: 'Добавляю сессию в базу знаний…' });
-      try {
+      await knowledgeJob('Добавляю сессию в базу знаний…', async () => {
         const { collection } = await api.knowledge.addSession({ sessionId });
-        notify({ tone: 'info', text: `Сессия в базе знаний, коллекция ${collection}` });
-      } catch (error) {
-        notify({ tone: 'error', text: `База знаний: ${describe(error)}` });
-      }
+        return `Сессия в базе знаний, коллекция ${collection}`;
+      });
     },
   };
 }
@@ -501,11 +581,16 @@ function gigabytes(bytes: number): string {
 }
 
 const DESCRIPTION_LENGTH = 80;
+const EXCERPT_LENGTH = 160;
 
 /** First sentence of a tool description, cut to fit one line of the feed. */
 function summaryOf(text: string): string {
   const line = (text.split('\n', 1)[0] ?? '').split(/(?<=\.)\s/u, 1)[0] ?? '';
-  return line.length > DESCRIPTION_LENGTH ? `${line.slice(0, DESCRIPTION_LENGTH - 1)}…` : line;
+  return cut(line, DESCRIPTION_LENGTH);
+}
+
+function cut(text: string, length: number): string {
+  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
 }
 
 function describe(error: unknown): string {

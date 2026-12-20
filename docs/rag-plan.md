@@ -211,7 +211,9 @@ PDF, DOCX и изображения (нужны PDFBox/Tika и OCR в native ima
     загруженного архива не открываются: файлов нет. Коллекция создаётся пустой, добавление папки
     или файла сразу запускает индексацию. Размер на диске — `VectorIndexPort.sizeBytes` и
     `sizeBytes` в `KnowledgeCollection`. `MemorySwitch.tsx` стал `SessionSwitch.tsx` с двумя
-    switch. `prefs.knowledgeEnabled` по умолчанию включён. Команды `/kb` в desktop нет.
+    switch. `prefs.knowledgeEnabled` по умолчанию включён. Команда `/kb` (список,
+    `on|off`, `search`, `index`) добавлена в desktop после приёмки; остальные её подкоманды
+    открывают настройки.
 12. ✅ **Native image и приёмка.** `NativeHintsConfig`: `KnowledgeTools`, DTO манифеста и строк;
     смоук-тест индексации, поиска, выгрузки и загрузки в native. Документация: `usage.md`,
     `run.md`, `desktop.md`, README, PDF-руководства (`docs/manuals`), строка этапа в

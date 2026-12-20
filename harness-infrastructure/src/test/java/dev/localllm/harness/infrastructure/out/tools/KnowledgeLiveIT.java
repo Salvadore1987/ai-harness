@@ -167,6 +167,6 @@ class KnowledgeLiveIT {
         new TurnCancellation(), mapper);
     return new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, new TurnTools(tools, skills,
-            knowledge), mapper);
+            knowledge, output), mapper);
   }
 }

@@ -96,7 +96,7 @@ class AgentEngineTurnTest {
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA, ENGINE_PROVIDER), engine,
         conversation, registrar, tools, output, prompt, cancellation, mapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog());
+            new InMemoryKnowledgeCatalogPort().catalog(), output);
     agent = new AgentLoopService(loop, engineTurn, turnTools, mapper);
     chat = new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, turnTools, mapper);

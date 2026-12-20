@@ -16,6 +16,7 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  */
 public final class RecordingTurnOutputPort implements TurnOutputPort {
 
+  private boolean opensChats;
   private final List<String> thinking = new ArrayList<>();
   private final List<String> content = new ArrayList<>();
   private final List<TurnResult> results = new ArrayList<>();
@@ -58,6 +59,21 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
   @Override
   public void onMemoryChanged(MemoryChangeResult change) {
     memoryChanges.add(change);
+  }
+
+  /**
+   * Makes the client open the chats the model asks for.
+   *
+   * @return this fake
+   */
+  public RecordingTurnOutputPort openingChats() {
+    opensChats = true;
+    return this;
+  }
+
+  @Override
+  public boolean opensChats() {
+    return opensChats;
   }
 
   @Override

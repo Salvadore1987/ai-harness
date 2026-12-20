@@ -39,6 +39,15 @@ export function skillName(argumentsJson: string): string {
   return typeof name === 'string' ? name.trim() : '';
 }
 
+/** Name of the tool that asks for a new chat (`TurnOutputPort.CREATE_CHAT_TOOL`). */
+export const CREATE_CHAT_TOOL = 'chat_create';
+
+/** First message of the chat a `chat_create` call asks for; `''` when it cannot be read. */
+export function chatMessage(argumentsJson: string): string {
+  const message = parseArguments(argumentsJson)?.['message'];
+  return typeof message === 'string' ? message.trim() : '';
+}
+
 /** Arguments that say what a call is about, in order of preference. */
 const MAIN_ARGUMENTS = ['path', 'command', 'pattern', 'url', 'query', 'file', 'directory', 'dir'];
 const MAX_ARGUMENT = 120;

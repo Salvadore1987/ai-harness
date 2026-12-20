@@ -11,15 +11,16 @@ import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
+import dev.localllm.harness.application.port.out.TurnOutputPort;
 
 /**
  * Chooses the tools a turn offers to the model.
  *
  * <p>{@code agent} gets every tool, but the memory tools only while the memory of the session is
- * on, {@code skill} only when the session sees a skill, and {@code knowledge_search} only while
- * the knowledge base of the session is on and it sees an enabled collection. {@code chat} gets
- * only these context tools, and only when the model can call tools. Without any of them the chat
- * turn is streamed without tools.
+ * on, {@code skill} only when the session sees a skill, {@code knowledge_search} only while the
+ * knowledge base of the session is on and it sees an enabled collection, and {@code chat_create}
+ * only when the client opens chats. {@code chat} gets only these context tools, and only when the
+ * model can call tools. Without any of them the chat turn is streamed without tools.
  */
 public class TurnTools {
 
@@ -30,6 +31,7 @@ public class TurnTools {
   private final ToolExecutorPort toolExecutorPort;
   private final SkillCatalog skillCatalog;
   private final KnowledgeCatalog knowledgeCatalog;
+  private final TurnOutputPort turnOutputPort;
 
   /**
    * Creates the selection.
@@ -37,12 +39,14 @@ public class TurnTools {
    * @param toolExecutorPort all registered tools
    * @param skillCatalog skills of a session
    * @param knowledgeCatalog knowledge collections of a session
+   * @param turnOutputPort tells whether the client opens new chats
    */
   public TurnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
-      KnowledgeCatalog knowledgeCatalog) {
+      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort) {
     this.toolExecutorPort = toolExecutorPort;
     this.skillCatalog = skillCatalog;
     this.knowledgeCatalog = knowledgeCatalog;
+    this.turnOutputPort = turnOutputPort;
   }
 
   /**
@@ -105,16 +109,17 @@ public class TurnTools {
     boolean skills = !skillCatalog.visible(workingDirectory).isEmpty();
     boolean knowledge =
         knowledgeEnabled && !knowledgeCatalog.searchable(workingDirectory).isEmpty();
-    if (mode == PromptMode.CHAT && !memory && !skills && !knowledge) {
+    boolean chats = turnOutputPort.opensChats();
+    if (mode == PromptMode.CHAT && !memory && !skills && !knowledge && !chats) {
       return List.of();
     }
     return toolExecutorPort.available().stream()
-        .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge))
+        .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge, chats))
         .toList();
   }
 
   private static boolean offers(String name, PromptMode mode, boolean memory, boolean skills,
-      boolean knowledge) {
+      boolean knowledge, boolean chats) {
     if (MEMORY_TOOLS.contains(name)) {
       return memory;
     }
@@ -123,6 +128,9 @@ public class TurnTools {
     }
     if (SearchKnowledgeQuery.TOOL_NAME.equals(name)) {
       return knowledge;
+    }
+    if (TurnOutputPort.CREATE_CHAT_TOOL.equals(name)) {
+      return chats;
     }
     return mode == PromptMode.AGENT;
   }

@@ -359,12 +359,13 @@ public class BeanConfig {
    * @param toolExecutorPort tool registry
    * @param skillCatalog tells whether a session sees skills
    * @param knowledgeCatalog tells whether a session sees knowledge collections
+   * @param turnOutputPort tells whether the client opens new chats
    * @return the selection
    */
   @Bean
   public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
-      KnowledgeCatalog knowledgeCatalog) {
-    return new TurnTools(toolExecutorPort, skillCatalog, knowledgeCatalog);
+      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort) {
+    return new TurnTools(toolExecutorPort, skillCatalog, knowledgeCatalog, turnOutputPort);
   }
 
   /**
@@ -869,13 +870,15 @@ public class BeanConfig {
    * Available tools query.
    *
    * @param toolExecutorPort tool registry
+   * @param turnOutputPort tells whether the client opens new chats
    * @param mapper result mapper
    * @return the query
    */
   @Bean
   public ListToolsQuery listToolsQuery(
-      ToolExecutorPort toolExecutorPort, TurnApplicationMapper mapper) {
-    return new ListToolsQueryService(toolExecutorPort, mapper);
+      ToolExecutorPort toolExecutorPort, TurnOutputPort turnOutputPort,
+      TurnApplicationMapper mapper) {
+    return new ListToolsQueryService(toolExecutorPort, turnOutputPort, mapper);
   }
 
   /**

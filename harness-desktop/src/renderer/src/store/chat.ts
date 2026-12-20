@@ -13,9 +13,11 @@ import {
   type AssistantEntry,
   type ChatEntry,
   type InfoEntry,
+  type ToolBlock,
   type TurnRequest,
 } from '../lib/chat';
-import type { WorkspaceStore } from './workspace';
+import { chatMessage, CREATE_CHAT_TOOL } from '../lib/tools';
+import { isChatSession, type WorkspaceStore } from './workspace';
 
 export interface ChatNotice {
   tone: 'info' | 'error';
@@ -53,6 +55,11 @@ export interface ChatState {
    */
   saveAnswer(path?: string): Promise<void>;
   /** Adds the output of a slash command to the feed. */
+  /**
+   * Opens a new session next to the current one, a chat or one of the same project, and sends
+   * the message there; does nothing when the session could not be started.
+   */
+  fork(text: string): Promise<void>;
   addInfo(title: string, lines?: readonly string[], tone?: InfoEntry['tone']): void;
   /** Adds the note of a manual compaction (`session.compact`). */
   addCompaction(compaction: Compaction): void;
@@ -76,6 +83,8 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
   const newKey = (prefix: string) => `${prefix}-${String(nextKey++)}`;
   // A cancel asked before `turn.send` returned the turn id.
   let cancelRequested = false;
+  // The turn whose message the model wrote with `chat_create`.
+  let modelAskedKey: string | null = null;
   const subscriptions: (() => void)[] = [];
 
   const store = createStore<ChatState>()((set, get) => ({
@@ -99,6 +108,8 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
         return turnId;
       });
     },
+
+    fork: (text) => openChat(text, false),
 
     async initProject() {
       await startTurn('/init', { kind: 'init' }, async () => {
@@ -311,7 +322,47 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     return true;
   }
 
+  async function openChat(text: string, byModel: boolean): Promise<void> {
+    const before = workspace.getState().session;
+    if (before === null) {
+      return;
+    }
+    await (isChatSession(workspace.getState())
+      ? workspace.getState().newChat()
+      : workspace.getState().newProjectSession(before.cwd));
+    const opened = workspace.getState().session;
+    if (opened?.cwd !== before.cwd || opened.sessionId === before.sessionId) {
+      return;
+    }
+    const sending = get().send(text);
+    if (byModel) {
+      modelAskedKey = get().activeKey;
+    }
+    await sending;
+  }
+
+  /** Opens the chat the model asked for in a completed turn. */
+  async function openAskedChat(entry: AssistantEntry): Promise<void> {
+    const call = entry.blocks.find(
+      (block): block is ToolBlock =>
+        block.type === 'tool' && block.name === CREATE_CHAT_TOOL && block.result?.ok === true,
+    );
+    const text = call === undefined ? '' : chatMessage(call.arguments);
+    if (text === '') {
+      return;
+    }
+    if (entry.key === modelAskedKey) {
+      // Otherwise chats could open one another without end.
+      get().addInfo('Новый чат не открыт', [
+        'Этот чат начала модель; следующий откройте сами: /fork <сообщение>',
+      ]);
+      return;
+    }
+    await openChat(text, true);
+  }
+
   function finishTurn(turnId: string, change: Partial<AssistantEntry>): void {
+    const { activeKey } = get();
     const updated = updateTurn(turnId, (entry) => ({
       ...entry,
       ...change,
@@ -324,6 +375,10 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
       // The first turn stores a new session: the sidebar should list it.
       void workspace.getState().refreshSessions();
       void workspace.getState().refreshContext();
+      const finished = get().entries.find((entry) => entry.key === activeKey);
+      if (finished?.kind === 'assistant' && finished.phase === 'completed') {
+        void openAskedChat(finished);
+      }
     }
   }
 

@@ -240,7 +240,7 @@ final class RpcTestContext {
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
   private final TurnTools turnTools = new TurnTools(tools, skills.catalog(),
-            knowledge.catalog());
+            knowledge.catalog(), turnOutput);
   private final AgentEngineTurn engineTurn = new AgentEngineTurn(
       new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
       conversation, registrar, tools, turnOutput, promptBuilder, cancellation,
@@ -339,7 +339,8 @@ final class RpcTestContext {
         new ThinkingToggleMethod(
             new ToggleThinkingService(models, providers, applicationMapper), connection, mapper),
         new ModeSetMethod(settings, connection, mapper),
-        new ToolsListMethod(new ListToolsQueryService(tools, applicationMapper), mapper),
+        new ToolsListMethod(
+            new ListToolsQueryService(tools, turnOutput, applicationMapper), mapper),
         new ContextUsageMethod(
             new GetContextUsageQueryService(conversation, meter, promptBuilder, engineTurn,
                 applicationMapper),

@@ -310,7 +310,8 @@ final class CliTestContext {
   }
 
   AgentSlashCommands agentCommands() {
-    return new AgentSlashCommands(new ListToolsQueryService(tools, applicationMapper), mapper,
+    return new AgentSlashCommands(
+        new ListToolsQueryService(tools, output, applicationMapper), mapper,
         terminal.terminal());
   }
 
@@ -331,7 +332,7 @@ final class CliTestContext {
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, tools, output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
-            knowledge.catalog());
+            knowledge.catalog(), output);
     AgentEngineTurn engineTurn = engineTurn();
     AgentLoopService agent =
         new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);
