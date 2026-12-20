@@ -7,7 +7,10 @@ import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
+import picocli.CommandLine;
 
 import dev.localllm.harness.application.dto.result.ModelSummaryResult;
 import dev.localllm.harness.application.dto.result.ProviderResult;
@@ -30,7 +33,7 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
  * Entry command: {@code harness [--provider P] [--model M] [--cwd DIR] [--resume [ID]]
- * [--mode chat|agent] [--no-think] [--verbose] [-p PROMPT]}.
+ * [--mode plan|manual|accept-edits|auto] [--no-think] [--verbose] [-p PROMPT]}.
  *
  * <p>Without {@code -p} it opens the REPL; with {@code -p} it runs one turn, prints the answer
  * and exits with 0 on success or 1 on failure. Subcommands ({@code list}, {@code ps},
@@ -46,6 +49,10 @@ public class HarnessCommand implements Callable<Integer> {
 
   private static final int SUCCESS = 0;
   private static final int FAILURE = 1;
+
+  @Spec
+  @SuppressWarnings("NullAway.Init")
+  private CommandSpec spec;
 
   @Option(names = "--provider", paramLabel = "PROVIDER", converter = ProviderIdConverter.class,
       description = "Provider id, such as ollama or anthropic; defaults to harness.provider; "
@@ -75,8 +82,9 @@ public class HarnessCommand implements Callable<Integer> {
   private boolean noKnowledge;
 
   @Option(names = "--mode", paramLabel = "MODE", converter = SessionModeConverter.class,
-      description = "chat (default) or agent: the model may read files with tools.")
-  private SessionMode mode = SessionMode.CHAT;
+      description = "What the model may do without asking: plan, manual (default), accept-edits "
+          + "or auto. A model without tools always chats.")
+  private @Nullable SessionMode mode;
 
   @Option(names = "--verbose",
       description = "Print token statistics and the full output of tool calls.")
@@ -139,7 +147,8 @@ public class HarnessCommand implements Callable<Integer> {
         properties.model(),
         properties.thinking().enabled() && !noThink,
         workingDirectory == null ? Path.of("") : workingDirectory);
-    session.setMode(mode);
+    session.setProject(!session.getWorkingDirectory()
+        .equals(properties.chatsDirectory().toAbsolutePath().normalize()));
     session.setMemoryDefault(properties.memory().enabled() && !noMemory);
     session.setKnowledgeDefault(properties.knowledge().enabled() && !noKnowledge);
     displayOptions.setVerbose(verbose);
@@ -147,6 +156,7 @@ public class HarnessCommand implements Callable<Integer> {
       return FAILURE;
     }
     boolean modelReady = prepareModel(session);
+    selectMode(session, modelReady);
 
     String singlePrompt = prompt;
     if (singlePrompt != null) {
@@ -159,6 +169,20 @@ public class HarnessCommand implements Callable<Integer> {
     }
     replRunner.run(session);
     return SUCCESS;
+  }
+
+  private void selectMode(SessionState session, boolean modelReady) {
+    SessionMode requested = mode;
+    if (requested == null) {
+      session.setMode(session.defaultMode());
+      return;
+    }
+    if (requested == SessionMode.CHAT && modelReady
+        && session.defaultMode() != SessionMode.CHAT) {
+      throw new CommandLine.ParameterException(spec.commandLine(),
+          SessionMode.CHAT_REFUSED);
+    }
+    session.setMode(requested);
   }
 
   private boolean openSession(SessionState session) {

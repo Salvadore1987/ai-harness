@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -7,6 +8,8 @@ import {
   INIT_RULE,
   NOTE_DONE,
   NOTE_PATH,
+  PLAN_TITLE,
+  PLAN_TRIGGER,
   SEARCH_DONE,
   SEARCH_TRIGGER,
   THOUGHT,
@@ -61,17 +64,21 @@ test('opens the project and streams an answer with thinking', async ({ launch, o
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Новая сессия');
 });
 
-test('starts a project session in agent mode and writes a file', async ({ launch, project }) => {
+test('asks in a project session before it writes a file', async ({ launch, project }) => {
   // Arrange
   const { page } = await launch();
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('agent');
-  await expect(page.getByText(/Режим agent: модель читает и меняет файлы/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('manual');
+  const question = page.getByRole('region', { name: 'Разрешить write_file?' });
 
   // Act
   await message.fill('создай заметку');
   await message.press('Enter');
+  await expect(question).toContainText('Создано агентом');
+  expect(existsSync(join(project, NOTE_PATH))).toBe(false);
+  await question.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  await expect(question).toBeHidden();
 
   // Assert
   await expect(page.getByText(NOTE_DONE)).toBeVisible();
@@ -82,6 +89,57 @@ test('starts a project session in agent mode and writes a file', async ({ launch
   await panel.getByRole('button', { name: /notes\.md/ }).click();
   await expect(panel.getByRole('heading', { name: 'Заметки' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Открыть в Finder' })).toBeEnabled();
+});
+
+test('a stopped turn takes its question away, and auto mode does not ask', async ({
+  launch,
+  project,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const question = page.getByRole('region', { name: 'Разрешить write_file?' });
+  await message.fill('создай заметку');
+  await message.press('Enter');
+  await expect(question).toBeVisible();
+
+  // Act
+  await page.getByRole('button', { name: 'Остановить ход' }).click();
+  await expect(page.getByText('Ход остановлен')).toBeVisible();
+  await expect(question).toBeHidden();
+  const writtenAfterStop = existsSync(join(project, NOTE_PATH));
+  await page.getByRole('button', { name: 'Режим' }).click();
+  await page.getByRole('option', { name: /^auto/ }).click();
+  await expect(page.getByText(/Режим auto: модель без вопросов/)).toBeVisible();
+  await send(page, 'создай заметку');
+
+  // Assert
+  expect(writtenAfterStop).toBe(false);
+  await expect(page.getByText(NOTE_DONE)).toBeVisible();
+  expect(existsSync(join(project, NOTE_PATH))).toBe(true);
+});
+
+test('shows a plan for approval and goes on in the chosen mode', async ({ launch, project }) => {
+  // Arrange
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill('/mode plan');
+  await message.press('Enter');
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('plan');
+  const question = page.getByRole('region', { name: 'Выполнить план?' });
+
+  // Act
+  await message.fill(PLAN_TRIGGER);
+  await message.press('Enter');
+  await expect(question.getByRole('heading', { name: PLAN_TITLE })).toBeVisible();
+  await question.getByRole('button', { name: 'Выполнять, правки без вопросов' }).click();
+
+  // Assert
+  await expect(page.getByText(NOTE_DONE)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('accept-edits');
+  expect(existsSync(join(project, NOTE_PATH))).toBe(true);
 });
 
 test('exports the session to Markdown and to PDF', async ({ launch, project }) => {
@@ -143,7 +201,7 @@ test('starts a chat without a project: an answer in chat mode, only the chat and
   await expect(page.getByRole('button', { name: 'Приложить файлы проекта' })).toBeDisabled();
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
   await expect(
-    panel.getByText(/Файлы, инструменты и режим agent — в сессиях проектов/),
+    panel.getByText(/Файлы, инструменты и режимы агента — в сессиях проектов/),
   ).toBeVisible();
   await expect(page.getByRole('region', { name: 'Чаты' }).getByText('Привет')).toBeVisible();
 });
@@ -401,7 +459,14 @@ test('/init writes INIT.md and its rule reaches the next request', async ({
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
 
   // Act
-  await send(page, '/init');
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await message.fill('/init');
+  await message.press('Enter');
+  await page
+    .getByRole('region', { name: 'Разрешить write_file?' })
+    .getByRole('button', { name: 'Разрешить', exact: true })
+    .click();
   await expect(page.getByText(INIT_DONE)).toBeVisible();
   await send(page, 'Привет');
   await expect(page.getByText(ANSWER)).toBeVisible();

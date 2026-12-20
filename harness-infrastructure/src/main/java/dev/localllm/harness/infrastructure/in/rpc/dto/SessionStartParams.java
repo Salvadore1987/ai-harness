@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
  * @param cwd project directory, absolute
  * @param provider {@code ollama} or {@code anthropic}; the current provider when absent
  * @param model model tag; the current model when absent
- * @param mode {@code chat} or {@code agent}; the current mode when absent
+ * @param mode a mode as in {@code mode.set}; when absent, {@code manual} in a project and
+ *     {@code chat} elsewhere
  * @param memory whether the session uses the long-term memory; it also becomes the default of
  *     the connection, for {@code provider.switch} and the sessions started or resumed without
  *     it; absent for the current default, at first {@code harness.memory.enabled}

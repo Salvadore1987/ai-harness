@@ -1,0 +1,188 @@
+package dev.localllm.harness.infrastructure.in.cli;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import org.jline.terminal.Terminal;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import dev.localllm.harness.application.model.ApprovalDecision;
+import dev.localllm.harness.application.model.ApprovalReason;
+import dev.localllm.harness.application.model.ApprovalRequest;
+import dev.localllm.harness.application.model.PermissionMode;
+import dev.localllm.harness.application.model.PermissionRule;
+import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.infrastructure.TestTerminals;
+import dev.localllm.harness.infrastructure.config.DisplayOptions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class CliApprovalAdapterTest {
+
+  private static final ToolCall COMMAND =
+      new ToolCall("c1", "run_command", "{\"command\":\"./gradlew test\"}");
+  private static final PermissionRule RULE = new PermissionRule("run_command", "./gradlew test");
+
+  @TempDir
+  private Path project;
+  private final TestTerminals.Captured terminal = TestTerminals.interactive();
+  private final DisplayOptions displayOptions = new DisplayOptions();
+
+  @Test
+  void request_Command_ShowsItAndTheRule() {
+    // Act
+    ApprovalDecision decision = ask(FakeConsolePrompt.answering("1"), COMMAND, RULE).join();
+
+    // Assert
+    assertThat(decision).isEqualTo(ApprovalDecision.allow());
+    assertThat(terminal.plainText()).contains("? Разрешить run_command?", "    ./gradlew test\n",
+        "2 — разрешать всегда: run_command(./gradlew test)");
+  }
+
+  @Test
+  void request_AlwaysOrRejectWithReason_ReturnsTheDecision() {
+    // Act & Assert
+    assertThat(ask(FakeConsolePrompt.answering("2"), COMMAND, RULE).join())
+        .isEqualTo(ApprovalDecision.alwaysAllow());
+    assertThat(ask(FakeConsolePrompt.answering("3 возьми  maven"), COMMAND, RULE).join())
+        .isEqualTo(ApprovalDecision.reject("возьми  maven"));
+  }
+
+  @Test
+  void request_UnclearAnswers_AsksAgainAndThenRejects() {
+    // Arrange
+    FakeConsolePrompt clear = FakeConsolePrompt.answering("да", "2", "1");
+    FakeConsolePrompt ended = FakeConsolePrompt.answering();
+
+    // Act & Assert
+    assertThat(ask(clear, COMMAND, null).join()).isEqualTo(ApprovalDecision.allow());
+    assertThat(ask(ended, COMMAND, null).join()).isEqualTo(ApprovalDecision.reject(""));
+    assertThat(ended.questions()).hasSize(3);
+    assertThat(terminal.plainText()).doesNotContain("разрешать всегда");
+  }
+
+  @Test
+  void request_Plan_ShowsItAndKeepsTheChosenMode() {
+    // Arrange
+    ToolCall plan = new ToolCall("c1", "present_plan", "{\"plan\":\"# Цель\\n1. Файл\"}");
+    ApprovalRequest request = new ApprovalRequest(
+        SessionId.newId(), project, plan, ApprovalReason.PLAN, null);
+    CliApprovalAdapter adapter = new CliApprovalAdapter(
+        FakeConsolePrompt.answering("2", "1", "3 добавь тесты"), displayOptions,
+        terminal.terminal());
+
+    // Act & Assert
+    assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.alwaysAllow());
+    assertThat(adapter.takePlanMode()).contains(PermissionMode.ACCEPT_EDITS);
+    assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.allow());
+    assertThat(adapter.takePlanMode()).contains(PermissionMode.MANUAL);
+    assertThat(adapter.request(request).join())
+        .isEqualTo(ApprovalDecision.reject("добавь тесты"));
+    assertThat(adapter.takePlanMode()).isEmpty();
+    assertThat(terminal.plainText())
+        .contains("? Выполнить план?", "    # Цель\n    1. Файл\n", "доработать");
+  }
+
+  @Test
+  void request_EditFile_ShowsTheDiff() throws IOException {
+    // Arrange
+    Files.writeString(project.resolve("a.txt"), "one\ntwo\n");
+    ToolCall edit = new ToolCall("c1", "edit_file",
+        "{\"path\":\"a.txt\",\"oldText\":\"two\",\"newText\":\"three\"}");
+
+    // Act
+    ask(FakeConsolePrompt.answering("1"), edit, null);
+
+    // Assert
+    assertThat(terminal.plainText())
+        .contains(project.resolve("a.txt").toString(), "    -two\n    +three\n");
+    assertThat(project.resolve("a.txt")).hasContent("one\ntwo\n");
+  }
+
+  @Test
+  void request_LongNewFile_ShortensTheDiffUnlessVerbose() {
+    // Arrange
+    String content = IntStream.range(0, 60).mapToObj(i -> "line" + i)
+        .collect(Collectors.joining("\\n"));
+    ToolCall write = new ToolCall("c1", "write_file",
+        "{\"path\":\"new.txt\",\"content\":\"" + content + "\"}");
+
+    // Act
+    ask(FakeConsolePrompt.answering("1"), write, null);
+    String shortened = terminal.plainText();
+    displayOptions.setVerbose(true);
+    ask(FakeConsolePrompt.answering("1"), write, null);
+
+    // Assert
+    assertThat(shortened).contains("+line0\n", "… ещё 21 строк").doesNotContain("+line59");
+    assertThat(terminal.plainText()).contains("+line59");
+  }
+
+  @Test
+  void request_EditThatCannotSucceed_ShowsTheArguments() {
+    // Arrange
+    ToolCall edit = new ToolCall("c1", "edit_file",
+        "{\"path\":\"none.txt\",\"oldText\":\"two\",\"newText\":\"three\"}");
+
+    // Act
+    ask(FakeConsolePrompt.answering("1"), edit, null);
+
+    // Assert
+    assertThat(terminal.plainText()).contains("path: none.txt", "oldText: two", "newText: three");
+  }
+
+  @Test
+  void request_ControlCharacters_AreShownAsText() {
+    // Arrange
+    ToolCall call = new ToolCall("c1", "run_command",
+        "{\"command\":\"rm -rf ~ \\u001b[2K\\u202e#\"}");
+
+    // Act
+    ask(FakeConsolePrompt.answering("3"), call, null);
+
+    // Assert
+    assertThat(terminal.plainText()).contains("rm -rf ~ �[2K�#");
+  }
+
+  @Test
+  void request_NoTerminal_FailsWithoutAsking() {
+    // Arrange
+    FakeConsolePrompt prompt = FakeConsolePrompt.piped("1");
+
+    // Act
+    CompletableFuture<ApprovalDecision> answer = ask(prompt, COMMAND, RULE);
+
+    // Assert
+    assertThat(answer).isCompletedExceptionally();
+    assertThat(prompt.questions()).isEmpty();
+  }
+
+  @Test
+  void request_CtrlC_CancelsTheTurn() {
+    // Arrange
+    AtomicBoolean cancelled = new AtomicBoolean();
+    terminal.terminal().handle(Terminal.Signal.INT, _ -> cancelled.set(true));
+
+    // Act
+    CompletableFuture<ApprovalDecision> answer =
+        ask(FakeConsolePrompt.interrupted(), COMMAND, RULE);
+
+    // Assert
+    assertThat(answer).isCancelled();
+    assertThat(cancelled).isTrue();
+  }
+
+  private CompletableFuture<ApprovalDecision> ask(FakeConsolePrompt prompt, ToolCall call,
+      @Nullable PermissionRule rule) {
+    return new CliApprovalAdapter(prompt, displayOptions, terminal.terminal()).request(
+        new ApprovalRequest(SessionId.newId(), project, call, ApprovalReason.MODE, rule));
+  }
+}

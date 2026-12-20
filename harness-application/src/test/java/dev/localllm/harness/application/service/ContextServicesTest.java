@@ -20,6 +20,7 @@ import dev.localllm.harness.application.dto.result.InstructionFileResult;
 import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.exception.LlmUnavailableException;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
+import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
@@ -472,7 +473,8 @@ class ContextServicesTest {
         engine, conversation,
         new SessionRegistrar(new FakeSessionCatalogPort(), new InMemorySessionSettingsPort(),
             new InMemorySessionSettingsPort(), Clock.systemUTC()),
-        new FakeToolExecutorPort(), new RecordingTurnOutputPort(),
+        FakeApprovalPort.consentingGuard(new FakeToolExecutorPort(), new TurnCancellation()),
+        new RecordingTurnOutputPort(),
         new SystemPromptBuilder(new FakeInstructionsPort(), memoryCatalog,
             new InMemorySkillCatalogPort().catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
             criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),

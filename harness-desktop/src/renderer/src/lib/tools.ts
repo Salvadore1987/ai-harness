@@ -80,7 +80,7 @@ export function formatArguments(argumentsJson: string): string {
   return Object.keys(parsed).length === 0 ? '' : JSON.stringify(parsed, null, 2);
 }
 
-function parseArguments(argumentsJson: string): Record<string, unknown> | null {
+export function parseArguments(argumentsJson: string): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(argumentsJson);
     return typeof value === 'object' && value !== null && !Array.isArray(value)

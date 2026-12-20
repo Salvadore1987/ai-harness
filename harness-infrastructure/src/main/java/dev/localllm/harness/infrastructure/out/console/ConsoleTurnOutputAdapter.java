@@ -228,7 +228,13 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     writer().flush();
   }
 
-  private static AttributedStyle diffStyle(String line) {
+  /**
+   * Style of a line of a unified diff.
+   *
+   * @param line the line with its marker
+   * @return green for added, red for removed lines
+   */
+  public static AttributedStyle diffStyle(String line) {
     if (line.startsWith("+")) {
       return ADDED_STYLE;
     }
@@ -317,6 +323,11 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     printNote(message);
   }
 
+  @Override
+  public synchronized void onWarning(String message) {
+    printLine("⚠ " + message, WARNING_STYLE);
+  }
+
   /**
    * Redraws the status line of the indexing and leaves the cursor at its start, so the next
    * output replaces it. Redirected output gets no progress.
@@ -342,12 +353,16 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   }
 
   private void printNote(String message) {
+    printLine(NOTE_PREFIX + message, TOOL_STYLE);
+  }
+
+  private void printLine(String line, AttributedStyle style) {
     if (isInteractive()) {
       endLine();
-      println(styled(NOTE_PREFIX + message, TOOL_STYLE));
+      println(styled(line, style));
       writer().flush();
     } else {
-      diagnostics.println(NOTE_PREFIX + message);
+      diagnostics.println(line);
       diagnostics.flush();
     }
   }

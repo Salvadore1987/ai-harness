@@ -20,7 +20,7 @@ export function ToolsSection({ mode }: { mode: Mode }) {
       <SectionTitle id="panel-tools">Инструменты</SectionTitle>
       {mode === 'chat' && (
         <p className="px-1 text-[12px] text-muted">
-          В режиме chat модель не вызывает инструменты: включите agent в композере.
+          Модель не умеет вызывать инструменты: выберите другую модель в композере.
         </p>
       )}
       {builtin.length === 0 ? (

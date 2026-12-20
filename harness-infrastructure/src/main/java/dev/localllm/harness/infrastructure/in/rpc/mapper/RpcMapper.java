@@ -9,7 +9,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.MappingConstants;
 import org.mapstruct.NullValueCheckStrategy;
+import org.mapstruct.ValueMapping;
 
 import dev.localllm.harness.application.dto.command.AddMemoryCommand;
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
@@ -62,11 +64,13 @@ import dev.localllm.harness.application.dto.result.StoppedModelResult;
 import dev.localllm.harness.application.dto.result.ThinkingToggleResult;
 import dev.localllm.harness.application.dto.result.ToolCallResult;
 import dev.localllm.harness.application.dto.result.ToolSummaryResult;
+import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.InitOutcome;
 import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
@@ -76,6 +80,7 @@ import dev.localllm.harness.application.model.SkillSource;
 import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocol;
 import dev.localllm.harness.infrastructure.in.rpc.RpcProtocolException;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRespondResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ContextUsageDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.HistoryMessageDto;
@@ -116,7 +121,7 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 /**
  * Converts between the protocol records and the application commands, queries and results.
  *
- * <p>Enumerations go over the wire in lower case: {@code ollama}, {@code agent},
+ * <p>Enumerations go over the wire in lower case: {@code ollama}, {@code accept-edits},
  * {@code tool_result}; time as ISO-8601 in UTC. A wire value that names no constant is an
  * {@link RpcProtocol#INVALID_PARAMS} error.
  */
@@ -287,9 +292,57 @@ public interface RpcMapper {
    * Converts the session mode into the mode of the system prompt.
    *
    * @param mode session mode
-   * @return prompt mode of the same name
+   * @return the agent prompt for every mode with tools
    */
+  @ValueMapping(source = "CHAT", target = "CHAT")
+  @ValueMapping(source = MappingConstants.ANY_REMAINING, target = "AGENT")
   PromptMode toPromptMode(SessionMode mode);
+
+  /**
+   * Converts the session mode into the permissions of an agent turn.
+   *
+   * @param mode session mode
+   * @return permission mode of the same name; a chat has no permissions to act without asking
+   */
+  @ValueMapping(source = "CHAT", target = "MANUAL")
+  PermissionMode toPermissionMode(SessionMode mode);
+
+  /**
+   * Converts the permissions chosen with a plan into the session mode.
+   *
+   * @param mode permission mode
+   * @return session mode of the same name
+   */
+  SessionMode toSessionMode(PermissionMode mode);
+
+  /**
+   * Reads the answer of the user from its wire name, case ignored.
+   *
+   * @param answer {@code allow}, {@code always_allow} or {@code reject}
+   * @param comment reason of a rejection, may be absent
+   * @return the decision
+   * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} for another answer
+   */
+  default ApprovalDecision toApprovalDecision(String answer, @Nullable String comment) {
+    return switch (answer.strip().toLowerCase(Locale.ROOT)) {
+      case "allow" -> ApprovalDecision.allow();
+      case "always_allow" -> ApprovalDecision.alwaysAllow();
+      case "reject" -> ApprovalDecision.reject(comment == null ? "" : comment.strip());
+      default -> throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
+          "Неизвестный ответ " + answer + ". Доступны: allow, always_allow, reject", null);
+    };
+  }
+
+  /**
+   * Builds the result of {@code approval.respond}. Written by hand: MapStruct does not map from a
+   * primitive parameter.
+   *
+   * @param accepted whether the question was still open
+   * @return protocol record
+   */
+  default ApprovalRespondResult toApprovalRespondResult(boolean accepted) {
+    return new ApprovalRespondResult(accepted);
+  }
 
   /**
    * Builds the command that saves the last answer of the current session.
@@ -367,6 +420,7 @@ public interface RpcMapper {
   @Mapping(target = "model", source = "state.model")
   @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "permissionMode", source = "state.mode")
   RunAgentTurnCommand toRunAgentTurnCommand(SessionState state, String text);
 
   /**
@@ -854,6 +908,7 @@ public interface RpcMapper {
   @Mapping(target = "model", source = "model")
   @Mapping(target = "thinkingEnabled", source = "thinkingEnabled")
   @Mapping(target = "toolsSupported", source = "toolsSupported")
+  @Mapping(target = "permissionMode", source = "mode")
   InitProjectCommand toInitProjectCommand(SessionState state);
 
   /**
@@ -951,10 +1006,10 @@ public interface RpcMapper {
    * Wire name of a mode.
    *
    * @param mode mode
-   * @return lower-case name
+   * @return for example {@code accept-edits}
    */
   default String toWireName(SessionMode mode) {
-    return mode.name().toLowerCase(Locale.ROOT);
+    return mode.label();
   }
 
   /**
@@ -1056,18 +1111,14 @@ public interface RpcMapper {
   /**
    * Reads a mode from its wire name, case ignored.
    *
-   * @param name {@code chat} or {@code agent}
+   * @param name label of a mode, or {@code agent} for {@code AUTO}
    * @return mode
    * @throws RpcProtocolException with {@link RpcProtocol#INVALID_PARAMS} for another name
    */
   default SessionMode toMode(String name) {
-    for (SessionMode mode : SessionMode.values()) {
-      if (toWireName(mode).equalsIgnoreCase(name.strip())) {
-        return mode;
-      }
-    }
-    throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
-        "Неизвестный режим " + name + ". Доступны: chat, agent", null);
+    return SessionMode.find(name.strip()).orElseThrow(() -> new RpcProtocolException(
+        RpcProtocol.INVALID_PARAMS,
+        "Неизвестный режим " + name + ". Доступны: chat, plan, manual, accept-edits, auto", null));
   }
 
   /**

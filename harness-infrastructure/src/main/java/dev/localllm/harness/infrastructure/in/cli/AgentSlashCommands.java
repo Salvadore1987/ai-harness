@@ -19,6 +19,7 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 @Component
 public class AgentSlashCommands {
 
+  /** Why a project has no chat mode while the model can call tools. */
   private static final int DESCRIPTION_LENGTH = 90;
 
   private final ListToolsQuery listToolsQuery;
@@ -40,30 +41,33 @@ public class AgentSlashCommands {
   }
 
   /**
-   * {@code /mode [chat|agent]}: shows or changes how messages are handled.
+   * {@code /mode [plan|manual|accept-edits|auto]}: shows or changes what the model may do
+   * without asking.
    *
    * @param session CLI state
-   * @param argument {@code chat}, {@code agent} or empty to show the mode
+   * @param argument name of the mode, or empty to show the current one
    */
   public void mode(SessionState session, String argument) {
     if (argument.isEmpty()) {
-      println("Режим: " + name(session.getMode()));
+      println("Режим: " + session.getMode().label());
       return;
     }
-    SessionMode requested;
-    try {
-      requested = SessionMode.valueOf(argument.toUpperCase(Locale.ROOT));
-    } catch (IllegalArgumentException e) {
-      println("Использование: /mode chat|agent");
+    SessionMode requested = SessionMode.find(argument).orElse(null);
+    if (requested == null) {
+      println("Использование: /mode " + SessionMode.AGENT_MODES);
       return;
     }
-    if (requested == SessionMode.AGENT && !session.isToolsSupported()) {
-      println("Модель " + session.getModel() + " не поддерживает инструменты; режим agent "
-          + "недоступен. Выберите модель с пометкой tools: /model");
+    if (requested == SessionMode.CHAT && session.defaultMode() != SessionMode.CHAT) {
+      println(SessionMode.CHAT_REFUSED);
+      return;
+    }
+    if (requested != SessionMode.CHAT && !session.isToolsSupported()) {
+      println("Модель " + session.getModel() + " не поддерживает инструменты; режим "
+          + requested.label() + " недоступен. Выберите модель с пометкой tools: /model");
       return;
     }
     session.setMode(requested);
-    println("Режим: " + name(requested));
+    println("Режим: " + requested.label());
   }
 
   /**
@@ -91,10 +95,6 @@ public class AgentSlashCommands {
   private static String source(ToolSummaryResult tool) {
     String server = tool.server();
     return server == null ? tool.source().name().toLowerCase(Locale.ROOT) : server;
-  }
-
-  private static String name(SessionMode mode) {
-    return mode.name().toLowerCase(Locale.ROOT);
   }
 
   private static String firstSentence(String description) {

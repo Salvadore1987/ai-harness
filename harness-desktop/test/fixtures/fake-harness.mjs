@@ -35,7 +35,7 @@ lines.on('line', (line) => {
       send({
         id: request.id,
         result: {
-          protocolVersion: mode === 'old-protocol' ? '1' : '3',
+          protocolVersion: mode === 'old-protocol' ? '1' : '4',
           harnessVersion: 'fake',
           providers: [{ provider: 'ollama', available: true, active: true, defaultModel: 'm' }],
           state: {

@@ -90,14 +90,14 @@ public class SendMessageService implements SendMessageUseCase {
       return engineTurn.run(mapper.toToolTurn(command, PromptMode.CHAT), List.of());
     }
     List<ToolSpec> tools = turnTools.select(PromptMode.CHAT, command.workingDirectory(),
-        command.memoryEnabled(), command.knowledgeEnabled(), command.toolsSupported());
+        command.memoryEnabled(), command.knowledgeEnabled(), command.toolsSupported(), false);
     if (!tools.isEmpty()) {
       return toolLoop.run(mapper.toToolTurn(command, PromptMode.CHAT), tools);
     }
     ChatMessage userMessage = new ChatMessage(Role.USER, command.text());
     List<ChatMessage> messages = systemPromptBuilder.requestMessages(
         new PromptContext(PromptMode.CHAT, command.workingDirectory(), command.memoryEnabled(),
-            false, false, false, command.knowledgeEnabled() ? command.text() : null,
+            false, false, false, false, command.knowledgeEnabled() ? command.text() : null,
             command.text()),
         conversationPort.history(command.sessionId()));
     messages.add(userMessage);

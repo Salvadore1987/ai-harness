@@ -64,6 +64,7 @@ public class ProviderSwitchMethod implements RpcMethod {
       SessionState next = current.copy();
       next.applyProvider(switchProviderUseCase.execute(mapper.toSwitchProviderCommand(requested)));
       settings.selectModel(next, next.getModel());
+      settings.resetMode(next);
       next.startNew(startSessionUseCase.execute(mapper.toStartSessionCommand(next)).sessionId());
       connection.replaceState(next);
       return mapper.toSessionStateDto(next);

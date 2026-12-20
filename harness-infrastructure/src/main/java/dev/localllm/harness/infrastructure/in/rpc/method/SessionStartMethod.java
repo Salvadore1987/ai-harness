@@ -18,7 +18,8 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
 /**
  * {@code session.start}: starts a new session in a project directory.
  *
- * <p>Provider, model and mode default to those of the current conversation. A new provider is
+ * <p>Provider and model default to those of the current conversation, the mode to {@code manual}
+ * in a project and {@code chat} elsewhere or without tools. A new provider is
  * checked for availability and brings its default model unless a model is given; the model is
  * validated. If any step fails, the current conversation stays as it was.
  */
@@ -74,6 +75,7 @@ public class SessionStartMethod implements RpcMethod {
       }
       String model = request.model();
       settings.selectModel(next, model == null || model.isBlank() ? next.getModel() : model);
+      settings.resetMode(next);
       String mode = request.mode();
       if (mode != null && !mode.isBlank()) {
         settings.selectMode(next, mapper.toMode(mode));

@@ -64,7 +64,9 @@ public class GetContextUsageQueryService implements GetContextUsageQuery {
     PromptContext context = new PromptContext(criteria.mode(), criteria.workingDirectory(),
         criteria.memoryEnabled(),
         TurnTools.offersMemoryTools(criteria.memoryEnabled(), toolsSupported), toolsSupported,
-        criteria.knowledgeEnabled() && toolsSupported,
+        // shortcut: the plan instruction (~100 tokens) is not counted, add the permission mode
+        // to the criteria if the estimate has to be exact.
+        criteria.knowledgeEnabled() && toolsSupported, false,
         criteria.knowledgeEnabled() && !toolsSupported ? lastQuestion(history) : null,
         // The memory takes up to the same limit whichever entries are picked.
         null);

@@ -384,7 +384,9 @@ describe('slash command runner', () => {
     // Arrange
     const inputs = [
       { name: '/think', argument: 'on' },
-      { name: '/mode', argument: 'Agent' },
+      { name: '/mode', argument: 'Accept-Edits' },
+      { name: '/mode', argument: 'agent' },
+      { name: '/mode', argument: 'yolo' },
       { name: '/think', argument: 'maybe' },
     ];
 
@@ -394,17 +396,18 @@ describe('slash command runner', () => {
     }
 
     // Assert
-    expect(fixture.actions).toEqual(['thinking true', 'mode agent']);
+    expect(fixture.actions).toEqual(['thinking true', 'mode accept-edits', 'mode auto']);
     expect(fixture.infos).toEqual([
+      { title: 'Ожидается /mode plan, manual, accept-edits или auto', lines: [], tone: 'error' },
       { title: 'Ожидается /think on или /think off', lines: [], tone: 'error' },
     ]);
   });
 
-  it('/mode agent in a chat is an error and leaves the mode alone', async () => {
+  it('/mode auto in a chat is an error and leaves the mode alone', async () => {
     // Arrange
     fixture.workspace.setState({ session: { ...SESSION, cwd: '/home/.harness/chats' } });
     const inputs = [
-      { name: '/mode', argument: 'agent' },
+      { name: '/mode', argument: 'auto' },
       { name: '/mode', argument: 'chat' },
     ];
 
@@ -417,7 +420,7 @@ describe('slash command runner', () => {
     expect(fixture.actions).toEqual(['mode chat']);
     expect(fixture.infos).toEqual([
       {
-        title: 'В чате режим agent недоступен',
+        title: 'В чате режим auto недоступен',
         lines: ['Инструменты и файлы работают в сессиях проектов: начните сессию в проекте'],
         tone: 'error',
       },

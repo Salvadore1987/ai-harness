@@ -29,7 +29,6 @@ import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.ConversationPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
-import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 
 /**
@@ -51,7 +50,7 @@ public class AgentEngineTurn {
   private final AgentEnginePort agentEnginePort;
   private final ConversationPort conversationPort;
   private final SessionRegistrar sessionRegistrar;
-  private final ToolExecutorPort toolExecutorPort;
+  private final ToolCallGuard toolCallGuard;
   private final TurnOutputPort turnOutputPort;
   private final SystemPromptBuilder systemPromptBuilder;
   private final TurnCancellation cancellation;
@@ -64,7 +63,7 @@ public class AgentEngineTurn {
    * @param agentEnginePort engines of those providers
    * @param conversationPort conversation history storage
    * @param sessionRegistrar stores the session metadata on the first turn
-   * @param toolExecutorPort executes the tool calls of the engine
+   * @param toolCallGuard runs the tool calls of the engine that the user allows
    * @param turnOutputPort presentation of the streamed turn and the tool calls
    * @param systemPromptBuilder builds the system prompt handed to the engine
    * @param cancellation cancellation request set by {@link CancelTurnService}
@@ -75,7 +74,7 @@ public class AgentEngineTurn {
       AgentEnginePort agentEnginePort,
       ConversationPort conversationPort,
       SessionRegistrar sessionRegistrar,
-      ToolExecutorPort toolExecutorPort,
+      ToolCallGuard toolCallGuard,
       TurnOutputPort turnOutputPort,
       SystemPromptBuilder systemPromptBuilder,
       TurnCancellation cancellation,
@@ -84,7 +83,7 @@ public class AgentEngineTurn {
     this.agentEnginePort = agentEnginePort;
     this.conversationPort = conversationPort;
     this.sessionRegistrar = sessionRegistrar;
-    this.toolExecutorPort = toolExecutorPort;
+    this.toolCallGuard = toolCallGuard;
     this.turnOutputPort = turnOutputPort;
     this.systemPromptBuilder = systemPromptBuilder;
     this.cancellation = cancellation;
@@ -125,7 +124,8 @@ public class AgentEngineTurn {
     // No question for the memory: an engine restarts when its system prompt changes.
     String systemPrompt = systemPromptBuilder.build(new PromptContext(turn.mode(),
         turn.workingDirectory(), turn.memoryEnabled(), TurnTools.hasMemoryTools(tools),
-        TurnTools.hasSkillTool(tools), TurnTools.hasKnowledgeTool(tools), null, null)).text();
+        TurnTools.hasSkillTool(tools), TurnTools.hasKnowledgeTool(tools),
+        TurnTools.hasPlanTool(tools), null, null)).text();
     AgentEngineRequest request = new AgentEngineRequest(turn.sessionId(),
         turn.workingDirectory(), turn.provider(), turn.model(), turn.mode(),
         turn.thinkingEnabled(), systemPrompt, turn.text(), engineState(turn));
@@ -134,7 +134,7 @@ public class AgentEngineTurn {
 
     ChatCompletion completion = agentEnginePort.runTurn(request,
         new TurnToolGateway(
-            turn, tools, toolExecutorPort, turnOutputPort, cancellation, record),
+            turn, tools, toolCallGuard, turnOutputPort, cancellation, record),
         output);
 
     record.append(ChatMessage.assistant(

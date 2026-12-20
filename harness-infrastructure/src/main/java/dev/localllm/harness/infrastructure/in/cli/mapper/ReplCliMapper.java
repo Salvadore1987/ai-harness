@@ -2,6 +2,8 @@ package dev.localllm.harness.infrastructure.in.cli.mapper;
 
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.MappingConstants;
+import org.mapstruct.ValueMapping;
 
 import dev.localllm.harness.application.dto.command.AddMemoryCommand;
 import dev.localllm.harness.application.dto.command.CancelTurnCommand;
@@ -31,8 +33,11 @@ import dev.localllm.harness.application.dto.query.ListRunningModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
 import dev.localllm.harness.application.dto.query.ListSkillsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
+import dev.localllm.harness.application.model.PermissionMode;
+import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
@@ -69,6 +74,7 @@ public interface ReplCliMapper {
   @Mapping(target = "model", source = "session.model")
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "permissionMode", source = "session.mode")
   RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text);
 
   /**
@@ -83,7 +89,35 @@ public interface ReplCliMapper {
   @Mapping(target = "model", source = "model")
   @Mapping(target = "thinkingEnabled", source = "thinkingEnabled")
   @Mapping(target = "toolsSupported", source = "toolsSupported")
+  @Mapping(target = "permissionMode", source = "mode")
   InitProjectCommand toInitProjectCommand(SessionState session);
+
+  /**
+   * Converts the session mode into the permissions of an agent turn.
+   *
+   * @param mode session mode
+   * @return permission mode of the same name; a chat has no permissions to act without asking
+   */
+  @ValueMapping(source = "CHAT", target = "MANUAL")
+  PermissionMode toPermissionMode(SessionMode mode);
+
+  /**
+   * Converts the permissions chosen during a turn into the session mode.
+   *
+   * @param mode permission mode
+   * @return session mode of the same name
+   */
+  SessionMode toSessionMode(PermissionMode mode);
+
+  /**
+   * Converts the session mode into the mode of the system prompt.
+   *
+   * @param mode session mode
+   * @return the agent prompt for every mode with tools
+   */
+  @ValueMapping(source = "CHAT", target = "CHAT")
+  @ValueMapping(source = MappingConstants.ANY_REMAINING, target = "AGENT")
+  PromptMode toPromptMode(SessionMode mode);
 
   /**
    * Asks for the memory the session sees.

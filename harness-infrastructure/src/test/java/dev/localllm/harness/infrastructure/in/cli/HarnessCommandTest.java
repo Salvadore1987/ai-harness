@@ -1,5 +1,7 @@
 package dev.localllm.harness.infrastructure.in.cli;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
@@ -56,6 +58,52 @@ class HarnessCommandTest {
     assertThat(context.chatModel.requests().getFirst().tools()).isNotEmpty();
     assertThat(context.output.content()).containsExactly("add sums two numbers");
     assertThat(context.displayOptions.isVerbose()).isTrue();
+  }
+
+  @Test
+  void execute_WithoutMode_RunsAgentTurnInManualMode() {
+    // Arrange
+    context.chatModel.respondWith(new ChatChunk.Content("hi"));
+
+    // Act
+    int exitCode = new CommandLine(context.command()).execute("-p", "say hi");
+
+    // Assert
+    assertThat(exitCode).isZero();
+    assertThat(context.chatModel.requests().getFirst().tools()).isNotEmpty();
+  }
+
+  @Test
+  void execute_ModeChatWithToolModel_FailsWithHint() {
+    // Arrange
+    StringWriter errors = new StringWriter();
+
+    // Act
+    int exitCode = new CommandLine(context.command()).setErr(new PrintWriter(errors, true))
+        .execute("--mode", "chat", "-p", "hi");
+
+    // Assert
+    assertThat(exitCode).isEqualTo(CommandLine.ExitCode.USAGE);
+    assertThat(context.chatModel.requests()).isEmpty();
+    assertThat(errors.toString()).contains("выберите режим plan");
+  }
+
+  @Test
+  void execute_ModeChatWithoutProjectOrTools_Chats() {
+    // Arrange
+    context.chatModel.respondWith(new ChatChunk.Content("hi"));
+    context.chatModel.respondWith(new ChatChunk.Content("hi"));
+    String chats = context.properties.chatsDirectory().toString();
+
+    // Act
+    int inChats = new CommandLine(context.command())
+        .execute("--cwd", chats, "--mode", "chat", "-p", "hi");
+    int withoutTools = new CommandLine(context.command())
+        .execute("--model", "codellama:7b-instruct", "--mode", "chat", "-p", "hi");
+
+    // Assert
+    assertThat(inChats).isZero();
+    assertThat(withoutTools).isZero();
   }
 
   @Test

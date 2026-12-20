@@ -56,6 +56,8 @@ class OllamaChatAdapterIT {
   private static final String CHUNK = "{\"model\":\"qwen3.5:27b\","
       + "\"created_at\":\"2026-10-29T10:00:00Z\",\"message\":{\"role\":\"assistant\",%s},%s}\n";
 
+  private static final String LOST_CALL = String.format(CHUNK, "\"content\":\"\"",
+      "\"done\":true,\"done_reason\":\"stop\",\"prompt_eval_count\":1085,\"eval_count\":126");
   private static final String STREAM = thinking("Hmm") + content("Hel") + content("lo")
       + String.format(CHUNK, "\"content\":\"\"",
           "\"done\":true,\"done_reason\":\"stop\",\"prompt_eval_count\":12,\"eval_count\":7");
@@ -275,6 +277,42 @@ class OllamaChatAdapterIT {
 
     // Assert
     assertThat(completion.content()).isEqualTo("Hello");
+    ollama.verify(2, postRequestedFor(urlEqualTo("/api/chat")));
+  }
+
+  @Test
+  void stream_WhenServerDropsAToolCall_AsksForItAsText() {
+    // Arrange
+    ollama.stubFor(post("/api/chat").inScenario("lost").whenScenarioStateIs(STARTED)
+        .willReturn(aResponse().withHeader("Content-Type", "application/x-ndjson")
+            .withBody(LOST_CALL))
+        .willSetStateTo("retried"));
+    ollama.stubFor(post("/api/chat").inScenario("lost").whenScenarioStateIs("retried")
+        .willReturn(aResponse().withHeader("Content-Type", "application/x-ndjson")
+            .withBody(content("```tool\\n{\\\"name\\\": \\\"read_file\\\", "
+                + "\\\"args\\\": {\\\"path\\\": \\\"Calc.java\\\"}}\\n```")
+                + String.format(CHUNK, "\"content\":\"\"", "\"done\":true"))));
+    OllamaChatAdapter adapter = OllamaTestSupport.chatAdapter(ollama.baseUrl());
+
+    // Act
+    ChatCompletion completion = adapter.stream(toolRequest(List.of()), chunk -> { });
+
+    // Assert
+    assertThat(completion.toolCalls()).extracting(ToolCall::name).containsExactly("read_file");
+    ollama.verify(2, postRequestedFor(urlEqualTo("/api/chat")));
+  }
+
+  @Test
+  void stream_WhenTheRepeatedCallIsLostToo_ReportsItAsUnreadable() {
+    // Arrange
+    stubChat(LOST_CALL);
+    OllamaChatAdapter adapter = OllamaTestSupport.chatAdapter(ollama.baseUrl());
+
+    // Act
+    ChatCompletion completion = adapter.stream(toolRequest(List.of()), chunk -> { });
+
+    // Assert
+    assertThat(completion.toolCallError()).contains("could not be read");
     ollama.verify(2, postRequestedFor(urlEqualTo("/api/chat")));
   }
 

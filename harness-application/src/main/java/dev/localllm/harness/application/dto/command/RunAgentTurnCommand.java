@@ -2,6 +2,7 @@ package dev.localllm.harness.application.dto.command;
 
 import java.nio.file.Path;
 
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 
@@ -16,6 +17,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param thinkingEnabled whether the model is asked to reason before each step
  * @param memoryEnabled whether the long-term memory is in the system prompt
  * @param knowledgeEnabled whether the session searches the knowledge base
+ * @param permissionMode what the tools may do without asking the user
  */
 public record RunAgentTurnCommand(
     SessionId sessionId,
@@ -25,5 +27,6 @@ public record RunAgentTurnCommand(
     String text,
     boolean thinkingEnabled,
     boolean memoryEnabled,
-    boolean knowledgeEnabled) {
+    boolean knowledgeEnabled,
+    PermissionMode permissionMode) {
 }

@@ -63,6 +63,17 @@ class SystemPromptBuilderTest {
   }
 
   @Test
+  void build_PlanTool_ExplainsThePlanMode() {
+    // Act
+    SystemPrompt prompt = builder(8000).build(new PromptContext(
+        PromptMode.AGENT, CWD, false, false, false, false, true, null, null));
+
+    // Assert
+    assertThat(prompt.text()).contains("Working directory: " + CWD + "\n\n# Plan mode\n",
+        "call present_plan");
+  }
+
+  @Test
   void build_GlobalAndProjectRules_PutsGlobalFirstUnderOneHeader() {
     // Arrange
     instructions.withGlobal("Отвечай кратко.").withProject(CWD, "  Тесты: ./gradlew test\n");
@@ -247,7 +258,7 @@ class SystemPromptBuilderTest {
         new InMemoryKnowledgeCatalogPort().catalog(),
         criteria -> List.of(), new PromptPolicy(8000, 70, 4000, 4000))
         .build(new PromptContext(
-            PromptMode.CHAT, CWD, true, false, false, false, null, "question"));
+            PromptMode.CHAT, CWD, true, false, false, false, false, null, "question"));
 
     // Assert
     assertThat(prompt.text()).contains(close.text(), newest.text())
@@ -261,7 +272,7 @@ class SystemPromptBuilderTest {
 
     // Act
     SystemPrompt prompt = builder(8000).build(new PromptContext(
-        PromptMode.CHAT, CWD, true, false, false, false, null, "question"));
+        PromptMode.CHAT, CWD, true, false, false, false, false, null, "question"));
 
     // Assert
     assertThat(prompt.text()).endsWith("Факт");
@@ -381,7 +392,7 @@ class SystemPromptBuilderTest {
     return new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
         new InMemoryKnowledgeCatalogPort().catalog(), search,
         new PromptPolicy(8000, 4000, 4000, maxChars)).build(new PromptContext(
-            PromptMode.CHAT, CWD, false, false, false, false, "question", null));
+            PromptMode.CHAT, CWD, false, false, false, false, false, "question", null));
   }
 
   private static KnowledgeHitResult hit(String text) {

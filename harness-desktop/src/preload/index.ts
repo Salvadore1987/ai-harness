@@ -93,6 +93,7 @@ const api: HarnessApi = {
     addSession: method('knowledge.addSession'),
   },
   mode: { set: method('mode.set') },
+  approval: { respond: method('approval.respond') },
   tools: { list: method('tools.list') },
   context: { usage: method('context.usage') },
   project: { init: method('project.init') },

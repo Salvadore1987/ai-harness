@@ -148,7 +148,7 @@ public class SessionSlashCommands {
 
   /**
    * {@code /resume [id]}: switches to a stored session, the latest one without an argument,
-   * with its provider and model. The model is validated afterwards by
+   * with its provider and model, in the default mode. The model is validated afterwards by
    * {@link ModelSlashCommands#applySessionModel}.
    *
    * @param session CLI state
@@ -159,6 +159,7 @@ public class SessionSlashCommands {
         resumeSessionUseCase.execute(mapper.toResumeSessionCommand(session, reference));
     session.resume(resumed);
     session.applyModelName(resumed.model());
+    session.setMode(session.defaultMode());
     println("Сессия «" + resumed.title() + "» (" + resumed.messageCount() + " сообщ.)");
   }
 

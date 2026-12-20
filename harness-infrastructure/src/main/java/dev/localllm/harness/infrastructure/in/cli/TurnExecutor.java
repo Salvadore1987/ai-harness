@@ -39,6 +39,7 @@ public class TurnExecutor {
   private final InitProjectUseCase initProjectUseCase;
   private final ExpandSkillQuery expandSkillQuery;
   private final CancelTurnUseCase cancelTurnUseCase;
+  private final CliApprovalAdapter approvals;
   private final ReplCliMapper mapper;
   private final FileMentionExpander fileMentionExpander;
   private final CliErrorReporter errorReporter;
@@ -53,6 +54,7 @@ public class TurnExecutor {
    * @param initProjectUseCase writes the project rules in an agent turn
    * @param expandSkillQuery builds the message of a skill call
    * @param cancelTurnUseCase cancels the running turn on Ctrl+C
+   * @param approvals tells the mode the user chose for an approved plan
    * @param mapper builds commands from the CLI state
    * @param fileMentionExpander attaches files mentioned as {@code @path}
    * @param errorReporter prints failures
@@ -65,6 +67,7 @@ public class TurnExecutor {
       InitProjectUseCase initProjectUseCase,
       ExpandSkillQuery expandSkillQuery,
       CancelTurnUseCase cancelTurnUseCase,
+      CliApprovalAdapter approvals,
       ReplCliMapper mapper,
       FileMentionExpander fileMentionExpander,
       CliErrorReporter errorReporter,
@@ -75,6 +78,7 @@ public class TurnExecutor {
     this.initProjectUseCase = initProjectUseCase;
     this.expandSkillQuery = expandSkillQuery;
     this.cancelTurnUseCase = cancelTurnUseCase;
+    this.approvals = approvals;
     this.mapper = mapper;
     this.fileMentionExpander = fileMentionExpander;
     this.errorReporter = errorReporter;
@@ -115,15 +119,16 @@ public class TurnExecutor {
   }
 
   private TurnResult run(SessionState session, String text) {
-    TurnResult result = session.getMode() == SessionMode.AGENT
-        ? runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, text))
-        : sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text));
+    TurnResult result = session.getMode() == SessionMode.CHAT
+        ? sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text))
+        : runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, text));
     printStatsIfVerbose(result);
     return result;
   }
 
   /**
-   * Lets the model write the project rules in an agent turn, whatever the session mode.
+   * Lets the model write the project rules in an agent turn with the permissions of the session
+   * mode; a plan session asks before it writes the file.
    *
    * @param session CLI state
    * @return what was done, or empty if it failed (the failure is already reported)
@@ -150,6 +155,11 @@ public class TurnExecutor {
       return Optional.empty();
     } finally {
       terminal.handle(Terminal.Signal.INT, previous);
+      // Also after a failed turn: the user has left the plan mode.
+      approvals.takePlanMode().ifPresent(mode -> {
+        session.setMode(mapper.toSessionMode(mode));
+        printStyled("Режим: " + session.getMode().label(), STATS_STYLE);
+      });
     }
   }
 

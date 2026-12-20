@@ -44,17 +44,23 @@ step "Запись CLI"
   export HARNESS_MASTER_KEY_STORE=file
   scene() { local name=$1; shift; python3 "$SRC/ptyrun.py" "$WORK/cli/$name.bin" "$WORK/cli-fx/calc" "$@"; }
   printf '' | scene help "$HARNESS" --help
-  printf '/init\n/init status\n' | scene init "$HARNESS" --mode agent
+  printf '/init\n1\n/init status\n' | scene init "$HARNESS"
+  calc_java=$WORK/cli-fx/calc/src/main/java/demo/Calc.java
+  cp "$calc_java" "$WORK/Calc.java"
+  printf '/mode plan\nСпланируй проверку делителя в Calc\n2\n' | scene plan "$HARNESS"
+  cp "$WORK/Calc.java" "$calc_java"
+  printf 'Добавь в Calc защиту от нулевого делителя и проверь сборку\n1\n1\n' | scene approve "$HARNESS"
+  cp "$WORK/Calc.java" "$calc_java"
   printf '/remember Отвечай по-русски и кратко\n/remember --project Перед коммитом запускай ./gradlew build\nЗапомни, что тесты запускаются через ./gradlew test\n/memory\n/context\n' \
-    | scene memory "$HARNESS" --mode agent
-  printf '/memory off\n/memory\n/context\n' | scene memory-off "$HARNESS" --mode agent
+    | scene memory "$HARNESS"
+  printf '/memory off\n/memory\n/context\n' | scene memory-off "$HARNESS"
   printf '' | scene kb-add "$HARNESS" kb add handbook "$WORK/cli-fx/handbook"
   printf '' | scene kb-index "$HARNESS" kb index handbook
   printf '/kb\nКак выпустить релиз?\n/kb search откат релиза\n' | scene kb "$HARNESS"
   printf '' | scene kb-export "$HARNESS" kb export handbook "$WORK/cli-fx/calc"
-  printf '/skills\nНапиши сообщение коммита для последних изменений\n' | scene skills "$HARNESS" --mode agent
-  printf '/commit-message только тема, без тела\n' | scene skill-invoke "$HARNESS" --mode agent
-  printf '/tools mcp\nСколько времени в Москве?\n' | scene mcp "$HARNESS" --mode agent
+  printf '/skills\nНапиши сообщение коммита для последних изменений\n' | scene skills "$HARNESS"
+  printf '/commit-message только тема, без тела\n' | scene skill-invoke "$HARNESS"
+  printf '/tools mcp\nСколько времени в Москве?\n1\n' | scene mcp "$HARNESS"
   printf '' | scene providers-add "$HARNESS" providers add lmstudio --preset openai-compatible \
     --name 'LM Studio' --base-url "$HARNESS_OLLAMA_BASE_URL/v1" --model qwen3.5:27b --no-key
   printf '' | scene providers-test "$HARNESS" providers test lmstudio
@@ -62,7 +68,7 @@ step "Запись CLI"
   # Claude Code: the demo claude of the fixture is found in PATH, as an installed one would be.
   export PATH=$WORK/cli-fx/bin:$PATH
   printf '\n\n' | scene claude-code-add "$HARNESS" providers add claude-code --preset claude-code --model sonnet
-  printf '' | scene claude-code-turn "$HARNESS" --provider claude-code --mode agent \
+  printf '' | scene claude-code-turn "$HARNESS" --provider claude-code \
     -p 'Посмотри Calc.java: что может сломаться?'
 )
 

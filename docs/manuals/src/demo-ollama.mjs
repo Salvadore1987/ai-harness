@@ -58,6 +58,25 @@ const SCENARIOS = [
     ],
   },
   {
+    match: (t) => /спланируй/i.test(t),
+    steps: [
+      tc('read_file', { path: 'src/main/java/demo/Calc.java' }),
+      tc('present_plan', {
+        plan: '# Проверка делителя\n\n1. В `Calc.divide` бросать `IllegalArgumentException`, если `b == 0`.\n2. Публичный API не менять.\n\nПроверка: `./gradlew build`.',
+      }),
+      tc('edit_file', { path: 'src/main/java/demo/Calc.java', oldText: CALC_OLD, newText: CALC_NEW }),
+      { content: 'План выполнен: `Calc.divide` проверяет делитель.' },
+    ],
+  },
+  {
+    match: (t) => /нулевого делителя/i.test(t),
+    steps: [
+      tc('edit_file', { path: 'src/main/java/demo/Calc.java', oldText: CALC_OLD, newText: CALC_NEW }),
+      tc('run_command', { command: 'echo "BUILD SUCCESSFUL in 2s"' }),
+      { content: 'Готово: при `b == 0` метод бросает `IllegalArgumentException`, сборка проходит.' },
+    ],
+  },
+  {
     match: (t) => /деление на ноль/i.test(t),
     steps: [
       tc('read_file', { path: 'src/main/java/demo/Calc.java' }),

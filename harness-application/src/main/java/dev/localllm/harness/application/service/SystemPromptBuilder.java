@@ -61,6 +61,15 @@ public class SystemPromptBuilder {
       exactly. Never retype such a text with write_file. Answer without \
       a tool call as soon as you have enough information. Answer in the language of the user.
       Working directory:\s""";
+  private static final String PLAN_HINT = """
+
+
+      # Plan mode
+      The session is in plan mode: only read. Changes and commands are refused until the user \
+      approves a plan. When the user asks for a change, study the project with the reading \
+      tools, then call present_plan with the complete plan. Never write the plan as your \
+      answer: the user can approve it only through present_plan. After the approval carry out \
+      the plan in the same turn. Answer a question that needs no change directly.""";
   private static final String INSTRUCTIONS_HEADER = """
       # Rules from INIT.md
       The user wrote these rules for this work. Follow them.""";
@@ -137,7 +146,8 @@ public class SystemPromptBuilder {
     Path workingDirectory = context.workingDirectory();
     List<PromptSection> sections = new ArrayList<>();
     if (context.mode() == PromptMode.AGENT) {
-      sections.add(new PromptSection(PromptSectionKind.BASE, AGENT_PROMPT + workingDirectory));
+      sections.add(new PromptSection(PromptSectionKind.BASE, AGENT_PROMPT
+          + workingDirectory + (context.planTool() ? PLAN_HINT : "")));
     }
     List<InstructionFile> files = new ArrayList<>();
     StringBuilder rules = new StringBuilder(INSTRUCTIONS_HEADER);

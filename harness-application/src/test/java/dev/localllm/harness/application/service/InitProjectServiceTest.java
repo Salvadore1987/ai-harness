@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.application.dto.command.InitProjectCommand;
@@ -16,6 +18,7 @@ import dev.localllm.harness.application.exception.InitRequiresProjectException;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.InitOutcome;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -123,8 +126,24 @@ class InitProjectServiceTest {
     assertThat(turns).isEmpty();
   }
 
+  @ParameterizedTest
+  @CsvSource({"PLAN, MANUAL", "MANUAL, MANUAL", "ACCEPT_EDITS, ACCEPT_EDITS", "AUTO, AUTO"})
+  void execute_ModelWithTools_RunsInTheModeThatMayWrite(
+      PermissionMode session, PermissionMode expected) {
+    // Act
+    service.execute(command(CWD, true, session));
+
+    // Assert
+    assertThat(turns.getFirst().permissionMode()).isEqualTo(expected);
+  }
+
   private InitProjectCommand command(Path workingDirectory, boolean toolsSupported) {
+    return command(workingDirectory, toolsSupported, PermissionMode.MANUAL);
+  }
+
+  private InitProjectCommand command(Path workingDirectory, boolean toolsSupported,
+      PermissionMode mode) {
     return new InitProjectCommand(sessionId, workingDirectory, ProviderId.OLLAMA, "qwen3.5:27b",
-        true, toolsSupported, true, true);
+        true, toolsSupported, true, true, mode);
   }
 }

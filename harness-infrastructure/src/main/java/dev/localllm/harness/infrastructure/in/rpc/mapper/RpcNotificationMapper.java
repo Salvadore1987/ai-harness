@@ -13,11 +13,15 @@ import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.ApprovalReason;
+import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.PermissionRule;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRequestedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.CompactionDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeChangedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.KnowledgeProgressParams;
@@ -26,11 +30,13 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryChangedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryEntryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionModeChangedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnErrorParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnTextParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolCallParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolResultParams;
+import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.out.mcp.McpServerState;
 import dev.localllm.harness.infrastructure.out.mcp.McpServerStatus;
 import dev.localllm.harness.infrastructure.out.tools.EditDiff;
@@ -86,6 +92,35 @@ public interface RpcNotificationMapper {
   TurnToolResultParams toTurnToolResult(String turnId, ToolResult result);
 
   /**
+   * Params of {@code approval.requested}.
+   *
+   * @param turnId id of the turn
+   * @param approvalId id to answer with
+   * @param request the question
+   * @param diff change of the file, {@code null} for other tools
+   * @return params
+   */
+  @Mapping(target = "turnId", source = "turnId")
+  @Mapping(target = "approvalId", source = "approvalId")
+  @Mapping(target = "name", source = "request.call.name")
+  @Mapping(target = "arguments", source = "request.call.argumentsJson")
+  @Mapping(target = "reason", source = "request.reason")
+  @Mapping(target = "alwaysRule", source = "request.alwaysRule")
+  @Mapping(target = "diff", source = "diff")
+  ApprovalRequestedParams toApprovalRequested(
+      String turnId, String approvalId, ApprovalRequest request, @Nullable String diff);
+
+  /**
+   * Params of {@code session.modeChanged}.
+   *
+   * @param mode new mode of the session
+   * @return params
+   */
+  default SessionModeChangedParams toSessionModeChanged(SessionMode mode) {
+    return new SessionModeChangedParams(mode.label());
+  }
+
+  /**
    * Params of {@code turn.complete}.
    *
    * @param turnId id of the turn
@@ -137,6 +172,26 @@ public interface RpcNotificationMapper {
   @Mapping(target = "level", source = "level")
   @Mapping(target = "message", source = "message")
   LogParams toLog(String level, String message);
+
+  /**
+   * Wire name of the reason of a question.
+   *
+   * @param reason reason
+   * @return lower-case name
+   */
+  default String toWireName(ApprovalReason reason) {
+    return reason.name().toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Text of a permission rule, as in the project settings.
+   *
+   * @param rule rule, {@code null} if there is none
+   * @return for example {@code run_command(ls)}
+   */
+  default @Nullable String toWireName(@Nullable PermissionRule rule) {
+    return rule == null ? null : rule.toString();
+  }
 
   /**
    * Wire name of a turn status.

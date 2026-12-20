@@ -21,6 +21,7 @@ import {
 } from '../../lib/slash';
 import { chat, commands, skills, useChat, useSkills, useWorkspace, workspace } from '../../store';
 import { isChatSession } from '../../store/workspace';
+import { ApprovalCard } from './ApprovalCard';
 import { ContextRing } from './ContextRing';
 import { Selector, type SelectorOption } from './Selector';
 import { SuggestionMenu, type Suggestion } from './SuggestionMenu';
@@ -248,20 +249,22 @@ export function Composer() {
     ? 'Нет активной сессии'
     : inChat
       ? 'Сообщение… / — команды'
-      : session.mode === 'agent'
-        ? 'Задача для агента… / — команды, @ — файлы'
-        : 'Сообщение… / — команды, @ — файлы';
+      : session.mode === 'chat'
+        ? 'Сообщение… / — команды, @ — файлы'
+        : 'Задача для агента… / — команды, @ — файлы';
+  const unasked = session === null ? undefined : UNASKED[session.mode];
 
   return (
     <div className="mx-auto w-full max-w-3xl flex-none px-6 pb-5">
-      {session?.mode === 'agent' && !inChat && (
+      <ApprovalCard />
+      {session !== null && unasked !== undefined && (
         <div
           role="note"
           className="mb-2 flex items-center gap-2 rounded-[10px] border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs text-[#f0c995]"
         >
           <ShieldExclamationPoint size={14} aria-hidden="true" className="flex-none" />
           <span className="min-w-0">
-            Режим agent: модель читает и меняет файлы в{' '}
+            Режим {session.mode}: модель без вопросов {unasked} в{' '}
             <span className="font-mono break-all">{session.cwd}</span>
           </span>
         </div>
@@ -321,14 +324,21 @@ interface ToolbarProps {
   onSubmit: () => void;
 }
 
-const MODE_OPTIONS = (toolsSupported: boolean): SelectorOption<Mode>[] => [
-  { value: 'chat', label: 'chat', detail: 'ответ без инструментов' },
-  {
-    value: 'agent',
-    label: 'agent',
-    detail: toolsSupported ? 'читает и меняет файлы проекта' : 'модель без инструментов',
-    disabled: !toolsSupported,
-  },
+/** What the model does without asking in the modes that deserve a warning. */
+const UNASKED: Partial<Record<Mode, string>> = {
+  'accept-edits': 'меняет файлы',
+  auto: 'меняет файлы и запускает команды',
+};
+
+const AGENT_MODES: readonly SelectorOption<Mode>[] = [
+  { value: 'plan', label: 'plan', detail: 'только читает и составляет план' },
+  { value: 'manual', label: 'manual', detail: 'спрашивает перед каждым изменением' },
+  { value: 'accept-edits', label: 'accept-edits', detail: 'правит файлы проекта без вопросов' },
+  { value: 'auto', label: 'auto', detail: 'спрашивает только об опасном' },
+];
+/** A project has the `chat` mode only with a model that cannot call tools. */
+const CHAT_ONLY: readonly SelectorOption<Mode>[] = [
+  { value: 'chat', label: 'chat', detail: 'модель без инструментов' },
 ];
 
 function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit }: ToolbarProps) {
@@ -383,7 +393,7 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
               label="Режим"
               display={session.mode}
               value={session.mode}
-              options={MODE_OPTIONS(session.toolsSupported)}
+              options={session.toolsSupported ? AGENT_MODES : CHAT_ONLY}
               disabled={locked}
               onSelect={(mode) => void actions.setMode(mode)}
             />
