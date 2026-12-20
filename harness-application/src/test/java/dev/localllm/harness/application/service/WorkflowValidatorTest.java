@@ -1,0 +1,165 @@
+package dev.localllm.harness.application.service;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import dev.localllm.harness.application.model.WorkflowDefinition;
+import dev.localllm.harness.application.model.WorkflowNode;
+import dev.localllm.harness.application.model.WorkflowNodeType;
+import dev.localllm.harness.application.model.WorkflowProblem;
+import dev.localllm.harness.application.model.WorkflowProblem.Kind;
+
+import static dev.localllm.harness.application.fixture.WorkflowFixtures.agent;
+import static dev.localllm.harness.application.fixture.WorkflowFixtures.agentTo;
+import static dev.localllm.harness.application.fixture.WorkflowFixtures.joinTo;
+import static dev.localllm.harness.application.fixture.WorkflowFixtures.workflow;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+class WorkflowValidatorTest {
+
+  private final WorkflowValidator validator = new WorkflowValidator();
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("brokenWorkflows")
+  void validate_BrokenRule_ReportsOnlyIt(String name, WorkflowDefinition definition,
+      List<WorkflowProblem> expected) {
+    // Act
+    List<WorkflowProblem> problems = validator.validate(definition);
+
+    // Assert
+    assertThat(problems).as(name).containsExactlyInAnyOrderElementsOf(expected);
+  }
+
+  @Test
+  void brokenWorkflows_CoverEveryRule() {
+    // Act
+    Set<Kind> covered = brokenWorkflows().flatMap(row -> ((List<?>) row.get()[2]).stream())
+        .map(problem -> ((WorkflowProblem) problem).kind()).collect(Collectors.toSet());
+
+    // Assert
+    assertThat(covered).containsExactlyInAnyOrder(Kind.values());
+  }
+
+  @Test
+  void validate_LoopsDecisionInBranchAndForkAfterJoin_FindsNothing() {
+    // Arrange: the first fork has a loop and a decision inside, its join forks again
+    WorkflowNode decision = new WorkflowNode(WorkflowNodeType.DECISION, null, null, false,
+        List.of(), "Ok? {{a}}", Map.of("yes", List.of("j"), "no", List.of("a")), 20, null);
+    WorkflowNode forkingJoin = new WorkflowNode(WorkflowNodeType.JOIN, null, null, false,
+        List.of(), null, Map.of("done", List.of("c", "d")), null, null);
+    WorkflowDefinition definition = workflow("f", agentTo("a", "b"),
+        "a", agent(Map.of("done", List.of("ask")), "write_file"), "ask", decision,
+        "b", agent(Map.of("done", List.of("j")), "read_file", "http_fetch"), "j", forkingJoin,
+        "c", agentTo("k"), "d", agentTo("k"), "k", joinTo("review"),
+        "review", agent(Map.of("ok", List.of("end"), "again", List.of("f"))));
+
+    // Act & Assert
+    assertThat(validator.validate(definition)).isEmpty();
+  }
+
+  private static Stream<Arguments> brokenWorkflows() {
+    return Stream.of(
+        arguments("NoNodes", new WorkflowDefinition("test", null, null, Map.of()),
+            List.of(problem(Kind.NO_NODES, null, null))),
+        arguments("InvalidName", new WorkflowDefinition("../x", null, "a", Map.of("a", agentTo("end"))),
+            List.of(problem(Kind.INVALID_NAME, null, "../x"))),
+        arguments("UnknownStart", new WorkflowDefinition("test", null, "b", Map.of("a", agentTo("end"))),
+            List.of(problem(Kind.UNKNOWN_START, null, "b"))),
+        arguments("MissingStart", new WorkflowDefinition("test", null, null, Map.of("a", agentTo("end"))),
+            List.of(problem(Kind.UNKNOWN_START, null, null))),
+        arguments("InvalidNodeId", workflow("A b", agentTo("end")),
+            List.of(problem(Kind.INVALID_NODE_ID, "A b", null))),
+        arguments("ReservedNodeId", workflow("input", agentTo("end")),
+            List.of(problem(Kind.INVALID_NODE_ID, "input", null))),
+        arguments("AgentWithoutFields", workflow("a", node(WorkflowNodeType.AGENT, null, null, List.of(), null)),
+            List.of(problem(Kind.FIELD_REQUIRED, "a", "provider"),
+                problem(Kind.FIELD_REQUIRED, "a", "model"),
+                problem(Kind.FIELD_REQUIRED, "a", "prompt"))),
+        arguments("DecisionWithAgentFields", workflow("a", node(WorkflowNodeType.DECISION, "ollama", "Ok?", List.of("glob"), 2)),
+            List.of(problem(Kind.FIELD_NOT_ALLOWED, "a", "provider"),
+                problem(Kind.FIELD_NOT_ALLOWED, "a", "tools"))),
+        arguments("TooManyVisits", workflow("a", node(WorkflowNodeType.DECISION, null, "Ok?", List.of(), 21)),
+            List.of(problem(Kind.INVALID_MAX_VISITS, "a", "21"))),
+        arguments("NoVisits", workflow("a", node(WorkflowNodeType.DECISION, null, "Ok?", List.of(), 0)),
+            List.of(problem(Kind.INVALID_MAX_VISITS, "a", "0"))),
+        arguments("ChatTool", workflow("a", agent(Map.of("done", List.of("end")), "save_answer", "present_plan")),
+            List.of(problem(Kind.TOOL_NOT_ALLOWED, "a", "save_answer"),
+                problem(Kind.TOOL_NOT_ALLOWED, "a", "present_plan"))),
+        arguments("NoOutcomes", workflow("a", agent(Map.of())),
+            List.of(problem(Kind.NO_OUTCOMES, "a", null),
+                problem(Kind.NO_PATH_TO_END, "a", null))),
+        arguments("InvalidOutcome", workflow("a", agent(Map.of("Не то", List.of("end")))),
+            List.of(problem(Kind.INVALID_OUTCOME, "a", "Не то"))),
+        arguments("OutcomeWithoutTarget", workflow("a", agent(Map.of("done", List.of("end"), "bad", List.of()))),
+            List.of(problem(Kind.OUTCOME_WITHOUT_TARGET, "a", "bad"))),
+        arguments("DuplicateTarget", workflow("a", agentTo("end", "end")),
+            List.of(problem(Kind.DUPLICATE_TARGET, "a", "end"))),
+        arguments("UnknownTarget", workflow("a", agent(Map.of("done", List.of("end"), "bad", List.of("x")))),
+            List.of(problem(Kind.UNKNOWN_TARGET, "a", "x"))),
+        arguments("UnknownTemplateName", workflow("a", node(WorkflowNodeType.DECISION, null, "{{input}} {{a}} {{x}}", List.of(), null)),
+            List.of(problem(Kind.UNKNOWN_TEMPLATE_NAME, "a", "x"))),
+        arguments("UnreachableNode", workflow("a", agentTo("end"), "b", agentTo("end")),
+            List.of(problem(Kind.UNREACHABLE, "b", null))),
+        arguments("EndlessLoop", workflow("a", agentTo("b"), "b", agentTo("a")),
+            List.of(problem(Kind.NO_PATH_TO_END, "a", null),
+                problem(Kind.NO_PATH_TO_END, "b", null))),
+        arguments("JoinWithOtherOutcome", workflow("f", agentTo("a", "b"), "a", agentTo("j"), "b", agentTo("j"), "j",
+            new WorkflowNode(WorkflowNodeType.JOIN, null, null, false, List.of(), null,
+                Map.of("ready", List.of("end")), null, null)),
+            List.of(problem(Kind.INVALID_JOIN_OUTCOMES, "j", null))),
+        arguments("EmptyBranch", workflow("f", agentTo("a", "j"), "a", agentTo("j"), "j", joinTo("end")),
+            List.of(problem(Kind.EMPTY_BRANCH, "f", "done"))),
+        arguments("BranchToEnd", workflow("f", agentTo("a", "end"), "a", agentTo("j"), "j", joinTo("end")),
+            List.of(problem(Kind.BRANCH_LEAVES_FORK, "f", "done"))),
+        arguments("BranchBackToFork", workflow("f", agentTo("a", "b"), "a", agentTo("j"),
+            "b", agent(Map.of("done", List.of("j"), "again", List.of("f"))), "j", joinTo("end")),
+            List.of(problem(Kind.BRANCH_LEAVES_FORK, "f", "done"))),
+        arguments("NestedFork", workflow("f", agentTo("a", "b"), "a", agentTo("c", "d"), "b", agentTo("j"),
+            "c", agentTo("k"), "d", agentTo("k"), "k", joinTo("e"), "e", agentTo("j"),
+            "j", joinTo("end")),
+            List.of(problem(Kind.NESTED_FORK, "f", "done"))),
+        arguments("SharedNode", workflow("f", agentTo("a", "b"), "a", agentTo("c"), "b", agentTo("c"),
+            "c", agentTo("j"), "j", joinTo("end")),
+            List.of(problem(Kind.SHARED_BRANCH_NODE, "f", "done"))),
+        arguments("TwoJoins", workflow("f", agentTo("a", "b"), "a", agentTo("j"), "b", agentTo("k"),
+            "j", joinTo("end"), "k", joinTo("end")),
+            List.of(problem(Kind.BRANCHES_DO_NOT_MEET, "f", "done"))),
+        arguments("BranchEntered", workflow("s", agent(Map.of("fork", List.of("f"), "skip", List.of("a"))),
+            "f", agentTo("a", "b"), "a", agentTo("j"), "b", agentTo("j"), "j", joinTo("end")),
+            List.of(problem(Kind.BRANCH_ENTERED_FROM_OUTSIDE, "a", "s"))),
+        arguments("StartInBranch", new WorkflowDefinition("test", null, "a", Map.of(
+            "f", agentTo("a", "b"), "a", agentTo("j"), "b", agentTo("j"),
+            "j", joinTo("x"), "x", agent(Map.of("done", List.of("end"), "more", List.of("f"))))),
+            List.of(problem(Kind.BRANCH_ENTERED_FROM_OUTSIDE, "a", null))),
+        arguments("JoinEntered", workflow("s", agent(Map.of("fork", List.of("f"), "skip", List.of("j"))),
+            "f", agentTo("a", "b"), "a", agentTo("j"), "b", agentTo("j"), "j", joinTo("end")),
+            List.of(problem(Kind.JOIN_ENTERED_FROM_OUTSIDE, "j", "s"))),
+        arguments("JoinWithoutFork", workflow("a", agentTo("j"), "j", joinTo("end")),
+            List.of(problem(Kind.JOIN_WITHOUT_FORK, "j", null))),
+        arguments("TwoWriters", workflow("f", agentTo("a", "b"), "a", agent(Map.of("done", List.of("j")), "edit_file"),
+            "b", agent(Map.of("done", List.of("j")), "mcp__db__query"), "j", joinTo("end")),
+            List.of(problem(Kind.PARALLEL_WRITERS, "f", "done"))));
+  }
+
+  private static WorkflowNode node(WorkflowNodeType type, @Nullable String provider,
+      @Nullable String prompt, List<String> tools, @Nullable Integer maxVisits) {
+    return new WorkflowNode(type, provider, null, false, tools, prompt,
+        Map.of("done", List.of("end")), maxVisits, null);
+  }
+
+  private static WorkflowProblem problem(Kind kind, @Nullable String node,
+      @Nullable String detail) {
+    return new WorkflowProblem(kind, node, detail);
+  }
+}
