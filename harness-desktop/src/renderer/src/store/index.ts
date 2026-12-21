@@ -7,6 +7,7 @@ import { createMemoryStore, type MemoryState } from './memory';
 import { createPanelStore, type PanelState } from './panel';
 import { createProvidersStore, type ProvidersState } from './providers';
 import { createSkillsStore, type SkillsState } from './skills';
+import { createWorkflowsStore, type WorkflowsState } from './workflows';
 import { createWorkspaceStore, type WorkspaceState } from './workspace';
 
 export const workspace = createWorkspaceStore(window.harness);
@@ -25,6 +26,7 @@ export const commands = createCommandRunner(
   skills,
 );
 export const panel = createPanelStore(window.harness, workspace);
+export const workflows = createWorkflowsStore(window.harness, workspace);
 
 export function useWorkspace<T>(selector: (state: WorkspaceState) => T): T {
   return useStore(workspace, selector);
@@ -56,4 +58,8 @@ export function useProviders<T>(selector: (state: ProvidersState) => T): T {
 
 export function useSkills<T>(selector: (state: SkillsState) => T): T {
   return useStore(skills, selector);
+}
+
+export function useWorkflows<T>(selector: (state: WorkflowsState) => T): T {
+  return useStore(workflows, selector);
 }

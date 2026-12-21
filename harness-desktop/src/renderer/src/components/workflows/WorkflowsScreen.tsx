@@ -1,0 +1,54 @@
+import { X } from 'lucide-react';
+import { useWorkflows, useWorkspace, workflows } from '../../store';
+import { LaunchDialog } from './LaunchDialog';
+import { RunView } from './RunView';
+import { WorkflowList } from './WorkflowList';
+
+/** Middle column while Workflows is open: the list or a run, and the start dialog. */
+export function WorkflowsScreen() {
+  const run = useWorkflows((state) => state.run);
+  const launch = useWorkflows((state) => state.launch);
+  const error = useWorkflows((state) => state.error);
+  const busy = useWorkflows((state) => state.busy);
+  const activeProject = useWorkspace((state) => state.prefs.activeProject);
+  const project = useWorkspace((state) =>
+    state.prefs.projects.find((item) => item.path === activeProject),
+  );
+
+  return (
+    <main className="flex h-full min-w-0 flex-col" aria-label="Workflows">
+      {run === null ? (
+        <header className="app-drag flex h-12 flex-none items-center gap-3 border-b border-border px-4">
+          <h1 className="font-semibold">Workflows</h1>
+          <span className="rounded-md bg-[#262626] px-2 py-0.5 font-mono text-xs text-subtle">
+            {project?.name ?? 'чаты'}
+          </span>
+          <span className="flex-1" />
+          {busy && (
+            <span className="text-xs text-muted" role="status">
+              загрузка…
+            </span>
+          )}
+        </header>
+      ) : null}
+      {error !== null && (
+        <div
+          role="alert"
+          className="mx-4 mt-3 flex items-start gap-3 rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-[#f5b3a4]"
+        >
+          <span className="flex-1">{error}</span>
+          <button
+            type="button"
+            aria-label="Скрыть ошибку"
+            onClick={() => workflows.getState().dismiss()}
+            className="text-muted hover:text-fg"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {run === null ? <WorkflowList /> : <RunView run={run} />}
+      {launch !== null && <LaunchDialog workflow={launch} />}
+    </main>
+  );
+}

@@ -99,6 +99,22 @@ const api: HarnessApi = {
   project: { init: method('project.init') },
   skills: { list: method('skills.list') },
   answer: { save: method('answer.save') },
+  workflow: {
+    list: method('workflow.list'),
+    get: method('workflow.get'),
+    validate: method('workflow.validate'),
+    save: method('workflow.save'),
+    delete: method('workflow.delete'),
+  },
+  workflowRun: {
+    start: method('workflow.run.start'),
+    cancel: method('workflow.run.cancel'),
+    resume: method('workflow.run.resume'),
+    decide: method('workflow.run.decide'),
+    list: method('workflow.run.list'),
+    get: method('workflow.run.get'),
+    delete: method('workflow.run.delete'),
+  },
 
   on<M extends NotificationMethod>(name: M, callback: (params: NotificationMap[M]) => void) {
     const listener = (_event: IpcRendererEvent, notification: Notification) => {

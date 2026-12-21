@@ -123,7 +123,7 @@ class RpcWorkflowMethodsTest {
   }
 
   @Test
-  void cancelAndResume_WaitingRun_AsksAgain() {
+  void listCancelAndResume_WaitingRun_ListedUnfinishedThenAsksAgain() {
     // Arrange
     save();
     context.chatModel.respondWith(new ChatChunk.Content("plan v1"));
@@ -132,12 +132,15 @@ class RpcWorkflowMethodsTest {
     awaitStatus("waiting");
 
     // Act
+    JsonNode waiting = context.result("workflow.run.list", cwd()).path("runs").get(0);
     JsonNode cancelled = context.result("workflow.run.cancel", "{\"runId\":\"" + runId + "\"}");
     String stopped = context.result("workflow.run.get", "{\"runId\":\"" + runId + "\"}")
         .path("run").path("status").asString();
     JsonNode resumed = context.result("workflow.run.resume", "{\"runId\":\"" + runId + "\"}");
 
     // Assert
+    assertThat(waiting.path("status").asString()).isEqualTo("waiting");
+    assertThat(waiting.has("finishedAt")).isFalse();
     assertThat(cancelled.path("cancelled").asBoolean()).isTrue();
     assertThat(stopped).isEqualTo("cancelled");
     assertThat(resumed.path("runId").asString()).isEqualTo(runId);

@@ -9,13 +9,15 @@ import { RightPanel } from './components/RightPanel';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
 import { useHotkeys } from './hooks/useHotkeys';
-import { useWorkspace, workspace } from './store';
+import { useWorkflows, useWorkspace, workspace } from './store';
+import { WorkflowsScreen } from './components/workflows/WorkflowsScreen';
 import { useConnection } from './store/connection';
 
 /** Three columns: sidebar, chat, right panel; side widths are dragged and remembered. */
 export function App() {
   const prefsLoaded = useWorkspace((state) => state.prefsLoaded);
   const layout = useWorkspace((state) => state.prefs.layout);
+  const workflowsOpen = useWorkflows((state) => state.open);
   useHotkeys();
   useHarnessConnection();
 
@@ -39,7 +41,7 @@ export function App() {
         onResize={(leftWidth, persist) => setLayout({ leftWidth }, persist)}
       />
       <div className="h-full min-w-0 flex-1">
-        <CenterPane />
+        {workflowsOpen ? <WorkflowsScreen /> : <CenterPane />}
       </div>
       {layout.rightVisible && (
         <>

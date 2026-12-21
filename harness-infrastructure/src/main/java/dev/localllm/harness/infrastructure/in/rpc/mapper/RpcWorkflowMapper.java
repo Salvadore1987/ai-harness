@@ -565,11 +565,11 @@ public interface RpcWorkflowMapper {
   /**
    * Instant as ISO-8601 text.
    *
-   * @param instant instant
-   * @return text
+   * @param instant instant, {@code null} for a run that has not finished
+   * @return text, {@code null} for none
    */
-  default String toText(Instant instant) {
-    return instant.toString();
+  default @Nullable String toText(@Nullable Instant instant) {
+    return instant == null ? null : instant.toString();
   }
 
   /**

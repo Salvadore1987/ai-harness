@@ -20,6 +20,7 @@
     "e2e": "electron-vite build && playwright test"
   },
   "dependencies": {
+    "@xyflow/react": "13.0.3",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

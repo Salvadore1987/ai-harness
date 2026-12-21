@@ -16,6 +16,7 @@ import {
   type FakeOllama,
   FORK_MESSAGE,
   FORK_TRIGGER,
+  FAKE_MODEL,
 } from './fake-ollama';
 import { OPENAI_ANSWER } from './fake-openai';
 import {
@@ -582,4 +583,82 @@ test('adds a Claude Code provider: finds claude, and its turn calls the harness 
   expect(agent).toEqual(expect.arrayContaining(['--tools', '', '--strict-mcp-config']));
   const stored = await readFile(join(harnessHome, 'providers.json'), 'utf-8');
   expect(stored).toContain(claude.executable);
+});
+
+test('runs a workflow file, takes a decision and continues the run after a restart', async ({
+  launch,
+  ollama,
+  project,
+}) => {
+  // Arrange
+  await mkdir(join(project, '.harness', 'workflows'), { recursive: true });
+  await writeFile(
+    join(project, '.harness', 'workflows', 'feature.yml'),
+    [
+      'name: feature',
+      'start: plan',
+      'nodes:',
+      '  plan:',
+      '    type: agent',
+      '    provider: ollama',
+      `    model: ${FAKE_MODEL}`,
+      '    prompt: "Составь план: {{input}}. Замечания: {{approve}}"',
+      '    outcomes:',
+      '      done: [approve]',
+      '  approve:',
+      '    type: decision',
+      '    prompt: "Утвердить план? {{plan}}"',
+      '    outcomes:',
+      '      approved: [code]',
+      '      rework: [plan]',
+      '  code:',
+      '    type: agent',
+      '    provider: ollama',
+      `    model: ${FAKE_MODEL}`,
+      '    prompt: "Реализуй план: {{plan}}"',
+      '    outcomes:',
+      '      done: [end]',
+      '',
+    ].join('\n'),
+  );
+  const first = await launch();
+  await expect(first.page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+  await first.page.getByRole('button', { name: 'Workflows' }).click();
+  await first.page.getByRole('button', { name: 'Запустить feature' }).click();
+  const dialog = first.page.getByRole('dialog', { name: 'Запустить feature' });
+  await expect(dialog.getByText('ollama: plan, code')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка выхода');
+  await dialog.getByRole('button', { name: 'Запустить' }).click();
+  const screen = first.page.getByRole('main', { name: 'Workflows' });
+  await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  await expect(screen.getByRole('region', { name: 'Узел' }).getByText(ANSWER)).toBeVisible();
+  await screen.getByRole('textbox', { name: 'Комментарий (необязательно)' }).fill('Короче');
+  await screen.getByRole('button', { name: 'rework' }).click();
+  // The plan runs again with the comment, then the decision waits again.
+  await expect
+    .poll(() => ollama.chats.at(-1)?.messages?.at(-1)?.content, { timeout: 30_000 })
+    .toContain('Замечания: Короче');
+  await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+
+  // Act
+  await first.app.close();
+  const { page } = await launch();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  await page.getByRole('button', { name: /^Кнопка выхода/ }).click();
+  const run = page.getByRole('main', { name: 'Workflows' });
+  await expect(run.getByRole('status')).toHaveText('ждёт вашего решения');
+  await run.getByRole('button', { name: 'approved' }).click();
+
+  // Assert
+  await expect(run.getByRole('status')).toHaveText('готово', { timeout: 30_000 });
+  await expect(run.getByRole('button', { name: 'code: готово' })).toBeVisible();
+  await expect(run.getByRole('heading', { name: 'Результат' })).toBeVisible();
+  expect(ollama.chats.at(-1)?.messages?.at(-1)?.content).toContain('Реализуй план');
+  await run.getByRole('button', { name: 'Назад к списку' }).click();
+  await expect(page.getByRole('list', { name: 'Запуски' }).getByText('готово')).toBeVisible();
 });
