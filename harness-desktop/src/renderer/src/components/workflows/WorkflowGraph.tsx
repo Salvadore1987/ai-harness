@@ -97,7 +97,12 @@ function Step({ data }: NodeProps<StepNode>) {
       >
         <span className="flex items-baseline gap-2 font-semibold text-fg">
           {label}
-          {data.kind !== 'end' && <small className="font-normal">{note}</small>}
+          {data.kind !== 'end' && (
+            // A new element per status: Chromium could keep painting the old text on the canvas.
+            <small key={note} className="font-normal">
+              {note}
+            </small>
+          )}
         </span>
         <span className="truncate font-mono text-xs text-muted">{data.caption}</span>
       </button>

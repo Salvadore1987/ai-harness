@@ -95,6 +95,7 @@ export interface WorkflowsState {
 export type WorkflowsStore = StoreApi<WorkflowsState>;
 
 export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore): WorkflowsStore {
+  let replayEarly = (): void => undefined;
   const store = createStore<WorkflowsState>()((set, get) => {
     function cwd(): string {
       const folder = contextCwd(workspace.getState());
@@ -173,6 +174,16 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       });
     }
 
+    /**
+     * Shows a run as running after `decide` or `resume`, unless its notifications came first:
+     * they may overtake the answer, and the snapshot taken before the request is older.
+     */
+    function markRunning(before: WorkflowRun): void {
+      if (get().run === before) {
+        set({ run: { ...before, status: 'running' } });
+      }
+    }
+
     async function loadRun(runId: string): Promise<void> {
       const { run, events } = await api.workflowRun.get({ runId });
       const waiting = run.active.find((id) => run.nodes[id]?.status === 'waiting');
@@ -230,7 +241,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         await attempt(async () => {
           const folder = cwd();
           const { runId } = await api.workflowRun.start({ cwd: folder, name: launch.name, input });
-          // Notifications follow the answer: the run is built here, not read back, so none is lost.
+          // The run is built here, not read back; notifications that came first are replayed.
           set({
             launch: null,
             events: [],
@@ -247,6 +258,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
               startedAt: new Date().toISOString(),
             },
           });
+          replayEarly();
         });
       },
 
@@ -275,7 +287,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
             outcome,
             ...(comment.trim() === '' ? {} : { comment: comment.trim() }),
           });
-          set({ run: { ...run, status: 'running' } });
+          markRunning(run);
         });
       },
 
@@ -300,7 +312,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         }
         await attempt(async () => {
           await api.workflowRun.resume({ runId: run.runId });
-          set({ run: { ...run, status: 'running' } });
+          markRunning(run);
         });
       },
 
@@ -439,9 +451,29 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
     };
   });
 
-  api.on('workflow.run.changed', (change) => {
+  // Notifications of a run being started may come before the answer that names it.
+  let early: (() => void)[] = [];
+  function held(runId: string, replay: () => void): boolean {
+    if (store.getState().run?.runId === runId) {
+      return false;
+    }
+    if (store.getState().launch !== null) {
+      early.push(replay);
+    }
+    return true;
+  }
+  replayEarly = () => {
+    const pending = early;
+    early = [];
+    pending.forEach((replay) => replay());
+  };
+
+  api.on('workflow.run.changed', function onChanged(change) {
+    if (held(change.runId, () => onChanged(change))) {
+      return;
+    }
     const run = store.getState().run;
-    if (run?.runId !== change.runId) {
+    if (run === null) {
       return;
     }
     const { status, active, nodes, result } = change;
@@ -452,8 +484,8 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
     });
   });
 
-  api.on('workflow.run.event', (event) => {
-    if (store.getState().run?.runId === event.runId) {
+  api.on('workflow.run.event', function onEvent(event) {
+    if (!held(event.runId, () => onEvent(event))) {
       store.setState({ events: [...store.getState().events, event] });
     }
   });

@@ -40,6 +40,8 @@ class Fixture {
   readonly calls: [string, unknown][] = [];
   readonly listeners = new Map<string, (params: unknown) => void>();
   confirm: ConfirmRequest | null = null;
+  /** Sent before the answer of the next call, as Electron may deliver them in that order. */
+  beforeAnswer: (() => void) | null = null;
   workflow: Workflow = FEATURE;
   revision = 'r';
   stored: WorkflowRun = {
@@ -65,6 +67,8 @@ class Fixture {
 
   private call<T>(name: string, params: unknown, result: T): Promise<T> {
     this.calls.push([name, params]);
+    this.beforeAnswer?.();
+    this.beforeAnswer = null;
     return Promise.resolve(result);
   }
 
@@ -177,6 +181,45 @@ describe('workflows store', () => {
       ],
     );
     expect(store.getState().run?.status).toBe('running');
+  });
+
+  it('keeps the states of notifications that overtake the answers of start and decide', async () => {
+    // Arrange
+    await store.getState().prepareLaunch({ name: 'feature', scope: 'project', problems: 0 });
+    fixture.beforeAnswer = () => {
+      fixture.emit('workflow.run.changed', {
+        runId: 'run-1',
+        status: 'waiting',
+        nodeId: 'approve',
+        active: ['approve'],
+        nodes: fixture.stored.nodes,
+      });
+      fixture.emit('workflow.run.event', {
+        runId: 'run-1',
+        nodeId: 'plan',
+        visit: 1,
+        kind: 'content',
+        text: 'План',
+      });
+    };
+    await store.getState().launchRun('Кнопка');
+    const started = store.getState().run?.status;
+
+    // Act
+    fixture.beforeAnswer = () =>
+      fixture.emit('workflow.run.changed', {
+        runId: 'run-1',
+        status: 'completed',
+        active: [],
+        nodes: { ...fixture.stored.nodes, approve: { status: 'completed', visits: 1 } },
+      });
+    await store.getState().decide('approve', 'approved', '');
+
+    // Assert
+    expect(started).toBe('waiting');
+    expect(store.getState().events).toHaveLength(1);
+    expect(store.getState().run?.status).toBe('completed');
+    expect(store.getState().run?.nodes.approve?.status).toBe('completed');
   });
 
   it('reads a waiting run back after cancelling it, since no notification comes', async () => {
