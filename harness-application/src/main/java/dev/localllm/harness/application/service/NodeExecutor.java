@@ -40,7 +40,8 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * <p>Every visit gets its own history in memory, tools and guard. It runs in the mode
  * {@code auto}; a call that would need the consent of the user is refused without a question.
  * An agent with several outcomes chooses one with {@code workflow_outcome} and is reminded once
- * if it did not.
+ * if it did not. An agent that ends its turn with an empty answer is reminded once to finish the
+ * task: an empty result would pass on as success and send the run round its loop for nothing.
  */
 public class NodeExecutor {
 
@@ -149,6 +150,10 @@ public class NodeExecutor {
         of: %s. Then write your complete result as the answer.""".formatted(choices);
   }
 
+  private static final String EMPTY_REMINDER = "You ended your turn without a result. "
+      + "Continue the task now: use the tools if needed, then write your complete result as "
+      + "the answer.";
+
   private static String reminder(String choices) {
     return """
         You have not chosen an outcome. Call workflow_outcome now with one of: %s. Then write \
@@ -177,6 +182,15 @@ public class NodeExecutor {
     TurnResult last = turns.apply(turn);
     String answer = last.content();
     int completionTokens = last.completionTokens();
+    if (last.status() == TurnStatus.COMPLETED && answer.isBlank()) {
+      last = turns.apply(workflowMapper.toToolTurn(visit, EMPTY_REMINDER));
+      completionTokens += last.completionTokens();
+      answer = last.content();
+      if (last.status() == TurnStatus.COMPLETED && answer.isBlank()) {
+        throw new WorkflowNodeFailedException(Reason.EMPTY_ANSWER,
+            "The agent gave an empty answer, even after a reminder");
+      }
+    }
     if (last.status() == TurnStatus.COMPLETED && tools.outcome() == null) {
       last = turns.apply(workflowMapper.toToolTurn(visit, reminder(tools.choices())));
       completionTokens += last.completionTokens();

@@ -176,6 +176,31 @@ class NodeExecutorTest {
   }
 
   @Test
+  void execute_EmptyAnswer_RemindsOnceToFinishTheTask() {
+    // Arrange
+    chatModel.thenAnswer().thenAnswer(new ChatChunk.Content("Spec written"));
+
+    // Act
+    NodeResult result = execute(node("ollama", List.of("done")), Map.of());
+
+    // Assert
+    assertThat(result.outcome()).isEqualTo("done");
+    assertThat(result.answer()).isEqualTo("Spec written");
+    assertThat(chatModel.requests().get(1).messages()).extracting(ChatMessage::content)
+        .last().asString().startsWith("You ended your turn without a result");
+  }
+
+  @Test
+  void execute_EmptyAnswerAfterTheReminder_Fails() {
+    // Arrange
+    chatModel.respondWith();
+
+    // Act & Assert
+    assertFails(node("ollama", List.of("done")), Reason.EMPTY_ANSWER);
+    assertThat(chatModel.requests()).hasSize(2);
+  }
+
+  @Test
   void execute_BrokenAnswer_Fails() {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("Half")).endWith(TurnStatus.INTERRUPTED);

@@ -38,6 +38,8 @@ public class WorkflowNodeFailedException extends HarnessException {
   public enum Reason {
     /** The agent chose no outcome, even after a reminder. */
     OUTCOME_MISSING,
+    /** The agent ended its turn with an empty answer, even after a reminder. */
+    EMPTY_ANSWER,
     /** The prompt with the answers of other nodes does not fit the context window. */
     PROMPT_TOO_LONG,
     /** The answer broke off; a part of it is not passed on. */
