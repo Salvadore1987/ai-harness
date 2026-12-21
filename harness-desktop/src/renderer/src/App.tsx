@@ -53,7 +53,8 @@ export function App() {
       <div className="h-full min-w-0 flex-1">
         {workflowsOpen ? <WorkflowsScreen /> : <CenterPane />}
       </div>
-      {layout.rightVisible && (
+      {/* The panel shows the chat session; Workflows has its own node panel. */}
+      {layout.rightVisible && !workflowsOpen && (
         <>
           <ResizeHandle
             side="right"

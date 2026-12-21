@@ -180,6 +180,16 @@ const RUN_STATUS: Record<WorkflowRunStatus, string> = {
   interrupted: 'прерван',
 };
 
+/** Text colour of a run status. */
+export const RUN_TONE: Record<WorkflowRunStatus, string> = {
+  running: 'text-accent',
+  waiting: 'text-accent',
+  completed: 'text-ok',
+  failed: 'text-danger',
+  cancelled: 'text-muted',
+  interrupted: 'text-muted',
+};
+
 export function runStatusText(status: WorkflowRunStatus): string {
   return RUN_STATUS[status];
 }

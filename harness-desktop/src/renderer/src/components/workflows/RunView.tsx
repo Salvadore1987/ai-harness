@@ -1,7 +1,6 @@
-import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import type { WorkflowRun } from '@shared/protocol';
-import { nodeFeed, nodeStatus, resumable, runStatusText } from '../../lib/workflows';
+import { RUN_TONE, nodeFeed, nodeStatus, resumable, runStatusText } from '../../lib/workflows';
 import { formatDuration } from '../../lib/tools';
 import { useWorkflows, workflows } from '../../store';
 import { Markdown } from '../chat/Markdown';
@@ -9,9 +8,12 @@ import { ThinkingBlock } from '../chat/ThinkingBlock';
 import { ToolCard } from '../chat/ToolCard';
 import { WorkflowGraph } from './WorkflowGraph';
 
-const button = 'h-8 rounded-[9px] border border-[#3a3a3a] px-3 hover:bg-active disabled:opacity-40';
+const button =
+  'h-8 rounded-lg border border-border-strong bg-raised px-3 hover:bg-active disabled:opacity-40';
 const mainButton =
-  'h-8 rounded-[9px] bg-accent px-3 font-semibold text-surface hover:bg-[#ebb574] disabled:opacity-40';
+  'h-8 rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-[#f0b56c] disabled:opacity-40';
+const TONE = { ok: 'text-ok', run: 'text-accent', bad: 'text-danger', muted: 'text-muted' };
+const tokens = new Intl.NumberFormat('ru-RU');
 
 /** A run: the graph with node states and the panel of the selected node. */
 export function RunView({ run }: { run: WorkflowRun }) {
@@ -23,17 +25,12 @@ export function RunView({ run }: { run: WorkflowRun }) {
   return (
     <>
       <header className="app-drag flex h-12 flex-none items-center gap-3 border-b border-border px-4">
-        <button
-          type="button"
-          aria-label="Назад к списку"
-          onClick={() => actions.closeRun()}
-          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
+        <button type="button" onClick={() => actions.closeRun()} className={button}>
+          Назад
         </button>
         <h1 className="truncate font-semibold">{run.input}</h1>
         <span className="text-xs text-muted">{run.workflowName}</span>
-        <span role="status" className="text-[13px] text-accent">
+        <span role="status" className={`text-[13px] ${RUN_TONE[run.status]}`}>
           {runStatusText(run.status)}
         </span>
         <span className="flex-1" />
@@ -80,7 +77,7 @@ export function RunView({ run }: { run: WorkflowRun }) {
         </div>
         <section
           aria-label="Узел"
-          className="thin-scroll w-[360px] flex-none overflow-y-auto border-l border-border p-4"
+          className="thin-scroll w-[370px] flex-none overflow-y-auto border-l border-border px-4 py-3.5"
         >
           {run.status === 'completed' && run.result !== undefined && (
             <div className="mb-4 rounded-[10px] border border-ok/40 p-3">
@@ -109,7 +106,7 @@ function NodePanel({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
   return (
     <div className="flex flex-col gap-2">
       <h2 className="font-semibold">
-        {nodeId} <span className="font-normal text-subtle">{status.text}</span>
+        {nodeId} <span className={`font-normal ${TONE[status.tone]}`}>{status.text}</span>
       </h2>
       {node.type === 'agent' && (
         <p className="font-mono text-xs text-muted">
@@ -118,12 +115,7 @@ function NodePanel({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
       )}
       {state === undefined && <p className="text-muted">Узел ещё не запускался.</p>}
       {state?.failure !== undefined && (
-        <div role="alert" className="rounded-[10px] border border-danger/40 bg-danger/10 p-3">
-          {state.failure.message}
-          <p className="mt-1 text-[13px] text-muted">
-            Продолжение запустит заново только незавершённые узлы; готовые ответы сохранены.
-          </p>
-        </div>
+        <Failure run={run} nodeId={nodeId} message={state.failure.message} />
       )}
       {state?.status === 'waiting' && <Decision run={run} nodeId={nodeId} />}
       {node.type === 'decision' && state?.status === 'completed' && (
@@ -154,7 +146,8 @@ function NodePanel({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
       })}
       {state?.promptTokens !== undefined && (
         <p className="text-xs text-muted">
-          {state.promptTokens} токенов на входе, {state.completionTokens ?? 0} на выходе
+          {tokens.format(state.promptTokens)} токенов на входе,{' '}
+          {tokens.format(state.completionTokens ?? 0)} на выходе
           {state.durationMs === undefined ? '' : ` · ${formatDuration(state.durationMs)}`}
         </p>
       )}
@@ -171,7 +164,7 @@ function Decision({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="rounded-[10px] border border-border-strong p-3">
+      <div className="rounded-[10px] border border-border bg-raised px-3 py-2">
         <Markdown text={question} live={false} />
       </div>
       <label className="flex flex-col gap-1.5 text-[13px] text-subtle">
@@ -197,8 +190,41 @@ function Decision({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
         ))}
       </div>
       <p className="text-xs text-muted">
-        {outcomes.map(([outcome, targets]) => `${outcome} → ${targets.join(', ')}`).join('; ')}
+        {outcomes.map(([outcome, targets]) => `${outcome} → ${targets.join(', ')}`).join(', ')}.
+        Комментарий увидит следующий узел, если в его промпте есть {`{{${nodeId}}}`}.
       </p>
     </div>
+  );
+}
+
+/** Why a node failed and what a resume repeats: only the unfinished nodes. */
+function Failure({ run, nodeId, message }: { run: WorkflowRun; nodeId: string; message: string }) {
+  const busy = useWorkflows((state) => state.busy);
+  const kept = Object.entries(run.nodes)
+    .filter(([, state]) => state.status === 'completed')
+    .map(([id]) => id);
+  return (
+    <>
+      <div
+        role="alert"
+        className="rounded-[10px] border border-border bg-raised px-3 py-2 text-danger"
+      >
+        {message}
+      </div>
+      <p>
+        Продолжение запустит заново только <b>{nodeId}</b>
+        {kept.length === 0 ? '.' : `. Ответы ${kept.join(', ')} сохранены.`}
+      </p>
+      {resumable(run.status) && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void workflows.getState().resume()}
+          className={`${mainButton} self-start`}
+        >
+          Продолжить с {nodeId}
+        </button>
+      )}
+    </>
   );
 }

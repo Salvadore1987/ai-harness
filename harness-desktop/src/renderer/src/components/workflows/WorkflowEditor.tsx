@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import type { WorkflowDefinition, WorkflowNodeType } from '@shared/protocol';
 import { WORKFLOW_NAME, addNode, connect, disconnect, updateNode } from '../../lib/workflowEditor';
@@ -8,15 +8,18 @@ import { SelectBox } from '../SelectBox';
 import { NodeForm } from './NodeForm';
 import { WorkflowGraph, type GraphEditing } from './WorkflowGraph';
 
-const button = 'h-8 rounded-[9px] border border-[#3a3a3a] px-3 hover:bg-active disabled:opacity-40';
+const button =
+  'h-8 rounded-lg border border-border-strong bg-raised px-3 hover:bg-active disabled:opacity-40';
 const mainButton =
-  'h-8 rounded-[9px] bg-accent px-3 font-semibold text-surface hover:bg-[#ebb574] disabled:opacity-40';
-const field = 'rounded-[9px] border border-border-strong bg-surface px-2 py-1.5 text-sm text-fg';
+  'h-8 rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-[#f0b56c] disabled:opacity-40';
+const field =
+  'rounded-lg border border-border-strong bg-[#181818] px-2.5 py-1.5 text-[13px] text-fg';
+const label = 'flex flex-col gap-1 text-xs text-muted';
 
 const ADD: { type: WorkflowNodeType; text: string }[] = [
   { type: 'agent', text: 'Агент' },
   { type: 'decision', text: 'Решение' },
-  { type: 'join', text: 'Ожидание веток' },
+  { type: 'join', text: 'join' },
 ];
 
 /** The editor: the canvas, the form of the selected node and the problems of the graph. */
@@ -30,6 +33,12 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
     ? null
     : 'Имя — до 64 символов: строчные латинские буквы, цифры и дефис';
   const dirty = unsaved(editor);
+  const launchHint =
+    isNew || dirty
+      ? 'Сначала сохраните workflow'
+      : problems.length > 0
+        ? 'Сначала исправьте проблемы'
+        : null;
 
   useEffect(() => {
     void providers.getState().refresh();
@@ -66,16 +75,14 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
         }
       }}
     >
-      <header className="app-drag flex h-12 flex-none items-center gap-3 border-b border-border px-4">
-        <button
-          type="button"
-          aria-label="Закрыть редактор"
-          onClick={() => actions.closeEditor()}
-          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
+      <header className="app-drag flex min-h-12 flex-none flex-wrap items-center gap-2.5 border-b border-border px-4 py-2">
+        <button type="button" onClick={() => actions.closeEditor()} className={button}>
+          Назад
         </button>
         <h1 className="truncate font-semibold">{isNew ? 'Новый workflow' : definition.name}</h1>
+        <span className="rounded-md bg-active px-2 py-0.5 text-xs text-subtle">
+          {editor.scope === 'project' ? 'проект' : 'глобальный'}
+        </span>
         <span role="status" className="text-xs text-muted">
           {dirty ? 'не сохранено' : 'сохранено'}
         </span>
@@ -91,61 +98,47 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
             {text}
           </button>
         ))}
+        {!isNew && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              actions.requestDeleteWorkflow({
+                name: definition.name,
+                scope: editor.scope,
+                problems: problems.length,
+              })
+            }
+            className={button}
+          >
+            Удалить
+          </button>
+        )}
         <button
           type="button"
           disabled={busy || nameError !== null}
           onClick={() => void actions.saveWorkflow()}
           title="Сохранить (⌘S)"
-          className={mainButton}
+          className={button}
         >
           Сохранить
         </button>
+        <button
+          type="button"
+          disabled={busy || isNew || dirty || problems.length > 0}
+          title={launchHint ?? undefined}
+          onClick={() =>
+            void actions.prepareLaunch({
+              name: definition.name,
+              scope: editor.scope,
+              problems: problems.length,
+            })
+          }
+          className={mainButton}
+        >
+          Запустить
+        </button>
       </header>
-      <div className="flex flex-none flex-wrap items-start gap-3 border-b border-border px-4 py-2">
-        {isNew && (
-          <label className="flex flex-col gap-1 text-[13px] text-subtle">
-            Имя
-            <input
-              value={definition.name}
-              onChange={(event) =>
-                actions.changeWorkflow({ ...definition, name: event.target.value })
-              }
-              aria-invalid={nameError !== null}
-              className={`${field} w-52 font-mono`}
-            />
-            {definition.name !== '' && nameError !== null && (
-              <span className="max-w-52 text-xs text-danger">{nameError}</span>
-            )}
-          </label>
-        )}
-        <label className="flex min-w-60 flex-1 flex-col gap-1 text-[13px] text-subtle">
-          Описание
-          <input
-            value={definition.description ?? ''}
-            onChange={(event) => {
-              const next: WorkflowDefinition = { ...definition, description: event.target.value };
-              if (next.description === '') {
-                delete next.description;
-              }
-              actions.changeWorkflow(next);
-            }}
-            className={field}
-          />
-        </label>
-        {isNew && (
-          <label className="flex flex-col gap-1 text-[13px] text-subtle">
-            Где хранить
-            <SelectBox
-              value={editor.scope}
-              onChange={(event) => actions.setScope(event.target.value as Editor['scope'])}
-              className="h-8 text-sm"
-            >
-              {hasProject && <option value="project">в проекте</option>}
-              <option value="global">глобально</option>
-            </SelectBox>
-          </label>
-        )}
-      </div>
       {editor.comments && (
         <p
           role="note"
@@ -166,27 +159,20 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
         </div>
         <aside
           aria-label="Свойства"
-          className="thin-scroll flex w-[360px] flex-none flex-col gap-4 overflow-y-auto border-l border-border p-4"
+          className="thin-scroll flex w-[370px] flex-none flex-col gap-3 overflow-y-auto border-l border-border px-4 py-3.5"
         >
-          {selected !== null && definition.nodes[selected] !== undefined ? (
-            <NodeForm key={selected} definition={definition} id={selected} />
-          ) : (
-            <p className="text-[13px] text-muted">
-              Добавьте узел кнопкой сверху и выберите его, чтобы задать модель, промпт и связи.
-              Связь можно протянуть мышью от точки исхода внизу узла к другому узлу, а выбранную
-              связь удалить клавишей Delete.
+          {problems.length === 0 ? (
+            <p aria-live="polite" className="text-ok">
+              Проблем нет, можно запускать
             </p>
-          )}
-          <section aria-labelledby="problems-title" className="flex flex-col gap-1.5">
-            <h2 id="problems-title" className="text-[13px] font-semibold">
-              {problems.length === 0 ? 'Проблем нет' : `Проблемы: ${String(problems.length)}`}
-            </h2>
-            {problems.length > 0 && (
-              <p className="text-xs text-muted">Сохранить можно и с ними, запустить — нет.</p>
-            )}
-            <ul className="flex flex-col gap-1">
+          ) : (
+            <ul
+              aria-live="polite"
+              aria-label="Проблемы"
+              className="flex flex-col gap-1 rounded-[10px] border border-border bg-raised px-3 py-2 text-[13px] text-danger"
+            >
               {problems.map((problem, index) => (
-                <li key={index} className="text-[13px]">
+                <li key={index}>
                   {problem.node === undefined || definition.nodes[problem.node] === undefined ? (
                     problem.message
                   ) : (
@@ -195,15 +181,87 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
                       onClick={() => actions.selectNode(problem.node ?? null)}
                       className="text-left hover:underline"
                     >
-                      <b>{problem.node}</b>: {problem.message}
+                      {problem.node}: {problem.message}
                     </button>
                   )}
                 </li>
               ))}
             </ul>
-          </section>
+          )}
+          {selected !== null && definition.nodes[selected] !== undefined ? (
+            <NodeForm key={selected} definition={definition} id={selected} />
+          ) : (
+            <WorkflowFields editor={editor} nameError={nameError} hasProject={hasProject} />
+          )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** Fields of the workflow itself, shown while no node is selected. */
+function WorkflowFields({
+  editor,
+  nameError,
+  hasProject,
+}: {
+  editor: Editor;
+  nameError: string | null;
+  hasProject: boolean;
+}) {
+  const actions = workflows.getState();
+  const { definition } = editor;
+  const isNew = editor.revision === null;
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="font-semibold">Workflow</h2>
+      {isNew && (
+        <label className={label}>
+          Имя
+          <input
+            value={definition.name}
+            onChange={(event) =>
+              actions.changeWorkflow({ ...definition, name: event.target.value })
+            }
+            aria-invalid={nameError !== null}
+            className={`${field} font-mono`}
+          />
+          {definition.name !== '' && nameError !== null && (
+            <span className="text-xs text-danger">{nameError}</span>
+          )}
+        </label>
+      )}
+      <label className={label}>
+        Описание
+        <input
+          value={definition.description ?? ''}
+          onChange={(event) => {
+            const next: WorkflowDefinition = { ...definition, description: event.target.value };
+            if (next.description === '') {
+              delete next.description;
+            }
+            actions.changeWorkflow(next);
+          }}
+          className={field}
+        />
+      </label>
+      {isNew && (
+        <label className={label}>
+          Где хранить
+          <SelectBox
+            value={editor.scope}
+            onChange={(event) => actions.setScope(event.target.value as Editor['scope'])}
+            className="h-8 text-sm"
+          >
+            {hasProject && <option value="project">в проекте</option>}
+            <option value="global">глобально</option>
+          </SelectBox>
+        </label>
+      )}
+      <p className="text-[13px] text-muted">
+        Выберите узел на холсте, чтобы задать модель, промпт и исходы. Связь можно протянуть мышью
+        от точки исхода внизу узла к другому узлу, а выбранную связь удалить клавишей Delete.
+      </p>
     </div>
   );
 }

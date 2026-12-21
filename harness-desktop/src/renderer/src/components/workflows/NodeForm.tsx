@@ -20,8 +20,9 @@ import { useProviders, useWorkflows, useWorkspace, workflows } from '../../store
 import { SelectBox } from '../SelectBox';
 import { Switch } from '../Switch';
 
-const field = 'rounded-[9px] border border-border-strong bg-surface px-2 py-1.5 text-sm text-fg';
-const label = 'flex flex-col gap-1.5 text-[13px] text-subtle';
+const field =
+  'rounded-lg border border-border-strong bg-[#181818] px-2.5 py-1.5 text-[13px] text-fg';
+const label = 'flex flex-col gap-1 text-xs text-muted';
 const iconButton =
   'grid size-7 flex-none place-items-center rounded-lg text-muted hover:bg-active hover:text-fg';
 const WRITING = new Set(['write', 'edit', 'command']);
@@ -104,7 +105,6 @@ function useModelChoices(provider: string | undefined): string[] {
 export function NodeForm({ definition, id }: { definition: WorkflowDefinition; id: string }) {
   const node = definition.nodes[id];
   const tools = useWorkflows((state) => state.editor?.tools ?? []);
-  const problems = useWorkflows((state) => state.editor?.problems ?? []);
   const providers = useWorkspace((state) => state.providers);
   const models = useModelChoices(node?.provider);
   const modelsId = useId();
@@ -115,7 +115,6 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
   const change = (next: WorkflowDefinition): void => actions.changeWorkflow(next);
   const edit = (fields: Parameters<typeof updateNode>[2]): void =>
     change(updateNode(definition, id, fields));
-  const own = problems.filter((problem) => problem.node === id);
   const chosen = new Set(node.tools ?? []);
   // A tool of the file that harness does not know stays visible, so it can be unticked.
   const toolNames = [
@@ -130,9 +129,14 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
       onSubmit={(event) => event.preventDefault()}
     >
       <div className="flex items-center gap-2">
-        <h2 className="flex-1 font-semibold">
-          {KIND[node.type]}
-          {definition.start === id && <span className="ml-2 text-xs text-accent">первый узел</span>}
+        <h2 className="flex flex-1 items-center gap-2 font-semibold">
+          {id}
+          <span className="rounded-md bg-active px-2 py-0.5 text-xs font-normal text-subtle">
+            {KIND[node.type]}
+          </span>
+          {definition.start === id && (
+            <span className="text-xs font-normal text-accent">первый узел</span>
+          )}
         </h2>
         <button
           type="button"
@@ -147,13 +151,6 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
           <Trash2 size={15} aria-hidden="true" />
         </button>
       </div>
-      {own.length > 0 && (
-        <ul aria-label="Проблемы узла" className="flex flex-col gap-1 text-[13px] text-danger">
-          {own.map((problem, index) => (
-            <li key={index}>{problem.message}</li>
-          ))}
-        </ul>
-      )}
       <label className={label}>
         Имя узла
         <CommitField
@@ -178,111 +175,122 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
 
       {node.type === 'agent' && (
         <>
-          <label className={label}>
-            Провайдер
-            <SelectBox
-              value={node.provider ?? ''}
-              onChange={(event) =>
-                edit({ provider: event.target.value === '' ? undefined : event.target.value })
-              }
-              className="h-8 text-sm"
-            >
-              <option value="">не выбран</option>
-              {node.provider !== undefined &&
-                !providers.some((item) => item.provider === node.provider) && (
-                  <option value={node.provider}>{node.provider} (не настроен)</option>
-                )}
-              {providers.map((item) => (
-                <option key={item.provider} value={item.provider}>
-                  {item.displayName}
-                  {item.available ? '' : ' (недоступен)'}
-                </option>
-              ))}
-            </SelectBox>
-          </label>
-          <label className={label}>
-            Модель
-            <input
-              list={modelsId}
-              value={node.model ?? ''}
-              onChange={(event) =>
-                edit({ model: event.target.value === '' ? undefined : event.target.value })
-              }
-              className={field}
-            />
+          <div className={label}>
+            Провайдер и модель
+            <div className="flex gap-2">
+              <SelectBox
+                aria-label="Провайдер"
+                value={node.provider ?? ''}
+                onChange={(event) =>
+                  edit({ provider: event.target.value === '' ? undefined : event.target.value })
+                }
+                className="h-8 flex-1 text-[13px]"
+              >
+                <option value="">не выбран</option>
+                {node.provider !== undefined &&
+                  !providers.some((item) => item.provider === node.provider) && (
+                    <option value={node.provider}>{node.provider} (не настроен)</option>
+                  )}
+                {providers.map((item) => (
+                  <option key={item.provider} value={item.provider}>
+                    {item.displayName}
+                    {item.available ? '' : ' (недоступен)'}
+                  </option>
+                ))}
+              </SelectBox>
+              <input
+                aria-label="Модель"
+                placeholder="модель"
+                list={modelsId}
+                value={node.model ?? ''}
+                onChange={(event) =>
+                  edit({ model: event.target.value === '' ? undefined : event.target.value })
+                }
+                className={`${field} min-w-0 flex-1`}
+              />
+            </div>
             <datalist id={modelsId}>
               {models.map((name) => (
                 <option key={name} value={name} />
               ))}
             </datalist>
-          </label>
+          </div>
           <Switch
             label="Рассуждения (thinking)"
             checked={node.thinking === true}
             onChange={(checked) => edit({ thinking: checked ? true : undefined })}
           />
-          <fieldset className="flex flex-col gap-1 rounded-[10px] border border-border p-2">
-            <legend className="px-1 text-[13px] text-subtle">Инструменты</legend>
-            {toolNames.length === 0 && <p className="text-xs text-muted">Список пуст</p>}
-            {toolNames.map((name) => {
-              const writing = WRITING.has(toolKind(name));
-              return (
-                <label key={name} className="flex items-center gap-2 text-[13px]">
-                  <input
-                    type="checkbox"
-                    checked={chosen.has(name)}
-                    onChange={(event) => {
-                      const next = event.target.checked
-                        ? [...chosen, name]
-                        : [...chosen].filter((item) => item !== name);
-                      edit({ tools: next.length === 0 ? undefined : next });
-                    }}
-                  />
-                  <span className="font-mono">{name}</span>
-                  {writing && (
-                    <span className="text-xs text-danger">меняет файлы или запускает команды</span>
-                  )}
-                </label>
-              );
-            })}
-          </fieldset>
         </>
       )}
 
-      {node.type !== 'join' && (
-        <>
-          <label className={label}>
-            {node.type === 'agent' ? 'Промпт' : 'Вопрос'}
-            <textarea
-              rows={6}
-              value={node.prompt ?? ''}
-              onChange={(event) => edit({ prompt: event.target.value })}
-              className={`${field} font-mono`}
-            />
-            <span className="text-xs text-muted">
-              {'{{input}}'} — задача запуска, {'{{узел}}'} — ответ узла или комментарий решения
-            </span>
-          </label>
-          <label className={label}>
-            Посещений не больше
-            <input
-              type="number"
-              min={1}
-              max={20}
-              placeholder="3"
-              value={node.maxVisits ?? ''}
-              onChange={(event) =>
-                edit({
-                  maxVisits: event.target.value === '' ? undefined : Number(event.target.value),
-                })
-              }
-              className={`${field} w-24`}
-            />
-          </label>
-        </>
+      {node.type !== 'join' ? (
+        <label className={label}>
+          {node.type === 'agent' ? 'Промпт' : 'Вопрос'}
+          <textarea
+            rows={6}
+            value={node.prompt ?? ''}
+            onChange={(event) => edit({ prompt: event.target.value })}
+            className={`${field} min-h-24 resize-y font-mono text-xs leading-normal`}
+          />
+          <span className="text-xs text-muted">
+            {'{{input}}'} — задача, {'{{имя узла}}'} — его последний ответ или комментарий решения
+          </span>
+        </label>
+      ) : (
+        <p className="text-[13px] text-muted">Узел ждёт, пока закончат все параллельные ветки.</p>
+      )}
+
+      {node.type === 'agent' && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-xs text-muted">
+            Инструменты{' '}
+            <span className="text-accent">· оранжевые меняют файлы или запускают команды</span>
+          </legend>
+          {toolNames.length === 0 && <p className="text-xs text-muted">Список пуст</p>}
+          <div className="flex flex-wrap gap-1.5">
+            {toolNames.map((name) => (
+              <label
+                key={name}
+                className={`flex items-center gap-1.5 rounded-[7px] border border-border-strong px-2 py-1 font-mono text-xs ${
+                  WRITING.has(toolKind(name)) ? 'text-accent' : 'text-subtle'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={chosen.has(name)}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                      ? [...chosen, name]
+                      : [...chosen].filter((item) => item !== name);
+                    edit({ tools: next.length === 0 ? undefined : next });
+                  }}
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
       )}
 
       <Outcomes definition={definition} id={id} node={node} />
+      {node.type !== 'join' && (
+        <label className={label}>
+          Сколько раз узел может выполниться
+          <input
+            type="number"
+            min={1}
+            max={20}
+            placeholder="3"
+            value={node.maxVisits ?? ''}
+            onChange={(event) =>
+              edit({
+                maxVisits: event.target.value === '' ? undefined : Number(event.target.value),
+              })
+            }
+            className={field}
+          />
+        </label>
+      )}
     </form>
   );
 }
@@ -300,8 +308,8 @@ function Outcomes({
   const change = (next: WorkflowDefinition): void => workflows.getState().changeWorkflow(next);
   const fixed = node.type === 'join';
   return (
-    <fieldset className="flex flex-col gap-2 rounded-[10px] border border-border p-2">
-      <legend className="px-1 text-[13px] text-subtle">Исходы и связи</legend>
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-xs text-muted">Исходы и куда они ведут</legend>
       {Object.entries(node.outcomes ?? {}).map(([outcome, targets]) => (
         <div
           key={outcome}
@@ -337,7 +345,7 @@ function Outcomes({
             {targets.map((target) => (
               <li
                 key={target}
-                className="flex items-center gap-1 rounded-md bg-[#262626] py-0.5 pr-0.5 pl-2 text-xs"
+                className="flex items-center gap-1 rounded-md bg-active py-0.5 pr-0.5 pl-2 font-mono text-xs"
               >
                 {target === END ? 'конец' : target}
                 <button
@@ -355,9 +363,9 @@ function Outcomes({
             aria-label={`Добавить цель исхода ${outcome}`}
             value=""
             onChange={(event) => change(connect(definition, id, outcome, event.target.value))}
-            className="h-8 text-sm"
+            className="h-8 text-[13px]"
           >
-            <option value="">+ связь к узлу…</option>
+            <option value="">+ куда ведёт…</option>
             {targetChoices(definition, id, outcome).map((target) => (
               <option key={target} value={target}>
                 {target === END ? 'конец (end)' : target}

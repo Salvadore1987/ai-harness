@@ -292,19 +292,18 @@ test('manual screenshots', async () => {
   // Workflows: the list, the editor, the start, a decision and a finished run
   await page.getByRole('button', { name: 'Workflows' }).click();
   const flows = page.getByRole('main', { name: 'Workflows' });
-  await expect(flows.getByRole('button', { name: 'Запустить feature' })).toBeVisible();
+  await expect(flows.getByRole('button', { name: /^feature/ })).toBeVisible();
   await page.waitForTimeout(300);
   await shot(page, '27-workflows');
-  await flows.getByRole('button', { name: 'Изменить feature' }).click();
+  await flows.getByRole('button', { name: /^feature/ }).click();
   await flows
     .getByLabel('Граф workflow')
-    .getByRole('button', { name: 'code', exact: true })
+    .getByRole('button', { name: /^code(:|$)/ })
     .press('Enter');
-  await expect(flows.getByRole('heading', { name: 'Проблем нет' })).toBeVisible();
+  await expect(flows.getByText('Проблем нет, можно запускать')).toBeVisible();
   await page.waitForTimeout(500);
   await shot(page, '28-workflow-editor');
-  await flows.getByRole('button', { name: 'Закрыть редактор' }).click();
-  await flows.getByRole('button', { name: 'Запустить feature' }).click();
+  await flows.getByRole('button', { name: 'Запустить', exact: true }).click();
   const launch = page.getByRole('dialog', { name: 'Запустить feature' });
   await launch.getByRole('textbox', { name: 'Задача' }).fill('Проверка делителя в Calc');
   await page.waitForTimeout(300);

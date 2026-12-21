@@ -626,7 +626,8 @@ test('runs a workflow file, takes a decision and continues the run after a resta
     timeout: 30_000,
   });
   await first.page.getByRole('button', { name: 'Workflows' }).click();
-  await first.page.getByRole('button', { name: 'Запустить feature' }).click();
+  await first.page.getByRole('button', { name: /^feature/ }).click();
+  await first.page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = first.page.getByRole('dialog', { name: 'Запустить feature' });
   await expect(dialog.getByText('ollama: plan, code')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка выхода');
@@ -659,7 +660,7 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   await expect(run.getByRole('button', { name: 'code: готово' })).toBeVisible();
   await expect(run.getByRole('heading', { name: 'Результат' })).toBeVisible();
   expect(ollama.chats.at(-1)?.messages?.at(-1)?.content).toContain('Реализуй план');
-  await run.getByRole('button', { name: 'Назад к списку' }).click();
+  await run.getByRole('button', { name: 'Назад', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Запуски' }).getByText('готово')).toBeVisible();
 });
 
@@ -680,7 +681,7 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   const agent = { provider: 'ollama', model: FAKE_MODEL };
   const nodes: {
     id: string;
-    add: 'Агент' | 'Решение' | 'Ожидание веток';
+    add: 'Агент' | 'Решение' | 'join';
     prompt?: string;
     tools?: string[];
     outcomes: Record<string, string[]>;
@@ -712,7 +713,7 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
       prompt: 'Проверь стиль: {{code}}',
       outcomes: { done: ['reviews'] },
     },
-    { id: 'reviews', add: 'Ожидание веток', outcomes: { done: ['review'] } },
+    { id: 'reviews', add: 'join', outcomes: { done: ['review'] } },
     {
       id: 'review',
       add: 'Агент',
@@ -722,12 +723,12 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   ];
 
   // Act
-  await screen.getByRole('button', { name: 'Новый workflow' }).click();
+  await screen.getByRole('button', { name: 'Создать workflow' }).click();
   await screen.getByRole('textbox', { name: 'Имя', exact: true }).fill('feature');
   await screen.getByRole('textbox', { name: 'Описание' }).fill('План, код и ревью');
   for (const node of nodes) {
     await screen.getByRole('button', { name: node.add, exact: true }).click();
-    const name = form.getByRole('textbox', { name: 'Имя узла' });
+    const name = form.getByRole('textbox', { name: 'Имя узла', exact: true });
     await name.fill(node.id);
     await name.press('Enter');
     await expect(form).toHaveAccessibleName(`Узел ${node.id}`);
@@ -766,21 +767,20 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   }
   await screen.getByRole('button', { name: 'Сохранить' }).click();
   await expect(screen.getByRole('status')).toHaveText('сохранено');
-  await expect(properties.getByRole('heading', { name: 'Проблем нет' })).toBeVisible();
-  await screen.getByRole('button', { name: 'Закрыть редактор' }).click();
-  await screen.getByRole('button', { name: 'Изменить feature' }).click();
+  await expect(properties.getByText('Проблем нет, можно запускать')).toBeVisible();
+  await screen.getByRole('button', { name: 'Назад', exact: true }).click();
+  await screen.getByRole('button', { name: /^feature/ }).click();
   const reopened = await readFile(join(project, '.harness', 'workflows', 'feature.yml'), 'utf-8');
 
   // Assert
   await expect(form).toHaveAccessibleName('Узел plan');
   await expect(form.getByRole('textbox', { name: 'Промпт' })).toHaveValue(nodes[0]?.prompt ?? '');
   await expect(form.getByRole('list', { name: 'Цели исхода done' })).toHaveText('approve');
-  await expect(properties.getByRole('heading', { name: 'Проблем нет' })).toBeVisible();
+  await expect(properties.getByText('Проблем нет, можно запускать')).toBeVisible();
   expect(reopened).toContain('start: plan');
   expect(reopened).toContain('type: join');
   expect(reopened).toContain('changes_requested');
-  await screen.getByRole('button', { name: 'Закрыть редактор' }).click();
-  await screen.getByRole('button', { name: 'Запустить feature' }).click();
+  await screen.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить feature' });
   await expect(dialog.getByText('ollama: plan, code, bugs, style, review')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка выхода');

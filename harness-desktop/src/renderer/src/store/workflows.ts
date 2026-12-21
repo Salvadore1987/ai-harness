@@ -242,8 +242,11 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
           const folder = cwd();
           const { runId } = await api.workflowRun.start({ cwd: folder, name: launch.name, input });
           // The run is built here, not read back; notifications that came first are replayed.
+          clearTimeout(validation);
+          // A start from the editor shows the run; the editor holds a saved workflow then.
           set({
             launch: null,
+            editor: null,
             events: [],
             selected: definition.start ?? null,
             run: {
@@ -439,6 +442,10 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
           onConfirm: async () => {
             await attempt(async () => {
               await api.workflow.delete({ cwd: cwd(), name, scope });
+              if (get().editor?.revision !== null && get().editor?.definition.name === name) {
+                clearTimeout(validation);
+                set({ editor: null });
+              }
             });
             await get().refresh();
           },

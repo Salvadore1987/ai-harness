@@ -1,5 +1,7 @@
 import '@xyflow/react/dist/base.css';
 import {
+  Background,
+  BackgroundVariant,
   BaseEdge,
   Handle,
   Position,
@@ -12,6 +14,7 @@ import {
 } from '@xyflow/react';
 import { useMemo } from 'react';
 import type { WorkflowDefinition, WorkflowNodeState, WorkflowProblem } from '@shared/protocol';
+import { formatDuration, toolKind } from '../../lib/tools';
 import {
   END,
   NODE_HEIGHT,
@@ -28,11 +31,15 @@ interface StepData extends Record<string, unknown> {
   kind: 'agent' | 'decision' | 'join' | 'end';
   /** Model of an agent, the kind of the other nodes. */
   caption: string;
+  /** Whether the graph shows a run. */
+  run: boolean;
   /** Run: the state of the node, absent before it starts. */
   state: WorkflowNodeState | undefined;
   /** Editor: outcomes to link from, and the problems of the node. */
   outcomes: string[] | null;
   problems: number;
+  /** Editor: an agent with a tool that writes files or runs commands. */
+  writes: boolean;
   selected: boolean;
   onSelect: (id: string) => void;
 }
@@ -46,30 +53,55 @@ const KIND: Record<StepData['kind'], string> = {
   end: 'Конец',
 };
 
-const TONE = {
-  ok: 'border-ok/60 text-ok',
-  run: 'border-accent text-accent',
-  bad: 'border-danger text-danger',
-  muted: 'border-border-strong text-muted',
+const FRAME = {
+  ok: 'border-ok',
+  run: 'border-accent bg-[#2d261c]',
+  bad: 'border-danger bg-[#30211d]',
+  muted: 'border-[#4a4a4a]',
 };
+
+const NOTE = { ok: 'text-ok', run: 'text-accent', bad: 'text-danger', muted: 'text-muted' };
+
+const WRITING = new Set(['write', 'edit', 'command']);
+
+/** Width of the pill of `join` and `end`; it is centred in the column of the other nodes. */
+const PILL = { join: 130, end: 90 };
+
+/** `готово · 6,3 с`: how long a finished agent took, or that the decision was yours. */
+function timed(state: WorkflowNodeState | undefined, kind: StepData['kind'], text: string): string {
+  if (state?.status !== 'completed') {
+    return text;
+  }
+  if (kind === 'decision') {
+    return `${text} · вы`;
+  }
+  return state.durationMs === undefined ? text : `${text} · ${formatDuration(state.durationMs)}`;
+}
 
 /** A node: a button that shows its feed or form; the status is written, not only coloured. */
 function Step({ data }: NodeProps<StepNode>) {
   const editing = data.outcomes !== null;
   const status = nodeStatus(data.state);
+  const pill = data.kind === 'join' || data.kind === 'end';
   const label = data.kind === 'end' ? 'Конец' : data.id;
-  const note = editing
-    ? data.problems > 0
-      ? `проблем: ${String(data.problems)}`
-      : ''
-    : status.text;
-  const tone = editing
-    ? data.problems > 0
-      ? 'bad'
-      : 'muted'
-    : data.state === undefined
-      ? 'muted'
-      : status.tone;
+  let note = '';
+  let tone: keyof typeof FRAME = 'muted';
+  if (editing) {
+    if (data.problems > 0) {
+      note = `проблем: ${String(data.problems)}`;
+      tone = 'bad';
+    } else if (data.writes) {
+      note = 'меняет файлы';
+    }
+  } else {
+    note = status.text;
+    tone = data.state === undefined ? 'muted' : status.tone;
+  }
+  const noteTone = editing && data.problems === 0 ? 'run' : tone;
+  // A node a run has not reached yet is dashed, as in the mockup.
+  const waiting = data.run && data.state === undefined;
+  const width = pill ? PILL[data.kind as 'join' | 'end'] : NODE_WIDTH;
+  const side = (NODE_WIDTH - width) / 2;
   return (
     <>
       <Handle
@@ -90,21 +122,39 @@ function Step({ data }: NodeProps<StepNode>) {
         aria-pressed={data.selected}
         aria-label={note === '' ? label : `${label}: ${note}`}
         onClick={() => data.onSelect(data.id)}
-        style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
-        className={`flex flex-col justify-center rounded-[10px] border bg-raised px-3 text-left ${TONE[tone]} ${
-          data.selected ? 'ring-2 ring-accent/70' : ''
+        style={{
+          width,
+          height: pill ? 32 : NODE_HEIGHT,
+          marginLeft: side,
+          marginRight: side,
+        }}
+        className={`flex flex-col border bg-raised text-left ${FRAME[tone]} ${
+          waiting ? 'border-dashed text-muted' : 'text-fg'
+        } ${pill ? 'items-center justify-center rounded-full text-[13px]' : 'justify-center rounded-[10px] px-3'} ${
+          data.selected ? 'ring-2 ring-fg' : ''
         }`}
       >
-        <span className="flex items-baseline gap-2 font-semibold text-fg">
-          {label}
-          {data.kind !== 'end' && (
-            // A new element per status: Chromium could keep painting the old text on the canvas.
-            <small key={note} className="font-normal">
-              {note}
-            </small>
-          )}
-        </span>
-        <span className="truncate font-mono text-xs text-muted">{data.caption}</span>
+        {pill ? (
+          data.kind === 'end' ? (
+            'Конец'
+          ) : (
+            `join: ${data.id}`
+          )
+        ) : (
+          <>
+            <span className="flex items-baseline gap-2 font-semibold">
+              {label}
+              {/* A new element per status: Chromium could keep painting the old text on the canvas. */}
+              <small
+                key={note}
+                className={`ml-auto text-xs font-normal whitespace-nowrap ${NOTE[noteTone]}`}
+              >
+                {editing ? note : timed(data.state, data.kind, note)}
+              </small>
+            </span>
+            <span className="truncate font-mono text-xs text-muted">{data.caption}</span>
+          </>
+        )}
       </button>
       {data.outcomes === null ? (
         <Handle
@@ -224,10 +274,12 @@ export function WorkflowGraph({
         id,
         kind,
         caption: kind === 'agent' ? node?.model || 'модель не выбрана' : KIND[kind],
+        run: states !== undefined,
         state: states?.[id],
         outcomes:
           editing === undefined || node === undefined ? null : Object.keys(node.outcomes ?? {}),
         problems: editing?.problems.filter((problem) => problem.node === id).length ?? 0,
+        writes: (node?.tools ?? []).some((tool) => WRITING.has(toolKind(tool))),
         selected: id === selected,
         onSelect,
       },
@@ -252,6 +304,7 @@ export function WorkflowGraph({
       nodeTypes={NODE_TYPES}
       edgeTypes={EDGE_TYPES}
       fitView
+      fitViewOptions={{ maxZoom: 1.25 }}
       nodesDraggable={editing !== undefined}
       nodesConnectable={editing !== undefined}
       elementsSelectable={editing !== undefined}
@@ -273,6 +326,8 @@ export function WorkflowGraph({
       }}
       proOptions={{ hideAttribution: true }}
       aria-label={label}
-    />
+    >
+      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#333" />
+    </ReactFlow>
   );
 }
