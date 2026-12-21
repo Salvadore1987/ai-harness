@@ -14,18 +14,12 @@ import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowProblem;
 import dev.localllm.harness.application.model.WorkflowProblem.Kind;
-import dev.localllm.harness.application.port.in.LoadSkillQuery;
-import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 
 /**
  * Rules of parallel branches: the branches of a fork are separate, meet in a join of their own
  * and at most one of them changes files. They rule out deadlocks and races for files.
  */
 final class WorkflowForkRules {
-
-  /** Any other tool may change files: also one of an MCP server, as nothing tells what it does. */
-  private static final Set<String> READ_TOOLS = Set.of("read_file", "list_dir", "glob", "grep",
-      "http_fetch", LoadSkillQuery.TOOL_NAME, SearchKnowledgeQuery.TOOL_NAME);
 
   private final WorkflowGraph graph;
   private final @Nullable String start;
@@ -137,7 +131,7 @@ final class WorkflowForkRules {
   private boolean changesFiles(Branch branch) {
     Map<String, WorkflowNode> nodes = graph.nodes();
     return branch.nodes().stream().map(nodes::get)
-        .anyMatch(node -> node != null && !READ_TOOLS.containsAll(node.tools()));
+        .anyMatch(node -> node != null && !node.changingTools().isEmpty());
   }
 
   private void report(Kind kind, String node, @Nullable String detail) {

@@ -4,8 +4,12 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
+
+import dev.localllm.harness.application.port.in.LoadSkillQuery;
+import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 
 /**
  * A node of a workflow as its author wrote it. A draft may miss values its type needs or have
@@ -32,6 +36,10 @@ public record WorkflowNode(
     @Nullable Integer maxVisits,
     @Nullable WorkflowPosition position) {
 
+  /** Any other tool may change files: also one of an MCP server, as nothing tells what it does. */
+  private static final Set<String> READ_TOOLS = Set.of("read_file", "list_dir", "glob", "grep",
+      "http_fetch", LoadSkillQuery.TOOL_NAME, SearchKnowledgeQuery.TOOL_NAME);
+
   /**
    * Copies the collections and keeps the order of the outcomes.
    */
@@ -40,5 +48,14 @@ public record WorkflowNode(
     Map<String, List<String>> copy = new LinkedHashMap<>();
     outcomes.forEach((outcome, targets) -> copy.put(outcome, List.copyOf(targets)));
     outcomes = Collections.unmodifiableMap(copy);
+  }
+
+  /**
+   * Finds the tools of the node that may change files or run commands.
+   *
+   * @return those tools, in the order of the file
+   */
+  public List<String> changingTools() {
+    return tools.stream().filter(tool -> !READ_TOOLS.contains(tool)).toList();
   }
 }

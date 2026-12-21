@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -136,8 +137,11 @@ class FileWorkflowRunAdapterTest {
   @Test
   void list_Runs_NewestFirstWithoutBrokenOnes() throws IOException {
     // Arrange
-    WorkflowRun older = run(WorkflowRunStatus.WAITING);
-    WorkflowRun newer = run(WorkflowRunStatus.COMPLETED);
+    // Ids of one millisecond have no order, so these are of two different ones.
+    WorkflowRun older =
+        withId(run(WorkflowRunStatus.WAITING), "01a29700-0000-7000-8000-000000000000");
+    WorkflowRun newer =
+        withId(run(WorkflowRunStatus.COMPLETED), "01a29700-0001-7000-8000-000000000000");
     WorkflowRun broken = run(WorkflowRunStatus.COMPLETED);
     adapter.save(newer);
     adapter.save(older);
@@ -172,6 +176,12 @@ class FileWorkflowRunAdapterTest {
     return new FileWorkflowRunAdapter(TestProperties.create(home, false),
         JsonMapper.builder().build(),
         new WorkflowRunFileMapperImpl(Mappers.getMapper(WorkflowFileMapper.class)));
+  }
+
+  private static WorkflowRun withId(WorkflowRun run, String id) {
+    return new WorkflowRun(new WorkflowRunId(UUID.fromString(id)), run.definition(),
+        run.workingDirectory(), run.input(), run.status(), run.active(), run.nodes(),
+        run.result(), run.startedAt(), run.finishedAt());
   }
 
   private static WorkflowRun run(WorkflowRunStatus status) {

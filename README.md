@@ -70,6 +70,7 @@ harness ps                                           # модели, загру�
 harness providers                                    # настроенные провайдеры
 harness providers add                                # добавить провайдера по шаблону
 harness kb                                           # коллекции базы знаний
+harness workflow run feature -p "задача"             # workflow из нескольких агентов
 ```
 
 ### Опции

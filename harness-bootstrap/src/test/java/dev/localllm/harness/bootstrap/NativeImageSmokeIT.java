@@ -153,6 +153,50 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void workflowRun_TwoAgentsWithoutTerminal_PrintsTheResultAndStoresTheRun() throws IOException {
+    // Arrange
+    Path workflows = Files.createDirectories(home.resolve("workflows"));
+    Files.writeString(workflows.resolve("duo.yml"), """
+        name: duo
+        start: read
+        nodes:
+          read:
+            type: agent
+            provider: ollama
+            model: %s
+            tools: [read_file]
+            prompt: "Прочитай Calc.java: {{input}}"
+            outcomes:
+              done: [sum]
+          sum:
+            type: agent
+            provider: ollama
+            model: %s
+            prompt: "Подведи итог: {{read}}"
+            outcomes:
+              done: [end]
+        """.formatted(MODEL, MODEL), StandardCharsets.UTF_8);
+    String folder = cwd.toString();
+
+    // Act
+    Result listed = run(List.of("workflow", "--cwd", folder, "list"), "");
+    Result result = run(List.of("workflow", "--cwd", folder, "run", "duo", "-p", "сложение"),
+        "");
+    Result runs = run(List.of("workflow", "--cwd", folder, "runs"), "");
+
+    // Assert
+    assertThat(listed.stdout()).containsPattern("duo +общий +0");
+    assertThat(result.exitCode()).as(result.stderr()).isZero();
+    assertThat(result.stdout()).isEqualTo("готово\n");
+    assertThat(result.stderr()).contains("  ollama — read, sum", "✓ read → done",
+        "✓ sum → done", "✓ Запуск завершён");
+    assertThat(runs.stdout()).contains("duo", "завершён", "сложение");
+    ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
+        .withRequestBody(matchingJsonPath("$.messages[1].content",
+            containing("Подведи итог: готово"))));
+  }
+
+  @Test
   void printMode_ChatTurnWithMemorySave_StoresTheFactAndReportsIt() throws IOException {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("memory")
