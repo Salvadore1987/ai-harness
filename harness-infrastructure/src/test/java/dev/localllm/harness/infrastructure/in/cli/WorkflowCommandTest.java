@@ -77,6 +77,7 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.WorkflowErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.mapper.WorkflowCliMapper;
+import dev.localllm.harness.infrastructure.in.shared.WorkflowProblemTexts;
 import dev.localllm.harness.infrastructure.out.console.ConsoleWorkflowOutputAdapter;
 import dev.localllm.harness.infrastructure.out.workflow.LogWorkflowOutputAdapter;
 

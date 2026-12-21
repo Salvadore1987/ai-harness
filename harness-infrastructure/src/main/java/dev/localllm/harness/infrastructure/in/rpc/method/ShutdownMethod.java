@@ -3,6 +3,7 @@ package dev.localllm.harness.infrastructure.in.rpc.method;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.infrastructure.in.rpc.RpcTurns;
+import dev.localllm.harness.infrastructure.in.rpc.RpcWorkflowRuns;
 
 import dev.localllm.harness.infrastructure.in.rpc.RpcMethod;
 import dev.localllm.harness.infrastructure.in.rpc.RpcParams;
@@ -17,14 +18,17 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ShutdownResult;
 public class ShutdownMethod implements RpcMethod {
 
   private final RpcTurns turns;
+  private final RpcWorkflowRuns workflowRuns;
 
   /**
    * Creates the method.
    *
    * @param turns the running turn
+   * @param workflowRuns the executing workflow run
    */
-  public ShutdownMethod(RpcTurns turns) {
+  public ShutdownMethod(RpcTurns turns, RpcWorkflowRuns workflowRuns) {
     this.turns = turns;
+    this.workflowRuns = workflowRuns;
   }
 
   @Override
@@ -50,6 +54,7 @@ public class ShutdownMethod implements RpcMethod {
   @Override
   public Object invoke(RpcParams params) {
     turns.cancelAndAwait();
+    workflowRuns.cancelAndAwait();
     return new ShutdownResult();
   }
 }

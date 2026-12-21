@@ -1,4 +1,4 @@
-package dev.localllm.harness.infrastructure.in.cli;
+package dev.localllm.harness.infrastructure.in.shared;
 
 import java.util.EnumMap;
 import java.util.Locale;
@@ -10,7 +10,7 @@ import dev.localllm.harness.application.model.WorkflowProblem.Kind;
 /**
  * Describes the problems of a workflow for people: {@code plan: у провайдера нет модели (qwen9)}.
  */
-final class WorkflowProblemTexts {
+public final class WorkflowProblemTexts {
 
   private static final Map<Kind, String> TEXTS = new EnumMap<>(Map.ofEntries(
       Map.entry(Kind.INVALID_NAME, "имя — строчные латинские буквы, цифры и дефисы"),
@@ -56,11 +56,20 @@ final class WorkflowProblemTexts {
    * @param problem the problem
    * @return the node, what is wrong and the wrong value
    */
-  static String describe(WorkflowProblem problem) {
+  public static String describe(WorkflowProblem problem) {
     String node = problem.node();
+    return (node == null ? "" : node + ": ") + explain(problem);
+  }
+
+  /**
+   * Describes a problem without its node, for a client that shows it on the node.
+   *
+   * @param problem the problem
+   * @return what is wrong and the wrong value
+   */
+  public static String explain(WorkflowProblem problem) {
     String detail = problem.detail();
-    return (node == null ? "" : node + ": ")
-        + TEXTS.getOrDefault(problem.kind(), problem.kind().name().toLowerCase(Locale.ROOT))
+    return TEXTS.getOrDefault(problem.kind(), problem.kind().name().toLowerCase(Locale.ROOT))
         + (detail == null ? "" : " (" + detail + ")");
   }
 }

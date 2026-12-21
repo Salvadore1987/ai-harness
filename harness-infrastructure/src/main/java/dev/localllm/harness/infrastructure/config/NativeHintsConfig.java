@@ -121,6 +121,34 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.TurnSendResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnTextParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolCallParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnToolResultParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowDefinitionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowDeletedResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowNodeDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowNodeFailureDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowNodeStateDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowPositionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowProblemDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowProblemsResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowReferenceParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunCancelResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunChangedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunDecideParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunEventParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunGetResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunIdParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunIdResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunStartParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunStartResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowSaveParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowSavedResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowToolResultDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowValidateParams;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlChunkLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlFileLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.KnowledgeBundleLine;
@@ -237,6 +265,16 @@ public class NativeHintsConfig {
         ApprovalRespondResult.class, SessionModeChangedParams.class,
         WorkflowFile.class, WorkflowFileNode.class, WorkflowFilePosition.class,
         WorkflowRunFile.class, WorkflowRunFileNode.class, WorkflowRunEventLine.class,
+        WorkflowReferenceParams.class, WorkflowValidateParams.class, WorkflowSaveParams.class,
+        WorkflowDefinitionDto.class, WorkflowNodeDto.class, WorkflowPositionDto.class,
+        WorkflowProblemDto.class, WorkflowSummaryDto.class, WorkflowListResult.class,
+        WorkflowDto.class, WorkflowProblemsResult.class, WorkflowSavedResult.class,
+        WorkflowDeletedResult.class, WorkflowRunStartParams.class, WorkflowRunIdParams.class,
+        WorkflowRunDecideParams.class, WorkflowRunStartResult.class, WorkflowRunIdResult.class,
+        WorkflowRunCancelResult.class, WorkflowRunSummaryDto.class, WorkflowRunListResult.class,
+        WorkflowNodeFailureDto.class, WorkflowNodeStateDto.class, WorkflowRunDto.class,
+        WorkflowRunGetResult.class, WorkflowRunChangedParams.class, WorkflowRunEventParams.class,
+        WorkflowToolResultDto.class,
     };
 
     @Override

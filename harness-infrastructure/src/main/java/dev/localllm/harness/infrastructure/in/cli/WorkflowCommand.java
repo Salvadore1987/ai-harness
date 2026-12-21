@@ -50,6 +50,7 @@ import dev.localllm.harness.application.port.in.ResumeWorkflowRunUseCase;
 import dev.localllm.harness.application.port.in.StartWorkflowRunUseCase;
 import dev.localllm.harness.infrastructure.in.cli.mapper.WorkflowCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.HarnessSubcommand;
+import dev.localllm.harness.infrastructure.in.shared.WorkflowProblemTexts;
 
 /**
  * {@code harness workflow}: the workflows of the directory and their runs; without a subcommand

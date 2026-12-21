@@ -33,6 +33,7 @@ public class RpcServer {
   private final RpcDispatcher dispatcher;
   private final NdjsonWriter writer;
   private final RpcTurns turns;
+  private final RpcWorkflowRuns workflowRuns;
   private final RpcKnowledge knowledge;
 
   /**
@@ -41,13 +42,15 @@ public class RpcServer {
    * @param dispatcher parses and runs requests
    * @param writer writes responses
    * @param turns stopped when the input ends
+   * @param workflowRuns stopped when the input ends
    * @param knowledge its jobs are stopped with the loop
    */
   public RpcServer(RpcDispatcher dispatcher, NdjsonWriter writer, RpcTurns turns,
-      RpcKnowledge knowledge) {
+      RpcWorkflowRuns workflowRuns, RpcKnowledge knowledge) {
     this.dispatcher = dispatcher;
     this.writer = writer;
     this.turns = turns;
+    this.workflowRuns = workflowRuns;
     this.knowledge = knowledge;
   }
 
@@ -84,6 +87,7 @@ public class RpcServer {
       if (line == null) {
         log.info("RPC input closed");
         turns.cancelAndAwait();
+        workflowRuns.cancelAndAwait();
         open = false;
       } else if (!line.isBlank()) {
         open = handle(line, executor);

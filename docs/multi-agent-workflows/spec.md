@@ -363,10 +363,10 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 |---|---|---|
 | `workflow.list` | `cwd` | имена, описания, область, число проблем |
 | `workflow.get` | `cwd`, `name`, `scope` | определение, `revision`, проблемы |
-| `workflow.validate` | `cwd`, `definition` | проблемы |
+| `workflow.validate` | `definition` | проблемы |
 | `workflow.save` | `cwd`, `scope`, `definition`, `revision` | новая `revision`, проблемы |
 | `workflow.delete` | `cwd`, `name`, `scope` | `deleted` |
-| `workflow.run.start` | `cwd`, `name`, `input` | `runId` |
+| `workflow.run.start` | `cwd`, `name`, `input` | `runId`, предупреждения |
 | `workflow.run.cancel` | `runId` | `cancelled` |
 | `workflow.run.resume` | `runId` | `runId` |
 | `workflow.run.decide` | `runId`, `nodeId`, `outcome`, `comment` | `runId` |
@@ -381,10 +381,18 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 
 | Уведомление | Содержимое |
 |---|---|
-| `workflow.run.changed` | `runId`, статус запуска, состояния узлов |
+| `workflow.run.changed` | `runId`, статус запуска, `nodeId` изменившегося узла, `active`, состояния узлов, `result` |
 | `workflow.run.event` | `runId`, `nodeId`, `visit`, вид (`thinking`, `content`, `toolCall`, `toolResult`), данные |
 
 Как и у ходов, первое уведомление уходит только после ответа на `start`, `resume` или `decide`.
+Снимок, на котором запуск остановился или стал ждать решения, приходит последним и уже после
+того, как запуск освободил процесс: сразу за ним можно решать, продолжать или писать в чат.
+Пока запуск выполняется, `turn.send` и второй `workflow.run.start` отклоняются с кодом `200019`,
+а запуск во время хода чата — с `200002`. Отмена запуска, который ждёт решения, уведомления не
+шлёт: его статус видно в ответе `cancelled` и в `workflow.run.get`.
+
+Определение передаётся в форме YAML-файла, перечисления — строчными буквами. Проблема графа —
+`kind` (`unknown_target`), `node`, `detail` и готовый текст `message`.
 
 ## CLI
 

@@ -16,7 +16,6 @@ import org.jline.utils.AttributedString;
 import org.jline.utils.AttributedStyle;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.model.NodeEvent;
@@ -38,9 +37,6 @@ import dev.localllm.harness.infrastructure.out.workflow.LogWorkflowOutputAdapter
  * so that stdout keeps only the result of the run. The states are also logged.
  */
 @Component
-// shortcut: runs are shown only in the terminal, route them like RoutingTurnOutputAdapter when
-// the RPC server starts runs (W7).
-@Primary
 public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
 
   private static final AttributedStyle NODE_STYLE = AttributedStyle.DEFAULT.faint();
