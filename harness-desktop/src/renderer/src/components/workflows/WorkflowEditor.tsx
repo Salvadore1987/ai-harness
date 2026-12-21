@@ -1,7 +1,16 @@
 import { Plus } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { WorkflowDefinition, WorkflowNodeType } from '@shared/protocol';
-import { WORKFLOW_NAME, addNode, connect, disconnect, updateNode } from '../../lib/workflowEditor';
+import {
+  addNode,
+  connect,
+  disconnect,
+  formatWorkflow,
+  normalizeName,
+  parseWorkflow,
+  updateNode,
+  workflowNameError,
+} from '../../lib/workflowEditor';
 import { providers, useWorkflows, useWorkspace, workflows } from '../../store';
 import { unsaved, type WorkflowEditor as Editor } from '../../store/workflows';
 import { SelectBox } from '../SelectBox';
@@ -29,9 +38,8 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
   const actions = workflows.getState();
   const { definition, selected, problems } = editor;
   const isNew = editor.revision === null;
-  const nameError = WORKFLOW_NAME.test(definition.name)
-    ? null
-    : 'Имя — до 64 символов: строчные латинские буквы, цифры и дефис';
+  const nameError = workflowNameError(definition.name);
+  const [view, setView] = useState<'graph' | 'yaml'>('graph');
   const dirty = unsaved(editor);
   const launchHint =
     isNew || dirty
@@ -86,6 +94,15 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
         <span role="status" className="text-xs text-muted">
           {dirty ? 'не сохранено' : 'сохранено'}
         </span>
+        {nameError !== null && (
+          <button
+            type="button"
+            onClick={() => actions.selectNode(null)}
+            className="text-xs text-danger hover:underline"
+          >
+            {nameError}
+          </button>
+        )}
         <span className="flex-1" />
         {ADD.map(({ type, text }) => (
           <button
@@ -118,7 +135,7 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
           type="button"
           disabled={busy || nameError !== null}
           onClick={() => void actions.saveWorkflow()}
-          title="Сохранить (⌘S)"
+          title={nameError ?? 'Сохранить, можно и черновик с проблемами (⌘S)'}
           className={button}
         >
           Сохранить
@@ -148,14 +165,43 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
         </p>
       )}
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1">
-          <WorkflowGraph
-            definition={definition}
-            editing={editing}
-            selected={selected}
-            onSelect={(id) => actions.selectNode(id)}
-            label="Граф workflow"
-          />
+        <div className="relative min-w-0 flex-1">
+          {view === 'graph' ? (
+            <WorkflowGraph
+              definition={definition}
+              editing={editing}
+              selected={selected}
+              onSelect={(id) => actions.selectNode(id)}
+              label="Граф workflow"
+            />
+          ) : (
+            <YamlView definition={definition} />
+          )}
+          <div
+            role="tablist"
+            aria-label="Вид"
+            className="absolute right-3 bottom-3 z-10 flex rounded-lg border border-border-strong bg-raised p-0.5 text-xs"
+          >
+            {(
+              [
+                ['graph', 'Граф'],
+                ['yaml', 'YAML'],
+              ] as const
+            ).map(([value, text]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={view === value}
+                onClick={() => setView(value)}
+                className={`rounded-md px-3 py-1 ${
+                  view === value ? 'bg-active text-fg' : 'text-muted hover:text-fg'
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
         </div>
         <aside
           aria-label="Свойства"
@@ -215,22 +261,27 @@ function WorkflowFields({
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-semibold">Workflow</h2>
-      {isNew && (
-        <label className={label}>
-          Имя
-          <input
-            value={definition.name}
-            onChange={(event) =>
-              actions.changeWorkflow({ ...definition, name: event.target.value })
-            }
-            aria-invalid={nameError !== null}
-            className={`${field} font-mono`}
-          />
-          {definition.name !== '' && nameError !== null && (
-            <span className="text-xs text-danger">{nameError}</span>
-          )}
-        </label>
-      )}
+      <label className={label}>
+        Имя
+        <input
+          value={definition.name}
+          onChange={(event) =>
+            actions.changeWorkflow({ ...definition, name: normalizeName(event.target.value) })
+          }
+          aria-invalid={nameError !== null}
+          className={`${field} font-mono`}
+        />
+        {nameError !== null ? (
+          <span className="text-xs text-danger">{nameError}</span>
+        ) : (
+          !isNew &&
+          definition.name !== editor.saved.name && (
+            <span className="text-xs text-muted">
+              При сохранении файл {editor.saved.name} переименуется
+            </span>
+          )
+        )}
+      </label>
       <label className={label}>
         Описание
         <input
@@ -262,6 +313,49 @@ function WorkflowFields({
         Выберите узел на холсте, чтобы задать модель, промпт и исходы. Связь можно протянуть мышью
         от точки исхода внизу узла к другому узлу, а выбранную связь удалить клавишей Delete.
       </p>
+    </div>
+  );
+}
+
+/** The workflow as YAML: valid text changes the workflow, invalid text waits with its error. */
+function YamlView({ definition }: { definition: WorkflowDefinition }) {
+  const [draft, setDraft] = useState<{ text: string; from: WorkflowDefinition }>(() => ({
+    text: formatWorkflow(definition),
+    from: definition,
+  }));
+  const [error, setError] = useState<string | null>(null);
+  // A change from elsewhere (an undo, a reload) replaces the text.
+  if (draft.from !== definition) {
+    setDraft({ text: formatWorkflow(definition), from: definition });
+    setError(null);
+  }
+
+  function change(text: string): void {
+    const parsed = parseWorkflow(text);
+    if (parsed.ok) {
+      setDraft({ text, from: parsed.definition });
+      setError(null);
+      workflows.getState().changeWorkflow(parsed.definition);
+    } else {
+      setDraft({ text, from: definition });
+      setError(parsed.error);
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <textarea
+        aria-label="YAML workflow"
+        value={draft.text}
+        spellCheck={false}
+        onChange={(event) => change(event.target.value)}
+        className="thin-scroll min-h-0 flex-1 resize-none bg-[#181818] px-4 py-3 pb-14 font-mono text-[13px] leading-5 text-fg outline-none"
+      />
+      {error !== null && (
+        <p role="alert" className="border-t border-border px-4 py-2 pr-40 text-xs text-danger">
+          YAML не применён: {error}
+        </p>
+      )}
     </div>
   );
 }

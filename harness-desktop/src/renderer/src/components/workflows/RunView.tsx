@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import type { WorkflowRun } from '@shared/protocol';
-import { RUN_TONE, nodeFeed, nodeStatus, resumable, runStatusText } from '../../lib/workflows';
+import {
+  RUN_TONE,
+  nodeFeed,
+  nodeStatus,
+  resumable,
+  runProgress,
+  runStatusText,
+} from '../../lib/workflows';
 import { formatDuration } from '../../lib/tools';
 import { useWorkflows, workflows } from '../../store';
 import { Markdown } from '../chat/Markdown';
@@ -21,6 +28,7 @@ export function RunView({ run }: { run: WorkflowRun }) {
   const busy = useWorkflows((state) => state.busy);
   const actions = workflows.getState();
   const stopped = run.status !== 'running' && run.status !== 'waiting';
+  const { stages, percent } = runProgress(run);
 
   return (
     <>
@@ -28,11 +36,34 @@ export function RunView({ run }: { run: WorkflowRun }) {
         <button type="button" onClick={() => actions.closeRun()} className={button}>
           Назад
         </button>
-        <h1 className="truncate font-semibold">{run.input}</h1>
-        <span className="text-xs text-muted">{run.workflowName}</span>
+        <h1 className="truncate font-semibold" title={`Задача: ${run.input}`}>
+          {run.workflowName}
+        </h1>
         <span role="status" className={`text-[13px] ${RUN_TONE[run.status]}`}>
           {runStatusText(run.status)}
         </span>
+        {stages.length > 0 && (
+          <span className="truncate text-[13px]">
+            <span className="text-muted">Этап: </span>
+            <span className="font-mono">{stages.join(', ')}</span>
+          </span>
+        )}
+        <div
+          role="progressbar"
+          aria-label="Выполнено"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="flex flex-none items-center gap-2 text-xs text-muted"
+        >
+          <span className="h-1.5 w-24 overflow-hidden rounded-full bg-active">
+            <span
+              className="block h-full rounded-full bg-accent"
+              style={{ width: `${String(percent)}%` }}
+            />
+          </span>
+          {percent}%
+        </div>
         <span className="flex-1" />
         {resumable(run.status) && (
           <button

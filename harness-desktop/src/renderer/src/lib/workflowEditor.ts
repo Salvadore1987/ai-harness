@@ -1,11 +1,10 @@
+import { parse, stringify } from 'yaml';
 import type { WorkflowDefinition, WorkflowNode, WorkflowNodeType } from '@shared/protocol';
 import { END, layout, type Point } from './workflows';
 
 /** Rule of a node id in the file; `input` and `end` are taken by the templates and the graph. */
 const NODE_ID = /^[a-z0-9_-]{1,64}$/;
 const RESERVED = new Set(['input', END]);
-/** Rule of a workflow name: it is also the name of its file. */
-export const WORKFLOW_NAME = /^[a-z0-9-]{1,64}$/;
 
 const FIRST_OUTCOMES: Record<WorkflowNodeType, Record<string, string[]>> = {
   agent: { done: [] },
@@ -34,6 +33,80 @@ export function outcomeError(node: WorkflowNode, name: string, current?: string)
     return 'до 64 символов: строчные латинские буквы, цифры, _ и -';
   }
   return name !== current && node.outcomes?.[name] !== undefined ? 'такой исход уже есть' : null;
+}
+
+/** Typed name as the rule wants it: lower case, spaces and `_` become `-`. */
+export function normalizeName(text: string): string {
+  return text.toLowerCase().replace(/[\s_]+/g, '-');
+}
+
+/** Why a workflow cannot take this name; `null` when it can. */
+export function workflowNameError(name: string): string | null {
+  if (name === '') {
+    return 'Введите имя workflow';
+  }
+  if (name.length > 64) {
+    return 'Имя длиннее 64 символов';
+  }
+  const wrong = [...new Set(name.replace(/[a-z0-9-]/g, ''))].join(' ');
+  return wrong === ''
+    ? null
+    : `Недопустимые символы в имени: ${wrong}. Можно латинские буквы, цифры и дефис`;
+}
+
+/** First free name of the form `workflow-N`. */
+export function freeWorkflowName(taken: readonly string[]): string {
+  let number = 1;
+  while (taken.includes(`workflow-${String(number)}`)) {
+    number += 1;
+  }
+  return `workflow-${String(number)}`;
+}
+
+/** The workflow as the YAML of its file. */
+export function formatWorkflow(definition: WorkflowDefinition): string {
+  return stringify(definition);
+}
+
+const NODE_TYPES = new Set<unknown>(['agent', 'decision', 'join']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Reads the YAML of a workflow, checking the shape the editor relies on; the graph rules are
+ * checked by the server.
+ */
+export function parseWorkflow(
+  text: string,
+): { ok: true; definition: WorkflowDefinition } | { ok: false; error: string } {
+  let value: unknown;
+  try {
+    value = parse(text);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+  if (!isRecord(value) || typeof value.name !== 'string' || !isRecord(value.nodes ?? {})) {
+    return { ok: false, error: 'Нужны поля name (строка) и nodes (узлы по имени)' };
+  }
+  const nodes = (value.nodes ?? {}) as Record<string, unknown>;
+  for (const [id, node] of Object.entries(nodes)) {
+    if (!isRecord(node) || !NODE_TYPES.has(node.type)) {
+      return { ok: false, error: `Узел ${id}: type должен быть agent, decision или join` };
+    }
+    const outcomes = node.outcomes ?? {};
+    if (
+      !isRecord(outcomes) ||
+      !Object.values(outcomes).every(
+        (targets) =>
+          Array.isArray(targets) && targets.every((target) => typeof target === 'string'),
+      )
+    ) {
+      return { ok: false, error: `Узел ${id}: outcomes — исходы со списками целей` };
+    }
+  }
+  return { ok: true, definition: { ...value, nodes } as unknown as WorkflowDefinition };
 }
 
 /** An empty workflow: nodes are added in the editor. */

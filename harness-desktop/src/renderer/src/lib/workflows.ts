@@ -1,6 +1,7 @@
 import type {
   WorkflowDefinition,
   WorkflowNodeState,
+  WorkflowRun,
   WorkflowRunEvent,
   WorkflowRunStatus,
 } from '@shared/protocol';
@@ -187,6 +188,23 @@ export const RUN_TONE: Record<WorkflowRunStatus, string> = {
   cancelled: 'text-muted',
   interrupted: 'text-muted',
 };
+
+/**
+ * Where a run is: the nodes it works on now and the share of nodes done. A node sent back for
+ * rework counts as not done again, so the share may go down; a completed run is 100%.
+ */
+export function runProgress(run: Pick<WorkflowRun, 'status' | 'active' | 'nodes' | 'definition'>): {
+  stages: string[];
+  percent: number;
+} {
+  const ids = Object.keys(run.definition.nodes);
+  const done = ids.filter((id) => run.nodes[id]?.status === 'completed').length;
+  return {
+    stages: run.active.filter((id) => run.definition.nodes[id] !== undefined),
+    percent:
+      run.status === 'completed' || ids.length === 0 ? 100 : Math.round((done * 100) / ids.length),
+  };
+}
 
 export function runStatusText(status: WorkflowRunStatus): string {
   return RUN_STATUS[status];

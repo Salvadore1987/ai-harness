@@ -6,6 +6,11 @@ import {
   connect,
   disconnect,
   emptyWorkflow,
+  formatWorkflow,
+  freeWorkflowName,
+  normalizeName,
+  parseWorkflow,
+  workflowNameError,
   nodeIdError,
   outcomeError,
   removeNode,
@@ -136,5 +141,39 @@ describe('workflow editor', () => {
     expect(approve === undefined ? null : outcomeError(approve, 'rework')).toBe(
       'такой исход уже есть',
     );
+  });
+
+  it('turns a typed name into a file name and says which characters do not fit', () => {
+    // Act
+    const typed = normalizeName('My Flow_one');
+
+    // Assert
+    expect(typed).toBe('my-flow-one');
+    expect(workflowNameError(typed)).toBeNull();
+    expect(workflowNameError('')).toBe('Введите имя workflow');
+    expect(workflowNameError('план-1')).toContain('п л а н');
+  });
+
+  it('offers the first free workflow-N name', () => {
+    // Act
+    const name = freeWorkflowName(['workflow-1', 'workflow-3']);
+
+    // Assert
+    expect(name).toBe('workflow-2');
+  });
+
+  it('reads back the YAML it writes and refuses a node of an unknown type', () => {
+    // Act
+    const parsed = parseWorkflow(formatWorkflow(LOOP));
+    const wrong = parseWorkflow('name: x\nnodes:\n  a: { type: robot }');
+    const broken = parseWorkflow('name: [');
+
+    // Assert
+    expect(parsed).toEqual({ ok: true, definition: LOOP });
+    expect(wrong).toEqual({
+      ok: false,
+      error: 'Узел a: type должен быть agent, decision или join',
+    });
+    expect(broken.ok).toBe(false);
   });
 });

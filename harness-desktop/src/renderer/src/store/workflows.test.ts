@@ -59,7 +59,13 @@ class Fixture {
     connected: true,
     session: { sessionId: 's1' },
     chatsDirectory: '/home/chats',
-    prefs: { activeProject: '/work/app' },
+    prefs: {
+      activeProject: '/work/app',
+      projects: [
+        { path: '/work/app', name: 'app' },
+        { path: '/work/other', name: 'other' },
+      ],
+    },
     requestConfirm: (request: ConfirmRequest) => {
       this.confirm = request;
     },
@@ -67,8 +73,9 @@ class Fixture {
 
   private call<T>(name: string, params: unknown, result: T): Promise<T> {
     this.calls.push([name, params]);
-    this.beforeAnswer?.();
+    const before = this.beforeAnswer;
     this.beforeAnswer = null;
+    before?.();
     return Promise.resolve(result);
   }
 
@@ -127,7 +134,7 @@ describe('workflows store', () => {
     });
 
     // Act
-    await store.getState().launchRun('Кнопка');
+    await store.getState().launchRun('Кнопка', '/work/app');
     fixture.emit('workflow.run.event', {
       runId: 'run-1',
       nodeId: 'plan',
@@ -151,9 +158,7 @@ describe('workflows store', () => {
     });
 
     // Assert
-    expect(fixture.calls.slice(0, 4)).toEqual([
-      ['list', { cwd: '/work/app' }],
-      ['runs', { cwd: '/work/app' }],
+    expect(fixture.calls.filter(([name]) => name === 'get' || name === 'start')).toEqual([
       ['get', { cwd: '/work/app', name: 'feature', scope: 'project' }],
       ['start', { cwd: '/work/app', name: 'feature', input: 'Кнопка' }],
     ]);
@@ -163,6 +168,55 @@ describe('workflows store', () => {
       run: { runId: 'run-1', status: 'waiting', active: ['approve'], input: 'Кнопка' },
     });
     expect(store.getState().events.map((event) => event.text)).toEqual(['План']);
+  });
+
+  it('starts a global workflow in the project chosen in the dialog, not in the context folder', async () => {
+    // Arrange
+    await store.getState().prepareLaunch({ name: 'feature', scope: 'global', problems: 0 });
+
+    // Act
+    await store.getState().launchRun('Кнопка', '/work/other');
+
+    // Assert
+    expect(fixture.calls.find(([name]) => name === 'start')).toEqual([
+      'start',
+      { cwd: '/work/other', name: 'feature', input: 'Кнопка' },
+    ]);
+    expect(store.getState().run?.cwd).toBe('/work/other');
+  });
+
+  it('finds the working runs of the chats and of every project, and drops a finished one', async () => {
+    // Act
+    await store.getState().show();
+    fixture.emit('workflow.run.changed', {
+      runId: 'run-1',
+      status: 'completed',
+      active: [],
+      nodes: {},
+    });
+    const afterFinish = store.getState().live;
+
+    // Assert
+    expect(fixture.calls.filter(([name]) => name === 'runs').map(([, params]) => params)).toEqual([
+      { cwd: '/work/app' },
+      { cwd: '/home/chats' },
+      { cwd: '/work/app' },
+      { cwd: '/work/other' },
+    ]);
+    expect(store.getState().runs).toEqual([SUMMARY]);
+    expect(afterFinish).toEqual([]);
+  });
+
+  it('lists a working run with its folder and the name of its project', async () => {
+    // Act
+    await store.getState().loadLive();
+
+    // Assert
+    expect(store.getState().live.map(({ cwd, project }) => [cwd, project])).toEqual([
+      ['/home/chats', 'Чаты'],
+      ['/work/app', 'app'],
+      ['/work/other', 'other'],
+    ]);
   });
 
   it('decides with the trimmed comment and leaves it out when empty', async () => {
@@ -202,7 +256,7 @@ describe('workflows store', () => {
         text: 'План',
       });
     };
-    await store.getState().launchRun('Кнопка');
+    await store.getState().launchRun('Кнопка', '/work/app');
     const started = store.getState().run?.status;
 
     // Act
@@ -287,6 +341,25 @@ describe('workflows store', () => {
         { cwd: '/work/app', scope: 'project', definition: draft, revision: null },
       ]);
       expect(store.getState().editor?.revision).toBe('r+');
+      expect(unsaved(store.getState().editor)).toBe(false);
+    });
+
+    it('saves a renamed workflow as a new file, then deletes the old one', async () => {
+      // Arrange
+      await store.getState().editWorkflow({ name: 'feature', scope: 'project', problems: 0 });
+      const renamed = { ...DEFINITION, name: 'feature-2' };
+      store.getState().changeWorkflow(renamed);
+
+      // Act
+      await store.getState().saveWorkflow();
+
+      // Assert
+      expect(
+        fixture.calls.filter(([name]) => name === 'save' || name === 'delete-workflow'),
+      ).toEqual([
+        ['save', { cwd: '/work/app', scope: 'project', definition: renamed, revision: null }],
+        ['delete-workflow', { cwd: '/work/app', name: 'feature', scope: 'project' }],
+      ]);
       expect(unsaved(store.getState().editor)).toBe(false);
     });
 

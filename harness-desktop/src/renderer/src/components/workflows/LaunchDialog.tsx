@@ -2,12 +2,21 @@ import { useState } from 'react';
 import type { Workflow } from '@shared/protocol';
 import { toolLabel } from '../../lib/tools';
 import { launchSummary } from '../../lib/workflows';
-import { useWorkflows, workflows } from '../../store';
+import { useWorkflows, useWorkspace, workflows, workspace } from '../../store';
+import { SelectBox } from '../SelectBox';
 
 /** Task of the run and what it will do with the project, before anything is sent. */
 export function LaunchDialog({ workflow }: { workflow: Workflow }) {
   const [input, setInput] = useState('');
   const busy = useWorkflows((state) => state.busy);
+  const projects = useWorkspace((state) => state.prefs.projects);
+  const active = useWorkspace((state) => state.prefs.activeProject);
+  // A project workflow is found by name only in its own project; a global one runs in any.
+  const choices =
+    workflow.scope === 'project' ? projects.filter((item) => item.path === active) : projects;
+  const [project, setProject] = useState(
+    () => choices.find((item) => item.path === active)?.path ?? choices[0]?.path ?? '',
+  );
   const actions = workflows.getState();
   if (workflow.definition === undefined) {
     return null;
@@ -29,13 +38,61 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          void actions.launchRun(input.trim());
+          if (project !== '') {
+            void actions.launchRun(input.trim(), project);
+          }
         }}
         className="flex w-full max-w-lg flex-col gap-3 rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
       >
         <h2 id="launch-title" className="text-base font-semibold">
           Запустить {workflow.name}
         </h2>
+        <div className="flex flex-col gap-1.5 text-[13px] text-subtle">
+          <span aria-hidden="true">Проект</span>
+          <div className="flex gap-2">
+            {choices.length === 0 ? (
+              <span role="alert" className="flex-1 self-center text-accent">
+                Нет проекта: workflow работает в папке проекта
+              </span>
+            ) : (
+              <SelectBox
+                aria-label="Проект"
+                value={project}
+                onChange={(event) => setProject(event.target.value)}
+                title={project}
+                className="h-9 min-w-0 flex-1 text-sm text-fg"
+              >
+                {choices.map((item) => (
+                  <option key={item.path} value={item.path}>
+                    {item.name}
+                  </option>
+                ))}
+              </SelectBox>
+            )}
+            {workflow.scope === 'global' && (
+              <button
+                type="button"
+                title="Создать новую папку или выбрать существующую и добавить её как проект"
+                onClick={() =>
+                  void workspace
+                    .getState()
+                    .pickProject()
+                    .then((path) => {
+                      if (path !== null) {
+                        setProject(path);
+                      }
+                    })
+                }
+                className="h-9 flex-none rounded-[9px] border border-[#3a3a3a] px-3 text-sm text-fg hover:bg-active"
+              >
+                Новый проект…
+              </button>
+            )}
+          </div>
+          {workflow.scope === 'project' && choices.length > 0 && (
+            <span className="text-xs text-muted">Workflow проекта запускается только в нём</span>
+          )}
+        </div>
         <label className="flex flex-col gap-1.5 text-[13px] text-subtle">
           Задача
           <textarea
@@ -100,7 +157,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
           </button>
           <button
             type="submit"
-            disabled={busy || input.trim() === ''}
+            disabled={busy || input.trim() === '' || project === ''}
             className="h-9 rounded-[9px] bg-accent px-3.5 font-semibold text-surface hover:bg-[#ebb574] disabled:opacity-40"
           >
             Запустить

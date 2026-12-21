@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowDefinition, WorkflowRunEvent } from '@shared/protocol';
-import { graphEdges, graphNodes, launchSummary, layout, nodeFeed } from './workflows';
+import { graphEdges, graphNodes, launchSummary, layout, nodeFeed, runProgress } from './workflows';
 
 /** The example of spec.md: plan, approval, code, two reviews in parallel, a review loop. */
 const FEATURE: WorkflowDefinition = {
@@ -148,5 +148,43 @@ describe('nodeFeed', () => {
       },
       { type: 'text', text: 'Ошибок нет' },
     ]);
+  });
+});
+
+describe('runProgress', () => {
+  const definition: WorkflowDefinition = {
+    name: 'flow',
+    start: 'spec',
+    nodes: {
+      spec: { type: 'agent', outcomes: { done: ['review'] } },
+      review: { type: 'agent', outcomes: { valid: ['approve'], invalid: ['spec'] } },
+      approve: { type: 'decision', outcomes: { approved: ['end'] } },
+      plan: { type: 'agent', outcomes: { done: ['end'] } },
+    },
+  };
+
+  it('names the active nodes and counts the completed ones', () => {
+    // Act
+    const progress = runProgress({
+      status: 'waiting',
+      definition,
+      active: ['approve'],
+      nodes: {
+        spec: { status: 'completed', visits: 1 },
+        review: { status: 'completed', visits: 1 },
+        approve: { status: 'waiting', visits: 1 },
+      },
+    });
+
+    // Assert
+    expect(progress).toEqual({ stages: ['approve'], percent: 50 });
+  });
+
+  it('is 100% for a completed run', () => {
+    // Act
+    const progress = runProgress({ status: 'completed', definition, active: [], nodes: {} });
+
+    // Assert
+    expect(progress).toEqual({ stages: [], percent: 100 });
   });
 });

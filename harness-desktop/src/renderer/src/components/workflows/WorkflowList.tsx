@@ -2,7 +2,8 @@ import type { WorkflowRunSummary } from '@shared/protocol';
 import { relativeTime } from '../../lib/time';
 import { formatDuration } from '../../lib/tools';
 import { RUN_TONE, runStatusText } from '../../lib/workflows';
-import { useWorkflows, workflows } from '../../store';
+import { useWorkflows, useWorkspace, workflows } from '../../store';
+import { contextCwd } from '../../store/workspace';
 
 const item =
   'flex w-full flex-wrap items-center gap-3 rounded-[10px] border border-border bg-raised px-3.5 py-2.5 text-left hover:border-[#555] disabled:hover:border-border';
@@ -21,6 +22,9 @@ function runNote(run: WorkflowRunSummary): string {
 export function WorkflowList() {
   const definitions = useWorkflows((state) => state.workflows);
   const runs = useWorkflows((state) => state.runs);
+  const live = useWorkflows((state) => state.live);
+  const folder = useWorkspace(contextCwd);
+  const elsewhere = live.filter((run) => run.cwd !== folder);
   const actions = workflows.getState();
 
   return (
@@ -56,8 +60,26 @@ export function WorkflowList() {
       </ul>
 
       <h2 className="mt-3.5 text-sm font-semibold">Запуски</h2>
-      {runs.length === 0 && <p className="text-[13px] text-muted">Запусков пока нет</p>}
+      {runs.length === 0 && elsewhere.length === 0 && (
+        <p className="text-[13px] text-muted">Запусков пока нет</p>
+      )}
       <ul className="flex flex-col gap-2" aria-label="Запуски">
+        {elsewhere.map((run) => (
+          <li key={run.runId}>
+            <button type="button" onClick={() => void actions.openRun(run.runId)} className={item}>
+              <div className="min-w-0 flex-[1_1_220px]">
+                <b className="block truncate">{run.input}</b>
+                <div className="text-[13px] text-muted">
+                  {run.workflowName} · начат {relativeTime(run.startedAt)}
+                </div>
+              </div>
+              <span className={tag} title="Запуск в другом проекте">
+                {run.project}
+              </span>
+              <span className={`text-[13px] ${RUN_TONE[run.status]}`}>{runNote(run)}</span>
+            </button>
+          </li>
+        ))}
         {runs.map((run) => (
           <li key={run.runId}>
             <button type="button" onClick={() => void actions.openRun(run.runId)} className={item}>

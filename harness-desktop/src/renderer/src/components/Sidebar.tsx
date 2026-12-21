@@ -17,6 +17,7 @@ import {
   type SessionItem,
 } from '../lib/sessions';
 import { commands, exporter, useWorkflows, useWorkspace, workflows, workspace } from '../store';
+import { RUN_TONE } from '../lib/workflows';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
@@ -30,8 +31,11 @@ export function Sidebar() {
   const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
   const chatsDirectory = useWorkspace((state) => state.chatsDirectory);
   const current = useWorkspace((state) => state.session);
+  const requestedDraft = useWorkspace((state) => state.requestedDraft);
   const connected = useWorkspace((state) => state.connected);
   const workflowsOpen = useWorkflows((state) => state.open);
+  const liveRuns = useWorkflows((state) => state.live);
+  const shownRun = useWorkflows((state) => (state.open ? state.run?.runId : undefined));
   const actions = workspace.getState();
 
   const groups = useMemo(
@@ -39,7 +43,10 @@ export function Sidebar() {
       sidebarSessions(sessionsByCwd, prefs.pinned, prefs.titles, chatsDirectory, prefs.projects),
     [sessionsByCwd, prefs.pinned, prefs.titles, chatsDirectory, prefs.projects],
   );
-  const draft = draftPlacement(current, sessionsByCwd, chatsDirectory, prefs.projects);
+  const draft =
+    requestedDraft !== null && current?.sessionId === requestedDraft
+      ? draftPlacement(current, sessionsByCwd, chatsDirectory, prefs.projects)
+      : null;
   const chatDraft = draft?.project === null ? draft : null;
 
   const sessionRow = (item: SessionItem, showProject = false) => (
@@ -90,6 +97,37 @@ export function Sidebar() {
             workflowsOpen ? workflows.getState().hide() : void workflows.getState().show()
           }
         />
+        {liveRuns.length > 0 && (
+          <ul aria-label="Идущие запуски" className="flex flex-col gap-0.5">
+            {liveRuns.map((run) => (
+              <li key={run.runId}>
+                <button
+                  type="button"
+                  aria-current={shownRun === run.runId ? 'page' : undefined}
+                  title={`${run.workflowName} · ${run.project}: ${run.input}`}
+                  onClick={() => void workflows.getState().showRun(run.runId)}
+                  className={`flex w-full items-center gap-2 rounded-lg py-1.5 pr-2.5 pl-8 text-left text-[13px] hover:bg-hover ${
+                    shownRun === run.runId ? 'bg-active' : ''
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 flex-none rounded-full ${
+                      run.status === 'waiting' ? 'bg-accent' : 'animate-pulse bg-ok'
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    {run.workflowName}
+                    <span className="text-muted"> · {run.project}</span>
+                  </span>
+                  <span className={`flex-none text-xs ${RUN_TONE[run.status]}`}>
+                    {run.status === 'waiting' ? 'ждёт решения' : 'идёт'}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </nav>
 
       <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-2 pb-3">

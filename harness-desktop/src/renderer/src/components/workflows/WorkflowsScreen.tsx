@@ -56,12 +56,13 @@ export function WorkflowsScreen() {
           </button>
         </div>
       )}
-      {editor !== null ? (
-        <WorkflowEditor editor={editor} />
-      ) : run === null ? (
-        <WorkflowList />
-      ) : (
+      {/* A run opened from the sidebar covers the editor; «Назад» returns to it. */}
+      {run !== null ? (
         <RunView run={run} />
+      ) : editor !== null ? (
+        <WorkflowEditor editor={editor} />
+      ) : (
+        <WorkflowList />
       )}
       {launch !== null && <LaunchDialog workflow={launch} />}
     </main>

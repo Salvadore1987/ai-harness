@@ -7,11 +7,12 @@ import type {
   WorkflowProblem,
   WorkflowRun,
   WorkflowRunEvent,
+  WorkflowRunStatus,
   WorkflowRunSummary,
   WorkflowScope,
   WorkflowSummary,
 } from '@shared/protocol';
-import { emptyWorkflow } from '../lib/workflowEditor';
+import { emptyWorkflow, freeWorkflowName } from '../lib/workflowEditor';
 import { contextCwd, type WorkspaceStore } from './workspace';
 
 /** A workflow open in the editor. */
@@ -37,6 +38,9 @@ export interface WorkflowEditor {
 const VALIDATE_DELAY_MS = 250;
 
 /** The editor holds changes that are not in the file. */
+/** A working run with its folder and the name the sidebar shows for it. */
+export type LiveRun = WorkflowRunSummary & { cwd: string; project: string };
+
 export function unsaved(editor: WorkflowEditor | null): boolean {
   return editor !== null && JSON.stringify(editor.definition) !== JSON.stringify(editor.saved);
 }
@@ -46,6 +50,11 @@ export interface WorkflowsState {
   open: boolean;
   workflows: WorkflowSummary[];
   runs: WorkflowRunSummary[];
+  /**
+   * Runs that work or wait for a decision, in the chats and in every project: the sidebar shows
+   * them on any screen, and the list shows those of other projects.
+   */
+  live: LiveRun[];
   /** The workflow of the start dialog, with its definition. */
   launch: Workflow | null;
   /** The run on screen; `null` shows the list. */
@@ -65,10 +74,17 @@ export interface WorkflowsState {
   /** Loads the workflow and opens the start dialog with its summary. */
   prepareLaunch(workflow: WorkflowSummary): Promise<void>;
   closeLaunch(): void;
-  /** Starts the workflow of the dialog with the task and shows the run. */
-  launchRun(input: string): Promise<void>;
+  /**
+   * Starts the workflow of the dialog with the task in the project folder and shows the run. A
+   * run always works in a project, never in the chats folder.
+   */
+  launchRun(input: string, project: string): Promise<void>;
   openRun(runId: string): Promise<void>;
   closeRun(): void;
+  /** Opens the Workflows screen on the run, from any screen. */
+  showRun(runId: string): Promise<void>;
+  /** Reloads `live`. */
+  loadLive(): Promise<void>;
   select(nodeId: string): void;
   decide(nodeId: string, outcome: string, comment: string): Promise<void>;
   cancel(): Promise<void>;
@@ -146,19 +162,55 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       set({ editor: { ...editor, tools }, run: null, events: [], selected: null });
     }
 
+    /** Finds the working runs of the chats and of every project; a failure keeps the last list. */
+    async function loadLive(): Promise<void> {
+      const { chatsDirectory, prefs } = workspace.getState();
+      const folders = [
+        ...(chatsDirectory === null ? [] : [{ path: chatsDirectory, name: 'Чаты' }]),
+        ...prefs.projects,
+      ];
+      try {
+        const lists = await Promise.all(
+          folders.map((folder) => api.workflowRun.list({ cwd: folder.path })),
+        );
+        set({
+          live: lists.flatMap((list, index) =>
+            list.runs
+              .filter((run) => isLive(run.status))
+              .map((run) => ({
+                ...run,
+                cwd: folders[index]?.path ?? '',
+                project: folders[index]?.name ?? '',
+              })),
+          ),
+        });
+      } catch {
+        // The sidebar keeps the last known runs.
+      }
+    }
+
     async function writeWorkflow(): Promise<void> {
       const editor = get().editor;
       if (editor === null) {
         return;
       }
       const { definition } = editor;
+      // A renamed workflow goes to a new file; the server refuses a name that is taken.
+      const renamed = editor.revision !== null && definition.name !== editor.saved.name;
       await attempt(async () => {
         const { revision, problems } = await api.workflow.save({
           cwd: editor.cwd,
           scope: editor.scope,
           definition,
-          revision: editor.revision,
+          revision: renamed ? null : editor.revision,
         });
+        if (renamed) {
+          await api.workflow.delete({
+            cwd: editor.cwd,
+            name: editor.saved.name,
+            scope: editor.scope,
+          });
+        }
         const current = get().editor ?? editor;
         set({
           editor: {
@@ -194,6 +246,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       open: false,
       workflows: [],
       runs: [],
+      live: [],
       launch: null,
       run: null,
       events: [],
@@ -217,6 +270,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
           const [{ workflows }, { runs }] = await Promise.all([
             api.workflow.list({ cwd: folder }),
             api.workflowRun.list({ cwd: folder }),
+            loadLive(),
           ]);
           set({ workflows, runs });
         });
@@ -232,14 +286,14 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         set({ launch: null });
       },
 
-      async launchRun(input) {
+      async launchRun(input, project) {
         const launch = get().launch;
         if (launch?.definition === undefined) {
           return;
         }
         const definition = launch.definition;
         await attempt(async () => {
-          const folder = cwd();
+          const folder = project;
           const { runId } = await api.workflowRun.start({ cwd: folder, name: launch.name, input });
           // The run is built here, not read back; notifications that came first are replayed.
           clearTimeout(validation);
@@ -263,11 +317,19 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
           });
           replayEarly();
         });
+        await loadLive();
       },
 
       async openRun(runId) {
         await attempt(() => loadRun(runId));
       },
+
+      async showRun(runId) {
+        set({ open: true });
+        await attempt(() => loadRun(runId));
+      },
+
+      loadLive,
 
       closeRun() {
         set({ run: null, events: [], selected: null });
@@ -339,7 +401,9 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
 
       async createWorkflow() {
         await attempt(async () => {
-          const definition = emptyWorkflow('');
+          const definition = emptyWorkflow(
+            freeWorkflowName(get().workflows.map((workflow) => workflow.name)),
+          );
           await openEditor({
             cwd: cwd(),
             scope: workspace.getState().prefs.activeProject === null ? 'global' : 'project',
@@ -475,7 +539,24 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
     pending.forEach((replay) => replay());
   };
 
+  /** Keeps the sidebar's working runs in step; an unknown working run reloads them. */
+  function followLive(change: { runId: string; status: WorkflowRunStatus }): void {
+    const { live } = store.getState();
+    if (!live.some((run) => run.runId === change.runId)) {
+      if (isLive(change.status)) {
+        void store.getState().loadLive();
+      }
+      return;
+    }
+    store.setState({
+      live: isLive(change.status)
+        ? live.map((run) => (run.runId === change.runId ? { ...run, status: change.status } : run))
+        : live.filter((run) => run.runId !== change.runId),
+    });
+  }
+
   api.on('workflow.run.changed', function onChanged(change) {
+    followLive(change);
     if (held(change.runId, () => onChanged(change))) {
       return;
     }
@@ -501,12 +582,17 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
   workspace.subscribe((state, previous) => {
     if (state.session !== previous.session && store.getState().open) {
       store.getState().hide();
-    } else if (state.connected && !previous.connected && store.getState().open) {
-      void store.getState().refresh();
+    } else if (state.connected && !previous.connected) {
+      void (store.getState().open ? store.getState().refresh() : store.getState().loadLive());
     }
   });
 
   return store;
+}
+
+/** A run that still works or waits for a decision. */
+function isLive(status: WorkflowRunStatus): boolean {
+  return status === 'running' || status === 'waiting';
 }
 
 function describe(error: unknown): string {
