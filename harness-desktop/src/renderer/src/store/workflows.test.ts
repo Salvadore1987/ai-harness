@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { HarnessApi } from '@shared/api';
 import type {
@@ -8,7 +8,7 @@ import type {
   WorkflowRun,
   WorkflowRunSummary,
 } from '@shared/protocol';
-import { createWorkflowsStore, type WorkflowsStore } from './workflows';
+import { createWorkflowsStore, unsaved, type WorkflowsStore } from './workflows';
 import type { ConfirmRequest, WorkspaceStore } from './workspace';
 
 const DEFINITION: WorkflowDefinition = {
@@ -25,6 +25,7 @@ const FEATURE: Workflow = {
   revision: 'r',
   problems: [],
   definition: DEFINITION,
+  comments: false,
 };
 const SUMMARY: WorkflowRunSummary = {
   runId: 'run-1',
@@ -39,6 +40,8 @@ class Fixture {
   readonly calls: [string, unknown][] = [];
   readonly listeners = new Map<string, (params: unknown) => void>();
   confirm: ConfirmRequest | null = null;
+  workflow: Workflow = FEATURE;
+  revision = 'r';
   stored: WorkflowRun = {
     ...SUMMARY,
     definition: DEFINITION,
@@ -72,8 +75,16 @@ class Fixture {
     },
     workflow: {
       list: (params: unknown) => this.call('list', params, { workflows: [] }),
-      get: (params: unknown) => this.call('get', params, FEATURE),
+      get: (params: unknown) => this.call('get', params, this.workflow),
+      validate: (params: unknown) =>
+        this.call('validate', params, {
+          problems: [{ kind: 'no_start', message: 'нет start' }],
+        }),
+      save: (params: unknown) =>
+        this.call('save', params, { revision: (this.revision += '+'), problems: [] }),
+      delete: (params: unknown) => this.call('delete-workflow', params, { deleted: true }),
     },
+    tools: { list: () => Promise.resolve({ tools: [] }) },
     workflowRun: {
       list: (params: unknown) => this.call('runs', params, { runs: [SUMMARY] }),
       start: (params: unknown) => this.call('start', params, { runId: 'run-1', warnings: [] }),
@@ -203,5 +214,77 @@ describe('workflows store', () => {
 
     // Assert
     expect(store.getState().open).toBe(false);
+  });
+
+  describe('editor', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('creates a workflow, checks it after a pause and saves it as a new file', async () => {
+      // Arrange
+      vi.useFakeTimers();
+      await store.getState().createWorkflow();
+      const draft: WorkflowDefinition = { name: 'flow', nodes: {} };
+
+      // Act
+      store.getState().changeWorkflow({ name: 'fl', nodes: {} });
+      store.getState().changeWorkflow(draft);
+      await vi.runAllTimersAsync();
+      const problems = store.getState().editor?.problems;
+      await store.getState().saveWorkflow();
+
+      // Assert
+      expect(fixture.calls.filter(([name]) => name === 'validate')).toEqual([
+        ['validate', { definition: draft }],
+      ]);
+      expect(problems).toEqual([{ kind: 'no_start', message: 'нет start' }]);
+      expect(fixture.calls.find(([name]) => name === 'save')).toEqual([
+        'save',
+        { cwd: '/work/app', scope: 'project', definition: draft, revision: null },
+      ]);
+      expect(store.getState().editor?.revision).toBe('r+');
+      expect(unsaved(store.getState().editor)).toBe(false);
+    });
+
+    it('asks before closing with unsaved changes and keeps them when the screen hides', async () => {
+      // Arrange
+      await store.getState().editWorkflow({ name: 'feature', scope: 'project', problems: 0 });
+      store.getState().changeWorkflow({ ...DEFINITION, description: 'новое' });
+
+      // Act
+      store.getState().hide();
+      await store.getState().show();
+      store.getState().closeEditor();
+
+      // Assert
+      expect(store.getState().editor?.definition.description).toBe('новое');
+      expect(fixture.confirm?.title).toBe('Закрыть без сохранения?');
+      await fixture.confirm?.onConfirm();
+      expect(store.getState().editor).toBeNull();
+    });
+
+    it('asks before a save drops the comments of the file, then saves over its revision', async () => {
+      // Arrange
+      fixture.workflow = { ...FEATURE, comments: true };
+      await store.getState().editWorkflow({ name: 'feature', scope: 'project', problems: 0 });
+
+      // Act
+      await store.getState().saveWorkflow();
+      const before = fixture.calls.some(([name]) => name === 'save');
+      await fixture.confirm?.onConfirm();
+      fixture.confirm = null;
+      await store.getState().saveWorkflow();
+
+      // Assert
+      expect(before).toBe(false);
+      expect(fixture.calls.filter(([name]) => name === 'save').map(([, params]) => params)).toEqual(
+        [
+          { cwd: '/work/app', scope: 'project', definition: DEFINITION, revision: 'r' },
+          { cwd: '/work/app', scope: 'project', definition: DEFINITION, revision: 'r+' },
+        ],
+      );
+      expect(fixture.confirm).toBeNull();
+    });
   });
 });

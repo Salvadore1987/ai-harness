@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  * @param error why the file cannot be read
  * @param revision revision to save with
  * @param problems problems of the workflow
+ * @param comments whether the file has YAML comments, which saving drops
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WorkflowDto(
@@ -22,5 +23,6 @@ public record WorkflowDto(
     @Nullable WorkflowDefinitionDto definition,
     @Nullable String error,
     String revision,
-    List<WorkflowProblemDto> problems) {
+    List<WorkflowProblemDto> problems,
+    boolean comments) {
 }

@@ -68,7 +68,8 @@ class YamlWorkflowCatalogAdapterTest {
     assertThat(new WorkflowValidator().validate(definition)).isEmpty();
     StoredWorkflow again = adapter.find(FEATURE, null).orElseThrow();
     assertThat(again)
-        .isEqualTo(new StoredWorkflow("feature", WorkflowScope.GLOBAL, definition, null, revision));
+        .isEqualTo(new StoredWorkflow(
+            "feature", WorkflowScope.GLOBAL, definition, null, revision, false));
     assertThat(definition.nodes().keySet()).containsExactly(
         "plan", "approve", "code", "bugs", "style", "reviews", "review");
     assertThat(definition.nodes().get("plan")).isEqualTo(new WorkflowNode(
@@ -98,6 +99,26 @@ class YamlWorkflowCatalogAdapterTest {
     StoredWorkflow read = adapter.find(FLOW, project).orElseThrow();
     assertThat(read.error()).isNull();
     assertThat(read.definition()).isEqualTo(definition);
+  }
+
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {
+      "'# заметка\nname: flow\nnodes: {}\n'                  | true",
+      "'name: flow # заметка\nnodes: {}\n'                   | true",
+      "'name: flow\ndescription: \"# не комментарий\"\nnodes: {}\n' | false",
+      "'name: flow\nnodes: {}\n'                             | false",
+  })
+  void find_File_TellsWhetherItHasComments(String content, boolean comments)
+      throws IOException {
+    // Arrange
+    write(global, "flow", content.translateEscapes());
+
+    // Act
+    StoredWorkflow read = adapter.find(FLOW, null).orElseThrow();
+
+    // Assert
+    assertThat(read.error()).isNull();
+    assertThat(read.comments()).isEqualTo(comments);
   }
 
   @Test

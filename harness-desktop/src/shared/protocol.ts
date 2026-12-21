@@ -449,6 +449,8 @@ export interface Workflow {
   /** SHA-256 of the file, to save with. */
   revision: string;
   problems: WorkflowProblem[];
+  /** The file has YAML comments, which saving from the editor drops. */
+  comments: boolean;
 }
 
 export type WorkflowRunStatus =

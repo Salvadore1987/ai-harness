@@ -17,6 +17,10 @@ import java.util.stream.Stream;
 
 import com.fasterxml.jackson.annotation.Nulls;
 import org.jspecify.annotations.Nullable;
+import org.snakeyaml.engine.v2.api.LoadSettings;
+import org.snakeyaml.engine.v2.events.Event;
+import org.snakeyaml.engine.v2.parser.ParserImpl;
+import org.snakeyaml.engine.v2.scanner.StreamReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -57,6 +61,8 @@ public class YamlWorkflowCatalogAdapter implements WorkflowCatalogPort {
   private static final Path PROJECT_DIRECTORY = Path.of(".harness", "workflows");
   private static final String EXTENSION = ".yml";
   private static final String EMPTY = "файл пуст";
+  private static final LoadSettings COMMENTS =
+      LoadSettings.builder().setParseComments(true).build();
   private static final YAMLMapper YAML = YAMLMapper.builder()
       .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
       .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -157,12 +163,13 @@ public class YamlWorkflowCatalogAdapter implements WorkflowCatalogPort {
     try {
       byte[] content = Files.readAllBytes(file);
       revision = revision(content);
-      return new StoredWorkflow(name, scope, parse(name, content), null, revision);
+      WorkflowDefinition definition = parse(name, content);
+      return new StoredWorkflow(name, scope, definition, null, revision, hasComments(content));
     } catch (IOException e) {
       return new StoredWorkflow(name, scope, null, "файл не прочитан: " + e.getMessage(),
-          revision);
+          revision, false);
     } catch (JacksonException | IllegalArgumentException e) {
-      return new StoredWorkflow(name, scope, null, reason(e), revision);
+      return new StoredWorkflow(name, scope, null, reason(e), revision, false);
     }
   }
 
@@ -201,6 +208,18 @@ public class YamlWorkflowCatalogAdapter implements WorkflowCatalogPort {
         }
       } while (parser.nextToken() != null);
     }
+  }
+
+  /** Comments of the YAML itself: a {@code #} inside a prompt is text, not a comment. */
+  private static boolean hasComments(byte[] content) {
+    ParserImpl parser = new ParserImpl(COMMENTS,
+        new StreamReader(COMMENTS, new String(content, StandardCharsets.UTF_8)));
+    while (parser.hasNext()) {
+      if (parser.next().getEventId() == Event.ID.Comment) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static String reason(RuntimeException failure) {

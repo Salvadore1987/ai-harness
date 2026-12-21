@@ -10,11 +10,13 @@ import org.jspecify.annotations.Nullable;
  * @param definition the workflow, {@code null} if the file cannot be read
  * @param error why the file cannot be read, {@code null} if it can
  * @param revision hash of the file, tells a file changed since it was read
+ * @param comments whether the file has YAML comments, which saving drops
  */
 public record StoredWorkflow(
     String name,
     WorkflowScope scope,
     @Nullable WorkflowDefinition definition,
     @Nullable String error,
-    String revision) {
+    String revision,
+    boolean comments) {
 }

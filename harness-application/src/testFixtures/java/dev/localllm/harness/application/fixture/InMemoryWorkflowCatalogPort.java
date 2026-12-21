@@ -32,7 +32,7 @@ public final class InMemoryWorkflowCatalogPort implements WorkflowCatalogPort {
    */
   public void addBroken(String name, String error) {
     workflows.put(key(name, null),
-        new StoredWorkflow(name, WorkflowScope.GLOBAL, null, error, "broken"));
+        new StoredWorkflow(name, WorkflowScope.GLOBAL, null, error, "broken", false));
   }
 
   @Override
@@ -64,7 +64,8 @@ public final class InMemoryWorkflowCatalogPort implements WorkflowCatalogPort {
     }
     String next = "r" + ++revisions;
     workflows.put(key(name.value(), project), new StoredWorkflow(name.value(),
-        project == null ? WorkflowScope.GLOBAL : WorkflowScope.PROJECT, definition, null, next));
+        project == null ? WorkflowScope.GLOBAL : WorkflowScope.PROJECT, definition, null, next,
+        false));
     return next;
   }
 

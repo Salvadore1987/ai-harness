@@ -9,7 +9,8 @@ import { RightPanel } from './components/RightPanel';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
 import { useHotkeys } from './hooks/useHotkeys';
-import { useWorkflows, useWorkspace, workspace } from './store';
+import { useWorkflows, useWorkspace, workflows, workspace } from './store';
+import { unsaved } from './store/workflows';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen';
 import { useConnection } from './store/connection';
 
@@ -20,6 +21,15 @@ export function App() {
   const workflowsOpen = useWorkflows((state) => state.open);
   useHotkeys();
   useHarnessConnection();
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent): void => {
+      if (unsaved(workflows.getState().editor)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, []);
 
   if (!prefsLoaded) {
     return null;

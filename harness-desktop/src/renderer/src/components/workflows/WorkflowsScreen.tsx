@@ -2,11 +2,13 @@ import { X } from 'lucide-react';
 import { useWorkflows, useWorkspace, workflows } from '../../store';
 import { LaunchDialog } from './LaunchDialog';
 import { RunView } from './RunView';
+import { WorkflowEditor } from './WorkflowEditor';
 import { WorkflowList } from './WorkflowList';
 
 /** Middle column while Workflows is open: the list or a run, and the start dialog. */
 export function WorkflowsScreen() {
   const run = useWorkflows((state) => state.run);
+  const editor = useWorkflows((state) => state.editor);
   const launch = useWorkflows((state) => state.launch);
   const error = useWorkflows((state) => state.error);
   const busy = useWorkflows((state) => state.busy);
@@ -17,13 +19,20 @@ export function WorkflowsScreen() {
 
   return (
     <main className="flex h-full min-w-0 flex-col" aria-label="Workflows">
-      {run === null ? (
+      {run === null && editor === null ? (
         <header className="app-drag flex h-12 flex-none items-center gap-3 border-b border-border px-4">
           <h1 className="font-semibold">Workflows</h1>
           <span className="rounded-md bg-[#262626] px-2 py-0.5 font-mono text-xs text-subtle">
             {project?.name ?? 'чаты'}
           </span>
           <span className="flex-1" />
+          <button
+            type="button"
+            onClick={() => void workflows.getState().createWorkflow()}
+            className="h-8 rounded-[9px] border border-[#3a3a3a] px-3 hover:bg-active"
+          >
+            Новый workflow
+          </button>
           {busy && (
             <span className="text-xs text-muted" role="status">
               загрузка…
@@ -47,7 +56,13 @@ export function WorkflowsScreen() {
           </button>
         </div>
       )}
-      {run === null ? <WorkflowList /> : <RunView run={run} />}
+      {editor !== null ? (
+        <WorkflowEditor editor={editor} />
+      ) : run === null ? (
+        <WorkflowList />
+      ) : (
+        <RunView run={run} />
+      )}
       {launch !== null && <LaunchDialog workflow={launch} />}
     </main>
   );

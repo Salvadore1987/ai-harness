@@ -17,6 +17,7 @@ import dev.localllm.harness.application.model.WorkflowScope;
  * @param error why the file cannot be read, {@code null} if it can
  * @param revision revision to base a change on
  * @param problems broken rules
+ * @param comments whether the file has YAML comments, which saving drops
  */
 public record WorkflowResult(
     String name,
@@ -24,5 +25,6 @@ public record WorkflowResult(
     @Nullable WorkflowDefinition definition,
     @Nullable String error,
     String revision,
-    List<WorkflowProblem> problems) {
+    List<WorkflowProblem> problems,
+    boolean comments) {
 }

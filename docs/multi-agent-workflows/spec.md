@@ -362,7 +362,7 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 | Метод | Параметры | Результат |
 |---|---|---|
 | `workflow.list` | `cwd` | имена, описания, область, число проблем |
-| `workflow.get` | `cwd`, `name`, `scope` | определение, `revision`, проблемы |
+| `workflow.get` | `cwd`, `name`, `scope` | определение, `revision`, проблемы, есть ли комментарии |
 | `workflow.validate` | `definition` | проблемы |
 | `workflow.save` | `cwd`, `scope`, `definition`, `revision` | новая `revision`, проблемы |
 | `workflow.delete` | `cwd`, `name`, `scope` | `deleted` |

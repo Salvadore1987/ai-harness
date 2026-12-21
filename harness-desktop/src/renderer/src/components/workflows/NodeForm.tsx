@@ -1,0 +1,380 @@
+import { Plus, Trash2, X } from 'lucide-react';
+import { useId, useState } from 'react';
+import type { WorkflowDefinition, WorkflowNode } from '@shared/protocol';
+import { toolKind } from '../../lib/tools';
+import {
+  addOutcome,
+  connect,
+  disconnect,
+  nodeIdError,
+  outcomeError,
+  removeNode,
+  removeOutcome,
+  renameNode,
+  renameOutcome,
+  targetChoices,
+  updateNode,
+} from '../../lib/workflowEditor';
+import { END } from '../../lib/workflows';
+import { useProviders, useWorkflows, useWorkspace, workflows } from '../../store';
+import { SelectBox } from '../SelectBox';
+import { Switch } from '../Switch';
+
+const field = 'rounded-[9px] border border-border-strong bg-surface px-2 py-1.5 text-sm text-fg';
+const label = 'flex flex-col gap-1.5 text-[13px] text-subtle';
+const iconButton =
+  'grid size-7 flex-none place-items-center rounded-lg text-muted hover:bg-active hover:text-fg';
+const WRITING = new Set(['write', 'edit', 'command']);
+
+const KIND: Record<WorkflowNode['type'], string> = {
+  agent: 'Агент',
+  decision: 'Решение человека',
+  join: 'Ждёт все ветки',
+};
+
+/**
+ * Text field that applies its value on Enter or when it loses focus, if the value is valid. A new
+ * value from outside needs a new `key`.
+ */
+function CommitField({
+  value,
+  error,
+  onCommit,
+  ...props
+}: {
+  value: string;
+  error: (value: string) => string | null;
+  onCommit: (value: string) => void;
+  'aria-label'?: string;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const errorId = useId();
+  const problem = draft === value ? null : error(draft);
+  const commit = (): void => {
+    if (problem === null && draft !== value) {
+      onCommit(draft);
+    }
+  };
+  return (
+    <>
+      <input
+        {...props}
+        value={draft}
+        aria-invalid={problem !== null}
+        aria-describedby={problem === null ? undefined : errorId}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            commit();
+          } else if (event.key === 'Escape') {
+            setDraft(value);
+          }
+        }}
+      />
+      {problem !== null && (
+        <span id={errorId} className="text-xs text-danger">
+          {problem}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Models offered for a provider: those of its configuration and, if it is active, the listed ones. */
+function useModelChoices(provider: string | undefined): string[] {
+  const definitions = useProviders((state) => state.definitions);
+  const summaries = useWorkspace((state) => state.providers);
+  const active = useWorkspace((state) => state.session?.provider);
+  const listed = useWorkspace((state) => state.models);
+  if (provider === undefined) {
+    return [];
+  }
+  const names = [
+    summaries.find((item) => item.provider === provider)?.defaultModel ?? '',
+    ...(definitions.find((item) => item.provider === provider)?.models.map((model) => model.name) ??
+      []),
+    ...(provider === active ? listed.map((model) => model.name) : []),
+  ];
+  return [...new Set(names.filter((name) => name !== ''))];
+}
+
+/** Everything of a node, links included, so the graph is built from the keyboard as well. */
+export function NodeForm({ definition, id }: { definition: WorkflowDefinition; id: string }) {
+  const node = definition.nodes[id];
+  const tools = useWorkflows((state) => state.editor?.tools ?? []);
+  const problems = useWorkflows((state) => state.editor?.problems ?? []);
+  const providers = useWorkspace((state) => state.providers);
+  const models = useModelChoices(node?.provider);
+  const modelsId = useId();
+  if (node === undefined) {
+    return null;
+  }
+  const actions = workflows.getState();
+  const change = (next: WorkflowDefinition): void => actions.changeWorkflow(next);
+  const edit = (fields: Parameters<typeof updateNode>[2]): void =>
+    change(updateNode(definition, id, fields));
+  const own = problems.filter((problem) => problem.node === id);
+  const chosen = new Set(node.tools ?? []);
+  // A tool of the file that harness does not know stays visible, so it can be unticked.
+  const toolNames = [
+    ...tools.map((tool) => tool.name),
+    ...[...chosen].filter((name) => !tools.some((tool) => tool.name === name)),
+  ];
+
+  return (
+    <form
+      aria-label={`Узел ${id}`}
+      className="flex flex-col gap-3"
+      onSubmit={(event) => event.preventDefault()}
+    >
+      <div className="flex items-center gap-2">
+        <h2 className="flex-1 font-semibold">
+          {KIND[node.type]}
+          {definition.start === id && <span className="ml-2 text-xs text-accent">первый узел</span>}
+        </h2>
+        <button
+          type="button"
+          aria-label={`Удалить узел ${id}`}
+          title="Удалить узел"
+          onClick={() => {
+            change(removeNode(definition, id));
+            actions.selectNode(null);
+          }}
+          className={iconButton}
+        >
+          <Trash2 size={15} aria-hidden="true" />
+        </button>
+      </div>
+      {own.length > 0 && (
+        <ul aria-label="Проблемы узла" className="flex flex-col gap-1 text-[13px] text-danger">
+          {own.map((problem, index) => (
+            <li key={index}>{problem.message}</li>
+          ))}
+        </ul>
+      )}
+      <label className={label}>
+        Имя узла
+        <CommitField
+          value={id}
+          error={(value) => nodeIdError(definition, value, id)}
+          onCommit={(value) => {
+            change(renameNode(definition, id, value));
+            actions.selectNode(value);
+          }}
+          className={field}
+        />
+      </label>
+      {definition.start !== id && (
+        <button
+          type="button"
+          onClick={() => change({ ...definition, start: id })}
+          className="self-start text-[13px] text-accent hover:underline"
+        >
+          Сделать первым узлом
+        </button>
+      )}
+
+      {node.type === 'agent' && (
+        <>
+          <label className={label}>
+            Провайдер
+            <SelectBox
+              value={node.provider ?? ''}
+              onChange={(event) =>
+                edit({ provider: event.target.value === '' ? undefined : event.target.value })
+              }
+              className="h-8 text-sm"
+            >
+              <option value="">не выбран</option>
+              {node.provider !== undefined &&
+                !providers.some((item) => item.provider === node.provider) && (
+                  <option value={node.provider}>{node.provider} (не настроен)</option>
+                )}
+              {providers.map((item) => (
+                <option key={item.provider} value={item.provider}>
+                  {item.displayName}
+                  {item.available ? '' : ' (недоступен)'}
+                </option>
+              ))}
+            </SelectBox>
+          </label>
+          <label className={label}>
+            Модель
+            <input
+              list={modelsId}
+              value={node.model ?? ''}
+              onChange={(event) =>
+                edit({ model: event.target.value === '' ? undefined : event.target.value })
+              }
+              className={field}
+            />
+            <datalist id={modelsId}>
+              {models.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </label>
+          <Switch
+            label="Рассуждения (thinking)"
+            checked={node.thinking === true}
+            onChange={(checked) => edit({ thinking: checked ? true : undefined })}
+          />
+          <fieldset className="flex flex-col gap-1 rounded-[10px] border border-border p-2">
+            <legend className="px-1 text-[13px] text-subtle">Инструменты</legend>
+            {toolNames.length === 0 && <p className="text-xs text-muted">Список пуст</p>}
+            {toolNames.map((name) => {
+              const writing = WRITING.has(toolKind(name));
+              return (
+                <label key={name} className="flex items-center gap-2 text-[13px]">
+                  <input
+                    type="checkbox"
+                    checked={chosen.has(name)}
+                    onChange={(event) => {
+                      const next = event.target.checked
+                        ? [...chosen, name]
+                        : [...chosen].filter((item) => item !== name);
+                      edit({ tools: next.length === 0 ? undefined : next });
+                    }}
+                  />
+                  <span className="font-mono">{name}</span>
+                  {writing && (
+                    <span className="text-xs text-danger">меняет файлы или запускает команды</span>
+                  )}
+                </label>
+              );
+            })}
+          </fieldset>
+        </>
+      )}
+
+      {node.type !== 'join' && (
+        <>
+          <label className={label}>
+            {node.type === 'agent' ? 'Промпт' : 'Вопрос'}
+            <textarea
+              rows={6}
+              value={node.prompt ?? ''}
+              onChange={(event) => edit({ prompt: event.target.value })}
+              className={`${field} font-mono`}
+            />
+            <span className="text-xs text-muted">
+              {'{{input}}'} — задача запуска, {'{{узел}}'} — ответ узла или комментарий решения
+            </span>
+          </label>
+          <label className={label}>
+            Посещений не больше
+            <input
+              type="number"
+              min={1}
+              max={20}
+              placeholder="3"
+              value={node.maxVisits ?? ''}
+              onChange={(event) =>
+                edit({
+                  maxVisits: event.target.value === '' ? undefined : Number(event.target.value),
+                })
+              }
+              className={`${field} w-24`}
+            />
+          </label>
+        </>
+      )}
+
+      <Outcomes definition={definition} id={id} node={node} />
+    </form>
+  );
+}
+
+/** Outcomes of a node with their targets: the keyboard way to link nodes. */
+function Outcomes({
+  definition,
+  id,
+  node,
+}: {
+  definition: WorkflowDefinition;
+  id: string;
+  node: WorkflowNode;
+}) {
+  const change = (next: WorkflowDefinition): void => workflows.getState().changeWorkflow(next);
+  const fixed = node.type === 'join';
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-[10px] border border-border p-2">
+      <legend className="px-1 text-[13px] text-subtle">Исходы и связи</legend>
+      {Object.entries(node.outcomes ?? {}).map(([outcome, targets]) => (
+        <div
+          key={outcome}
+          className="flex flex-col gap-1.5 border-b border-border pb-2 last:border-b-0"
+        >
+          <div className="flex items-center gap-1.5">
+            {fixed ? (
+              <span className="flex-1 font-mono text-sm">{outcome}</span>
+            ) : (
+              <div className="flex flex-1 flex-col">
+                <CommitField
+                  aria-label="Исход"
+                  value={outcome}
+                  error={(value) => outcomeError(node, value, outcome)}
+                  onCommit={(value) => change(renameOutcome(definition, id, outcome, value))}
+                  className={`${field} font-mono`}
+                />
+              </div>
+            )}
+            {!fixed && (
+              <button
+                type="button"
+                aria-label={`Удалить исход ${outcome}`}
+                title="Удалить исход"
+                onClick={() => change(removeOutcome(definition, id, outcome))}
+                className={iconButton}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <ul aria-label={`Цели исхода ${outcome}`} className="flex flex-wrap gap-1.5">
+            {targets.map((target) => (
+              <li
+                key={target}
+                className="flex items-center gap-1 rounded-md bg-[#262626] py-0.5 pr-0.5 pl-2 text-xs"
+              >
+                {target === END ? 'конец' : target}
+                <button
+                  type="button"
+                  aria-label={`Убрать связь ${outcome} → ${target}`}
+                  onClick={() => change(disconnect(definition, id, outcome, target))}
+                  className="grid size-5 place-items-center rounded text-muted hover:bg-active hover:text-fg"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <SelectBox
+            aria-label={`Добавить цель исхода ${outcome}`}
+            value=""
+            onChange={(event) => change(connect(definition, id, outcome, event.target.value))}
+            className="h-8 text-sm"
+          >
+            <option value="">+ связь к узлу…</option>
+            {targetChoices(definition, id, outcome).map((target) => (
+              <option key={target} value={target}>
+                {target === END ? 'конец (end)' : target}
+              </option>
+            ))}
+          </SelectBox>
+        </div>
+      ))}
+      {!fixed && (
+        <button
+          type="button"
+          onClick={() => change(addOutcome(definition, id))}
+          className="flex items-center gap-1 self-start text-[13px] text-accent hover:underline"
+        >
+          <Plus size={13} aria-hidden="true" /> Исход
+        </button>
+      )}
+    </fieldset>
+  );
+}

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { BrowserWindow, session, shell } from 'electron';
+import { BrowserWindow, dialog, session, shell } from 'electron';
 import { DEV_CSP } from '../shared/csp';
 
 /** Opens http(s) links in the system browser; everything else is dropped. */
@@ -52,6 +52,20 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternally(url);
     return { action: 'deny' };
+  });
+  // The renderer refuses to unload while the workflow editor holds unsaved changes.
+  window.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      buttons: ['Закрыть без сохранения', 'Остаться'],
+      defaultId: 1,
+      cancelId: 1,
+      message: 'Workflow не сохранён',
+      detail: 'Изменения в редакторе workflow будут потеряны.',
+    });
+    if (choice === 0) {
+      event.preventDefault();
+    }
   });
   window.webContents.on('will-navigate', (event, url) => {
     if (url !== window.webContents.getURL()) {

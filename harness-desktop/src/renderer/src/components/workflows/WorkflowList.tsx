@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import type { WorkflowRunSummary } from '@shared/protocol';
 import { relativeTime } from '../../lib/time';
 import { runStatusText } from '../../lib/workflows';
@@ -24,8 +24,8 @@ export function WorkflowList() {
       <h2 className="text-xs text-muted">Определения</h2>
       {definitions.length === 0 && (
         <p className="text-[13px] text-muted">
-          Workflow пока нет. Положите YAML-файл в .harness/workflows проекта или в workflows папки
-          harness.
+          Workflow пока нет. Создайте его кнопкой «Новый workflow» или положите YAML-файл в
+          .harness/workflows проекта или в workflows папки harness.
         </p>
       )}
       <ul className="flex flex-col gap-1.5" aria-label="Определения">
@@ -46,6 +46,25 @@ export function WorkflowList() {
             {item.problems > 0 && (
               <span className="text-xs text-danger">проблем: {item.problems}</span>
             )}
+            <button
+              type="button"
+              disabled={item.error !== undefined}
+              aria-label={`Изменить ${item.name}`}
+              title="Изменить"
+              onClick={() => void actions.editWorkflow(item)}
+              className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg disabled:opacity-40"
+            >
+              <Pencil size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Удалить ${item.name}`}
+              title="Удалить workflow"
+              onClick={() => actions.requestDeleteWorkflow(item)}
+              className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
+            >
+              <Trash2 size={15} aria-hidden="true" />
+            </button>
             <button
               type="button"
               disabled={item.error !== undefined || item.problems > 0}

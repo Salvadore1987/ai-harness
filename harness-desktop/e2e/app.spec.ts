@@ -662,3 +662,129 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   await run.getByRole('button', { name: 'Назад к списку' }).click();
   await expect(page.getByRole('list', { name: 'Запуски' }).getByText('готово')).toBeVisible();
 });
+
+test('builds the workflow of the spec in the editor, saves it, opens it again and runs it', async ({
+  launch,
+  project,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  const screen = page.getByRole('main', { name: 'Workflows' });
+  const properties = screen.getByRole('complementary', { name: 'Свойства' });
+  const form = properties.getByRole('form');
+  const graph = screen.getByLabel('Граф workflow');
+  const agent = { provider: 'ollama', model: FAKE_MODEL };
+  const nodes: {
+    id: string;
+    add: 'Агент' | 'Решение' | 'Ожидание веток';
+    prompt?: string;
+    tools?: string[];
+    outcomes: Record<string, string[]>;
+  }[] = [
+    {
+      id: 'plan',
+      add: 'Агент',
+      tools: ['read_file', 'grep'],
+      prompt: 'Составь план. Задача: {{input}} Замечания: {{approve}}',
+      outcomes: { done: ['approve'] },
+    },
+    {
+      id: 'approve',
+      add: 'Решение',
+      prompt: 'Утвердить план? {{plan}}',
+      outcomes: { approved: ['code'], rework: ['plan'] },
+    },
+    {
+      id: 'code',
+      add: 'Агент',
+      tools: ['read_file', 'write_file'],
+      prompt: 'Реализуй план: {{plan}} Ревью: {{review}}',
+      outcomes: { done: ['bugs', 'style'] },
+    },
+    { id: 'bugs', add: 'Агент', prompt: 'Найди ошибки: {{plan}}', outcomes: { done: ['reviews'] } },
+    {
+      id: 'style',
+      add: 'Агент',
+      prompt: 'Проверь стиль: {{code}}',
+      outcomes: { done: ['reviews'] },
+    },
+    { id: 'reviews', add: 'Ожидание веток', outcomes: { done: ['review'] } },
+    {
+      id: 'review',
+      add: 'Агент',
+      prompt: 'Сведи замечания: {{bugs}} {{style}}',
+      outcomes: { approved: ['end'], changes_requested: ['code'] },
+    },
+  ];
+
+  // Act
+  await screen.getByRole('button', { name: 'Новый workflow' }).click();
+  await screen.getByRole('textbox', { name: 'Имя', exact: true }).fill('feature');
+  await screen.getByRole('textbox', { name: 'Описание' }).fill('План, код и ревью');
+  for (const node of nodes) {
+    await screen.getByRole('button', { name: node.add, exact: true }).click();
+    const name = form.getByRole('textbox', { name: 'Имя узла' });
+    await name.fill(node.id);
+    await name.press('Enter');
+    await expect(form).toHaveAccessibleName(`Узел ${node.id}`);
+    if (node.add === 'Агент') {
+      await form.getByRole('combobox', { name: 'Провайдер' }).selectOption(agent.provider);
+      await form.getByRole('combobox', { name: 'Модель' }).fill(agent.model);
+      for (const tool of node.tools ?? []) {
+        await form.getByRole('checkbox', { name: new RegExp(`^${tool}`) }).check();
+      }
+    }
+    if (node.prompt !== undefined) {
+      await form.getByRole('textbox', { name: /^(Промпт|Вопрос)/ }).fill(node.prompt);
+    }
+    // The outcomes: rename the first, add the second from the keyboard.
+    const names = Object.keys(node.outcomes);
+    if (node.add === 'Агент' && names[0] !== 'done') {
+      const first = form.getByRole('textbox', { name: 'Исход' });
+      await first.fill(names[0] ?? '');
+      await first.press('Enter');
+      await form.getByRole('button', { name: 'Исход', exact: true }).click();
+      const second = form.getByRole('textbox', { name: 'Исход' }).nth(1);
+      await second.fill(names[1] ?? '');
+      await second.press('Enter');
+    }
+  }
+  for (const node of nodes) {
+    // Nodes are chosen from the keyboard: the canvas may not show them all.
+    await graph.getByRole('button', { name: new RegExp(`^${node.id}(:|$)`) }).press('Enter');
+    for (const [outcome, targets] of Object.entries(node.outcomes)) {
+      for (const target of targets) {
+        await form
+          .getByRole('combobox', { name: `Добавить цель исхода ${outcome}` })
+          .selectOption(target);
+      }
+    }
+  }
+  await screen.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(screen.getByRole('status')).toHaveText('сохранено');
+  await expect(properties.getByRole('heading', { name: 'Проблем нет' })).toBeVisible();
+  await screen.getByRole('button', { name: 'Закрыть редактор' }).click();
+  await screen.getByRole('button', { name: 'Изменить feature' }).click();
+  const reopened = await readFile(join(project, '.harness', 'workflows', 'feature.yml'), 'utf-8');
+
+  // Assert
+  await expect(form).toHaveAccessibleName('Узел plan');
+  await expect(form.getByRole('textbox', { name: 'Промпт' })).toHaveValue(nodes[0]?.prompt ?? '');
+  await expect(form.getByRole('list', { name: 'Цели исхода done' })).toHaveText('approve');
+  await expect(properties.getByRole('heading', { name: 'Проблем нет' })).toBeVisible();
+  expect(reopened).toContain('start: plan');
+  expect(reopened).toContain('type: join');
+  expect(reopened).toContain('changes_requested');
+  await screen.getByRole('button', { name: 'Закрыть редактор' }).click();
+  await screen.getByRole('button', { name: 'Запустить feature' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Запустить feature' });
+  await expect(dialog.getByText('ollama: plan, code, bugs, style, review')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка выхода');
+  await dialog.getByRole('button', { name: 'Запустить' }).click();
+  await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  await expect(screen.getByRole('button', { name: 'plan: готово' })).toBeVisible();
+});

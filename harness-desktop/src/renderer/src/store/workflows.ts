@@ -1,13 +1,45 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { isHarnessFailure, type HarnessApi } from '@shared/api';
 import type {
+  ToolSummary,
   Workflow,
+  WorkflowDefinition,
+  WorkflowProblem,
   WorkflowRun,
   WorkflowRunEvent,
   WorkflowRunSummary,
+  WorkflowScope,
   WorkflowSummary,
 } from '@shared/protocol';
+import { emptyWorkflow } from '../lib/workflowEditor';
 import { contextCwd, type WorkspaceStore } from './workspace';
+
+/** A workflow open in the editor. */
+export interface WorkflowEditor {
+  /** Folder of the context the workflow was opened in. */
+  cwd: string;
+  scope: WorkflowScope;
+  /** Revision the next save is based on; `null` until a new workflow is first saved. */
+  revision: string | null;
+  /** The file had YAML comments: the first save asks before dropping them. */
+  comments: boolean;
+  definition: WorkflowDefinition;
+  /** The definition as last saved, to tell unsaved changes. */
+  saved: WorkflowDefinition;
+  /** Problems of `workflow.validate` for `definition`. */
+  problems: WorkflowProblem[];
+  selected: string | null;
+  /** Tools a node may get, MCP ones included. */
+  tools: ToolSummary[];
+}
+
+/** Wait after an edit before the graph is checked again. */
+const VALIDATE_DELAY_MS = 250;
+
+/** The editor holds changes that are not in the file. */
+export function unsaved(editor: WorkflowEditor | null): boolean {
+  return editor !== null && JSON.stringify(editor.definition) !== JSON.stringify(editor.saved);
+}
 
 export interface WorkflowsState {
   /** The Workflows screen replaces the chat. */
@@ -22,6 +54,8 @@ export interface WorkflowsState {
   events: WorkflowRunEvent[];
   /** Node whose feed the panel shows. */
   selected: string | null;
+  /** The workflow being edited; kept while the screen is hidden, so no change is lost. */
+  editor: WorkflowEditor | null;
   busy: boolean;
   error: string | null;
 
@@ -41,6 +75,20 @@ export interface WorkflowsState {
   resume(): Promise<void>;
   /** Asks to confirm, then deletes the stored run. */
   requestDeleteRun(run: WorkflowRunSummary): void;
+  /** Opens the editor on a new workflow of the project, or a global one in the chats. */
+  createWorkflow(): Promise<void>;
+  editWorkflow(workflow: WorkflowSummary): Promise<void>;
+  /** Puts a changed definition in the editor and checks it again shortly after. */
+  changeWorkflow(definition: WorkflowDefinition): void;
+  /** Where a new workflow is saved. */
+  setScope(scope: WorkflowScope): void;
+  selectNode(nodeId: string | null): void;
+  /** Saves the editor; a file with comments asks first, as they are lost. */
+  saveWorkflow(): Promise<void>;
+  /** Closes the editor; unsaved changes ask first. */
+  closeEditor(): void;
+  /** Asks to confirm, then deletes the workflow file. */
+  requestDeleteWorkflow(workflow: WorkflowSummary): void;
   dismiss(): void;
 }
 
@@ -70,6 +118,61 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       }
     }
 
+    let validation: ReturnType<typeof setTimeout> | undefined;
+
+    function scheduleValidation(): void {
+      clearTimeout(validation);
+      validation = setTimeout(() => {
+        const definition = get().editor?.definition;
+        if (definition === undefined) {
+          return;
+        }
+        api.workflow
+          .validate({ definition })
+          .then(({ problems }) => {
+            const editor = get().editor;
+            // A result for an older draft would put problems on nodes that changed since.
+            if (editor?.definition === definition) {
+              set({ editor: { ...editor, problems } });
+            }
+          })
+          .catch((error: unknown) => set({ error: describe(error) }));
+      }, VALIDATE_DELAY_MS);
+    }
+
+    async function openEditor(editor: Omit<WorkflowEditor, 'tools'>): Promise<void> {
+      const { tools } = await api.tools.list({});
+      set({ editor: { ...editor, tools }, run: null, events: [], selected: null });
+    }
+
+    async function writeWorkflow(): Promise<void> {
+      const editor = get().editor;
+      if (editor === null) {
+        return;
+      }
+      const { definition } = editor;
+      await attempt(async () => {
+        const { revision, problems } = await api.workflow.save({
+          cwd: editor.cwd,
+          scope: editor.scope,
+          definition,
+          revision: editor.revision,
+        });
+        const current = get().editor ?? editor;
+        set({
+          editor: {
+            ...current,
+            revision,
+            comments: false,
+            saved: definition,
+            ...(current.definition === definition ? { problems } : {}),
+          },
+        });
+        const { workflows } = await api.workflow.list({ cwd: cwd() });
+        set({ workflows });
+      });
+    }
+
     async function loadRun(runId: string): Promise<void> {
       const { run, events } = await api.workflowRun.get({ runId });
       const waiting = run.active.find((id) => run.nodes[id]?.status === 'waiting');
@@ -84,6 +187,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       run: null,
       events: [],
       selected: null,
+      editor: null,
       busy: false,
       error: null,
 
@@ -213,6 +317,117 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
             if (deleted && get().run?.runId === runId) {
               set({ run: null, events: [], selected: null });
             }
+            await get().refresh();
+          },
+        });
+      },
+
+      async createWorkflow() {
+        await attempt(async () => {
+          const definition = emptyWorkflow('');
+          await openEditor({
+            cwd: cwd(),
+            scope: workspace.getState().prefs.activeProject === null ? 'global' : 'project',
+            revision: null,
+            comments: false,
+            definition,
+            saved: definition,
+            problems: [],
+            selected: null,
+          });
+        });
+      },
+
+      async editWorkflow({ name, scope }) {
+        await attempt(async () => {
+          const folder = cwd();
+          const workflow = await api.workflow.get({ cwd: folder, name, scope });
+          if (workflow.definition === undefined) {
+            throw new Error(`Файл ${name} не прочитан: ${workflow.error ?? ''}`);
+          }
+          await openEditor({
+            cwd: folder,
+            scope,
+            revision: workflow.revision,
+            comments: workflow.comments,
+            definition: workflow.definition,
+            saved: workflow.definition,
+            problems: workflow.problems,
+            selected: workflow.definition.start ?? null,
+          });
+        });
+      },
+
+      changeWorkflow(definition) {
+        const editor = get().editor;
+        if (editor !== null) {
+          set({ editor: { ...editor, definition } });
+          scheduleValidation();
+        }
+      },
+
+      setScope(scope) {
+        const editor = get().editor;
+        if (editor?.revision === null) {
+          set({ editor: { ...editor, scope } });
+        }
+      },
+
+      selectNode(nodeId) {
+        const editor = get().editor;
+        if (editor !== null) {
+          set({ editor: { ...editor, selected: nodeId } });
+        }
+      },
+
+      async saveWorkflow() {
+        const editor = get().editor;
+        if (editor === null) {
+          return;
+        }
+        if (!editor.comments) {
+          await writeWorkflow();
+          return;
+        }
+        workspace.getState().requestConfirm({
+          title: 'Сохранить без комментариев?',
+          message:
+            'В файле есть комментарии YAML. Редактор переписывает файл целиком, и они будут потеряны.',
+          confirmLabel: 'Сохранить',
+          danger: true,
+          onConfirm: writeWorkflow,
+        });
+      },
+
+      closeEditor() {
+        const close = (): Promise<void> => {
+          clearTimeout(validation);
+          set({ editor: null });
+          return get().refresh();
+        };
+        if (!unsaved(get().editor)) {
+          void close();
+          return;
+        }
+        workspace.getState().requestConfirm({
+          title: 'Закрыть без сохранения?',
+          message: 'Изменения workflow не сохранены и будут потеряны.',
+          confirmLabel: 'Не сохранять',
+          danger: true,
+          onConfirm: close,
+        });
+      },
+
+      requestDeleteWorkflow({ name, scope }) {
+        workspace.getState().requestConfirm({
+          title: 'Удалить workflow?',
+          message: `Файл ${name}.yml будет удалён. Запуски этого workflow останутся.`,
+          confirmLabel: 'Удалить',
+          danger: true,
+          onConfirm: async () => {
+            await attempt(async () => {
+              await api.workflow.delete({ cwd: cwd(), name, scope });
+            });
             await get().refresh();
           },
         });

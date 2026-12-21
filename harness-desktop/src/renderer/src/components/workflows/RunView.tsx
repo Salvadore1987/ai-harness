@@ -70,7 +70,13 @@ export function RunView({ run }: { run: WorkflowRun }) {
       </header>
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
-          <WorkflowGraph run={run} selected={selected} onSelect={(id) => actions.select(id)} />
+          <WorkflowGraph
+            definition={run.definition}
+            states={run.nodes}
+            selected={selected}
+            onSelect={(id) => actions.select(id)}
+            label="Граф запуска"
+          />
         </div>
         <section
           aria-label="Узел"

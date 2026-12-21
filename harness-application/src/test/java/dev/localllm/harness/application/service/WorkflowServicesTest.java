@@ -66,7 +66,7 @@ class WorkflowServicesTest {
     WorkflowResult read = get.execute(
         new GetWorkflowCriteria("flow", WorkflowScope.PROJECT, APP));
     assertThat(read).isEqualTo(new WorkflowResult("flow", WorkflowScope.PROJECT, draft, null,
-        saved.revision(), List.of(BAD_TARGET)));
+        saved.revision(), List.of(BAD_TARGET), false));
   }
 
   @Test
@@ -126,7 +126,7 @@ class WorkflowServicesTest {
 
     // Assert
     assertThat(result).isEqualTo(new WorkflowResult(
-        "bad", WorkflowScope.GLOBAL, null, "not YAML", "broken", List.of()));
+        "bad", WorkflowScope.GLOBAL, null, "not YAML", "broken", List.of(), false));
   }
 
   @Test

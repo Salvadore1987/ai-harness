@@ -25,6 +25,7 @@ export interface GraphEdge {
   id: string;
   source: string;
   target: string;
+  outcome: string;
   /** Outcome name; shown only when the node has several outcomes. */
   label: string | null;
   /** Leads back to an earlier layer: drawn around the nodes, not through them. */
@@ -70,7 +71,7 @@ export function graphNodes(definition: WorkflowDefinition): string[] {
 
 /**
  * Where each node of the canvas stands: its `position`, otherwise a place in its layer, the
- * layers going down from `start` and centred on one axis.
+ * layers going down from `start` and centred on one axis; `end` is always given, below the rest.
  */
 export function layout(definition: WorkflowDefinition): Record<string, Point> {
   const depth = layers(definition);
@@ -88,6 +89,12 @@ export function layout(definition: WorkflowDefinition): Record<string, Point> {
       };
     });
   }
+  // `end` goes below every node: stored positions may reach its layer.
+  const others = Object.entries(points).filter(([id]) => id !== END);
+  points[END] = {
+    x: 0,
+    y: others.length === 0 ? 0 : Math.max(...others.map(([, point]) => point.y)) + LAYER_GAP,
+  };
   return points;
 }
 
@@ -100,6 +107,7 @@ export function graphEdges(definition: WorkflowDefinition): GraphEdge[] {
         id: `${source}:${outcome}:${target}`,
         source,
         target,
+        outcome,
         label: outcomes.length > 1 ? outcome : null,
         back: (depth[target] ?? 0) <= (depth[source] ?? 0),
       })),
