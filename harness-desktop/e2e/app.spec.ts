@@ -71,7 +71,7 @@ test('asks in a project session before it writes a file', async ({ launch, proje
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('manual');
-  const question = page.getByRole('region', { name: 'Разрешить write_file?' });
+  const question = page.getByRole('region', { name: 'Разрешить «Запись файлов»?' });
 
   // Act
   await message.fill('создай заметку');
@@ -100,7 +100,7 @@ test('a stopped turn takes its question away, and auto mode does not ask', async
   const { page } = await launch();
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
-  const question = page.getByRole('region', { name: 'Разрешить write_file?' });
+  const question = page.getByRole('region', { name: 'Разрешить «Запись файлов»?' });
   await message.fill('создай заметку');
   await message.press('Enter');
   await expect(question).toBeVisible();
@@ -465,7 +465,7 @@ test('/init writes INIT.md and its rule reaches the next request', async ({
   await message.fill('/init');
   await message.press('Enter');
   await page
-    .getByRole('region', { name: 'Разрешить write_file?' })
+    .getByRole('region', { name: 'Разрешить «Запись файлов»?' })
     .getByRole('button', { name: 'Разрешить', exact: true })
     .click();
   await expect(page.getByText(INIT_DONE)).toBeVisible();

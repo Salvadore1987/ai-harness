@@ -136,7 +136,7 @@ test('manual screenshots', async () => {
   await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
   await message.fill('Исправь деление на ноль в Calc, опиши изменение и проверь сборку');
   await message.press('Enter');
-  await expect(page.getByRole('region', { name: 'Разрешить edit_file?' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Разрешить «Правка файлов»?' })).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, '25-approval');
   await allow(page, 3);

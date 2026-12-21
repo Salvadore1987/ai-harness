@@ -680,7 +680,7 @@ describe('slash command runner', () => {
     expect(fixture.infos).toEqual([
       {
         title: 'Инструменты (1)',
-        lines: [`${'read_file'.padEnd(28)} Read a UTF-8 text file.`],
+        lines: [`${'Чтение файлов (read_file)'.padEnd(44)} Read a UTF-8 text file.`],
         tone: 'info',
       },
     ]);

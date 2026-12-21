@@ -46,6 +46,7 @@ const LABELS: Readonly<Record<string, string>> = {
   knowledge_search: 'Поиск по базе знаний',
   chat_create: 'Создание чата',
   present_plan: 'Показ плана',
+  workflow_outcome: 'Выбор исхода',
 };
 
 /** Tools that only read; as `WorkflowNode.READ_TOOLS` on the server. */

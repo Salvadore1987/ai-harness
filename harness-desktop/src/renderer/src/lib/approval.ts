@@ -1,5 +1,5 @@
 import type { ApprovalReason, ApprovalRequest } from '@shared/protocol';
-import { formatArguments, parseArguments, toolTitle } from './tools';
+import { formatArguments, parseArguments, toolLabel } from './tools';
 
 const WARNINGS: Readonly<Record<ApprovalReason, string>> = {
   mode: '',
@@ -15,7 +15,7 @@ export function approvalTitle({ name, reason }: ApprovalRequest): {
   warning: string;
 } {
   return {
-    title: reason === 'plan' ? 'Выполнить план?' : `Разрешить ${visible(toolTitle(name))}?`,
+    title: reason === 'plan' ? 'Выполнить план?' : `Разрешить «${visible(toolLabel(name))}»?`,
     warning: WARNINGS[reason],
   };
 }

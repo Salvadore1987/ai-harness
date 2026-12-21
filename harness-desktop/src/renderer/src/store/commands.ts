@@ -3,6 +3,7 @@ import type { Mode } from '@shared/protocol';
 import { sourceSession } from '../lib/knowledge';
 import { MODEL_NAME_LENGTH, resolveModel, shortModelName } from '../lib/models';
 import { SLASH_COMMANDS, skillCall, type SlashInput } from '../lib/slash';
+import { toolLabel } from '../lib/tools';
 import type { ChatNotice, ChatStore } from './chat';
 import type { ExportStore } from './export';
 import type { MemoryStore } from './memory';
@@ -357,7 +358,11 @@ export function createCommandRunner(
       }
       info(
         `Инструменты (${String(tools.length)})`,
-        tools.map((tool) => `${tool.name.padEnd(28)} ${summaryOf(tool.description)}`),
+        // The system name stays: `/tools <prefix>` filters by it.
+        tools.map(
+          (tool) =>
+            `${`${toolLabel(tool.name)} (${tool.name})`.padEnd(44)} ${summaryOf(tool.description)}`,
+        ),
       );
     },
   };
