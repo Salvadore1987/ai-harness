@@ -54,6 +54,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryToggleDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryToggleParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryUpdateParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModeSetParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelStopParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ModelSummaryDto;
@@ -240,7 +241,7 @@ public class NativeHintsConfig {
         InitializeParams.class, InitializeResult.class, ProviderSummaryDto.class,
         SessionStateDto.class, ShutdownResult.class,
         AnswerSaveParams.class, CompactionDto.class, ContextUsageDto.class, HistoryMessageDto.class,
-        ModeSetParams.class, ModelListResult.class, ModelStopParams.class, ModelSummaryDto.class,
+        ModeSetParams.class, ModelListParams.class, ModelListResult.class, ModelStopParams.class, ModelSummaryDto.class,
         ModelSwitchParams.class, PrefixParams.class, ProviderListResult.class,
         ProviderSwitchParams.class, PurgeResult.class, RunningModelDto.class,
         ProviderChangedParams.class, ProviderDefinitionDto.class,

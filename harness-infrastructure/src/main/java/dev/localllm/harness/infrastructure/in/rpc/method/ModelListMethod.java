@@ -7,12 +7,12 @@ import dev.localllm.harness.application.port.in.ListModelsQuery;
 import dev.localllm.harness.infrastructure.in.rpc.RpcConnection;
 import dev.localllm.harness.infrastructure.in.rpc.RpcMethod;
 import dev.localllm.harness.infrastructure.in.rpc.RpcParams;
-import dev.localllm.harness.infrastructure.in.rpc.dto.PrefixParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ModelListParams;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcMapper;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
 /**
- * {@code model.list}: models of the provider of the conversation.
+ * {@code model.list}: models of the provider asked for, or of the provider of the conversation.
  */
 @Component
 public class ModelListMethod implements RpcMethod {
@@ -42,8 +42,11 @@ public class ModelListMethod implements RpcMethod {
 
   @Override
   public Object invoke(RpcParams params) {
-    String prefix = params.read(PrefixParams.class).prefix();
-    ProviderId provider = connection.withState(SessionState::getProvider);
+    ModelListParams request = params.read(ModelListParams.class);
+    String prefix = request.prefix();
+    ProviderId provider = request.provider() == null
+        ? connection.withState(SessionState::getProvider)
+        : mapper.toProvider(request.provider());
     return mapper.toModelListResult(listModelsQuery.execute(
         mapper.toListModelsCriteria(provider, prefix == null ? "" : prefix)));
   }

@@ -563,7 +563,10 @@ export interface RequestMap {
   };
   /** Tries a configuration, saved or not: lists the models, asks the default model. */
   'provider.test': { params: { draft: ProviderDraft }; result: ProviderTestResult };
-  'model.list': { params: { prefix?: string }; result: { models: ModelSummary[] } };
+  'model.list': {
+    params: { prefix?: string; provider?: string };
+    result: { models: ModelSummary[] };
+  };
   'model.switch': { params: { model: string }; result: SessionState };
   'model.running': { params: { prefix?: string }; result: { models: RunningModel[] } };
   'model.stop': { params: { target: string }; result: { name: string; pid: number | null } };
