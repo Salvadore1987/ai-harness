@@ -213,7 +213,8 @@ class WorkflowCommandTest {
     // Assert
     assertThat(failed).isOne();
     assertThat(waiting).isEqualTo(WorkflowCommand.WAITING_EXIT_CODE);
-    assertThat(terminal.plainText()).contains("✗ plan: error — model is down",
+    assertThat(terminal.plainText()).contains("✗ plan: ошибка модели или инструмента",
+        "  Подробности: model is down",
         "✗ Запуск остановлен. Продолжить: harness workflow resume " + id,
         "⚠ Узел plan начнётся заново; файлы, которые он успел изменить, не откатываются",
         "[plan] plan for a button");

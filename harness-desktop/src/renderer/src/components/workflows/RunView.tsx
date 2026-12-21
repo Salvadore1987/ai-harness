@@ -2,11 +2,13 @@ import { useState } from 'react';
 import type { WorkflowRun } from '@shared/protocol';
 import {
   RUN_TONE,
+  failureExplanation,
   nodeFeed,
   nodeStatus,
   resumable,
   runProgress,
   runStatusText,
+  times,
 } from '../../lib/workflows';
 import { formatDuration } from '../../lib/tools';
 import { useWorkflows, workflows } from '../../store';
@@ -231,16 +233,51 @@ function Decision({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
 /** Why a node failed and what a resume repeats: only the unfinished nodes. */
 function Failure({ run, nodeId, message }: { run: WorkflowRun; nodeId: string; message: string }) {
   const busy = useWorkflows((state) => state.busy);
+  const explanation = failureExplanation(run, nodeId);
   const kept = Object.entries(run.nodes)
     .filter(([, state]) => state.status === 'completed')
     .map(([id]) => id);
+  const loop = explanation?.loop;
   return (
     <>
       <div
         role="alert"
-        className="rounded-[10px] border border-border bg-raised px-3 py-2 text-danger"
+        className="flex flex-col gap-1.5 rounded-[10px] border border-border bg-raised px-3 py-2 text-[13px]"
       >
-        {message}
+        <b className="text-danger">{explanation?.title ?? message}</b>
+        {explanation?.visits !== undefined && (
+          <p>
+            {nodeId} выполнялся {times(explanation.visits.done)}, лимит maxVisits —{' '}
+            {explanation.visits.limit}.
+          </p>
+        )}
+        {loop !== undefined && (
+          <>
+            <p>
+              Последним его вернул <b>{loop.node}</b> с исходом <b>{loop.outcome}</b>
+              {loop.answer === '' ? '.' : ':'}
+            </p>
+            {loop.answer !== '' && (
+              <blockquote className="border-l-2 border-border-strong pl-2 whitespace-pre-wrap text-muted">
+                {loop.answer}
+              </blockquote>
+            )}
+            <button
+              type="button"
+              onClick={() => workflows.getState().select(loop.node)}
+              className="self-start text-accent hover:underline"
+            >
+              Открыть {loop.node}
+            </button>
+          </>
+        )}
+        {explanation !== null && <p className="text-muted">{explanation.hint}</p>}
+        {explanation !== null && (
+          <details className="text-xs text-muted">
+            <summary className="cursor-pointer">Подробности</summary>
+            {message}
+          </details>
+        )}
       </div>
       <p>
         Продолжение запустит заново только <b>{nodeId}</b>

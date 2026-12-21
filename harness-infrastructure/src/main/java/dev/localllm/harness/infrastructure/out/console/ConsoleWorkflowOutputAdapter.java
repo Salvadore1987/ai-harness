@@ -19,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.model.NodeEvent;
-import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
@@ -87,8 +86,11 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
           DONE_STYLE));
       case COMPLETED -> println(styled("✓ " + node + " → " + state.outcome(), DONE_STYLE)
           + styled(details(state), NODE_STYLE));
-      case FAILED -> println(styled("✗ " + node + ": " + failure(state.failure()),
-          ERROR_STYLE));
+      case FAILED -> {
+        List<String> lines = NodeFailureText.lines(run, node);
+        println(styled("✗ " + node + ": " + lines.getFirst(), ERROR_STYLE));
+        lines.stream().skip(1).forEach(line -> println(styled("  " + line, NODE_STYLE)));
+      }
       case CANCELLED -> println(styled("⏹ " + node + " остановлен", ERROR_STYLE));
       case WAITING -> {
         // The command asks the question.
@@ -166,11 +168,6 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
       text.append(" · ").append(answer.replace('\n', ' '));
     }
     return text.toString();
-  }
-
-  private static String failure(@Nullable NodeFailure failure) {
-    return failure == null ? "ошибка"
-        : failure.reason().name().toLowerCase(Locale.ROOT) + " — " + failure.message();
   }
 
   private String prefix(String node) {

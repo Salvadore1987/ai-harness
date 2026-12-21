@@ -206,6 +206,101 @@ export function runProgress(run: Pick<WorkflowRun, 'status' | 'active' | 'nodes'
   };
 }
 
+const PLURAL = new Intl.PluralRules('ru');
+
+/** `1 раз`, `3 раза`, `5 раз`. */
+export function times(count: number): string {
+  return `${String(count)} ${PLURAL.select(count) === 'few' ? 'раза' : 'раз'}`;
+}
+
+/** Visits a node gets when `maxVisits` is absent, as in the harness. */
+const DEFAULT_MAX_VISITS = 3;
+
+/** Why a node failed, in words, and what to do about it. */
+const FAILURES: Record<string, { title: string; hint: string }> = {
+  visit_limit: {
+    title: 'Узел исчерпал лимит посещений',
+    hint: 'Ослабьте требования того, кто возвращает узел, поднимите maxVisits или продолжите запуск: продолжение даёт узлу ещё столько же посещений.',
+  },
+  outcome_missing: {
+    title: 'Агент не выбрал исход даже после напоминания',
+    hint: 'Напишите в промпте, когда какой исход выбирать, или возьмите модель, которая лучше вызывает инструменты.',
+  },
+  empty_answer: {
+    title: 'Агент закончил ход пустым ответом даже после напоминания',
+    hint: 'Выключите thinking у узла или возьмите другую модель.',
+  },
+  prompt_too_long: {
+    title: 'Промпт узла не помещается в окно контекста модели',
+    hint: 'Сократите промпт, уберите из него большие ответы других узлов или возьмите модель с большим окном.',
+  },
+  answer_cut_short: {
+    title: 'Ответ модели оборвался на середине',
+    hint: 'Продолжите запуск. Если повторяется, проверьте модель и её сервер.',
+  },
+  unknown_tool: {
+    title: 'У узла указан инструмент, которого нет в harness',
+    hint: 'Уберите инструмент из узла или подключите MCP-сервер, который его даёт.',
+  },
+};
+
+const OTHER_FAILURE = {
+  title: 'Ошибка модели или инструмента',
+  hint: 'Причина в подробностях. Исправьте её и продолжите запуск.',
+};
+
+/** The node that sent a failed node back last, with the outcome and the start of its answer. */
+export interface FailureLoop {
+  node: string;
+  outcome: string;
+  answer: string;
+}
+
+export interface FailureExplanation {
+  title: string;
+  hint: string;
+  /** How many times the node ran and its limit, for `visit_limit`. */
+  visits?: { done: number; limit: number };
+  loop?: FailureLoop;
+}
+
+/**
+ * Explains the failure of a node: the reason in words, what to do and, when the node ran out of
+ * visits, which node kept sending it back.
+ */
+export function failureExplanation(
+  run: Pick<WorkflowRun, 'definition' | 'nodes'>,
+  nodeId: string,
+): FailureExplanation | null {
+  const failure = run.nodes[nodeId]?.failure;
+  if (failure === undefined) {
+    return null;
+  }
+  const words = FAILURES[failure.reason] ?? OTHER_FAILURE;
+  if (failure.reason !== 'visit_limit') {
+    return { ...words };
+  }
+  const limit = run.definition.nodes[nodeId]?.maxVisits ?? DEFAULT_MAX_VISITS;
+  const explanation: FailureExplanation = {
+    ...words,
+    visits: { done: run.nodes[nodeId]?.visits ?? limit, limit },
+  };
+  for (const [id, node] of Object.entries(run.definition.nodes)) {
+    const state = run.nodes[id];
+    const outcome = state?.outcome;
+    if (id !== nodeId && outcome !== undefined && node.outcomes?.[outcome]?.includes(nodeId)) {
+      const answer = (state?.answer ?? '').trim();
+      explanation.loop = {
+        node: id,
+        outcome,
+        answer: answer.length > 400 ? `${answer.slice(0, 400)}…` : answer,
+      };
+      break;
+    }
+  }
+  return explanation;
+}
+
 export function runStatusText(status: WorkflowRunStatus): string {
   return RUN_STATUS[status];
 }

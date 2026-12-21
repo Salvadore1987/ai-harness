@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowDefinition, WorkflowRunEvent } from '@shared/protocol';
-import { graphEdges, graphNodes, launchSummary, layout, nodeFeed, runProgress } from './workflows';
+import {
+  failureExplanation,
+  graphEdges,
+  graphNodes,
+  launchSummary,
+  layout,
+  nodeFeed,
+  runProgress,
+  times,
+} from './workflows';
 
 /** The example of spec.md: plan, approval, code, two reviews in parallel, a review loop. */
 const FEATURE: WorkflowDefinition = {
@@ -186,5 +195,76 @@ describe('runProgress', () => {
 
     // Assert
     expect(progress).toEqual({ stages: [], percent: 100 });
+  });
+});
+
+describe('failureExplanation', () => {
+  const definition: WorkflowDefinition = {
+    name: 'flow',
+    start: 'spec',
+    nodes: {
+      spec: { type: 'agent', outcomes: { done: ['review'] } },
+      review: { type: 'agent', outcomes: { valid: ['approve'], invalid: ['spec'] } },
+      approve: { type: 'decision', outcomes: { approved: ['end'], rework: ['spec'] } },
+    },
+  };
+
+  it('names the node that kept sending a node back until it ran out of visits', () => {
+    // Act
+    const explanation = failureExplanation(
+      {
+        definition,
+        nodes: {
+          spec: {
+            status: 'failed',
+            visits: 3,
+            failure: { reason: 'visit_limit', message: 'The node may be visited 3 times' },
+          },
+          review: { status: 'completed', visits: 3, outcome: 'invalid', answer: ' Нет REST API ' },
+        },
+      },
+      'spec',
+    );
+
+    // Assert
+    expect(explanation).toMatchObject({
+      title: 'Узел исчерпал лимит посещений',
+      visits: { done: 3, limit: 3 },
+      loop: { node: 'review', outcome: 'invalid', answer: 'Нет REST API' },
+    });
+  });
+
+  it('puts an unknown reason in general words and gives nothing for a healthy node', () => {
+    // Act
+    const failed = failureExplanation(
+      {
+        definition,
+        nodes: {
+          spec: { status: 'failed', visits: 1, failure: { reason: 'error', message: '500' } },
+        },
+      },
+      'spec',
+    );
+    const healthy = failureExplanation(
+      { definition, nodes: { spec: { status: 'completed', visits: 1 } } },
+      'spec',
+    );
+
+    // Assert
+    expect(failed).toEqual({
+      title: 'Ошибка модели или инструмента',
+      hint: 'Причина в подробностях. Исправьте её и продолжите запуск.',
+    });
+    expect(healthy).toBeNull();
+  });
+});
+
+describe('times', () => {
+  it('agrees the word with the number', () => {
+    // Act
+    const words = [1, 2, 5, 11, 21, 22].map(times);
+
+    // Assert
+    expect(words).toEqual(['1 раз', '2 раза', '5 раз', '11 раз', '21 раз', '22 раза']);
   });
 });

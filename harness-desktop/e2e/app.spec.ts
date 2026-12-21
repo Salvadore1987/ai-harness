@@ -10,6 +10,7 @@ import {
   NOTE_PATH,
   PLAN_TITLE,
   PLAN_TRIGGER,
+  REJECT_TRIGGER,
   SEARCH_DONE,
   SEARCH_TRIGGER,
   THOUGHT,
@@ -653,6 +654,66 @@ test('without a project, a workflow starts only after «Новый проект�
   await expect(
     page.getByRole('main', { name: 'Workflows' }).getByRole('heading', { level: 1 }),
   ).toHaveText('solo');
+});
+
+test('explains a node that ran out of visits and names the node that sent it back', async ({
+  launch,
+  project,
+}) => {
+  // Arrange
+  await mkdir(join(project, '.harness', 'workflows'), { recursive: true });
+  await writeFile(
+    join(project, '.harness', 'workflows', 'loop.yml'),
+    [
+      'name: loop',
+      'start: spec',
+      'nodes:',
+      '  spec:',
+      '    type: agent',
+      '    provider: ollama',
+      `    model: ${FAKE_MODEL}`,
+      '    maxVisits: 1',
+      '    prompt: "Напиши спецификацию: {{input}}"',
+      '    outcomes:',
+      '      done: [review]',
+      '  review:',
+      '    type: agent',
+      '    provider: ollama',
+      `    model: ${FAKE_MODEL}`,
+      `    prompt: "${REJECT_TRIGGER} {{spec}}"`,
+      '    outcomes:',
+      '      valid: [end]',
+      '      invalid: [spec]',
+      '',
+    ].join('\n'),
+  );
+  const { page } = await launch();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+
+  // Act
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  await page.getByRole('button', { name: /^loop/ }).click();
+  await page.getByRole('button', { name: 'Запустить', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Запустить loop' });
+  await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка');
+  await dialog.getByRole('button', { name: 'Запустить' }).click();
+  const screen = page.getByRole('main', { name: 'Workflows' });
+  await expect(screen.getByRole('status')).toHaveText('остановлен из-за ошибки', {
+    timeout: 30_000,
+  });
+  // The failed node is selected by itself.
+
+  // Assert
+  const failure = screen.getByRole('region', { name: 'Узел' }).getByRole('alert');
+  await expect(failure).toContainText('Узел исчерпал лимит посещений');
+  await expect(failure).toContainText('spec выполнялся 1 раз, лимит maxVisits — 1.');
+  await expect(failure).toContainText('Последним его вернул review с исходом invalid');
+  await failure.getByRole('button', { name: 'Открыть review' }).click();
+  await expect(screen.getByRole('region', { name: 'Узел' }).getByRole('heading')).toContainText(
+    'review',
+  );
 });
 
 test('runs a workflow file, takes a decision and continues the run after a restart', async ({
