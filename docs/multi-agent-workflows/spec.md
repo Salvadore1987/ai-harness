@@ -316,8 +316,10 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 ### Entities
 
 **WorkflowRun**: `runId` (UUIDv7), `workflowName`, `definition` (копия на момент запуска),
-`workingDirectory`, `input`, `status`, `active` (узлы в работе), `arrived` (ветки, дошедшие до
-`join`; появится в W6), `nodes`, `result`, `startedAt`, `finishedAt`.
+`workingDirectory`, `input`, `status`, `active` (узлы в работе, ждущие решения и следующие),
+`nodes`, `result`, `startedAt`, `finishedAt`. Отдельного списка дошедших до `join` веток нет:
+`join` становится активным, когда ветка приходит к нему последней, а других активных узлов
+нет. Вложенных разветвлений нет, поэтому другие активные узлы — всегда ветки того же `join`.
 
 **NodeState**: `visits`, `visitsBeforeResume`, `status`, `question` (текст узла решения), `answer`,
 `outcome`, `usage`, `elapsed`, `failure` (причина и текст). Ответ, токены и время относятся к

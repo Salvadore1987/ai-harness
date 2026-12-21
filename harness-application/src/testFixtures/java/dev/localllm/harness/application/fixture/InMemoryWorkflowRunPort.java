@@ -46,7 +46,7 @@ public final class InMemoryWorkflowRunPort implements WorkflowRunPort {
   }
 
   @Override
-  public Lock lock(WorkflowRunId id) {
+  public synchronized Lock lock(WorkflowRunId id) {
     if (!locked.add(id)) {
       throw new WorkflowRunBusyException(id);
     }
@@ -54,7 +54,7 @@ public final class InMemoryWorkflowRunPort implements WorkflowRunPort {
   }
 
   @Override
-  public void save(WorkflowRun run) {
+  public synchronized void save(WorkflowRun run) {
     if (savesBeforeFailure >= 0 && savesBeforeFailure-- == 0) {
       throw new UncheckedIOException(new IOException("disk full"));
     }
@@ -62,7 +62,7 @@ public final class InMemoryWorkflowRunPort implements WorkflowRunPort {
   }
 
   @Override
-  public Optional<WorkflowRun> find(WorkflowRunId id) {
+  public synchronized Optional<WorkflowRun> find(WorkflowRunId id) {
     return Optional.ofNullable(runs.get(id)).map(run ->
         run.status() == WorkflowRunStatus.RUNNING && !locked.contains(id)
             ? run.withStatus(WorkflowRunStatus.INTERRUPTED, null) : run);
@@ -75,17 +75,17 @@ public final class InMemoryWorkflowRunPort implements WorkflowRunPort {
   }
 
   @Override
-  public void append(WorkflowRunId id, NodeEvent event) {
+  public synchronized void append(WorkflowRunId id, NodeEvent event) {
     events.computeIfAbsent(id, key -> new ArrayList<>()).add(event);
   }
 
   @Override
-  public List<NodeEvent> events(WorkflowRunId id) {
+  public synchronized List<NodeEvent> events(WorkflowRunId id) {
     return List.copyOf(events.getOrDefault(id, List.of()));
   }
 
   @Override
-  public boolean delete(WorkflowRunId id) {
+  public synchronized boolean delete(WorkflowRunId id) {
     if (locked.contains(id)) {
       throw new WorkflowRunBusyException(id);
     }

@@ -48,6 +48,7 @@ public interface WorkflowRunFileMapper {
   // MapStruct takes the methods that return the next state for setters.
   @Mapping(target = "asking", ignore = true)
   @Mapping(target = "completed", ignore = true)
+  @Mapping(target = "passed", ignore = true)
   NodeState toState(WorkflowRunFileNode node);
 
   /**

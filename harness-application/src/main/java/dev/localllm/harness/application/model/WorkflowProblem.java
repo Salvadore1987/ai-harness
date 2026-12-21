@@ -65,8 +65,6 @@ public record WorkflowProblem(Kind kind, @Nullable String node, @Nullable String
     JOIN_WITHOUT_FORK,
     /** More than one branch of a fork can change files. */
     PARALLEL_WRITERS,
-    /** Parallel branches cannot run yet. */
-    FORK_NOT_SUPPORTED,
     /** The provider is not configured. */
     PROVIDER_NOT_FOUND,
     /** The provider cannot be used now. */

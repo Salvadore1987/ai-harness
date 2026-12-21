@@ -1,5 +1,7 @@
 package dev.localllm.harness.application.service;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -125,10 +127,7 @@ public class WorkflowRunSlot {
     }
     current.cancellation.request();
     chatModelPort.cancelActive();
-    SessionId session = current.session;
-    if (session != null) {
-      agentEnginePort.cancel(session);
-    }
+    current.sessions.forEach(agentEnginePort::cancel);
     return true;
   }
 
@@ -143,7 +142,7 @@ public class WorkflowRunSlot {
     private final WorkflowRunPort.Lock lock;
     private final TurnCancellation cancellation;
     private boolean taken;
-    private volatile @Nullable SessionId session;
+    private final Set<SessionId> sessions = ConcurrentHashMap.newKeySet();
 
     private Held(WorkflowRun run, WorkflowRunPort.Lock lock, TurnCancellation cancellation) {
       this.run = run;
@@ -156,16 +155,21 @@ public class WorkflowRunSlot {
       return run;
     }
 
-    /** Cancellation of the whole run. */
+    /** Cancellation of the whole run, shared by its parallel visits. */
     TurnCancellation cancellation() {
       return cancellation;
     }
 
-    /** Opens the session of the next visit, so that its engine can be cancelled. */
+    /** Opens the session of a visit, so that its engine can be cancelled. */
     SessionId newSession() {
       SessionId next = SessionId.newId();
-      session = next;
+      sessions.add(next);
       return next;
+    }
+
+    /** Forgets the session of an ended visit. */
+    void endSession(SessionId session) {
+      sessions.remove(session);
     }
   }
 }

@@ -293,7 +293,7 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
     if (run.status() == WorkflowRunStatus.WAITING) {
       if (outcome != null) {
         decideUseCase.execute(mapper.toDecideCommand(
-            runId, run.active().getFirst(), outcome, comment));
+            runId, run.waiting().getFirst(), outcome, comment));
       } else if (!answer(runId)) {
         return waiting(runId);
       }
@@ -304,20 +304,17 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
           + status(run.status()));
       return ExitCode.USAGE;
     }
-    if (restartsAgent(run)) {
-      progress("⚠ Узел " + run.active().getFirst() + " начнётся заново; файлы, которые он успел "
-          + "изменить, не откатываются");
-    }
+    restartedAgents(run).forEach(node -> progress("⚠ Узел " + node
+        + " начнётся заново; файлы, которые он успел изменить, не откатываются"));
     resumeUseCase.execute(mapper.toResumeCommand(runId));
     return drive(runId);
   }
 
-  /** Tells whether resuming starts an agent again that was stopped in the middle of its work. */
-  private static boolean restartsAgent(WorkflowRun run) {
-    String node = run.active().isEmpty() ? null : run.active().getFirst();
-    return node != null && run.nodes().containsKey(node)
+  /** Agents that resuming starts again after they were stopped in the middle of their work. */
+  private static List<String> restartedAgents(WorkflowRun run) {
+    return run.active().stream().filter(node -> run.nodes().containsKey(node)
         && run.definitionOf(node).type() == WorkflowNodeType.AGENT
-        && run.node(node).status() != NodeStatus.COMPLETED;
+        && run.node(node).status() != NodeStatus.COMPLETED).toList();
   }
 
   /** Executes a prepared run and answers its decisions while a person is there. */
@@ -368,7 +365,7 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
       return false;
     }
     WorkflowRun run = getRunQuery.execute(mapper.toGetRunCriteria(id)).run();
-    String node = run.active().getFirst();
+    String node = run.waiting().getFirst();
     List<String> outcomes = List.copyOf(run.definitionOf(node).outcomes().keySet());
     progress("? " + node + ": " + run.node(node).question());
     for (int i = 0; i < outcomes.size(); i++) {
@@ -410,7 +407,7 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
 
   private int waiting(WorkflowRunId id) {
     WorkflowRun run = getRunQuery.execute(mapper.toGetRunCriteria(id)).run();
-    String node = run.active().getFirst();
+    String node = run.waiting().getFirst();
     progress("⏸ Запуск ждёт решения " + node + ": " + run.node(node).question());
     progress("Продолжить: harness workflow resume " + id + " --outcome <"
         + String.join("|", run.definitionOf(node).outcomes().keySet())

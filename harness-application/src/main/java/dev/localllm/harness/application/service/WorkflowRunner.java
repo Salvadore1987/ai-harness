@@ -2,8 +2,16 @@ package dev.localllm.harness.application.service;
 
 import java.time.Clock;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.jspecify.annotations.Nullable;
 
@@ -16,7 +24,6 @@ import dev.localllm.harness.application.model.NodeStatus;
 import dev.localllm.harness.application.model.NodeVisit;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
-import dev.localllm.harness.application.model.WorkflowNodeType;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.application.model.WorkflowRunStatus;
@@ -25,8 +32,10 @@ import dev.localllm.harness.application.port.out.WorkflowRunPort;
 
 /**
  * Moves a prepared run from node to node until it ends, stops or waits for the user. The
- * snapshot is stored before and after every visit; when that fails, no further node starts and
- * the run can be resumed as an interrupted one.
+ * branches of a fork run at once, each on a virtual thread; this thread alone changes and stores
+ * the snapshot, before and after every visit. When a branch fails, the others work on to their
+ * join and the run stops then. When a save fails, no further node starts and the run can be
+ * resumed as an interrupted one.
  */
 public class WorkflowRunner {
 
@@ -64,75 +73,167 @@ public class WorkflowRunner {
    */
   public WorkflowRun run(WorkflowRunId id) {
     WorkflowRunSlot.Held held = slot.take(id);
-    try {
-      WorkflowRun run = held.run();
-      outputPort.onRunChanged(run, null);
-      while (run.status() == WorkflowRunStatus.RUNNING) {
-        String node = run.active().getFirst();
-        run = held.cancellation().isRequested()
-            ? store(run.withStatus(WorkflowRunStatus.CANCELLED, clock.instant()), null)
-            : visit(run, node, held);
-      }
-      return run;
+    try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+      return new Execution(held, threads).run();
     } finally {
       slot.release(held);
     }
   }
 
-  private WorkflowRun visit(WorkflowRun run, String id, WorkflowRunSlot.Held held) {
-    WorkflowNode node = run.definitionOf(id);
-    NodeState state = run.node(id);
-    int limit = Objects.requireNonNullElse(node.maxVisits(), DEFAULT_MAX_VISITS);
-    if (state.visits() - state.visitsBeforeResume() >= limit) {
-      return store(stopped(run, id, NodeStatus.FAILED, new NodeFailure(Reason.VISIT_LIMIT,
-          "The node may be visited " + limit + " times")), id);
-    }
-    if (node.type() == WorkflowNodeType.DECISION) {
-      String question = new PromptTemplate(Objects.requireNonNullElse(node.prompt(), ""))
-          .render(values(run));
-      return store(run.withNode(id, state.asking(question))
-          .withStatus(WorkflowRunStatus.WAITING, null), id);
-    }
-    return finish(store(run.withNode(id, state.started()), id), id, held);
-  }
+  /** One execution of a run; lives on the thread that called {@link #run}. */
+  private final class Execution {
 
-  private WorkflowRun finish(WorkflowRun run, String id, WorkflowRunSlot.Held held) {
-    WorkflowRun next;
-    try {
-      NodeResult result = work(run, id, held);
-      next = result.outcome() == null ? stopped(run, id, NodeStatus.CANCELLED, null)
-          : run.leave(id, run.node(id).completed(result), clock.instant());
-    } catch (RuntimeException e) {
-      // A cancelled call may also end with an error of the provider.
-      next = held.cancellation().isRequested() ? stopped(run, id, NodeStatus.CANCELLED, null)
-          : stopped(run, id, NodeStatus.FAILED, failure(e));
-    }
-    return store(next, id);
-  }
+    private final WorkflowRunSlot.Held held;
+    private final CompletionService<Visited> visits;
+    private final Set<String> busy = new HashSet<>();
+    private final Set<String> halted = new HashSet<>();
+    private WorkflowRun run;
 
-  private NodeResult work(WorkflowRun run, String id, WorkflowRunSlot.Held held) {
-    try (NodeFeed feed = new NodeFeed(run.id(), id, run.node(id).visits(), runPort, outputPort)) {
-      return nodeExecutor.execute(new NodeVisit(held.newSession(), run.workingDirectory(),
-          run.definitionOf(id), values(run)), feed, held.cancellation());
+    private Execution(WorkflowRunSlot.Held held, ExecutorService threads) {
+      this.held = held;
+      this.visits = new ExecutorCompletionService<>(threads);
+      this.run = held.run();
     }
-  }
 
-  private static Map<String, String> values(WorkflowRun run) {
-    Map<String, String> values = new HashMap<>();
-    run.nodes().forEach((id, state) -> {
-      if (state.answer() != null) {
-        values.put(id, state.answer());
+    WorkflowRun run() {
+      try {
+        outputPort.onRunChanged(run, null);
+        boolean interrupted = false;
+        while (run.status() == WorkflowRunStatus.RUNNING) {
+          String next = ready();
+          if (next != null) {
+            enter(next);
+          } else if (busy.isEmpty()) {
+            WorkflowRunStatus status = settled();
+            store(run.withStatus(status,
+                status == WorkflowRunStatus.WAITING ? null : clock.instant()), null);
+          } else {
+            try {
+              leave(visits.take());
+            } catch (InterruptedException e) {
+              interrupted = true;
+              slot.cancel(run.id());
+            }
+          }
+        }
+        if (interrupted) {
+          Thread.currentThread().interrupt();
+        }
+        return run;
+      } catch (RuntimeException | Error e) {
+        // The branches still at work must not outlive a run that cannot be stored.
+        slot.cancel(run.id());
+        throw e;
       }
-    });
-    values.put(WorkflowDefinition.INPUT, run.input());
-    return values;
+    }
+
+    /** An active node to enter now, unless the run is cancelled. */
+    private @Nullable String ready() {
+      if (held.cancellation().isRequested()) {
+        return null;
+      }
+      return run.active().stream()
+          .filter(node -> !busy.contains(node) && !halted.contains(node))
+          .filter(node -> run.node(node).status() != NodeStatus.WAITING)
+          .findFirst().orElse(null);
+    }
+
+    private void enter(String id) {
+      WorkflowNode node = run.definitionOf(id);
+      NodeState state = run.node(id);
+      int limit = Objects.requireNonNullElse(node.maxVisits(), DEFAULT_MAX_VISITS);
+      if (state.visits() - state.visitsBeforeResume() >= limit) {
+        halted.add(id);
+        store(run.withNode(id, state.stopped(NodeStatus.FAILED, new NodeFailure(
+            Reason.VISIT_LIMIT, "The node may be visited " + limit + " times"))), id);
+        return;
+      }
+      switch (node.type()) {
+        case DECISION -> store(run.withNode(id, state.asking(
+            new PromptTemplate(Objects.requireNonNullElse(node.prompt(), "")).render(values()))),
+            id);
+        case JOIN -> store(run.leave(id, state.passed(node.outcomes().keySet().iterator().next()),
+            clock.instant()), id);
+        case AGENT -> {
+          store(run.withNode(id, state.started()), id);
+          busy.add(id);
+          NodeVisit visit = new NodeVisit(held.newSession(), run.workingDirectory(), node,
+              values());
+          int number = run.node(id).visits();
+          visits.submit(() -> work(id, number, visit));
+        }
+      }
+    }
+
+    /** Runs on the thread of the branch. */
+    private Visited work(String id, int number, NodeVisit visit) {
+      try (NodeFeed feed = new NodeFeed(run.id(), id, number, runPort, outputPort)) {
+        return new Visited(id, nodeExecutor.execute(visit, feed, held.cancellation()), null);
+      } catch (RuntimeException e) {
+        return new Visited(id, null, e);
+      } finally {
+        held.endSession(visit.sessionId());
+      }
+    }
+
+    private void leave(Future<Visited> done) {
+      Visited visited = join(done);
+      String id = visited.node();
+      busy.remove(id);
+      NodeResult result = visited.result();
+      RuntimeException error = visited.error();
+      if (result != null && result.outcome() != null) {
+        store(run.leave(id, run.node(id).completed(result), clock.instant()), id);
+        return;
+      }
+      halted.add(id);
+      // A cancelled call may also end with an error of the provider.
+      NodeState stopped = error == null || held.cancellation().isRequested()
+          ? run.node(id).stopped(NodeStatus.CANCELLED, null)
+          : run.node(id).stopped(NodeStatus.FAILED, failure(error));
+      store(run.withNode(id, stopped), id);
+    }
+
+    /** The state of a run in which no node can be entered and none works. */
+    private WorkflowRunStatus settled() {
+      if (held.cancellation().isRequested()) {
+        return WorkflowRunStatus.CANCELLED;
+      }
+      if (!halted.isEmpty()) {
+        return halted.stream().anyMatch(id -> run.node(id).status() == NodeStatus.FAILED)
+            ? WorkflowRunStatus.FAILED : WorkflowRunStatus.CANCELLED;
+      }
+      return WorkflowRunStatus.WAITING;
+    }
+
+    private Map<String, String> values() {
+      Map<String, String> values = new HashMap<>();
+      run.nodes().forEach((id, state) -> {
+        if (state.answer() != null) {
+          values.put(id, state.answer());
+        }
+      });
+      values.put(WorkflowDefinition.INPUT, run.input());
+      return values;
+    }
+
+    private void store(WorkflowRun next, @Nullable String node) {
+      runPort.save(next);
+      run = next;
+      outputPort.onRunChanged(next, node);
+    }
   }
 
-  private WorkflowRun stopped(WorkflowRun run, String id, NodeStatus status,
-      @Nullable NodeFailure failure) {
-    return run.withNode(id, run.node(id).stopped(status, failure)).withStatus(
-        status == NodeStatus.FAILED ? WorkflowRunStatus.FAILED : WorkflowRunStatus.CANCELLED,
-        clock.instant());
+  private static Visited join(Future<Visited> done) {
+    try {
+      return done.get();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    } catch (ExecutionException e) {
+      // work() catches runtime errors, so only an Error is left.
+      throw (Error) e.getCause();
+    }
   }
 
   private static NodeFailure failure(RuntimeException error) {
@@ -141,9 +242,8 @@ public class WorkflowRunner {
         Objects.requireNonNullElse(error.getMessage(), error.getClass().getSimpleName()));
   }
 
-  private WorkflowRun store(WorkflowRun run, @Nullable String node) {
-    runPort.save(run);
-    outputPort.onRunChanged(run, node);
-    return run;
+  /** How a visit ended: with a result, or with an error. */
+  private record Visited(String node, @Nullable NodeResult result,
+      @Nullable RuntimeException error) {
   }
 }

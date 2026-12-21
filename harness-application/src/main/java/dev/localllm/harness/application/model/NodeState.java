@@ -56,6 +56,17 @@ public record NodeState(
   }
 
   /**
+   * Passes a join once all its branches have arrived.
+   *
+   * @param chosen its single outcome
+   * @return the next state
+   */
+  public NodeState passed(String chosen) {
+    return new NodeState(NodeStatus.COMPLETED, visits + 1, visitsBeforeResume, null, null, chosen,
+        null, null, null);
+  }
+
+  /**
    * Ends a visit with the result of an agent.
    *
    * @param result the result with an outcome

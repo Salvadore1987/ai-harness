@@ -2,6 +2,7 @@ package dev.localllm.harness.application.model;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -91,7 +92,8 @@ public record WorkflowRun(
   }
 
   /**
-   * Completes a node and follows its outcome to the next node or to the end.
+   * Completes a node and follows its outcome to the next nodes or to the end. Several targets
+   * start parallel branches; their join becomes active when no other node is.
    *
    * @param node id of the active node
    * @param state its completed state
@@ -99,14 +101,32 @@ public record WorkflowRun(
    * @return the next snapshot
    */
   public WorkflowRun leave(String node, NodeState state, Instant now) {
-    // shortcut: an outcome leads to one node, follow all its targets when forks can run (W6).
-    String target = Objects.requireNonNull(
-        definitionOf(node).outcomes().get(state.outcome()), "outcome").getFirst();
-    boolean end = WorkflowDefinition.END.equals(target);
-    return new WorkflowRun(id, definition, workingDirectory, input,
-        end ? WorkflowRunStatus.COMPLETED : WorkflowRunStatus.RUNNING,
-        end ? List.of() : List.of(target), withNode(node, state).nodes(),
-        end ? state.answer() : null, startedAt, end ? now : null);
+    List<String> targets = Objects.requireNonNull(
+        definitionOf(node).outcomes().get(state.outcome()), "outcome");
+    if (targets.contains(WorkflowDefinition.END)) {
+      // The validator keeps the end out of branches, so nothing else is active.
+      return new WorkflowRun(id, definition, workingDirectory, input,
+          WorkflowRunStatus.COMPLETED, List.of(), withNode(node, state).nodes(), state.answer(),
+          startedAt, now);
+    }
+    List<String> next = new ArrayList<>(active);
+    next.remove(node);
+    boolean alone = next.isEmpty();
+    targets.stream().distinct()
+        .filter(target -> alone || definitionOf(target).type() != WorkflowNodeType.JOIN)
+        .filter(target -> !next.contains(target))
+        .forEach(next::add);
+    return new WorkflowRun(id, definition, workingDirectory, input, WorkflowRunStatus.RUNNING,
+        next, withNode(node, state).nodes(), null, startedAt, null);
+  }
+
+  /**
+   * Finds the decisions the run waits for.
+   *
+   * @return ids of the active nodes that wait, in order
+   */
+  public List<String> waiting() {
+    return active.stream().filter(node -> node(node).status() == NodeStatus.WAITING).toList();
   }
 
   /**

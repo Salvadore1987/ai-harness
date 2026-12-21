@@ -126,7 +126,7 @@ public class FileWorkflowRunAdapter implements WorkflowRunPort {
   }
 
   @Override
-  public void append(WorkflowRunId id, NodeEvent event) {
+  public synchronized void append(WorkflowRunId id, NodeEvent event) {
     Path file = file(id, EVENTS);
     if (!Files.exists(file)) {
       PrivateFiles.write(file, "");

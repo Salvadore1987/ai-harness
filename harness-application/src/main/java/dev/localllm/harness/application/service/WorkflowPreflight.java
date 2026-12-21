@@ -66,7 +66,6 @@ public class WorkflowPreflight {
    */
   public List<WorkflowProblem> check(WorkflowDefinition definition, Path workingDirectory) {
     List<WorkflowProblem> problems = new ArrayList<>(validator.validate(definition));
-    definition.nodes().forEach((id, node) -> checkForks(id, node, problems));
     if (problems.isEmpty()) {
       Set<String> tools = toolExecutorPort.available().stream().map(ToolSpec::name)
           .collect(Collectors.toSet());
@@ -82,14 +81,6 @@ public class WorkflowPreflight {
       throw new WorkflowNotRunnableException(definition.name(), problems);
     }
     return warnings(definition, workingDirectory);
-  }
-
-  private static void checkForks(String id, WorkflowNode node, List<WorkflowProblem> problems) {
-    node.outcomes().forEach((outcome, targets) -> {
-      if (targets.stream().distinct().count() > 1) {
-        problems.add(new WorkflowProblem(Kind.FORK_NOT_SUPPORTED, id, outcome));
-      }
-    });
   }
 
   private void checkModel(String id, WorkflowNode node, List<WorkflowProblem> problems) {

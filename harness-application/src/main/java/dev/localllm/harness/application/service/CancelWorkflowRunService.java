@@ -52,9 +52,11 @@ public class CancelWorkflowRunService implements CancelWorkflowRunUseCase {
       Optional<WorkflowRun> waiting =
           runPort.find(id).filter(run -> run.status() == WorkflowRunStatus.WAITING);
       waiting.ifPresent(run -> {
-        String node = run.active().getFirst();
-        runPort.save(run.withNode(node, run.node(node).stopped(NodeStatus.CANCELLED, null))
-            .withStatus(WorkflowRunStatus.CANCELLED, clock.instant()));
+        WorkflowRun stopped = run;
+        for (String node : run.waiting()) {
+          stopped = stopped.withNode(node, run.node(node).stopped(NodeStatus.CANCELLED, null));
+        }
+        runPort.save(stopped.withStatus(WorkflowRunStatus.CANCELLED, clock.instant()));
       });
       return waiting.isPresent();
     }

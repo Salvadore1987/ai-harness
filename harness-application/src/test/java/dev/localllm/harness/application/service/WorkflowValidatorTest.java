@@ -47,7 +47,7 @@ class WorkflowValidatorTest {
     Set<Kind> covered = brokenWorkflows().flatMap(row -> ((List<?>) row.get()[2]).stream())
         .map(problem -> ((WorkflowProblem) problem).kind()).collect(Collectors.toSet());
 
-    // Assert: the kinds from FORK_NOT_SUPPORTED on belong to the check before a run
+    // Assert: the kinds from PROVIDER_NOT_FOUND on belong to the check before a run
     assertThat(covered).containsExactlyInAnyOrderElementsOf(
         EnumSet.range(Kind.INVALID_NAME, Kind.PARALLEL_WRITERS));
   }

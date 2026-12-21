@@ -19,12 +19,12 @@ public final class RecordingWorkflowOutputPort implements WorkflowOutputPort {
   private final List<NodeEvent> events = new ArrayList<>();
 
   @Override
-  public void onRunChanged(WorkflowRun run, @Nullable String node) {
+  public synchronized void onRunChanged(WorkflowRun run, @Nullable String node) {
     changes.add(run.status() + (node == null ? "" : " " + node + " " + run.node(node).status()));
   }
 
   @Override
-  public void onNodeEvent(WorkflowRunId id, NodeEvent event) {
+  public synchronized void onNodeEvent(WorkflowRunId id, NodeEvent event) {
     events.add(event);
   }
 
@@ -33,7 +33,7 @@ public final class RecordingWorkflowOutputPort implements WorkflowOutputPort {
    *
    * @return state of the run, then the changed node with its state
    */
-  public List<String> changes() {
+  public synchronized List<String> changes() {
     return List.copyOf(changes);
   }
 
@@ -42,7 +42,7 @@ public final class RecordingWorkflowOutputPort implements WorkflowOutputPort {
    *
    * @return events in order
    */
-  public List<NodeEvent> events() {
+  public synchronized List<NodeEvent> events() {
     return List.copyOf(events);
   }
 }

@@ -5,13 +5,21 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -46,6 +54,7 @@ import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowRunPort;
 import dev.localllm.harness.application.fixture.RecordingWorkflowOutputPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -299,6 +308,144 @@ class WorkflowRunnerTest {
   }
 
   @Test
+  void run_Fork_RunsTheBranchesAtOnceAndJoinsThem() {
+    // Arrange: each branch waits in the model until the other one has come too
+    define("fork", forked(agent("Bugs {{code}}", Map.of("done", "reviews"))));
+    model.meeting = new CyclicBarrier(2);
+
+    // Act
+    WorkflowRunSummaryResult done = execute(start("fork"));
+
+    // Assert
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+    assertThat(done.result()).isEqualTo("Sum no bugs | tidy");
+    WorkflowRun run = runs.find(done.runId()).orElseThrow();
+    assertThat(run.nodes().values()).extracting(NodeState::visits).containsOnly(1);
+    assertThat(run.node("reviews").status()).isEqualTo(NodeStatus.COMPLETED);
+    assertThat(output.changes()).containsSubsequence("RUNNING bugs RUNNING",
+        "RUNNING style RUNNING", "RUNNING reviews COMPLETED", "COMPLETED sum COMPLETED");
+  }
+
+  @Test
+  void run_ExampleOfTheSpec_ForksInTheReviewLoopAndEnds() {
+    // Arrange: plan, decision, code, two parallel reviews joined, a summary that returns once
+    define("spec", workflow("plan", PLAN, "approve", APPROVE,
+        "code", new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false,
+            List.of(), "Code {{plan}} {{review}}", Map.of("done", List.of("bugs", "style")), null,
+            null),
+        "bugs", agent("Bugs {{plan}}", Map.of("done", "reviews")),
+        "style", agent("Style {{code}}", Map.of("done", "reviews")),
+        "reviews", WorkflowFixtures.joinTo("review"),
+        "review", agent("Review {{bugs}} {{style}} {{code}}",
+            Map.of("approved", "end", "changes", "code"))));
+    WorkflowRunId id = start("spec");
+
+    // Act
+    execute(id);
+    process.decide.execute(new DecideWorkflowNodeCommand(id, "approve", "approved", ""));
+    WorkflowRunSummaryResult done = execute(id);
+
+    // Assert
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+    assertThat(done.result()).isEqualTo("fine");
+    assertThat(runs.find(id).orElseThrow().nodes()).extractingFromEntries(
+        entry -> entry.getKey() + " " + entry.getValue().visits())
+        .containsExactlyInAnyOrder("plan 1", "approve 1", "code 2", "bugs 2", "style 2",
+            "reviews 2", "review 2");
+  }
+
+  @Test
+  void run_FailedBranch_LetsTheOtherEndAndIsTheOnlyOneResumed() {
+    // Arrange
+    define("fork", forked(agent("Bugs {{code}}", Map.of("done", "reviews"))));
+    model.failure = "Bugs";
+    WorkflowRunId id = start("fork");
+
+    // Act
+    WorkflowRunSummaryResult failed = execute(id);
+    WorkflowRun stopped = runs.find(id).orElseThrow();
+    model.failure = "none";
+    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    WorkflowRunSummaryResult done = execute(id);
+
+    // Assert
+    assertThat(failed.status()).isEqualTo(WorkflowRunStatus.FAILED);
+    assertThat(stopped.active()).containsExactly("bugs");
+    assertThat(stopped.node("bugs").status()).isEqualTo(NodeStatus.FAILED);
+    assertThat(stopped.node("style").answer()).isEqualTo("tidy");
+    assertThat(stopped.nodes()).doesNotContainKey("reviews");
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+    assertThat(runs.find(id).orElseThrow().nodes()).extractingFromEntries(
+        entry -> entry.getKey() + " " + entry.getValue().visits())
+        .containsExactly("code 1", "bugs 2", "style 1", "reviews 1", "sum 1");
+  }
+
+  @RepeatedTest(20)
+  void cancel_TwoRunningBranches_StopsBothAndTheRunCanGoOn() throws InterruptedException {
+    // Arrange: both branches wait in the model until they are cancelled
+    define("fork", forked(agent("Bugs {{code}}", Map.of("done", "reviews"))));
+    model.hold = true;
+    WorkflowRunId id = start("fork");
+    Thread user = Thread.ofVirtual().start(() -> {
+      await(model.started);
+      process.cancel.execute(new CancelWorkflowRunCommand(id));
+    });
+
+    // Act
+    WorkflowRunSummaryResult cancelled = execute(id);
+    user.join();
+    WorkflowRun stopped = runs.find(id).orElseThrow();
+    model.hold = false;
+    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    WorkflowRunSummaryResult done = execute(id);
+
+    // Assert
+    assertThat(cancelled.status()).isEqualTo(WorkflowRunStatus.CANCELLED);
+    assertThat(stopped.active()).containsExactlyInAnyOrder("bugs", "style");
+    assertThat(List.of(stopped.node("bugs").status(), stopped.node("style").status()))
+        .containsOnly(NodeStatus.CANCELLED);
+    assertThat(model.cancels).isEqualTo(1);
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+  }
+
+  @RepeatedTest(20)
+  void cancel_BeforeTheBranchesStart_StartsNone() {
+    // Arrange: the user cancels while the node before the fork works
+    define("fork", forked(agent("Bugs {{code}}", Map.of("done", "reviews"))));
+    WorkflowRunId id = start("fork");
+    model.onCode = () -> process.cancel.execute(new CancelWorkflowRunCommand(id));
+
+    // Act
+    WorkflowRunSummaryResult cancelled = execute(id);
+
+    // Assert
+    assertThat(cancelled.status()).isEqualTo(WorkflowRunStatus.CANCELLED);
+    assertThat(model.requests).noneMatch(prompt -> prompt.startsWith("Bugs")
+        || prompt.startsWith("Style"));
+  }
+
+  @Test
+  void run_DecisionInABranch_WaitsAfterTheOtherBranchEnded() {
+    // Arrange
+    define("fork", forked(new WorkflowNode(WorkflowNodeType.DECISION, null, null, false,
+        List.of(), "Ok {{code}}?", Map.of("yes", List.of("reviews")), null, null)));
+    WorkflowRunId id = start("fork");
+
+    // Act
+    WorkflowRunSummaryResult waiting = execute(id);
+    WorkflowRun asked = runs.find(id).orElseThrow();
+    process.decide.execute(new DecideWorkflowNodeCommand(id, "bugs", "yes", "looks good"));
+    WorkflowRunSummaryResult done = execute(id);
+
+    // Assert
+    assertThat(waiting.status()).isEqualTo(WorkflowRunStatus.WAITING);
+    assertThat(asked.waiting()).containsExactly("bugs");
+    assertThat(asked.node("style").status()).isEqualTo(NodeStatus.COMPLETED);
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+    assertThat(done.result()).isEqualTo("Sum looks good | tidy");
+  }
+
+  @Test
   void start_WhileAnotherRunIsPrepared_IsRefused() {
     // Arrange
     WorkflowRunId first = start("feature");
@@ -342,9 +489,11 @@ class WorkflowRunnerTest {
     WorkflowRunId newer = start("feature");
     execute(newer);
 
-    // Act & Assert
+    // Act & Assert: ids of one millisecond are ordered by their random part
     assertThat(process.list.execute(new ListWorkflowRunsCriteria(CWD)))
-        .extracting(WorkflowRunSummaryResult::runId).containsExactly(newer, older);
+        .extracting(WorkflowRunSummaryResult::runId)
+        .containsExactlyElementsOf(newer.toString().compareTo(older.toString()) > 0
+            ? List.of(newer, older) : List.of(older, newer));
     assertThat(process.list.execute(new ListWorkflowRunsCriteria(Path.of("/other")))).isEmpty();
     assertThat(process.delete.execute(new DeleteWorkflowRunCommand(older))).isTrue();
     assertThatThrownBy(() -> process.get.execute(new GetWorkflowRunCriteria(older)))
@@ -370,20 +519,6 @@ class WorkflowRunnerTest {
     assertThatThrownBy(() -> start("absent")).isInstanceOf(WorkflowNotFoundException.class);
     assertThatThrownBy(() -> start("broken")).isInstanceOf(WorkflowNotRunnableException.class)
         .hasMessageContaining("line 3");
-  }
-
-  @Test
-  void start_Fork_IsRefusedWithAClearProblem() {
-    // Arrange
-    WorkflowNode join = new WorkflowNode(WorkflowNodeType.JOIN, null, null, false, List.of(),
-        null, Map.of("done", List.of("end")), null, null);
-    WorkflowNode fork = new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false,
-        List.of(), "Plan", Map.of("done", List.of("a", "b")), null, null);
-    WorkflowNode branch = agent("Plan", Map.of("done", "join"));
-
-    // Act & Assert
-    assertProblems(workflow("fork", fork, "a", branch, "b", branch, "join", join),
-        new WorkflowProblem(Kind.FORK_NOT_SUPPORTED, "fork", "done"));
   }
 
   @Test
@@ -481,6 +616,24 @@ class WorkflowRunnerTest {
         prompt, targets, null, null);
   }
 
+  /** Code, then {@code bugs} next to a review of the style, joined for a summary. */
+  private static WorkflowDefinition forked(WorkflowNode bugs) {
+    return workflow("code", new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b",
+            false, List.of(), "Code {{input}}", Map.of("done", List.of("bugs", "style")), null,
+            null),
+        "bugs", bugs, "style", agent("Style {{code}}", Map.of("done", "reviews")),
+        "reviews", WorkflowFixtures.joinTo("sum"),
+        "sum", agent("Sum {{bugs}} | {{style}}", Map.of("done", "end")));
+  }
+
+  private static void await(CountDownLatch latch) {
+    try {
+      assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+    } catch (InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   private static WorkflowNode node(String provider, String model, boolean thinking,
       String target, String... tools) {
     return new WorkflowNode(WorkflowNodeType.AGENT, provider, model, thinking, List.of(tools),
@@ -528,10 +681,15 @@ class WorkflowRunnerTest {
   /** Answers by the prompt alone, so a repeated visit gives the same result. */
   private static final class ScriptedModel implements ChatModelPort {
 
-    private final List<String> requests = new ArrayList<>();
-    private String thinking = "";
-    private String failure = "none";
-    private int cancels;
+    private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+    private final CountDownLatch started = new CountDownLatch(2);
+    private final CountDownLatch released = new CountDownLatch(1);
+    private volatile String thinking = "";
+    private volatile String failure = "none";
+    private volatile int cancels;
+    private volatile boolean hold;
+    private volatile @Nullable CyclicBarrier meeting;
+    private volatile Runnable onCode = () -> { };
 
     @Override
     public ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunks) {
@@ -540,6 +698,11 @@ class WorkflowRunnerTest {
       requests.add(prompt);
       if (prompt.startsWith(failure)) {
         throw new IllegalStateException("model is down");
+      }
+      String word = prompt.split(" ")[0].strip();
+      if (held(word)) {
+        return new ChatCompletion("", TurnStatus.CANCELLED, new TokenUsage(1, 0),
+            Duration.ofMillis(1), List.of(), null, null);
       }
       boolean good = prompt.contains("code v2");
       boolean chooses = !request.tools().isEmpty()
@@ -554,11 +717,40 @@ class WorkflowRunnerTest {
       Map<String, Function<String, String>> answers = Map.of(
           "Plan", text -> text.contains("shorter") ? "short plan" : "long plan",
           "Code", text -> text.contains("fix it") ? "code v2" : "code v1",
-          "Review", text -> good ? "fine" : "fix it");
-      String answer = answers.get(prompt.split(" ")[0].strip()).apply(prompt);
+          "Review", text -> good ? "fine" : "fix it",
+          "Bugs", text -> "no bugs",
+          "Style", text -> "tidy",
+          "Sum", text -> text);
+      String answer = answers.get(word).apply(prompt);
       chunks.accept(new ChatChunk.Content(answer.substring(0, 2)));
       chunks.accept(new ChatChunk.Content(answer.substring(2)));
       return completion(answer, List.of());
+    }
+
+    /** Lets the test act on the node before the fork; holds a branch until it is cancelled. */
+    private boolean held(String word) {
+      if (word.equals("Code")) {
+        onCode.run();
+      }
+      if (!word.equals("Bugs") && !word.equals("Style") || !meet()) {
+        return false;
+      }
+      started.countDown();
+      await(released);
+      return true;
+    }
+
+    /** Waits for the other branch if asked to; tells whether to hold until cancelled. */
+    private boolean meet() {
+      CyclicBarrier barrier = meeting;
+      if (barrier != null) {
+        try {
+          barrier.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException | BrokenBarrierException | TimeoutException e) {
+          throw new IllegalStateException("the branches did not run at once", e);
+        }
+      }
+      return hold;
     }
 
     private static ChatCompletion completion(String text, List<ToolCall> calls) {
@@ -569,6 +761,7 @@ class WorkflowRunnerTest {
     @Override
     public void cancelActive() {
       cancels++;
+      released.countDown();
     }
   }
 }

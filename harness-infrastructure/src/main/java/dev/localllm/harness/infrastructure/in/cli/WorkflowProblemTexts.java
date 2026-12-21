@@ -39,7 +39,6 @@ final class WorkflowProblemTexts {
       Map.entry(Kind.JOIN_ENTERED_FROM_OUTSIDE, "в join ведёт узел вне веток"),
       Map.entry(Kind.JOIN_WITHOUT_FORK, "к join не ведёт ни одно разветвление"),
       Map.entry(Kind.PARALLEL_WRITERS, "файлы меняют несколько параллельных веток"),
-      Map.entry(Kind.FORK_NOT_SUPPORTED, "параллельные ветки пока не выполняются"),
       Map.entry(Kind.PROVIDER_NOT_FOUND, "провайдер не настроен"),
       Map.entry(Kind.PROVIDER_UNAVAILABLE, "провайдер недоступен"),
       Map.entry(Kind.MODEL_NOT_FOUND, "у провайдера нет модели"),
