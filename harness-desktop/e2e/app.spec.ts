@@ -83,7 +83,7 @@ test('asks in a project session before it writes a file', async ({ launch, proje
 
   // Assert
   await expect(page.getByText(NOTE_DONE)).toBeVisible();
-  await expect(page.getByRole('button', { name: /write_file/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Запись файлов/ })).toBeVisible();
   expect(await readFile(join(project, NOTE_PATH), 'utf-8')).toContain('Создано агентом');
 
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
@@ -480,7 +480,7 @@ test('/init writes INIT.md and its rule reaches the next request', async ({
     page
       .getByRole('article')
       .first()
-      .getByRole('button', { name: /write_file/ }),
+      .getByRole('button', { name: /Запись файлов/ }),
   ).toBeVisible();
 });
 
@@ -578,7 +578,7 @@ test('adds a Claude Code provider: finds claude, and its turn calls the harness 
 
   // Assert
   await expect(page.getByText(CLAUDE_READ_DONE)).toBeVisible();
-  await expect(page.getByRole('button', { name: /read_file/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Чтение файлов/ })).toBeVisible();
   const agent = (await claude.starts()).find((args) => args.includes('--mcp-config'));
   expect(agent).toEqual(expect.arrayContaining(['--tools', '', '--strict-mcp-config']));
   const stored = await readFile(join(harnessHome, 'providers.json'), 'utf-8');

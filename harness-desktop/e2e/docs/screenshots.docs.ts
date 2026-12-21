@@ -144,7 +144,7 @@ test('manual screenshots', async () => {
   await expect(page.getByRole('button', { name: 'Отправить' })).toBeVisible();
   await page.waitForTimeout(400);
   await page
-    .getByRole('button', { name: /run_command/ })
+    .getByRole('button', { name: /Выполнение команд/ })
     .first()
     .click();
   await page.waitForTimeout(300);
