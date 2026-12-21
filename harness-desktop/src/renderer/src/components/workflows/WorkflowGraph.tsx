@@ -14,7 +14,7 @@ import {
 } from '@xyflow/react';
 import { useMemo } from 'react';
 import type { WorkflowDefinition, WorkflowNodeState, WorkflowProblem } from '@shared/protocol';
-import { formatDuration, toolKind } from '../../lib/tools';
+import { changesFiles, formatDuration } from '../../lib/tools';
 import {
   END,
   NODE_HEIGHT,
@@ -61,8 +61,6 @@ const FRAME = {
 };
 
 const NOTE = { ok: 'text-ok', run: 'text-accent', bad: 'text-danger', muted: 'text-muted' };
-
-const WRITING = new Set(['write', 'edit', 'command']);
 
 /** Width of the pill of `join` and `end`; it is centred in the column of the other nodes. */
 const PILL = { join: 130, end: 90 };
@@ -279,7 +277,7 @@ export function WorkflowGraph({
         outcomes:
           editing === undefined || node === undefined ? null : Object.keys(node.outcomes ?? {}),
         problems: editing?.problems.filter((problem) => problem.node === id).length ?? 0,
-        writes: (node?.tools ?? []).some((tool) => WRITING.has(toolKind(tool))),
+        writes: (node?.tools ?? []).some((tool) => changesFiles(tool)),
         selected: id === selected,
         onSelect,
       },

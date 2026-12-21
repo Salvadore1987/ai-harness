@@ -48,6 +48,25 @@ const LABELS: Readonly<Record<string, string>> = {
   present_plan: 'Показ плана',
 };
 
+/** Tools that only read; as `WorkflowNode.READ_TOOLS` on the server. */
+const READ_TOOLS = new Set([
+  'read_file',
+  'list_dir',
+  'glob',
+  'grep',
+  'http_fetch',
+  'skill',
+  'knowledge_search',
+]);
+
+/**
+ * A tool that may change files or run commands: any but the reading ones, MCP tools included, as
+ * nothing tells what they do. The same rule as `WorkflowNode.changingTools` on the server.
+ */
+export function changesFiles(name: string): boolean {
+  return !READ_TOOLS.has(name);
+}
+
 /** Name a person reads: `Чтение файлов` for `read_file`; MCP and unknown tools as `toolTitle`. */
 export function toolLabel(name: string): string {
   return LABELS[name] ?? toolTitle(name);

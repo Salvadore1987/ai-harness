@@ -7,6 +7,7 @@ import {
   mainArgument,
   skillName,
   toolKind,
+  changesFiles,
   toolLabel,
   toolTitle,
 } from './tools';
@@ -127,5 +128,21 @@ describe('toolLabel', () => {
 
     // Assert
     expect(label).toBe(expected);
+  });
+});
+
+describe('changesFiles', () => {
+  it.each([
+    ['read_file', false],
+    ['knowledge_search', false],
+    ['write_file', true],
+    ['save_answer', true],
+    ['mcp__clock__now', true],
+  ])('changesFiles_%s_%s', (name, expected) => {
+    // Arrange / Act
+    const changes = changesFiles(name);
+
+    // Assert
+    expect(changes).toBe(expected);
   });
 });

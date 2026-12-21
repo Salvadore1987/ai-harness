@@ -5,7 +5,7 @@ import type {
   WorkflowRunStatus,
 } from '@shared/protocol';
 import { appendText, appendToolCall, applyToolResult, type AssistantBlock } from './chat';
-import { toolKind } from './tools';
+import { changesFiles } from './tools';
 
 /** Pseudo-node an outcome leads to when it ends the run. */
 export const END = 'end';
@@ -122,8 +122,6 @@ export interface LaunchSummary {
   writers: { node: string; tools: string[] }[];
 }
 
-const WRITING = new Set(['write', 'edit', 'command']);
-
 /** What the user must see before a run: where the data goes and who changes the files. */
 export function launchSummary(definition: WorkflowDefinition): LaunchSummary {
   const providers = new Map<string, string[]>();
@@ -134,7 +132,7 @@ export function launchSummary(definition: WorkflowDefinition): LaunchSummary {
     }
     const provider = node.provider ?? 'провайдер по умолчанию';
     providers.set(provider, [...(providers.get(provider) ?? []), id]);
-    const tools = (node.tools ?? []).filter((tool) => WRITING.has(toolKind(tool)));
+    const tools = (node.tools ?? []).filter((tool) => changesFiles(tool));
     if (tools.length > 0) {
       writers.push({ node: id, tools });
     }

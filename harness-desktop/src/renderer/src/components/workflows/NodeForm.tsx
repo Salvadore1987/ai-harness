@@ -1,7 +1,7 @@
 import { Plus, Trash2, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { WorkflowDefinition, WorkflowNode } from '@shared/protocol';
-import { toolKind, toolLabel } from '../../lib/tools';
+import { changesFiles, toolLabel } from '../../lib/tools';
 import {
   addOutcome,
   connect,
@@ -25,7 +25,6 @@ const field =
 const label = 'flex flex-col gap-1 text-xs text-muted';
 const iconButton =
   'grid size-7 flex-none place-items-center rounded-lg text-muted hover:bg-active hover:text-fg';
-const WRITING = new Set(['write', 'edit', 'command']);
 
 const KIND: Record<WorkflowNode['type'], string> = {
   agent: 'Агент',
@@ -253,7 +252,7 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
                 key={name}
                 title={name}
                 className={`flex items-center gap-1.5 rounded-[7px] border border-border-strong px-2 py-1 text-xs ${
-                  WRITING.has(toolKind(name)) ? 'text-accent' : 'text-subtle'
+                  changesFiles(name) ? 'text-accent' : 'text-subtle'
                 }`}
               >
                 <input
