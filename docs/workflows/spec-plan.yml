@@ -1,0 +1,130 @@
+name: spec-plan
+description: Спецификация и план по задаче. Qwen пишет, Claude Code (fable) проверяет, человек утверждает
+start: spec
+nodes:
+  # 1. Спецификация: Qwen пишет docs/workflow/spec.md
+  spec:
+    type: agent
+    provider: ollama
+    model: hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ2_M
+    thinking: true
+    maxVisits: 3
+    tools: [read_file, list_dir, glob, grep, write_file, edit_file]
+    prompt: |
+      Ты аналитик. Напиши спецификацию по задаче и сохрани её в файл docs/workflow/spec.md
+      инструментом write_file. Формат — Markdown.
+
+      Задача: {{input}}
+
+      Работай только в текущей папке проекта, за её пределы не выходи: соседние папки и
+      другие проекты к задаче не относятся. Сначала один раз вызови list_dir ".". Если папка
+      пуста, проект новый: изучать нечего, сразу пиши спецификацию по задаче. Иначе прочитай
+      только файлы, нужные для задачи, и не больше 5 вызовов чтения до write_file.
+      Структура спецификации:
+      цель, контекст, функциональные требования, нефункциональные требования,
+      критерии приёмки, что не входит в задачу, открытые вопросы.
+
+      Если ниже есть замечания, исправь по ним существующий файл docs/workflow/spec.md.
+      Замечания валидатора: {{spec_review}}
+      Комментарий человека: {{spec_approve}}
+
+      В ответе кратко перечисли, что написано или изменено.
+    outcomes:
+      done: [spec_review]
+
+  # 2. Валидация спецификации: Claude Code (fable), только чтение
+  spec_review:
+    type: agent
+    provider: claude-code
+    model: fable
+    maxVisits: 3
+    tools: [read_file, list_dir, glob, grep]
+    prompt: |
+      Ты ревьюер. Проверь спецификацию в docs/workflow/spec.md по задаче: {{input}}
+
+      Проверь: полноту требований, их проверяемость, противоречия, критерии приёмки,
+      соответствие задаче и коду проекта. Файл не меняй.
+
+      Выбери исход:
+      - valid — спецификация готова к утверждению человеком;
+      - invalid — есть существенные проблемы; перечисли их нумерованным списком,
+        их получит автор спецификации.
+    outcomes:
+      valid: [spec_approve]
+      invalid: [spec]
+
+  # 3. Ручное утверждение спецификации
+  spec_approve:
+    type: decision
+    prompt: |
+      Утвердить спецификацию docs/workflow/spec.md?
+
+      Отчёт автора: {{spec}}
+
+      Заключение валидатора: {{spec_review}}
+    outcomes:
+      approved: [plan]
+      rework: [spec]
+
+  # 4. Детальный план: Qwen пишет docs/workflow/plan.md
+  plan:
+    type: agent
+    provider: ollama
+    model: hf.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ2_M
+    thinking: true
+    maxVisits: 3
+    tools: [read_file, list_dir, glob, grep, write_file, edit_file]
+    prompt: |
+      Ты техлид. По утверждённой спецификации docs/workflow/spec.md напиши детальный план
+      реализации и сохрани его в файл docs/workflow/plan.md инструментом write_file.
+      Формат — Markdown.
+
+      Задача: {{input}}
+
+      Работай только в текущей папке проекта, за её пределы не выходи. Прочитай
+      docs/workflow/spec.md и сразу пиши план; другие файлы читай, только если они нужны,
+      и не больше 5 вызовов чтения до write_file.
+      Структура плана: этапы по порядку; у каждого — задачи, затрагиваемые файлы и модули,
+      критерии готовности, тесты; в конце — риски и зависимости между этапами.
+
+      Если ниже есть замечания, исправь по ним существующий файл docs/workflow/plan.md.
+      Замечания валидатора: {{plan_review}}
+      Комментарий человека: {{plan_approve}}
+
+      В ответе кратко перечисли, что написано или изменено.
+    outcomes:
+      done: [plan_review]
+
+  # 5. Валидация плана: Claude Code (fable), только чтение
+  plan_review:
+    type: agent
+    provider: claude-code
+    model: fable
+    maxVisits: 3
+    tools: [read_file, list_dir, glob, grep]
+    prompt: |
+      Ты ревьюер. Проверь план docs/workflow/plan.md по спецификации docs/workflow/spec.md.
+
+      Проверь: покрывает ли план все требования и критерии приёмки, реалистичен ли порядок
+      этапов, есть ли тесты и критерии готовности, соответствует ли коду проекта. Файлы не меняй.
+
+      Выбери исход:
+      - valid — план готов к утверждению человеком;
+      - invalid — есть существенные проблемы; перечисли их нумерованным списком,
+        их получит автор плана.
+    outcomes:
+      valid: [plan_approve]
+      invalid: [plan]
+
+  # 6. Ручное утверждение плана
+  plan_approve:
+    type: decision
+    prompt: |
+      Утвердить план docs/workflow/plan.md?
+
+      Отчёт автора: {{plan}}
+
+      Заключение валидатора: {{plan_review}}
+    outcomes:
+      approved: [end]
+      rework: [plan]
