@@ -30,6 +30,29 @@ export function toolTitle(name: string): string {
   return split === -1 ? rest : `${rest.slice(0, split)} · ${rest.slice(split + 2)}`;
 }
 
+const LABELS: Readonly<Record<string, string>> = {
+  read_file: 'Чтение файлов',
+  write_file: 'Запись файлов',
+  edit_file: 'Правка файлов',
+  list_dir: 'Список папки',
+  glob: 'Поиск файлов по маске',
+  grep: 'Поиск по содержимому',
+  run_command: 'Выполнение команд',
+  http_fetch: 'Загрузка веб-страниц',
+  save_answer: 'Сохранение ответа в файл',
+  memory_save: 'Запись в память',
+  memory_forget: 'Удаление из памяти',
+  skill: 'Загрузка skill',
+  knowledge_search: 'Поиск по базе знаний',
+  chat_create: 'Создание чата',
+  present_plan: 'Показ плана',
+};
+
+/** Name a person reads: `Чтение файлов` for `read_file`; MCP and unknown tools as `toolTitle`. */
+export function toolLabel(name: string): string {
+  return LABELS[name] ?? toolTitle(name);
+}
+
 /** Name of the tool that loads a skill (`LoadSkillQuery.TOOL_NAME`); shown as a notice. */
 export const SKILL_TOOL = 'skill';
 

@@ -1,7 +1,7 @@
 import { Plus, Trash2, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { WorkflowDefinition, WorkflowNode } from '@shared/protocol';
-import { toolKind } from '../../lib/tools';
+import { toolKind, toolLabel } from '../../lib/tools';
 import {
   addOutcome,
   connect,
@@ -251,7 +251,8 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
             {toolNames.map((name) => (
               <label
                 key={name}
-                className={`flex items-center gap-1.5 rounded-[7px] border border-border-strong px-2 py-1 font-mono text-xs ${
+                title={name}
+                className={`flex items-center gap-1.5 rounded-[7px] border border-border-strong px-2 py-1 text-xs ${
                   WRITING.has(toolKind(name)) ? 'text-accent' : 'text-subtle'
                 }`}
               >
@@ -265,7 +266,7 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
                     edit({ tools: next.length === 0 ? undefined : next });
                   }}
                 />
-                {name}
+                {toolLabel(name)}
               </label>
             ))}
           </div>

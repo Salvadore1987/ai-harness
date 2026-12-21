@@ -689,7 +689,7 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
     {
       id: 'plan',
       add: 'Агент',
-      tools: ['read_file', 'grep'],
+      tools: ['Чтение файлов', 'Поиск по содержимому'],
       prompt: 'Составь план. Задача: {{input}} Замечания: {{approve}}',
       outcomes: { done: ['approve'] },
     },
@@ -702,7 +702,7 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
     {
       id: 'code',
       add: 'Агент',
-      tools: ['read_file', 'write_file'],
+      tools: ['Чтение файлов', 'Запись файлов'],
       prompt: 'Реализуй план: {{plan}} Ревью: {{review}}',
       outcomes: { done: ['bugs', 'style'] },
     },
@@ -736,7 +736,7 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
       await form.getByRole('combobox', { name: 'Провайдер' }).selectOption(agent.provider);
       await form.getByRole('combobox', { name: 'Модель' }).fill(agent.model);
       for (const tool of node.tools ?? []) {
-        await form.getByRole('checkbox', { name: new RegExp(`^${tool}`) }).check();
+        await form.getByRole('checkbox', { name: tool, exact: true }).check();
       }
     }
     if (node.prompt !== undefined) {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Workflow } from '@shared/protocol';
+import { toolLabel } from '../../lib/tools';
 import { launchSummary } from '../../lib/workflows';
 import { useWorkflows, workflows } from '../../store';
 
@@ -68,7 +69,13 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
           ) : (
             summary.writers.map(({ node, tools }) => (
               <p key={node} className="text-[13px] text-accent">
-                {node}: {tools.join(', ')}
+                {node}:{' '}
+                {tools.map((tool, index) => (
+                  <span key={tool} title={tool}>
+                    {index === 0 ? '' : ', '}
+                    {toolLabel(tool)}
+                  </span>
+                ))}
               </p>
             ))
           )}

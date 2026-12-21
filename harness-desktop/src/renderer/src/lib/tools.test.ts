@@ -7,6 +7,7 @@ import {
   mainArgument,
   skillName,
   toolKind,
+  toolLabel,
   toolTitle,
 } from './tools';
 
@@ -111,5 +112,20 @@ describe('formatDuration', () => {
 
     // Assert
     expect(formatted).toEqual(['850 мс', '12,3 с', '1 мин', '2 мин 5 с']);
+  });
+});
+
+describe('toolLabel', () => {
+  it.each([
+    ['read_file', 'Чтение файлов'],
+    ['run_command', 'Выполнение команд'],
+    ['mcp__clock__now', 'clock · now'],
+    ['unknown_tool', 'unknown_tool'],
+  ])('toolLabel_%s_IsReadable', (name, expected) => {
+    // Arrange / Act
+    const label = toolLabel(name);
+
+    // Assert
+    expect(label).toBe(expected);
   });
 });
