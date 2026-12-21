@@ -288,6 +288,42 @@ test('manual screenshots', async () => {
   await page.waitForTimeout(300);
   await shot(page, '18-session-menu');
   await page.keyboard.press('Escape');
+
+  // Workflows: the list, the editor, the start, a decision and a finished run
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  const flows = page.getByRole('main', { name: 'Workflows' });
+  await expect(flows.getByRole('button', { name: 'Запустить feature' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, '27-workflows');
+  await flows.getByRole('button', { name: 'Изменить feature' }).click();
+  await flows
+    .getByLabel('Граф workflow')
+    .getByRole('button', { name: 'code', exact: true })
+    .press('Enter');
+  await expect(flows.getByRole('heading', { name: 'Проблем нет' })).toBeVisible();
+  await page.waitForTimeout(500);
+  await shot(page, '28-workflow-editor');
+  await flows.getByRole('button', { name: 'Закрыть редактор' }).click();
+  await flows.getByRole('button', { name: 'Запустить feature' }).click();
+  const launch = page.getByRole('dialog', { name: 'Запустить feature' });
+  await launch.getByRole('textbox', { name: 'Задача' }).fill('Проверка делителя в Calc');
+  await page.waitForTimeout(300);
+  await shot(page, '29-workflow-launch');
+  await launch.getByRole('button', { name: 'Запустить', exact: true }).click();
+  await expect(flows.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  await flows
+    .getByRole('textbox', { name: 'Комментарий (необязательно)' })
+    .fill('Тест назови по схеме AAA');
+  await page.waitForTimeout(300);
+  await shot(page, '30-workflow-decision');
+  await flows.getByRole('button', { name: 'approved' }).click();
+  await expect(flows.getByRole('status')).toHaveText('готово', { timeout: 30_000 });
+  await flows
+    .getByLabel('Граф запуска')
+    .getByRole('button', { name: /^code:/ })
+    .press('Enter');
+  await page.waitForTimeout(500);
+  await shot(page, '31-workflow-run');
   await close();
 
   // Error screen

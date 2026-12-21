@@ -65,6 +65,11 @@ step "Запись CLI"
     --name 'LM Studio' --base-url "$HARNESS_OLLAMA_BASE_URL/v1" --model qwen3.5:27b --no-key
   printf '' | scene providers-test "$HARNESS" providers test lmstudio
   printf '' | scene providers-list "$HARNESS" providers list
+  printf '' | scene workflow-list "$HARNESS" workflow list
+  printf '' | scene workflow-validate "$HARNESS" workflow validate feature
+  printf '1\nТест назови по схеме AAA\n' | scene workflow-run "$HARNESS" workflow run feature -y \
+    -p 'Проверка делителя в Calc'
+  printf '' | scene workflow-runs "$HARNESS" workflow runs
   # Claude Code: the demo claude of the fixture is found in PATH, as an installed one would be.
   export PATH=$WORK/cli-fx/bin:$PATH
   printf '\n\n' | scene claude-code-add "$HARNESS" providers add claude-code --preset claude-code --model sonnet
@@ -94,6 +99,7 @@ crop 21-provider-form 1500 1150 150 865
 crop 22-claude-code-form 1500 1150 150 865
 crop 23-settings-knowledge 1300 1150 250 865
 crop 16-export 1100 1100 350 890
+crop 29-workflow-launch 1100 1100 350 890
 crop 12-palette 1150 1280 180 800
 
 step "HTML"

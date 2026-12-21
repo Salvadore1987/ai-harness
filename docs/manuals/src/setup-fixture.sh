@@ -97,3 +97,54 @@ cat > "$BASE/bin/claude" <<X
 exec node "$DOCS/demo-claude.mjs" "\$@"
 X
 chmod +x "$BASE/bin/claude"
+mkdir -p "$BASE/calc/.harness/workflows"
+cat > "$BASE/calc/.harness/workflows/feature.yml" <<'X'
+name: feature
+description: План, утверждение, код и два ревью параллельно
+start: plan
+nodes:
+  plan:
+    type: agent
+    provider: ollama
+    model: qwen3.5:27b
+    tools: [read_file, glob, grep]
+    prompt: |
+      Составь план, файлы не меняй. Задача: {{input}}
+      Замечания к прошлому плану: {{approve}}
+    outcomes:
+      done: [approve]
+  approve:
+    type: decision
+    prompt: "Утвердить план?\n\n{{plan}}"
+    outcomes:
+      approved: [code]
+      rework: [plan]
+  code:
+    type: agent
+    provider: ollama
+    model: qwen3.5:27b
+    tools: [read_file, write_file, edit_file]
+    prompt: "Реализуй план: {{plan}}\nКомментарий: {{approve}}"
+    outcomes:
+      done: [bugs, style]
+  bugs:
+    type: agent
+    provider: ollama
+    model: qwen3.5:27b
+    tools: [read_file, grep]
+    prompt: "Найди ошибки в реализации. Отчёт автора: {{code}}"
+    outcomes:
+      done: [reviews]
+  style:
+    type: agent
+    provider: ollama
+    model: qwen3.5:27b
+    tools: [read_file]
+    prompt: "Проверь стиль изменений. Отчёт автора: {{code}}"
+    outcomes:
+      done: [reviews]
+  reviews:
+    type: join
+    outcomes:
+      done: [end]
+X
