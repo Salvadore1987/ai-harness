@@ -151,7 +151,8 @@ public class WorkflowRunner {
       String onLimit = node.onLimit();
       if (state.visits() - state.visitsBeforeResume() >= limit && onLimit != null) {
         loops.put(onLimit, VisitLoop.of(run, id));
-        store(run.redirected(id, onLimit), id);
+        // It changes the whole run, the limits of all nodes, rather than the state of one node.
+        store(run.redirected(id, onLimit), null);
         return;
       }
       if (state.visits() - state.visitsBeforeResume() >= limit) {
