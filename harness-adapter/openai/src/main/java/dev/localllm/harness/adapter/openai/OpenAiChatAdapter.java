@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -88,7 +89,7 @@ public class OpenAiChatAdapter {
   private final UsageOpenAiMapper usageMapper;
   private final ToolArgumentsValidator toolArgumentsValidator;
   private final OpenAiErrorTranslator errorTranslator;
-  private final AtomicReference<@Nullable ActiveTurn> activeTurn = new AtomicReference<>();
+  private final Set<ActiveTurn> activeTurns = ConcurrentHashMap.newKeySet();
 
   /**
    * Creates the adapter.
@@ -143,10 +144,10 @@ public class OpenAiChatAdapter {
   public ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunkConsumer) {
     long startedAt = System.nanoTime();
     ActiveTurn turn = new ActiveTurn();
-    activeTurn.set(turn);
     TurnAccumulator accumulator = new TurnAccumulator(chunkConsumer, request.thinkingEnabled(),
         new ToolCallCollector(request.tools(), toolArgumentsValidator));
     Optional<Throwable> failure;
+    activeTurns.add(turn);
     try {
       AsyncStreamResponse<ChatCompletionChunk> response =
           client.async().chat().completions().createStreaming(params(request));
@@ -166,7 +167,7 @@ public class OpenAiChatAdapter {
     } catch (RuntimeException e) {
       failure = Optional.of(e);
     } finally {
-      activeTurn.compareAndSet(turn, null);
+      activeTurns.remove(turn);
     }
     accumulator.seal();
     if (turn.cancelled().get()) {
@@ -184,14 +185,11 @@ public class OpenAiChatAdapter {
   }
 
   /**
-   * Cancels the running stream, if any; the blocked {@link #stream} call then returns with
-   * status {@code CANCELLED}.
+   * Cancels every running stream; the blocked {@link #stream} calls then return with status
+   * {@code CANCELLED}.
    */
   public void cancelActive() {
-    ActiveTurn turn = activeTurn.get();
-    if (turn != null) {
-      turn.cancel();
-    }
+    activeTurns.forEach(ActiveTurn::cancel);
   }
 
   private ChatCompletionCreateParams params(ChatRequest request) {

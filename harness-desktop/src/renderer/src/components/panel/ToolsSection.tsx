@@ -1,5 +1,6 @@
 import type { McpServerStatus } from '@shared/mcp';
 import type { Mode } from '@shared/protocol';
+import { toolLabel } from '../../lib/tools';
 import { usePanel } from '../../store';
 import { SectionTitle } from '../RightPanel';
 
@@ -30,10 +31,10 @@ export function ToolsSection({ mode }: { mode: Mode }) {
           {builtin.map((tool) => (
             <li
               key={tool.name}
-              title={tool.description}
-              className="rounded-md bg-[#262626] px-2 py-0.5 font-mono text-[11.5px] text-fg-soft"
+              title={`${tool.name}: ${tool.description}`}
+              className="rounded-md bg-[#262626] px-2 py-0.5 text-[11.5px] text-fg-soft"
             >
-              {tool.name}
+              {toolLabel(tool.name)}
             </li>
           ))}
         </ul>
@@ -50,7 +51,9 @@ export function ToolsSection({ mode }: { mode: Mode }) {
             <McpServerRow
               key={server.server}
               server={server}
-              tools={tools.filter((tool) => tool.server === server.server).map((tool) => tool.name)}
+              tools={tools
+                .filter((tool) => tool.server === server.server)
+                .map((tool) => toolLabel(tool.name))}
             />
           ))}
         </ul>

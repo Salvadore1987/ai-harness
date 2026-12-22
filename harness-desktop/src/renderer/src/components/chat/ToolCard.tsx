@@ -26,7 +26,7 @@ import {
   formatDuration,
   mainArgument,
   toolKind,
-  toolTitle,
+  toolLabel,
   type ToolKind,
 } from '../../lib/tools';
 import { DiffView } from './DiffView';
@@ -71,7 +71,9 @@ export function ToolCard({ block }: { block: ToolBlock }) {
             className={`flex-none text-muted transition-transform ${open ? 'rotate-90' : ''}`}
           />
           <Icon size={15} aria-hidden="true" className="flex-none text-subtle" />
-          <span className="flex-none font-mono text-[12.5px] text-fg">{toolTitle(block.name)}</span>
+          <span title={block.name} className="flex-none text-[13px] text-fg">
+            {toolLabel(block.name)}
+          </span>
           <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
             {argument}
           </span>

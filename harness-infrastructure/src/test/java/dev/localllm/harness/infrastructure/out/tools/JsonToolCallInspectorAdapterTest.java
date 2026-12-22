@@ -55,6 +55,14 @@ class JsonToolCallInspectorAdapterTest {
   }
 
   @Test
+  void outcome_Call_IsReadFromItsArguments() {
+    // Act / Assert
+    assertThat(inspector.outcome(
+        new ToolCall("c", "workflow_outcome", "{\"outcome\":\"rework\"}"))).contains("rework");
+    assertThat(inspector.outcome(new ToolCall("c", "workflow_outcome", "rework"))).isEmpty();
+  }
+
+  @Test
   void location_AbsolutePathInsideTheProject_IsInTheProject() {
     // Act
     FileLocation location = inspector.location(write(project.resolve("a.txt").toString()), project);

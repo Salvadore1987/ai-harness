@@ -63,6 +63,21 @@ class SystemPromptBuilderTest {
   }
 
   @Test
+  void build_WithAndWithoutSaveAnswer_DiffersOnlyInItsHint() {
+    // Act
+    String chat = builder(8000).build(new PromptContext(
+        PromptMode.AGENT, CWD, false, false, false, false, false, null, null)).text();
+    String node = builder(8000).build(new PromptContext(
+        PromptMode.AGENT, CWD, false, false, false, false, false, false, null, null)).text();
+
+    // Assert
+    assertThat(chat).contains("the working directory. When the user asks to save a text",
+        "with write_file. Answer without a tool call");
+    assertThat(node).contains("the working directory. Answer without a tool call")
+        .doesNotContain("save_answer");
+  }
+
+  @Test
   void build_PlanTool_ExplainsThePlanMode() {
     // Act
     SystemPrompt prompt = builder(8000).build(new PromptContext(

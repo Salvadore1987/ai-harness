@@ -6,14 +6,14 @@ body = f'''
 <section class="cover">
   <div class="mark">⊢•⊣ Harness</div>
   <h1>Harness CLI</h1>
-  <div class="sub">Правила INIT.md и команда /init, долговременная память, база знаний, skills и подключение MCP-серверов: как это устроено, как настроить и как пользоваться.</div>
+  <div class="sub">Правила INIT.md и команда /init, долговременная память, база знаний, skills, MCP-серверы и workflow из нескольких агентов: как это устроено, как настроить и как пользоваться.</div>
   <div class="meta">harness 0.1.0 · Java 25, Spring AI, GraalVM native image · декабрь 2026</div>
 </section>
 
 <h2 class="first" style="break-before:page">Содержание</h2>
 <ol class="toc">
 <li>Обзор CLI и режимы агента</li><li>Что модель видит в каждом ходе</li><li>Правила INIT.md и /init</li>
-<li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>База знаний</li><li>Конфигурация</li><li>Шпаргалка команд</li>
+<li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>База знаний</li><li>Workflow: несколько агентов</li><li>Конфигурация</li><li>Шпаргалка команд</li>
 </ol>
 <div class="note">Все терминальные фрагменты в документе — реальный вывод бинарника <code>harness</code>. Проект-пример — небольшой калькулятор на Java <code>~/projects/calc</code>, модель — <code>qwen3.5:27b</code> в Ollama; в разделе о Claude Code отвечает демо-<code>claude</code>.</div>
 
@@ -208,7 +208,47 @@ harness:
 <div class="warn">Выгрузка содержит текст ваших документов: передавайте её так же осторожно, как сами документы.</div>
 <div class="note">Векторы разных моделей несравнимы: после смены <code>HARNESS_KNOWLEDGE_EMBEDDING_MODEL</code> выполните <code>kb index</code> для каждой коллекции.</div>
 
-<h2>8. Конфигурация</h2>
+<h2>8. Workflow: несколько агентов</h2>
+<p>Workflow — граф из агентов на разных моделях и решений человека. Порядок работы задаёт граф, а не модель: каждый узел завершается одним из своих исходов, исход ведёт по своей стрелке. Несколько стрелок от одного исхода запускают ветки одновременно, узел <code>join</code> ждёт их все. Файл <code>&lt;имя&gt;.yml</code> лежит в <code>.harness/workflows</code> проекта или в <code>~/.harness/workflows</code>; проектный скрывает общий с тем же именем. В проекте-примере — workflow <code>feature</code>: план, утверждение человеком, код и две проверки параллельно.</p>
+<pre class="code">name: feature
+start: plan
+nodes:
+  plan:
+    type: agent
+    provider: ollama
+    model: qwen3.5:27b
+    tools: [read_file, glob, grep]
+    prompt: |
+      Составь план, файлы не меняй. Задача: {{{{input}}}}
+      Замечания к прошлому плану: {{{{approve}}}}
+    outcomes:
+      done: [approve]
+  approve:
+    type: decision
+    prompt: "Утвердить план?\n\n{{{{plan}}}}"
+    outcomes:
+      approved: [code]
+      rework: [plan]
+  code:                     # tools: read_file, write_file, edit_file
+    ...
+    outcomes:
+      done: [bugs, style]   # две ветки одновременно
+  bugs: ...                 # обе ведут в reviews
+  style: ...
+  reviews:
+    type: join
+    outcomes:
+      done: [end]</pre>
+<p>В промпте <code>{{{{input}}}}</code> — задача запуска, <code>{{{{узел}}}}</code> — ответ узла или комментарий к решению. Все поля и правила графа — в спецификации <code>docs/multi-agent-workflows/spec.md</code>. <code>list</code> показывает workflow папки и число проблем, <code>validate</code> — сами проблемы:</p>
+{term("workflow-list", cmd="harness workflow list")}
+{term("workflow-validate", cmd="harness workflow validate feature")}
+<p><code>run</code> показывает, каким провайдерам уйдут данные проекта и какие узлы меняют файлы, и спрашивает подтверждение (<code>-y</code> — без вопроса). Затем проверяет провайдеры, модели и инструменты — до первого платного вызова. Вывод идёт строками с префиксом узла, строки параллельных веток не рвутся. Узел решения спрашивает исход и комментарий для следующих узлов:</p>
+{term("workflow-run", cmd="harness workflow run feature -y -p 'Проверка делителя в Calc'")}
+<p>Пустой ответ на вопрос оставляет запуск ждать, <code>Ctrl+C</code> отменяет его. <code>runs</code> показывает запуски папки, <code>resume &lt;id&gt;</code> продолжает упавший, отменённый или ждущий запуск; готовые узлы не повторяются. Без терминала вопросов нет: в stdout — только ответ последнего узла, код выхода 3 значит «ждёт решения», а в stderr напечатана команда <code>resume --outcome</code>.</p>
+{term("workflow-runs", cmd="harness workflow runs")}
+<div class="warn">Узлы вызывают свои инструменты без вопросов; опасные команды и запись вне проекта отклоняются. Проектный workflow приходит с репозиторием — прочитайте его промпты и сводку перед запуском. Снимки и ленты запусков в <code>~/.harness/workflow-runs</code> содержат код проекта.</div>
+
+<h2>9. Конфигурация</h2>
 <p>Значения задаются переменными окружения или в <code>~/.harness/config.yml</code>.</p>
 <table>
 <tr><th>Переменная</th><th>По умолчанию</th><th>Назначение</th></tr>
@@ -240,7 +280,7 @@ harness:
 {term("claude-code-turn", cmd="harness --provider claude-code -p 'Посмотри Calc.java: что может сломаться?'")}
 <p>Сессия держит один процесс <code>claude</code> и после перезапуска продолжается через <code>--resume</code>. <code>/compact</code> сжимает историю внутри Claude Code, <code>/context</code> показывает токены, окно и стоимость из последнего хода.</p>
 
-<h2>9. Шпаргалка команд</h2>
+<h2>10. Шпаргалка команд</h2>
 <table>
 <tr><th>Команда</th><th>Действие</th></tr>
 <tr><td colspan="2"><b>Правила</b></td></tr>
@@ -266,6 +306,11 @@ harness:
 <tr><td><code>/skills</code></td><td>Общие skills и skills проекта</td></tr>
 <tr><td><code>/&lt;skill&gt; [аргументы]</code></td><td>Вызвать skill</td></tr>
 <tr><td><code>/skill &lt;имя&gt; [аргументы]</code></td><td>Вызвать skill, чьё имя занято командой</td></tr>
+<tr><td colspan="2"><b>Workflow</b></td></tr>
+<tr><td><code>harness workflow list</code>, <code>validate &lt;имя&gt;</code></td><td>Workflow папки; проблемы графа</td></tr>
+<tr><td><code>harness workflow run &lt;имя&gt; -p &lt;задача&gt; [-y]</code></td><td>Запуск; <code>-y</code> — без подтверждения сводки</td></tr>
+<tr><td><code>harness workflow runs</code></td><td>Запуски папки</td></tr>
+<tr><td><code>harness workflow resume &lt;id&gt; [--outcome &lt;исход&gt;] [--comment &lt;текст&gt;]</code></td><td>Продолжить запуск или принять решение</td></tr>
 <tr><td colspan="2"><b>Инструменты и контекст</b></td></tr>
 <tr><td><code>/tools [префикс]</code></td><td>Инструменты агента, включая MCP (<code>/tools mcp</code>)</td></tr>
 <tr><td><code>/context</code></td><td>Сколько токенов занимают промпт, правила, skills, память и история</td></tr>

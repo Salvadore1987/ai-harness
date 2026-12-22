@@ -35,6 +35,40 @@ const tc = (name, args) => ({ tool_calls: [{ function: { name, arguments: args }
 
 /** Scenario: matched on the last user message, step = tool results since it. */
 const SCENARIOS = [
+  // Nodes of the workflow `feature` of the fixture: matched on the start of their prompts.
+  {
+    match: (t) => t.startsWith('Составь план, файлы не меняй'),
+    steps: [
+      tc('read_file', { path: 'src/main/java/demo/Calc.java' }),
+      {
+        thinking: 'Делитель не проверяется: при b == 0 будет ArithmeticException.',
+        content:
+          '1. В `Calc.divide` при `b == 0` бросать `IllegalArgumentException("Деление на ноль")`.\n2. Добавить тест `CalcTest.divide_ByZero_Throws`.\n3. Публичный API не менять.',
+      },
+    ],
+  },
+  {
+    match: (t) => t.startsWith('Реализуй план'),
+    steps: [
+      tc('write_file', {
+        path: 'src/test/java/demo/CalcTest.java',
+        content:
+          'package demo;\n\nimport static org.junit.jupiter.api.Assertions.assertThrows;\n\nimport org.junit.jupiter.api.Test;\n\nclass CalcTest {\n\n  @Test\n  void divide_ByZero_Throws() {\n    assertThrows(IllegalArgumentException.class, () -> new Calc().divide(1, 0));\n  }\n}\n',
+      }),
+      { content: 'Добавил тест `CalcTest.divide_ByZero_Throws`; проверка делителя — следующим шагом в `Calc.divide`.' },
+    ],
+  },
+  {
+    match: (t) => t.startsWith('Найди ошибки в реализации'),
+    steps: [
+      tc('read_file', { path: 'src/test/java/demo/CalcTest.java' }),
+      { content: 'Ошибок нет: тест проверяет тип исключения. Стоит проверить и текст сообщения.' },
+    ],
+  },
+  {
+    match: (t) => t.startsWith('Проверь стиль изменений'),
+    steps: [{ content: 'Стиль в порядке: имя теста по схеме метод_условие_результат, AAA соблюдён.' }],
+  },
   {
     match: (t) => t.includes('Follow the skill "commit-message"'),
     steps: [

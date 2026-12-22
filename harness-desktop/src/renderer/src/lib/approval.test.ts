@@ -17,7 +17,7 @@ describe('approval question', () => {
   it('names the tool and warns about danger; a plan has its own title', () => {
     // Act & Assert
     expect(approvalTitle(question({ reason: 'dangerous_command' }))).toEqual({
-      title: 'Разрешить run_command?',
+      title: 'Разрешить «Выполнение команд»?',
       warning: 'Опасная команда',
     });
     expect(approvalTitle(question({ name: 'present_plan', reason: 'plan' })).title).toBe(

@@ -28,6 +28,14 @@ public interface ToolCallInspectorPort {
   Optional<String> plan(ToolCall call);
 
   /**
+   * Finds the outcome a workflow node chose with a {@code workflow_outcome} call.
+   *
+   * @param call the call
+   * @return the outcome; empty if the arguments cannot be read
+   */
+  Optional<String> outcome(ToolCall call);
+
+  /**
    * Finds where the file that a call changes really is, symbolic links included.
    *
    * @param call call of a tool with a {@code path} argument

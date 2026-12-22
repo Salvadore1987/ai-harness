@@ -11,19 +11,48 @@ import org.jspecify.annotations.Nullable;
  * Cancellation request shared by {@link CancelTurnService} and the agent loop, which checks it
  * between steps where no model stream is running. Also tells whether a turn runs, so that
  * indexing leaves the model server to the turn.
+ *
+ * <p>The turns of the chat run one after another and share one instance. A turn that runs next to
+ * others gets its own from {@link #forSingleTurn()}.
  */
 public class TurnCancellation {
 
   private final AtomicBoolean requested = new AtomicBoolean();
-  private final AtomicInteger running = new AtomicInteger();
+  private final AtomicInteger running;
+  private final boolean singleTurn;
   private volatile @Nullable CompletableFuture<?> awaited;
 
   /**
-   * Marks the start of a turn and clears a request left over from a previous one.
+   * Creates the cancellation of turns that run one after another.
+   */
+  public TurnCancellation() {
+    this(new AtomicInteger(), false);
+  }
+
+  private TurnCancellation(AtomicInteger running, boolean singleTurn) {
+    this.running = running;
+    this.singleTurn = singleTurn;
+  }
+
+  /**
+   * Creates the cancellation of one turn that may run next to others: it is requested on its own,
+   * also before the turn starts, while {@link #isTurnRunning()} counts the turns of both.
+   *
+   * @return cancellation for a single turn
+   */
+  public TurnCancellation forSingleTurn() {
+    return new TurnCancellation(running, true);
+  }
+
+  /**
+   * Marks the start of a turn and clears a request left over from a previous one. The
+   * cancellation of a single turn has no previous one, so its request is kept.
    */
   public void start() {
     running.incrementAndGet();
-    reset();
+    if (!singleTurn) {
+      reset();
+    }
   }
 
   /**
@@ -34,7 +63,7 @@ public class TurnCancellation {
   }
 
   /**
-   * Tells whether a turn runs.
+   * Tells whether a turn runs, of this cancellation or of one that shares its count.
    *
    * @return {@code true} between {@link #start()} and {@link #finish()}
    */

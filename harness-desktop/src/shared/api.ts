@@ -95,6 +95,22 @@ export interface HarnessApi {
   project: { init: Call<'project.init'> };
   skills: { list: Call<'skills.list'> };
   answer: { save: Call<'answer.save'> };
+  workflow: {
+    list: Call<'workflow.list'>;
+    get: Call<'workflow.get'>;
+    validate: Call<'workflow.validate'>;
+    save: Call<'workflow.save'>;
+    delete: Call<'workflow.delete'>;
+  };
+  workflowRun: {
+    start: Call<'workflow.run.start'>;
+    cancel: Call<'workflow.run.cancel'>;
+    resume: Call<'workflow.run.resume'>;
+    decide: Call<'workflow.run.decide'>;
+    list: Call<'workflow.run.list'>;
+    get: Call<'workflow.run.get'>;
+    delete: Call<'workflow.run.delete'>;
+  };
 
   // Failed requests reject with a HarnessFailure.
 

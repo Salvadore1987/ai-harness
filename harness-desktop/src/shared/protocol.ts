@@ -5,7 +5,7 @@
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '4';
+export const PROTOCOL_VERSION = '4.1';
 
 /** Major part of a protocol version: the client and the harness must agree on it. */
 export function protocolMajor(version: string): string {
@@ -395,6 +395,131 @@ export interface SkillSummary {
 }
 
 /** Requests GUI → harness: method name → params and result. */
+export type WorkflowScope = 'global' | 'project';
+export type WorkflowNodeType = 'agent' | 'decision' | 'join';
+
+/** A node of a workflow, in the shape of its YAML file. */
+export interface WorkflowNode {
+  type: WorkflowNodeType;
+  provider?: string;
+  model?: string;
+  thinking?: boolean;
+  tools?: string[];
+  /** Template of the prompt of an agent or the question of a decision. */
+  prompt?: string;
+  /** Targets by outcome; several targets start parallel branches, `end` ends the run. */
+  outcomes?: Record<string, string[]>;
+  maxVisits?: number;
+  /** Decision the run goes to instead of failing when `maxVisits` is used up. */
+  onLimit?: string;
+  position?: { x: number; y: number };
+}
+
+export interface WorkflowDefinition {
+  name: string;
+  description?: string;
+  start?: string;
+  /** Nodes by id, in the order of the file. */
+  nodes: Record<string, WorkflowNode>;
+}
+
+/** A broken rule of a workflow, or a warning such as `no_knowledge`. */
+export interface WorkflowProblem {
+  /** Rule in lower case, such as `unknown_target`. */
+  kind: string;
+  node?: string;
+  detail?: string;
+  /** Description for the user, without the node. */
+  message: string;
+}
+
+export interface WorkflowSummary {
+  name: string;
+  description?: string;
+  scope: WorkflowScope;
+  problems: number;
+  /** Why the file cannot be read. */
+  error?: string;
+}
+
+export interface Workflow {
+  name: string;
+  scope: WorkflowScope;
+  /** Absent if the file cannot be read. */
+  definition?: WorkflowDefinition;
+  error?: string;
+  /** SHA-256 of the file, to save with. */
+  revision: string;
+  problems: WorkflowProblem[];
+  /** The file has YAML comments, which saving from the editor drops. */
+  comments: boolean;
+}
+
+export type WorkflowRunStatus =
+  'running' | 'waiting' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+export type WorkflowNodeStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
+
+export interface WorkflowNodeState {
+  status: WorkflowNodeStatus;
+  visits: number;
+  /** Filled prompt of a decision. */
+  question?: string;
+  /** Answer of the agent or comment of the user, of the last completed visit. */
+  answer?: string;
+  outcome?: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  durationMs?: number;
+  failure?: { reason: string; message: string };
+}
+
+export interface WorkflowRunSummary {
+  runId: string;
+  workflowName: string;
+  input: string;
+  status: WorkflowRunStatus;
+  result?: string;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+export interface WorkflowRun extends WorkflowRunSummary {
+  /** The workflow as it was when the run started, or as a resume with `reload` read it. */
+  definition: WorkflowDefinition;
+  /** Where the file of the workflow lives; absent for runs started before it was kept. */
+  scope?: WorkflowScope;
+  /** Revision of the file `definition` was read from; absent as `scope`. */
+  revision?: string;
+  cwd: string;
+  /** Nodes that work, wait for a decision or are next. */
+  active: string[];
+  /** States of the entered nodes, in the order of their first visit. */
+  nodes: Record<string, WorkflowNodeState>;
+}
+
+export interface WorkflowToolResult {
+  callId: string;
+  name: string;
+  ok: boolean;
+  output: string;
+  truncated: boolean;
+  durationMs: number;
+  diff?: string;
+}
+
+/** What an agent node did; texts come in fragments, `workflow.run.get` stores them whole. */
+export interface WorkflowRunEvent {
+  runId: string;
+  nodeId: string;
+  visit: number;
+  kind: 'thinking' | 'content' | 'toolCall' | 'toolResult' | 'failure';
+  text?: string;
+  toolCall?: ToolCall;
+  toolResult?: WorkflowToolResult;
+  /** Why the visit failed, for `failure`: the feed keeps every failure, the node only the last. */
+  failure?: { reason: string; message: string };
+}
+
 export interface RequestMap {
   initialize: { params: { protocolVersion: string; client: string }; result: InitializeResult };
   shutdown: { params: undefined; result: Record<string, never> };
@@ -446,7 +571,10 @@ export interface RequestMap {
   };
   /** Tries a configuration, saved or not: lists the models, asks the default model. */
   'provider.test': { params: { draft: ProviderDraft }; result: ProviderTestResult };
-  'model.list': { params: { prefix?: string }; result: { models: ModelSummary[] } };
+  'model.list': {
+    params: { prefix?: string; provider?: string };
+    result: { models: ModelSummary[] };
+  };
   'model.switch': { params: { model: string }; result: SessionState };
   'model.running': { params: { prefix?: string }; result: { models: RunningModel[] } };
   'model.stop': { params: { target: string }; result: { name: string; pid: number | null } };
@@ -511,6 +639,44 @@ export interface RequestMap {
     params: { path: string; skipCurrentTurn?: boolean };
     result: { file: string; characters: number };
   };
+  'workflow.list': { params: { cwd: string }; result: { workflows: WorkflowSummary[] } };
+  'workflow.get': { params: { cwd: string; name: string; scope: WorkflowScope }; result: Workflow };
+  'workflow.validate': {
+    params: { definition: WorkflowDefinition };
+    result: { problems: WorkflowProblem[] };
+  };
+  /** `revision` is `null` for a new file; a file changed since then is refused. */
+  'workflow.save': {
+    params: {
+      cwd: string;
+      scope: WorkflowScope;
+      definition: WorkflowDefinition;
+      revision: string | null;
+    };
+    result: { revision: string; problems: WorkflowProblem[] };
+  };
+  'workflow.delete': {
+    params: { cwd: string; name: string; scope: WorkflowScope };
+    result: { deleted: boolean };
+  };
+  /** Answers first; the run is then reported by `workflow.run.*` notifications. */
+  'workflow.run.start': {
+    params: { cwd: string; name: string; input: string };
+    result: { runId: string; warnings: WorkflowProblem[] };
+  };
+  'workflow.run.cancel': { params: { runId: string }; result: { cancelled: boolean } };
+  /** `reload` takes the workflow file as it is now instead of the copy of the run. */
+  'workflow.run.resume': { params: { runId: string; reload?: boolean }; result: { runId: string } };
+  'workflow.run.decide': {
+    params: { runId: string; nodeId: string; outcome: string; comment?: string };
+    result: { runId: string };
+  };
+  'workflow.run.list': { params: { cwd: string }; result: { runs: WorkflowRunSummary[] } };
+  'workflow.run.get': {
+    params: { runId: string };
+    result: { run: WorkflowRun; events: WorkflowRunEvent[] };
+  };
+  'workflow.run.delete': { params: { runId: string }; result: { deleted: boolean } };
 }
 
 export type RequestMethod = keyof RequestMap;
@@ -569,6 +735,18 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'project.init',
   'skills.list',
   'answer.save',
+  'workflow.list',
+  'workflow.get',
+  'workflow.validate',
+  'workflow.save',
+  'workflow.delete',
+  'workflow.run.start',
+  'workflow.run.cancel',
+  'workflow.run.resume',
+  'workflow.run.decide',
+  'workflow.run.list',
+  'workflow.run.get',
+  'workflow.run.delete',
 ];
 
 export function isClientMethod(method: unknown): method is ClientMethod {
@@ -621,6 +799,20 @@ export interface NotificationMap {
     error?: string;
   };
   log: { level: 'info' | 'warn'; message: string };
+  /**
+   * A snapshot of a run was stored. The one that stops the run comes after the run has freed
+   * the harness, so a decision, a resume or a chat turn may follow at once.
+   */
+  'workflow.run.changed': {
+    runId: string;
+    status: WorkflowRunStatus;
+    /** The node whose state changed; absent if only the run did. */
+    nodeId?: string;
+    active: string[];
+    nodes: Record<string, WorkflowNodeState>;
+    result?: string;
+  };
+  'workflow.run.event': WorkflowRunEvent;
 }
 
 export type NotificationMethod = keyof NotificationMap;
@@ -666,6 +858,15 @@ export const RpcErrorCode = {
   EMBEDDING_MODEL_NOT_FOUND: 300013,
   KNOWLEDGE_SOURCE_NOT_FOUND: 300014,
   SKILL_NOT_FOUND: 300008,
+  WORKFLOW_NAME_INVALID: 200015,
+  WORKFLOW_REQUIRES_PROJECT: 200016,
+  WORKFLOW_CONFLICT: 200017,
+  /** A run executes: another run or a chat turn must wait. */
+  WORKFLOW_RUN_BUSY: 200019,
+  WORKFLOW_RUN_STATE: 200020,
+  WORKFLOW_NOT_RUNNABLE: 200021,
+  WORKFLOW_NOT_FOUND: 300015,
+  WORKFLOW_RUN_NOT_FOUND: 300016,
   PROVIDER_UNREACHABLE: 500001,
   LLM_RESPONSE_ERROR: 500002,
   PROVIDER_UNAVAILABLE: 500003,

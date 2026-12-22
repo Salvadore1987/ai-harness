@@ -44,6 +44,18 @@ export function ConfirmDialog() {
           >
             Отмена
           </button>
+          {request.alternative !== undefined && (
+            <button
+              type="button"
+              onClick={() => {
+                resolve(false);
+                void request.alternative?.onChoose();
+              }}
+              className="h-9 rounded-[9px] border border-[#3a3a3a] px-3.5 hover:bg-active"
+            >
+              {request.alternative.label}
+            </button>
+          )}
           <button
             type="button"
             autoFocus

@@ -24,8 +24,8 @@ public interface ChatModelPort {
   ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunkConsumer);
 
   /**
-   * Cancels the stream that is currently running, if any; the blocked {@link #stream} call then
-   * returns with status {@code CANCELLED}.
+   * Cancels every stream that is currently running; the blocked {@link #stream} calls then
+   * return with status {@code CANCELLED}.
    */
   void cancelActive();
 }

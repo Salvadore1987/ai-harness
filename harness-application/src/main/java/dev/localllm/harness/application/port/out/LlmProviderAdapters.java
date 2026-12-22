@@ -89,7 +89,7 @@ public interface LlmProviderAdapters extends AutoCloseable {
   ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunkConsumer);
 
   /**
-   * Cancels the stream of this provider that is currently running, if any.
+   * Cancels every stream of this provider that is currently running.
    */
   void cancelActive();
 

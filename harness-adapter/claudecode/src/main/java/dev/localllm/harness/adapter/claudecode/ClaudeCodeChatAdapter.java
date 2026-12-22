@@ -2,10 +2,10 @@ package dev.localllm.harness.adapter.claudecode;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-
-import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
@@ -49,7 +49,7 @@ final class ClaudeCodeChatAdapter {
 
   private final AgentEnginePort engine;
   private final Path workingDirectory;
-  private volatile @Nullable SessionId active;
+  private final Set<SessionId> active = ConcurrentHashMap.newKeySet();
 
   /**
    * Creates the adapter.
@@ -71,26 +71,23 @@ final class ClaudeCodeChatAdapter {
    */
   ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunkConsumer) {
     SessionId session = SessionId.newId();
-    active = session;
+    active.add(session);
     try {
       return engine.runTurn(new AgentEngineRequest(session, workingDirectory,
           request.provider(), request.model(), PromptMode.CHAT, request.thinkingEnabled(),
           systemPrompt(request.messages()), text(request.messages()), null),
           NO_TOOLS, new ChunkOutput(chunkConsumer));
     } finally {
-      active = null;
+      active.remove(session);
       engine.close(session);
     }
   }
 
   /**
-   * Cancels the running request, if any.
+   * Cancels every running request.
    */
   void cancelActive() {
-    SessionId session = active;
-    if (session != null) {
-      engine.cancel(session);
-    }
+    active.forEach(engine::cancel);
   }
 
   private static String systemPrompt(List<ChatMessage> messages) {

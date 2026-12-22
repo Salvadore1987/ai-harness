@@ -17,7 +17,6 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
-import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
@@ -160,10 +159,12 @@ public class ToolLoop {
       remindOfPlan(messages);
     }
     StringBuilder thinking = new StringBuilder();
-    ChatCompletion completion = chatModelPort.stream(
-        new ChatRequest(
-            command.provider(), command.model(), messages, command.thinkingEnabled(), tools),
-        chunk -> present(chunk, thinking));
+    ChatCompletion completion = cancellation.isRequested()
+        ? ChatCompletion.cancelledBeforeStart()
+        : chatModelPort.stream(
+            new ChatRequest(
+                command.provider(), command.model(), messages, command.thinkingEnabled(), tools),
+            chunk -> present(chunk, thinking));
     progress.add(completion);
     if (firstStep) {
       sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
@@ -183,9 +184,7 @@ public class ToolLoop {
 
   private List<ChatMessage> requestMessages(ToolTurn command, List<ToolSpec> tools) {
     return systemPromptBuilder.requestMessages(
-        new PromptContext(command.mode(), command.workingDirectory(), command.memoryEnabled(),
-            TurnTools.hasMemoryTools(tools), TurnTools.hasSkillTool(tools),
-            TurnTools.hasKnowledgeTool(tools), TurnTools.hasPlanTool(tools), null, command.text()),
+        TurnTools.promptContext(command, tools, command.text()),
         conversationPort.history(command.sessionId()));
   }
 

@@ -136,7 +136,7 @@ test('manual screenshots', async () => {
   await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
   await message.fill('Исправь деление на ноль в Calc, опиши изменение и проверь сборку');
   await message.press('Enter');
-  await expect(page.getByRole('region', { name: 'Разрешить edit_file?' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Разрешить «Правка файлов»?' })).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, '25-approval');
   await allow(page, 3);
@@ -144,7 +144,7 @@ test('manual screenshots', async () => {
   await expect(page.getByRole('button', { name: 'Отправить' })).toBeVisible();
   await page.waitForTimeout(400);
   await page
-    .getByRole('button', { name: /run_command/ })
+    .getByRole('button', { name: /Выполнение команд/ })
     .first()
     .click();
   await page.waitForTimeout(300);
@@ -288,6 +288,41 @@ test('manual screenshots', async () => {
   await page.waitForTimeout(300);
   await shot(page, '18-session-menu');
   await page.keyboard.press('Escape');
+
+  // Workflows: the list, the editor, the start, a decision and a finished run
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  const flows = page.getByRole('main', { name: 'Workflows' });
+  await expect(flows.getByRole('button', { name: /^feature/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, '27-workflows');
+  await flows.getByRole('button', { name: /^feature/ }).click();
+  await flows
+    .getByLabel('Граф workflow')
+    .getByRole('button', { name: /^code(:|$)/ })
+    .press('Enter');
+  await expect(flows.getByText('Проблем нет, можно запускать')).toBeVisible();
+  await page.waitForTimeout(500);
+  await shot(page, '28-workflow-editor');
+  await flows.getByRole('button', { name: 'Запустить', exact: true }).click();
+  const launch = page.getByRole('dialog', { name: 'Запустить feature' });
+  await launch.getByRole('textbox', { name: 'Задача' }).fill('Проверка делителя в Calc');
+  await page.waitForTimeout(300);
+  await shot(page, '29-workflow-launch');
+  await launch.getByRole('button', { name: 'Запустить', exact: true }).click();
+  await expect(flows.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  await flows
+    .getByRole('textbox', { name: 'Комментарий (необязательно)' })
+    .fill('Тест назови по схеме AAA');
+  await page.waitForTimeout(300);
+  await shot(page, '30-workflow-decision');
+  await flows.getByRole('button', { name: 'approved' }).click();
+  await expect(flows.getByRole('status')).toHaveText('готово', { timeout: 30_000 });
+  await flows
+    .getByLabel('Граф запуска')
+    .getByRole('button', { name: /^code:/ })
+    .press('Enter');
+  await page.waitForTimeout(500);
+  await shot(page, '31-workflow-run');
   await close();
 
   // Error screen

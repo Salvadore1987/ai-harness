@@ -20,7 +20,8 @@ import dev.localllm.harness.infrastructure.in.shared.SessionState;
  * {@link #withState} or {@link #withSession}, one at a time. A method that changes the state
  * works on a copy and installs it with {@link #replaceState} only when every step has succeeded.
  * While a turn runs, the methods that change the session go through {@link #withIdleState} or
- * {@link #withIdleSession} and are refused.
+ * {@link #withIdleSession} and are refused. While a workflow run executes, turns are refused,
+ * and a run is refused while a turn runs.
  */
 @Component
 public class RpcConnection {
@@ -29,6 +30,7 @@ public class RpcConnection {
   private volatile boolean initialized;
   private SessionState state;
   private @Nullable String activeTurnId;
+  private boolean runExecuting;
 
   /**
    * Creates the connection state; the conversation starts in the working directory of the
@@ -145,11 +147,15 @@ public class RpcConnection {
    *
    * @param turnId id of the turn
    * @throws TurnInProgressException if another turn runs
+   * @throws WorkflowRunInProgressException while a workflow run executes
    */
   public void beginTurn(String turnId) {
     lock.lock();
     try {
       requireIdle("turn.send");
+      if (runExecuting) {
+        throw new WorkflowRunInProgressException("turn.send");
+      }
       activeTurnId = turnId;
     } finally {
       lock.unlock();
@@ -163,6 +169,38 @@ public class RpcConnection {
     lock.lock();
     try {
       activeTurnId = null;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * Marks a workflow run as executing, from its preparation until it stops or waits.
+   *
+   * @param method name of the method, for the error
+   * @throws TurnInProgressException if a turn runs
+   * @throws WorkflowRunInProgressException if another run executes
+   */
+  public void beginRun(String method) {
+    lock.lock();
+    try {
+      requireIdle(method);
+      if (runExecuting) {
+        throw new WorkflowRunInProgressException(method);
+      }
+      runExecuting = true;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * Marks the executing run as stopped or waiting.
+   */
+  public void endRun() {
+    lock.lock();
+    try {
+      runExecuting = false;
     } finally {
       lock.unlock();
     }

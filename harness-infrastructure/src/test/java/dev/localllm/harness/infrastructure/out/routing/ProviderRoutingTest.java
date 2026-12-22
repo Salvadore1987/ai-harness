@@ -66,6 +66,39 @@ class ProviderRoutingTest {
   }
 
   @Test
+  void cancelActive_AfterOneOfTwoStreamsOfAProviderEnded_StillCancelsTheOther() {
+    // Arrange
+    ollama.chatModel().respondWith(new ChatChunk.Content("partial"));
+    RoutingChatModelAdapter router = new RoutingChatModelAdapter(registry(ollama, anthropic));
+    ChatRequest request = request(ProviderId.OLLAMA, "qwen3.5:27b");
+
+    // Act
+    router.stream(request, outer -> {
+      router.stream(request, inner -> { });
+      router.cancelActive();
+    });
+
+    // Assert
+    assertThat(ollama.chatModel().cancelCount()).isEqualTo(1);
+  }
+
+  @Test
+  void cancelActive_StreamsOfTwoProviders_CancelsBoth() {
+    // Arrange
+    ollama.chatModel().respondWith(new ChatChunk.Content("partial"));
+    anthropic.chatModel().respondWith(new ChatChunk.Content("partial"));
+    RoutingChatModelAdapter router = new RoutingChatModelAdapter(registry(ollama, anthropic));
+
+    // Act
+    router.stream(request(ProviderId.OLLAMA, "qwen3.5:27b"), outer ->
+        router.stream(request(ProviderId.ANTHROPIC, CLAUDE), inner -> router.cancelActive()));
+
+    // Assert
+    assertThat(ollama.chatModel().cancelCount()).isEqualTo(1);
+    assertThat(anthropic.chatModel().cancelCount()).isEqualTo(1);
+  }
+
+  @Test
   void stream_ForUnavailableProvider_ThrowsProviderUnavailable() {
     // Arrange
     RoutingChatModelAdapter router =

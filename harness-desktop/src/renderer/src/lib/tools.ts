@@ -30,6 +30,49 @@ export function toolTitle(name: string): string {
   return split === -1 ? rest : `${rest.slice(0, split)} · ${rest.slice(split + 2)}`;
 }
 
+const LABELS: Readonly<Record<string, string>> = {
+  read_file: 'Чтение файлов',
+  write_file: 'Запись файлов',
+  edit_file: 'Правка файлов',
+  list_dir: 'Список папки',
+  glob: 'Поиск файлов по маске',
+  grep: 'Поиск по содержимому',
+  run_command: 'Выполнение команд',
+  http_fetch: 'Загрузка веб-страниц',
+  save_answer: 'Сохранение ответа в файл',
+  memory_save: 'Запись в память',
+  memory_forget: 'Удаление из памяти',
+  skill: 'Загрузка skill',
+  knowledge_search: 'Поиск по базе знаний',
+  chat_create: 'Создание чата',
+  present_plan: 'Показ плана',
+  workflow_outcome: 'Выбор исхода',
+};
+
+/** Tools that only read; as `WorkflowNode.READ_TOOLS` on the server. */
+const READ_TOOLS = new Set([
+  'read_file',
+  'list_dir',
+  'glob',
+  'grep',
+  'http_fetch',
+  'skill',
+  'knowledge_search',
+]);
+
+/**
+ * A tool that may change files or run commands: any but the reading ones, MCP tools included, as
+ * nothing tells what they do. The same rule as `WorkflowNode.changingTools` on the server.
+ */
+export function changesFiles(name: string): boolean {
+  return !READ_TOOLS.has(name);
+}
+
+/** Name a person reads: `Чтение файлов` for `read_file`; MCP and unknown tools as `toolTitle`. */
+export function toolLabel(name: string): string {
+  return LABELS[name] ?? toolTitle(name);
+}
+
 /** Name of the tool that loads a skill (`LoadSkillQuery.TOOL_NAME`); shown as a notice. */
 export const SKILL_TOOL = 'skill';
 

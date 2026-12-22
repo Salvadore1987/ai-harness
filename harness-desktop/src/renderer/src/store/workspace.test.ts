@@ -335,6 +335,21 @@ describe('workspace store', () => {
       expect(chat).toBe(false);
     });
 
+    it('picks a project for a workflow run without leaving the chat', async () => {
+      // Arrange
+      await store.getState().onConnected(INFO);
+      harness.pickedDirectory = '/work/new';
+
+      // Act
+      const picked = await store.getState().pickProject();
+
+      // Assert
+      expect(picked).toBe('/work/new');
+      expect(store.getState().prefs.projects.map((project) => project.path)).toEqual(['/work/new']);
+      expect(store.getState().prefs.activeProject).toBeNull();
+      expect(starts()).toEqual([`start ${CHATS}`]);
+    });
+
     it('/clear in a chat starts another chat, in a project another project session', async () => {
       // Arrange
       await store.getState().onConnected(INFO);

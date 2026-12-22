@@ -121,6 +121,24 @@ class RpcModelMethodsTest {
   }
 
   @Test
+  void modelList_WithProvider_ListsModelsOfThatProvider() {
+    // Act
+    JsonNode models = context.result("model.list", "{\"provider\":\"ollama\"}").path("models");
+
+    // Assert
+    assertThat(models).isNotEmpty();
+  }
+
+  @Test
+  void modelList_UnknownProvider_AnswersInvalidParams() {
+    // Act
+    JsonNode error = context.error("model.list", "{\"provider\":\"no such\"}");
+
+    // Assert
+    assertThat(error.path("code").asInt()).isEqualTo(RpcProtocol.INVALID_PARAMS);
+  }
+
+  @Test
   void modelSwitch_ToModelWithoutCapabilities_TurnsThinkingOffAndAgentBackToChat() {
     // Arrange
     context.result("session.start",

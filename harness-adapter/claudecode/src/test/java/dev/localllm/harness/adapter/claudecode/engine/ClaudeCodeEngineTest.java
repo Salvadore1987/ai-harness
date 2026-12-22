@@ -288,6 +288,33 @@ class ClaudeCodeEngineTest {
   }
 
   @Test
+  void cancel_WhileTheProcessStarts_EndsTheTurnBeforeItsMessage() {
+    // Arrange
+    claude.then(startupOk());
+    ToolGateway cancelling = new ToolGateway() {
+      @Override
+      public List<ToolSpec> tools() {
+        engine.cancel(sessionId);
+        return TOOLS;
+      }
+
+      @Override
+      public ToolResult call(ToolCall call) {
+        return GATEWAY.call(call);
+      }
+    };
+
+    // Act
+    ChatCompletion completion = engine.runTurn(request("Hi", null), cancelling, output);
+
+    // Assert
+    assertThat(completion.status()).isEqualTo(TurnStatus.CANCELLED);
+    assertThat(claude.stdin()).singleElement().asString().contains("\"mcp_status\"");
+    assertThat(servers.servers()).singleElement()
+        .satisfies(server -> assertThat(server.closed()).isTrue());
+  }
+
+  @Test
   void runTurn_OtherModel_RestartsAndResumesTheSession() {
     // Arrange
     String turn = ClaudeCodeFixtures.segments("multi-turn-tools").getFirst();

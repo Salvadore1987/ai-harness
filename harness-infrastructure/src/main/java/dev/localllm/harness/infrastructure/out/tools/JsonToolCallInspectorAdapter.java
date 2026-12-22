@@ -40,6 +40,11 @@ public class JsonToolCallInspectorAdapter implements ToolCallInspectorPort {
   }
 
   @Override
+  public Optional<String> outcome(ToolCall call) {
+    return Optional.ofNullable(argument(call, "outcome"));
+  }
+
+  @Override
   public FileLocation location(ToolCall call, Path workingDirectory) {
     String path = argument(call, "path");
     if (SaveAnswerUseCase.TOOL_NAME.equals(call.name())) {

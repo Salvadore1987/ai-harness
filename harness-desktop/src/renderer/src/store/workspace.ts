@@ -29,6 +29,8 @@ export interface ConfirmRequest {
   confirmLabel: string;
   danger: boolean;
   onConfirm: () => Promise<void>;
+  /** A second way to go on, besides the confirm and the cancel. */
+  alternative?: { label: string; onChoose: () => Promise<void> };
 }
 
 export interface WorkspaceState {
@@ -53,6 +55,11 @@ export interface WorkspaceState {
   models: ModelSummary[];
   /** Context of the current session; `null` until known. */
   contextUsage: ContextUsage | null;
+  /**
+   * Session the user opened with «Новый чат», ⌘N or «Новая сессия»: only it shows as a draft row
+   * in the sidebar, not the one opened at startup.
+   */
+  requestedDraft: string | null;
   /** A session change is in flight. */
   busy: boolean;
   error: string | null;
@@ -68,6 +75,13 @@ export interface WorkspaceState {
 
   /** Asks for a folder, adds it as a project and starts a session there. */
   addProject(): Promise<void>;
+  /**
+   * Asks for a folder, a new one or an existing one, and adds it as a project without opening a
+   * session there.
+   *
+   * @returns the folder, or `null` when the user cancels
+   */
+  pickProject(): Promise<string | null>;
   /** Forgets the project; its open session gives way to a new chat. */
   removeProject(path: string): Promise<void>;
   /** Opens or closes the project's list of sessions in the sidebar. */
@@ -286,6 +300,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       sessionsByCwd: {},
       providers: [],
       models: [],
+      requestedDraft: null,
       contextUsage: null,
       busy: false,
       error: null,
@@ -332,17 +347,21 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       },
 
       async addProject() {
-        const path = await api.dialog.pickDirectory();
-        if (path === null) {
-          return;
+        const path = await get().pickProject();
+        if (path !== null) {
+          await get().newProjectSession(path);
         }
-        if (!get().prefs.projects.some((project) => project.path === path)) {
+      },
+
+      async pickProject() {
+        const path = await api.dialog.pickDirectory();
+        if (path !== null && !get().prefs.projects.some((project) => project.path === path)) {
           updatePrefs((prefs) => ({
             ...prefs,
             projects: [...prefs.projects, { path, name: projectName(path) }],
           }));
         }
-        await get().newProjectSession(path);
+        return path;
       },
 
       async removeProject(path) {
@@ -391,6 +410,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
           return;
         }
         await serial(() => startIn(chats));
+        set({ requestedDraft: get().session?.sessionId ?? null });
       },
 
       async newProjectSession(path) {
@@ -399,6 +419,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
           return;
         }
         await serial(() => startIn(path));
+        set({ requestedDraft: get().session?.sessionId ?? null });
       },
 
       async newSession() {

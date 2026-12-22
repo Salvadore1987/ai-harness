@@ -1,0 +1,65 @@
+name: feature
+description: План, код и ревью на разных моделях
+start: plan
+nodes:
+  plan:
+    type: agent
+    provider: anthropic
+    model: claude-opus-5-5
+    thinking: true
+    tools: [read_file, list_dir, glob, grep]
+    prompt: |
+      Составь план реализации. Файлы не меняй.
+      Задача: {{input}}
+      Замечания к прошлой версии плана: {{approve}}
+    outcomes:
+      done: [approve]
+    position: { x: 0, y: 0 }
+  approve:
+    type: decision
+    prompt: "Утвердить план?\n\n{{plan}}"
+    outcomes:
+      approved: [code]
+      rework: [plan]
+  code:
+    type: agent
+    provider: ollama
+    model: qwen3.5:27b
+    tools: [read_file, glob, grep, write_file, edit_file, run_command]
+    prompt: |
+      Реализуй план: {{plan}}
+      Замечания ревью, если есть: {{review}}
+    outcomes:
+      done: [bugs, style]
+  bugs:
+    type: agent
+    provider: anthropic
+    model: claude-sonnet-5-5
+    tools: [read_file, glob, grep]
+    prompt: "Найди ошибки в реализации плана: {{plan}}"
+    outcomes:
+      done: [reviews]
+  style:
+    type: agent
+    provider: ollama
+    model: qwen3.5:27b
+    tools: [read_file, glob, grep]
+    prompt: "Проверь стиль изменений. Отчёт автора: {{code}}"
+    outcomes:
+      done: [reviews]
+  reviews:
+    type: join
+    outcomes:
+      done: [review]
+  review:
+    type: agent
+    provider: anthropic
+    model: claude-sonnet-5-5
+    maxVisits: 3
+    prompt: |
+      Сведи замечания и реши, нужны ли правки.
+      Ошибки: {{bugs}}
+      Стиль: {{style}}
+    outcomes:
+      approved: [end]
+      changes_requested: [code]

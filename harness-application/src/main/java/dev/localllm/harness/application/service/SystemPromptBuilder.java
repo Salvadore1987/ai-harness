@@ -51,14 +51,19 @@ import dev.localllm.harness.application.port.out.InstructionsPort;
  */
 public class SystemPromptBuilder {
 
-  /** Base prompt of the agent mode, followed by the working directory. */
-  static final String AGENT_PROMPT = """
+  /** Base prompt of the agent mode, followed by {@link #AGENT_PROMPT_END}. */
+  private static final String AGENT_PROMPT = """
       You are a coding assistant working in a terminal on the user's machine.
       Use the tools to read and change files, run commands and fetch web pages instead of \
       guessing. Prefer edit_file over write_file for changes to existing files. Relative paths \
-      are resolved against the working directory. When the user asks to save a text you have \
+      are resolved against the working directory.\s""";
+  private static final String SAVE_ANSWER_HINT = """
+      When the user asks to save a text you have \
       already written in this conversation, call save_answer: it copies the stored text \
-      exactly. Never retype such a text with write_file. Answer without \
+      exactly. Never retype such a text with write_file.\s""";
+  /** End of the base prompt, followed by the working directory. */
+  private static final String AGENT_PROMPT_END = """
+      Answer without \
       a tool call as soon as you have enough information. Answer in the language of the user.
       Working directory:\s""";
   private static final String PLAN_HINT = """
@@ -146,8 +151,7 @@ public class SystemPromptBuilder {
     Path workingDirectory = context.workingDirectory();
     List<PromptSection> sections = new ArrayList<>();
     if (context.mode() == PromptMode.AGENT) {
-      sections.add(new PromptSection(PromptSectionKind.BASE, AGENT_PROMPT
-          + workingDirectory + (context.planTool() ? PLAN_HINT : "")));
+      sections.add(new PromptSection(PromptSectionKind.BASE, agentPrompt(context)));
     }
     List<InstructionFile> files = new ArrayList<>();
     StringBuilder rules = new StringBuilder(INSTRUCTIONS_HEADER);
@@ -176,6 +180,11 @@ public class SystemPromptBuilder {
     }
     knowledge(context).ifPresent(sections::add);
     return new SystemPrompt(sections, files);
+  }
+
+  private static String agentPrompt(PromptContext context) {
+    return AGENT_PROMPT + (context.saveAnswerTool() ? SAVE_ANSWER_HINT : "") + AGENT_PROMPT_END
+        + context.workingDirectory() + (context.planTool() ? PLAN_HINT : "");
   }
 
   /**

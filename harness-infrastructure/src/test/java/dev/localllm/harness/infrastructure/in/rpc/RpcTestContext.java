@@ -172,6 +172,45 @@ import dev.localllm.harness.infrastructure.out.export.MarkdownMemoryAdapter;
 import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
 import dev.localllm.harness.infrastructure.out.mcp.McpStartupReporter;
 
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
+import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
+import dev.localllm.harness.application.fixture.InMemoryWorkflowRunPort;
+import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
+import dev.localllm.harness.application.service.CancelWorkflowRunService;
+import dev.localllm.harness.application.service.DecideWorkflowNodeService;
+import dev.localllm.harness.application.service.DeleteWorkflowRunService;
+import dev.localllm.harness.application.service.DeleteWorkflowService;
+import dev.localllm.harness.application.service.ExecuteWorkflowRunService;
+import dev.localllm.harness.application.service.GetWorkflowQueryService;
+import dev.localllm.harness.application.service.GetWorkflowRunQueryService;
+import dev.localllm.harness.application.service.ListWorkflowRunsQueryService;
+import dev.localllm.harness.application.service.ListWorkflowsQueryService;
+import dev.localllm.harness.application.service.NodeExecutor;
+import dev.localllm.harness.application.service.ResumeWorkflowRunService;
+import dev.localllm.harness.application.service.SaveWorkflowService;
+import dev.localllm.harness.application.service.StartWorkflowRunService;
+import dev.localllm.harness.application.service.ValidateWorkflowQueryService;
+import dev.localllm.harness.application.service.WorkflowCatalog;
+import dev.localllm.harness.application.service.WorkflowPreflight;
+import dev.localllm.harness.application.service.WorkflowRunSlot;
+import dev.localllm.harness.application.service.WorkflowRunner;
+import dev.localllm.harness.application.service.WorkflowValidator;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcWorkflowErrorHandler;
+import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcWorkflowMapper;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowDeleteMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowGetMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowRunCancelMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowRunDecideMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowRunDeleteMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowRunGetMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowRunListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowRunResumeMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowRunStartMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowSaveMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.WorkflowValidateMethod;
+import dev.localllm.harness.infrastructure.out.workflow.LogWorkflowOutputAdapter;
+
 /**
  * RPC adapter wired to the real application services over in-memory port fakes.
  */
@@ -179,7 +218,7 @@ final class RpcTestContext {
 
   static final String INITIALIZE =
       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"4\",\"client\":\"test\"}}";
+          + "\"params\":{\"protocolVersion\":\"4.1\",\"client\":\"test\"}}";
   static final String SHUTDOWN = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"shutdown\"}";
   static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.25, 4.0);
   static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-29T16:30:51Z"), ZoneOffset.UTC);
@@ -194,7 +233,7 @@ final class RpcTestContext {
           new RpcSessionErrorHandler(), new RpcAgentErrorHandler(), new RpcProviderErrorHandler(),
           new RpcProjectErrorHandler(), new RpcMemoryErrorHandler(), new RpcSkillErrorHandler(),
           new RpcAgentEngineErrorHandler(), new RpcKnowledgeErrorHandler(),
-          new RpcFallbackErrorHandler()),
+          new RpcWorkflowErrorHandler(), new RpcFallbackErrorHandler()),
       envelopes);
   final FakeProviderCatalogPort providers;
   final FakeModelCatalogPort models =
@@ -264,6 +303,16 @@ final class RpcTestContext {
       new LocateProjectRulesQueryService(instructions);
   private final InitProjectService initProject =
       new InitProjectService(instructions, locateRules, agent, applicationMapper);
+  final InMemoryWorkflowCatalogPort workflowFiles = new InMemoryWorkflowCatalogPort();
+  final InMemoryWorkflowRunPort workflowRuns = new InMemoryWorkflowRunPort();
+  private final WorkflowApplicationMapper workflowMapper =
+      Mappers.getMapper(WorkflowApplicationMapper.class);
+  private final RpcWorkflowMapper rpcWorkflowMapper = Mappers.getMapper(RpcWorkflowMapper.class);
+  final RpcWorkflowOutputAdapter workflowOutput = new RpcWorkflowOutputAdapter(notifier,
+      rpcWorkflowMapper, new LogWorkflowOutputAdapter());
+  private final WorkflowRunSlot workflowSlot = new WorkflowRunSlot(workflowRuns, chatModel,
+      new FakeAgentEnginePort(), cancellation);
+  private @Nullable RpcWorkflowRuns rpcWorkflowRuns;
   private @Nullable RpcTurns turns;
   private @Nullable RpcDispatcher dispatcher;
   private int nextId = 100;
@@ -299,6 +348,24 @@ final class RpcTestContext {
     return current;
   }
 
+  RpcWorkflowRuns workflowRuns() {
+    RpcWorkflowRuns current = rpcWorkflowRuns;
+    if (current == null) {
+      NodeExecutor executor = new NodeExecutor(tools, new FakeToolCallInspectorPort(),
+          new InMemoryPermissionSettingsPort(), chatModel, new FakeAgentEnginePort(), providers,
+          meter, promptBuilder, new AgentPolicy(25, 2), Clock.systemUTC(), applicationMapper,
+          workflowMapper);
+      WorkflowRunner runner = new WorkflowRunner(workflowSlot, executor, workflowRuns,
+          workflowOutput, Clock.systemUTC());
+      current = new RpcWorkflowRuns(connection,
+          new ExecuteWorkflowRunService(runner, workflowMapper),
+          new CancelWorkflowRunService(workflowSlot, workflowRuns, Clock.systemUTC()),
+          workflowOutput, notifier, errorReporter, rpcWorkflowMapper);
+      rpcWorkflowRuns = current;
+    }
+    return current;
+  }
+
   RpcDispatcher dispatcher() {
     RpcDispatcher current = dispatcher;
     if (current == null) {
@@ -317,10 +384,11 @@ final class RpcTestContext {
     ListProvidersQueryService listProviders =
         new ListProvidersQueryService(providers, applicationMapper);
     List<RpcMethod> methods = new ArrayList<>(knowledgeMethods());
+    methods.addAll(workflowMethods());
     methods.addAll(List.of(
         new InitializeMethod(listProviders, connection, mapper, properties, mcpReporter,
             new RpcMcpStatusListener(notifier, notificationMapper)),
-        new ShutdownMethod(turns()),
+        new ShutdownMethod(turns(), workflowRuns()),
         new TurnSendMethod(turns(), mapper),
         new ProjectInitMethod(connection, turns(), locateRules, initProject, mapper),
         new TurnCancelMethod(turns(), mapper),
@@ -419,8 +487,38 @@ final class RpcTestContext {
             rpcKnowledge, connection, mapper, wire));
   }
 
+  private List<RpcMethod> workflowMethods() {
+    WorkflowCatalog workflows = new WorkflowCatalog(new FakeProjectDirectoryPort());
+    WorkflowValidator validator = new WorkflowValidator();
+    WorkflowPreflight preflight = new WorkflowPreflight(validator, providers, models, tools,
+        knowledge.catalog());
+    return List.of(
+        new WorkflowListMethod(new ListWorkflowsQueryService(workflows, workflowFiles, validator,
+            workflowMapper), rpcWorkflowMapper),
+        new WorkflowGetMethod(new GetWorkflowQueryService(workflows, workflowFiles, validator,
+            workflowMapper), rpcWorkflowMapper),
+        new WorkflowValidateMethod(new ValidateWorkflowQueryService(validator),
+            rpcWorkflowMapper),
+        new WorkflowSaveMethod(new SaveWorkflowService(workflows, workflowFiles, validator,
+            workflowMapper), rpcWorkflowMapper),
+        new WorkflowDeleteMethod(new DeleteWorkflowService(workflows, workflowFiles),
+            rpcWorkflowMapper),
+        new WorkflowRunStartMethod(new StartWorkflowRunService(workflows, workflowFiles,
+            preflight, workflowSlot, Clock.systemUTC()), workflowRuns(), rpcWorkflowMapper),
+        new WorkflowRunResumeMethod(new ResumeWorkflowRunService(workflows, workflowFiles,
+            preflight, workflowSlot), workflowRuns(), rpcWorkflowMapper),
+        new WorkflowRunDecideMethod(new DecideWorkflowNodeService(workflowSlot,
+            Clock.systemUTC()), workflowRuns(), rpcWorkflowMapper),
+        new WorkflowRunCancelMethod(workflowRuns(), rpcWorkflowMapper),
+        new WorkflowRunListMethod(new ListWorkflowRunsQueryService(workflowRuns, workflowMapper),
+            rpcWorkflowMapper),
+        new WorkflowRunGetMethod(new GetWorkflowRunQueryService(workflowRuns), rpcWorkflowMapper),
+        new WorkflowRunDeleteMethod(new DeleteWorkflowRunService(workflowRuns),
+            rpcWorkflowMapper));
+  }
+
   RpcServer server() {
-    return new RpcServer(dispatcher(), writer, turns(), rpcKnowledge);
+    return new RpcServer(dispatcher(), writer, turns(), workflowRuns(), rpcKnowledge);
   }
 
   /**

@@ -4,7 +4,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -85,7 +87,7 @@ public class AnthropicChatAdapter {
   private final AnthropicErrorTranslator errorTranslator;
   private final HistoryAssembler historyAssembler;
   private final StoredTurnCodec storedTurnCodec;
-  private final AtomicReference<ActiveTurn> activeTurn = new AtomicReference<>();
+  private final Set<ActiveTurn> activeTurns = ConcurrentHashMap.newKeySet();
 
   /**
    * Creates the adapter.
@@ -135,7 +137,6 @@ public class AnthropicChatAdapter {
   public ChatCompletion stream(ChatRequest request, Consumer<ChatChunk> chunkConsumer) {
     long startedAt = System.nanoTime();
     ActiveTurn turn = new ActiveTurn();
-    activeTurn.set(turn);
     String system = messageMapper.toSystemPrompt(request.messages());
     List<Tool> tools = toolMapper.toTools(request.tools());
     HistoryAssembler.AssembledHistory history =
@@ -143,6 +144,7 @@ public class AnthropicChatAdapter {
     TurnAccumulator accumulator = new TurnAccumulator(chunkConsumer,
         new ToolUseCollector(request.tools(), toolInputValidator), history.prefix());
     Optional<Throwable> failure;
+    activeTurns.add(turn);
     try {
       AsyncStreamResponse<RawMessageStreamEvent> response = client.async().messages()
           .createStreaming(params(request, system, tools, history.messages()));
@@ -162,7 +164,7 @@ public class AnthropicChatAdapter {
     } catch (RuntimeException e) {
       failure = Optional.of(e);
     } finally {
-      activeTurn.compareAndSet(turn, null);
+      activeTurns.remove(turn);
     }
     accumulator.seal();
     if (turn.cancelled().get()) {
@@ -180,14 +182,11 @@ public class AnthropicChatAdapter {
   }
 
   /**
-   * Cancels the running stream, if any; the blocked {@link #stream} call then returns with
-   * status {@code CANCELLED}.
+   * Cancels every running stream; the blocked {@link #stream} calls then return with status
+   * {@code CANCELLED}.
    */
   public void cancelActive() {
-    ActiveTurn turn = activeTurn.get();
-    if (turn != null) {
-      turn.cancel();
-    }
+    activeTurns.forEach(ActiveTurn::cancel);
   }
 
   private MessageCreateParams params(ChatRequest request, String system, List<Tool> tools,

@@ -18,6 +18,8 @@ export const FORK_TRIGGER = 'открой чат';
 export const FORK_MESSAGE = 'Расскажи про GraalVM';
 /** A request with this word makes the model present a plan and, once approved, write the note. */
 export const PLAN_TRIGGER = 'спланируй';
+/** A workflow reviewer with this in its prompt chooses the outcome `invalid`. */
+export const REJECT_TRIGGER = 'отклони';
 export const PLAN_TITLE = 'План заметки';
 export const INIT_DONE = 'INIT.md записан.';
 
@@ -155,6 +157,15 @@ export class FakeOllama {
         message({
           content: '',
           tool_calls: [{ function: { name: 'chat_create', arguments: { message: FORK_MESSAGE } } }],
+        }),
+      );
+    } else if ((last?.content ?? '').includes(REJECT_TRIGGER)) {
+      chunks.push(
+        message({
+          content: '',
+          tool_calls: [
+            { function: { name: 'workflow_outcome', arguments: { outcome: 'invalid' } } },
+          ],
         }),
       );
     } else if ((last?.content ?? '').includes('создай')) {

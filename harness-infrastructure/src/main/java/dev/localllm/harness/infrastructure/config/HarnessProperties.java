@@ -107,6 +107,24 @@ public record HarnessProperties(
   }
 
   /**
+   * Directory of the global workflows, one YAML file per workflow.
+   *
+   * @return workflows directory
+   */
+  public Path workflowsDirectory() {
+    return home.resolve("workflows");
+  }
+
+  /**
+   * Directory of the workflow runs, one folder per run.
+   *
+   * @return runs directory
+   */
+  public Path workflowRunsDirectory() {
+    return home.resolve("workflow-runs");
+  }
+
+  /**
    * File of the long-term memory shared by every session.
    *
    * @return path of {@code memory.jsonl}
