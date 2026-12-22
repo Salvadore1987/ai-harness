@@ -20,6 +20,7 @@ public final class WorkflowProblemTexts {
       Map.entry(Kind.FIELD_REQUIRED, "не хватает поля"),
       Map.entry(Kind.FIELD_NOT_ALLOWED, "поле не нужно узлу этого типа"),
       Map.entry(Kind.INVALID_MAX_VISITS, "maxVisits — от 1 до 20"),
+      Map.entry(Kind.INVALID_ON_LIMIT, "onLimit ведёт не к узлу решения"),
       Map.entry(Kind.TOOL_NOT_ALLOWED, "инструмент не работает в узле"),
       Map.entry(Kind.NO_OUTCOMES, "нет исходов"),
       Map.entry(Kind.INVALID_JOIN_OUTCOMES, "у join ровно один исход done"),

@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  * @param prompt template of the prompt or the question
  * @param outcomes targets by outcome
  * @param maxVisits visit limit, {@code null} for the default
+ * @param onLimit decision the run goes to when the limit is used up, {@code null} to fail
  * @param position place on the canvas
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -29,5 +30,6 @@ public record WorkflowNodeDto(
     @Nullable String prompt,
     @Nullable Map<String, List<String>> outcomes,
     @Nullable Integer maxVisits,
+    @Nullable String onLimit,
     @Nullable WorkflowPositionDto position) {
 }

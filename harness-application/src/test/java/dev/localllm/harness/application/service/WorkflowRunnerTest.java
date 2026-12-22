@@ -99,7 +99,7 @@ class WorkflowRunnerTest {
       agent("Plan {{input}} {{approve}}", Map.of("done", "approve"));
   private static final WorkflowNode APPROVE = new WorkflowNode(WorkflowNodeType.DECISION, null,
       null, false, List.of(), "Approve {{plan}}?",
-      Map.of("approved", List.of("code"), "rework", List.of("plan")), null, null);
+      Map.of("approved", List.of("code"), "rework", List.of("plan")), null, null, null);
   private static final WorkflowNode CODE =
       agent("Code {{plan}} {{review}}", Map.of("done", "review"));
   private static final WorkflowNode REVIEW =
@@ -219,6 +219,39 @@ class WorkflowRunnerTest {
   }
 
   @Test
+  void run_LoopOverTheLimitWithOnLimit_AsksTheDecisionWithTheLoop() {
+    // Arrange
+    WorkflowNode code = new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false,
+        List.of(), "Code", Map.of("done", List.of("review")), null, null, "ask");
+    WorkflowNode ask = new WorkflowNode(WorkflowNodeType.DECISION, null, null, false, List.of(),
+        "Keep going?", Map.of("again", List.of("code"), "stop", List.of("end")), null, null,
+        null);
+    define("loop", workflow("code", code,
+        "review", agent("Review code v1", Map.of("approved", "end", "changes", "code")),
+        "ask", ask));
+    WorkflowRunId id = start("loop");
+
+    // Act
+    WorkflowRunSummaryResult waiting = execute(id);
+    WorkflowRun asked = runs.find(id).orElseThrow();
+    process.decide.execute(new DecideWorkflowNodeCommand(id, "ask", "again", ""));
+    WorkflowRunSummaryResult again = execute(id);
+    process.decide.execute(new DecideWorkflowNodeCommand(id, "ask", "stop", ""));
+    WorkflowRunSummaryResult done = execute(id);
+
+    // Assert
+    assertThat(waiting.status()).isEqualTo(WorkflowRunStatus.WAITING);
+    assertThat(asked.waiting()).containsExactly("ask");
+    assertThat(asked.node("code").failure()).isNull();
+    assertThat(asked.node("ask").question()).startsWith("Keep going?\n\n")
+        .contains("Узел code выполнялся 3 раза и исчерпал лимит maxVisits (3).",
+            "Последним его вернул review с исходом changes:");
+    assertThat(again.status()).isEqualTo(WorkflowRunStatus.WAITING);
+    assertThat(runs.find(id).orElseThrow().node("code").visits()).isEqualTo(6);
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+  }
+
+  @Test
   void run_FailedNode_IsTheOnlyOneRepeatedOnResume() {
     // Arrange
     define("two", workflow("plan", agent("Plan", Map.of("done", "code")),
@@ -308,7 +341,7 @@ class WorkflowRunnerTest {
     // Arrange
     define("engine", workflow("a", new WorkflowNode(WorkflowNodeType.AGENT, "claude-code",
         "claude-opus-5-5", false, List.of(), "Work", Map.of("done", List.of("end")), null,
-        null)));
+        null, null)));
     WorkflowRunId id = start("engine");
     engine.status(TurnStatus.CANCELLED).cancelBeforeCalls(
         () -> assertThat(process.cancel.execute(new CancelWorkflowRunCommand(id))).isTrue());
@@ -385,7 +418,7 @@ class WorkflowRunnerTest {
     define("spec", workflow("plan", PLAN, "approve", APPROVE,
         "code", new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false,
             List.of(), "Code {{plan}} {{review}}", Map.of("done", List.of("bugs", "style")), null,
-            null),
+            null, null),
         "bugs", agent("Bugs {{plan}}", Map.of("done", "reviews")),
         "style", agent("Style {{code}}", Map.of("done", "reviews")),
         "reviews", WorkflowFixtures.joinTo("review"),
@@ -481,7 +514,7 @@ class WorkflowRunnerTest {
   void run_DecisionInABranch_WaitsAfterTheOtherBranchEnded() {
     // Arrange
     define("fork", forked(new WorkflowNode(WorkflowNodeType.DECISION, null, null, false,
-        List.of(), "Ok {{code}}?", Map.of("yes", List.of("reviews")), null, null)));
+        List.of(), "Ok {{code}}?", Map.of("yes", List.of("reviews")), null, null, null)));
     WorkflowRunId id = start("fork");
 
     // Act
@@ -666,14 +699,14 @@ class WorkflowRunnerTest {
     Map<String, List<String>> targets = new LinkedHashMap<>();
     outcomes.forEach((outcome, target) -> targets.put(outcome, List.of(target)));
     return new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false, List.of(),
-        prompt, targets, null, null);
+        prompt, targets, null, null, null);
   }
 
   /** Code, then {@code bugs} next to a review of the style, joined for a summary. */
   private static WorkflowDefinition forked(WorkflowNode bugs) {
     return workflow("code", new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b",
             false, List.of(), "Code {{input}}", Map.of("done", List.of("bugs", "style")), null,
-            null),
+            null, null),
         "bugs", bugs, "style", agent("Style {{code}}", Map.of("done", "reviews")),
         "reviews", WorkflowFixtures.joinTo("sum"),
         "sum", agent("Sum {{bugs}} | {{style}}", Map.of("done", "end")));
@@ -690,7 +723,7 @@ class WorkflowRunnerTest {
   private static WorkflowNode node(String provider, String model, boolean thinking,
       String target, String... tools) {
     return new WorkflowNode(WorkflowNodeType.AGENT, provider, model, thinking, List.of(tools),
-        "Plan", Map.of("done", List.of(target)), null, null);
+        "Plan", Map.of("done", List.of(target)), null, null, null);
   }
 
   /** The services of one harness process over the shared files. */

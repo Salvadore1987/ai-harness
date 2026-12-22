@@ -83,7 +83,7 @@ class WorkflowNodeLiveIT {
     RecordingTurnOutputPort output = new RecordingTurnOutputPort();
     WorkflowNode node = new WorkflowNode(WorkflowNodeType.AGENT, provider, model, false,
         List.of("read_file"), "Review {{input}}: does every method do what its name says?",
-        Map.of("approved", List.of("end"), "changes_requested", List.of("end")), null, null);
+        Map.of("approved", List.of("end"), "changes_requested", List.of("end")), null, null, null);
 
     // Act
     NodeResult result = executor.execute(

@@ -127,6 +127,21 @@ public record WorkflowRun(
   }
 
   /**
+   * Sends the run from a node that used up its visits to its {@code onLimit} node. As on resume,
+   * every node gets its whole limit again: the loop may go on once the target lets it.
+   *
+   * @param node id of the active node
+   * @param target id of the node to go to
+   * @return the next snapshot
+   */
+  public WorkflowRun redirected(String node, String target) {
+    List<String> next = new ArrayList<>(active);
+    next.replaceAll(id -> id.equals(node) ? target : id);
+    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input, status,
+        next.stream().distinct().toList(), resumed().nodes(), result, startedAt, finishedAt);
+  }
+
+  /**
    * Finds the decisions the run waits for.
    *
    * @return ids of the active nodes that wait, in order

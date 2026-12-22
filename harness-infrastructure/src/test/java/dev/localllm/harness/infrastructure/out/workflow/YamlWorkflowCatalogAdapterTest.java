@@ -77,7 +77,7 @@ class YamlWorkflowCatalogAdapterTest {
         List.of("read_file", "list_dir", "glob", "grep"),
         "Составь план реализации. Файлы не меняй.\nЗадача: {{input}}\n"
             + "Замечания к прошлой версии плана: {{approve}}\n",
-        Map.of("done", List.of("approve")), null, new WorkflowPosition(0, 0)));
+        Map.of("done", List.of("approve")), null, new WorkflowPosition(0, 0), null));
     assertThat(Files.readString(global.resolve("feature.yml")))
         .contains("    prompt: |\n      Составь план").contains("type: agent")
         .doesNotContain("null", "thinking: false");
@@ -213,7 +213,8 @@ class YamlWorkflowCatalogAdapterTest {
   private static WorkflowDefinition definition(String text) {
     return new WorkflowDefinition("flow", text, "a", Map.of("a", new WorkflowNode(
         WorkflowNodeType.AGENT, "ollama", text, false, List.of(text), text,
-        Map.of("done", List.of("end"), "draft", List.of()), 3, new WorkflowPosition(1.5, -2))));
+        Map.of("done", List.of("end"), "draft", List.of()), 3, new WorkflowPosition(1.5, -2),
+        text)));
   }
 
   private static Path write(Path directory, String name, String content) throws IOException {

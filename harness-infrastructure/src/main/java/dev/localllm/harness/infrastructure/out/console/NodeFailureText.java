@@ -2,14 +2,10 @@ package dev.localllm.harness.infrastructure.out.console;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-
-import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Reason;
 import dev.localllm.harness.application.model.NodeFailure;
-import dev.localllm.harness.application.model.NodeState;
-import dev.localllm.harness.application.model.WorkflowNode;
+import dev.localllm.harness.application.model.VisitLoop;
 import dev.localllm.harness.application.model.WorkflowRun;
 
 /**
@@ -17,10 +13,6 @@ import dev.localllm.harness.application.model.WorkflowRun;
  * out of visits, which node kept sending it back. The desktop client says the same.
  */
 final class NodeFailureText {
-
-  /** Visits a node gets when {@code maxVisits} is absent, as in the runner. */
-  private static final int DEFAULT_MAX_VISITS = 3;
-  private static final int ANSWER_CHARS = 400;
 
   private NodeFailureText() {
   }
@@ -40,17 +32,13 @@ final class NodeFailureText {
     String[] words = words(failure.reason());
     List<String> lines = new ArrayList<>(List.of(words[0]));
     if (failure.reason() == Reason.VISIT_LIMIT) {
-      int limit = Objects.requireNonNullElse(run.definitionOf(node).maxVisits(),
-          DEFAULT_MAX_VISITS);
-      lines.add(node + " выполнялся " + times(run.node(node).visits())
-          + ", лимит maxVisits — " + limit + ".");
-      run.definition().nodes().forEach((id, definition) -> {
-        if (lines.size() == 2 && sentBack(run, id, definition, node)) {
-          NodeState sender = run.node(id);
-          lines.add("Последним его вернул " + id + " с исходом " + sender.outcome() + ":");
-          lines.add("  " + excerpt(sender.answer()).replace("\n", "\n  "));
-        }
-      });
+      VisitLoop loop = VisitLoop.of(run, node);
+      lines.add(node + " выполнялся " + VisitLoop.times(loop.visits())
+          + ", лимит maxVisits — " + loop.limit() + ".");
+      if (loop.sender() != null) {
+        lines.add("Последним его вернул " + loop.sender() + " с исходом " + loop.outcome() + ":");
+        lines.add("  " + loop.excerpt().replace("\n", "\n  "));
+      }
     }
     lines.add(words[1]);
     lines.add("Подробности: " + failure.message());
@@ -79,25 +67,5 @@ final class NodeFailureText {
       case ERROR -> new String[] {"ошибка модели или инструмента",
           "Исправьте причину и продолжите запуск."};
     };
-  }
-
-  private static boolean sentBack(WorkflowRun run, String id, WorkflowNode definition,
-      String node) {
-    String outcome = run.node(id).outcome();
-    return !id.equals(node) && outcome != null
-        && definition.outcomes().getOrDefault(outcome, List.of()).contains(node);
-  }
-
-  private static String excerpt(@Nullable String answer) {
-    String text = answer == null ? "" : answer.strip();
-    return text.length() > ANSWER_CHARS ? text.substring(0, ANSWER_CHARS) + "…" : text;
-  }
-
-  /** {@code 1 раз}, {@code 3 раза}, {@code 5 раз}. */
-  static String times(int count) {
-    int lastTwo = count % 100;
-    int last = count % 10;
-    boolean few = last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14);
-    return count + (few ? " раза" : " раз");
   }
 }

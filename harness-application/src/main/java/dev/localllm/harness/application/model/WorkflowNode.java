@@ -24,6 +24,8 @@ import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
  * @param outcomes ids of the next nodes by outcome, in the order of the file
  * @param maxVisits how many times a run may enter the node, {@code null} for the default
  * @param position place in the editor, {@code null} to lay the node out
+ * @param onLimit id of the decision the run goes to instead of failing when this node has used
+ *     up {@code maxVisits}, {@code null} to fail
  */
 public record WorkflowNode(
     WorkflowNodeType type,
@@ -34,7 +36,11 @@ public record WorkflowNode(
     @Nullable String prompt,
     Map<String, List<String>> outcomes,
     @Nullable Integer maxVisits,
-    @Nullable WorkflowPosition position) {
+    @Nullable WorkflowPosition position,
+    @Nullable String onLimit) {
+
+  /** Visits a node gets when {@code maxVisits} is absent. */
+  public static final int DEFAULT_MAX_VISITS = 3;
 
   /** Any other tool may change files: also one of an MCP server, as nothing tells what it does. */
   private static final Set<String> READ_TOOLS = Set.of("read_file", "list_dir", "glob", "grep",

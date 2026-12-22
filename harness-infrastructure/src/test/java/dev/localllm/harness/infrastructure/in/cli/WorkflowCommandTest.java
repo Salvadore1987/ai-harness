@@ -90,7 +90,7 @@ class WorkflowCommandTest {
   private static final WorkflowNode PLAN = agent("Plan {{input}}", "approve", "read_file");
   private static final WorkflowNode APPROVE = new WorkflowNode(WorkflowNodeType.DECISION, null,
       null, false, List.of(), "Approve {{plan}}?",
-      outcomes("approved", "code", "rework", "plan"), null, null);
+      outcomes("approved", "code", "rework", "plan"), null, null, null);
   private static final WorkflowNode CODE = agent("Code {{plan}}", "end", "write_file");
 
   private final InMemoryWorkflowCatalogPort files = new InMemoryWorkflowCatalogPort();
@@ -280,7 +280,7 @@ class WorkflowCommandTest {
     // Arrange
     define(new WorkflowDefinition("other", null, "a",
         nodes("a", new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen9", false, List.of(),
-            "Work", outcomes("done", "end"), null, null))));
+            "Work", outcomes("done", "end"), null, null, null))));
 
     // Act
     int exitCode = shell("run", "other", "-p", "x", "--yes");
@@ -390,7 +390,7 @@ class WorkflowCommandTest {
 
   private static WorkflowNode agent(String prompt, String target, String... tools) {
     return new WorkflowNode(WorkflowNodeType.AGENT, "ollama", MODEL, false, List.of(tools),
-        prompt, outcomes("done", target), null, null);
+        prompt, outcomes("done", target), null, null, null);
   }
 
   private static Map<String, List<String>> outcomes(String... namesAndTargets) {

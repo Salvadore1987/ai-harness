@@ -2,6 +2,7 @@ package dev.localllm.harness.application.service;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +31,8 @@ public class WorkflowValidator {
   private static final Pattern ID = Pattern.compile("[a-z0-9_-]{1,64}");
   private static final String JOIN_OUTCOME = "done";
   private static final int MAX_VISITS = 20;
+  /** Outcome name no author can write: it has a character outcome names may not have. */
+  private static final String LIMIT_LINK = "@onLimit";
   /** Tools for the chat, the memory and the consent of the user rather than for a task. */
   private static final Set<String> CHAT_TOOLS = Set.of(SaveAnswerUseCase.TOOL_NAME,
       SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME,
@@ -52,13 +55,36 @@ public class WorkflowValidator {
     }
     definition.nodes().forEach((id, node) -> {
       checkId(id, problems);
-      checkFields(id, node, problems);
+      checkFields(id, node, definition.nodes(), problems);
       checkOutcomes(id, node, definition.nodes(), problems);
       checkTemplate(id, node, definition.nodes(), problems);
     });
-    checkPaths(definition, problems);
-    problems.addAll(WorkflowForkRules.check(definition));
+    WorkflowDefinition linked = withLimitLinks(definition);
+    checkPaths(linked, problems);
+    problems.addAll(WorkflowForkRules.check(linked));
     return problems;
+  }
+
+  /**
+   * The workflow with each {@code onLimit} as one more outcome, so that the paths and the rules of
+   * the branches see the way a run may take when a limit is used up.
+   */
+  private static WorkflowDefinition withLimitLinks(WorkflowDefinition definition) {
+    Map<String, WorkflowNode> nodes = new LinkedHashMap<>();
+    definition.nodes().forEach((id, node) -> {
+      String onLimit = node.onLimit();
+      // A join has no limit, so its onLimit is only reported, never taken.
+      if (onLimit == null || node.type() == WorkflowNodeType.JOIN) {
+        nodes.put(id, node);
+        return;
+      }
+      Map<String, List<String>> outcomes = new LinkedHashMap<>(node.outcomes());
+      outcomes.put(LIMIT_LINK, List.of(onLimit));
+      nodes.put(id, new WorkflowNode(node.type(), node.provider(), node.model(), node.thinking(),
+          node.tools(), node.prompt(), outcomes, node.maxVisits(), node.position(), onLimit));
+    });
+    return new WorkflowDefinition(definition.name(), definition.description(),
+        definition.start(), nodes);
   }
 
   private static void checkId(String id, List<WorkflowProblem> problems) {
@@ -68,7 +94,8 @@ public class WorkflowValidator {
     }
   }
 
-  private static void checkFields(String id, WorkflowNode node, List<WorkflowProblem> problems) {
+  private static void checkFields(String id, WorkflowNode node, Map<String, WorkflowNode> nodes,
+      List<WorkflowProblem> problems) {
     boolean agent = node.type() == WorkflowNodeType.AGENT;
     boolean join = node.type() == WorkflowNodeType.JOIN;
     checkText(id, "provider", node.provider(), agent, problems);
@@ -82,8 +109,26 @@ public class WorkflowValidator {
       problems.add(
           new WorkflowProblem(Kind.INVALID_MAX_VISITS, id, String.valueOf(maxVisits)));
     }
+    checkOnLimit(id, node, nodes, problems);
     node.tools().stream().filter(CHAT_TOOLS::contains).distinct()
         .forEach(tool -> problems.add(new WorkflowProblem(Kind.TOOL_NOT_ALLOWED, id, tool)));
+  }
+
+  private static void checkOnLimit(String id, WorkflowNode node,
+      Map<String, WorkflowNode> nodes, List<WorkflowProblem> problems) {
+    String onLimit = node.onLimit();
+    if (onLimit == null) {
+      return;
+    }
+    if (node.type() == WorkflowNodeType.JOIN) {
+      checkUnused(id, "onLimit", true, problems);
+      return;
+    }
+    // Only a person may let a loop go on: an agent there would reset the limits forever.
+    WorkflowNode target = nodes.get(onLimit);
+    if (target == null || target.type() != WorkflowNodeType.DECISION) {
+      problems.add(new WorkflowProblem(Kind.INVALID_ON_LIMIT, id, onLimit));
+    }
   }
 
   private static void checkText(String id, String field, @Nullable String value, boolean used,

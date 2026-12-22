@@ -119,7 +119,7 @@ class WorkflowNodeIT {
     NodeVisit visit = new NodeVisit(SessionId.newId(), project,
         new WorkflowNode(WorkflowNodeType.AGENT, "anthropic", "claude-opus-5-5", false,
             List.of("read_file"), "Review {{input}}",
-            Map.of("approved", List.of("end"), "rework", List.of("end")), null, null),
+            Map.of("approved", List.of("end"), "rework", List.of("end")), null, null, null),
         Map.of("input", "Calc.java"));
 
     // Act
@@ -144,9 +144,9 @@ class WorkflowNodeIT {
         {"type":"text_delta","text":"The plan"}""", "end_turn")));
     claude.stubFor(get(urlPathMatching("/v1/models.*")).willReturn(okJson(MODEL)));
     WorkflowNode plan = new WorkflowNode(WorkflowNodeType.AGENT, "anthropic", "claude-opus-5-5",
-        false, List.of(), "Plan {{input}}", Map.of("done", List.of("approve")), null, null);
+        false, List.of(), "Plan {{input}}", Map.of("done", List.of("approve")), null, null, null);
     WorkflowNode approve = new WorkflowNode(WorkflowNodeType.DECISION, null, null, false,
-        List.of(), "Approve {{plan}}?", Map.of("approved", List.of("end")), null, null);
+        List.of(), "Approve {{plan}}?", Map.of("approved", List.of("end")), null, null, null);
     files.find(FLOW, null).ifPresent(old -> files.delete(FLOW, null));
     files.save(FLOW, new WorkflowDefinition("flow", null, "plan",
         Map.of("plan", plan, "approve", approve)), null, null);

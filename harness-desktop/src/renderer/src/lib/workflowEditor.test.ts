@@ -74,6 +74,19 @@ describe('workflow editor', () => {
     expect(renameNode(LOOP, 'plan', 'draft').nodes.review).toBeUndefined();
   });
 
+  it('keeps onLimit on a renamed decision and drops it with a removed one', () => {
+    // Arrange
+    const limited = updateNode(LOOP, 'plan', { onLimit: 'approve' });
+
+    // Act
+    const renamed = renameNode(limited, 'approve', 'ask');
+    const removed = removeNode(limited, 'approve');
+
+    // Assert
+    expect(renamed.nodes.plan?.onLimit).toBe('ask');
+    expect(removed.nodes.plan).not.toHaveProperty('onLimit');
+  });
+
   it('removes a node with the links to it and start', () => {
     // Act
     const removed = removeNode(LOOP, 'plan');

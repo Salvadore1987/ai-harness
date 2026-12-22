@@ -191,9 +191,9 @@ class FileWorkflowRunAdapterTest {
   private static WorkflowRun run(WorkflowRunStatus status) {
     WorkflowNode agent = new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", true,
         List.of("read_file"), "Do {{input}}", Map.of("done", List.of("ask")), 5,
-        new WorkflowPosition(1, 2.5));
+        new WorkflowPosition(1, 2.5), null);
     WorkflowNode decision = new WorkflowNode(WorkflowNodeType.DECISION, null, null, false,
-        List.of(), "Ok?", Map.of("yes", List.of("end")), null, null);
+        List.of(), "Ok?", Map.of("yes", List.of("end")), null, null, null);
     return new WorkflowRun(WorkflowRunId.newId(),
         new WorkflowDefinition("flow", "Текст", "a", Map.of("a", agent, "ask", decision)),
         WorkflowScope.PROJECT, "r1", Path.of("/work/app"), "task", status, List.of("a"),

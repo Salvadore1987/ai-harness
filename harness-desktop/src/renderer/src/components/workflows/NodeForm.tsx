@@ -310,6 +310,27 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
           />
         </label>
       )}
+      {node.type !== 'join' && (
+        <label className={label}>
+          При исчерпании лимита
+          <SelectBox
+            value={node.onLimit ?? ''}
+            onChange={(event) =>
+              edit({ onLimit: event.target.value === '' ? undefined : event.target.value })
+            }
+            className="h-8 text-[13px]"
+          >
+            <option value="">запуск останавливается с ошибкой</option>
+            {Object.entries(definition.nodes)
+              .filter(([key, other]) => other.type === 'decision' && key !== id)
+              .map(([key]) => (
+                <option key={key} value={key}>
+                  спросить человека: {key}
+                </option>
+              ))}
+          </SelectBox>
+        </label>
+      )}
     </form>
   );
 }

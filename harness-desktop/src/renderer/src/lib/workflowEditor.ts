@@ -210,9 +210,11 @@ export function renameNode(
   const nodes = Object.fromEntries(
     Object.entries(linked).map(([id, node]) => [
       id,
-      node.prompt === undefined
-        ? node
-        : { ...node, prompt: node.prompt.replace(pattern, `{{${to}}}`) },
+      {
+        ...node,
+        ...(node.prompt === undefined ? {} : { prompt: node.prompt.replace(pattern, `{{${to}}}`) }),
+        ...(node.onLimit === from ? { onLimit: to } : {}),
+      },
     ]),
   );
   return { ...definition, ...(definition.start === from ? { start: to } : {}), nodes };
@@ -225,7 +227,18 @@ export function removeNode(definition: WorkflowDefinition, id: string): Workflow
   return {
     ...others,
     ...(start === undefined || start === id ? {} : { start }),
-    nodes: mapTargets(rest, (targets) => targets.filter((target) => target !== id)),
+    nodes: Object.fromEntries(
+      Object.entries(mapTargets(rest, (targets) => targets.filter((target) => target !== id))).map(
+        ([key, node]) => {
+          if (node.onLimit !== id) {
+            return [key, node];
+          }
+          const kept = { ...node };
+          delete kept.onLimit;
+          return [key, kept];
+        },
+      ),
+    ),
   };
 }
 

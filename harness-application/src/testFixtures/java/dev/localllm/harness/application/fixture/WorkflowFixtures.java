@@ -25,7 +25,7 @@ public final class WorkflowFixtures {
    */
   public static WorkflowNode agent(Map<String, List<String>> outcomes, String... tools) {
     return new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false,
-        List.of(tools), "Work", outcomes, null, null);
+        List.of(tools), "Work", outcomes, null, null, null);
   }
 
   /**
@@ -46,7 +46,7 @@ public final class WorkflowFixtures {
    */
   public static WorkflowNode joinTo(String target) {
     return new WorkflowNode(WorkflowNodeType.JOIN, null, null, false, List.of(), null,
-        Map.of("done", List.of(target)), null, null);
+        Map.of("done", List.of(target)), null, null, null);
   }
 
   /**

@@ -19,6 +19,7 @@ import dev.localllm.harness.application.model.WorkflowNodeType;
  * @param prompt template of the prompt
  * @param outcomes ids of the next nodes by outcome
  * @param maxVisits how many times a run may enter the node
+ * @param onLimit decision the run goes to when the node has used up its visits
  * @param position place in the editor
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -31,5 +32,6 @@ public record WorkflowFileNode(
     @Nullable String prompt,
     @Nullable Map<String, List<String>> outcomes,
     @Nullable Integer maxVisits,
+    @Nullable String onLimit,
     @Nullable WorkflowFilePosition position) {
 }

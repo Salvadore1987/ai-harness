@@ -56,9 +56,9 @@ class WorkflowValidatorTest {
   void validate_LoopsDecisionInBranchAndForkAfterJoin_FindsNothing() {
     // Arrange: the first fork has a loop and a decision inside, its join forks again
     WorkflowNode decision = new WorkflowNode(WorkflowNodeType.DECISION, null, null, false,
-        List.of(), "Ok? {{a}}", Map.of("yes", List.of("j"), "no", List.of("a")), 20, null);
+        List.of(), "Ok? {{a}}", Map.of("yes", List.of("j"), "no", List.of("a")), 20, null, null);
     WorkflowNode forkingJoin = new WorkflowNode(WorkflowNodeType.JOIN, null, null, false,
-        List.of(), null, Map.of("done", List.of("c", "d")), null, null);
+        List.of(), null, Map.of("done", List.of("c", "d")), null, null, null);
     WorkflowDefinition definition = workflow("f", agentTo("a", "b"),
         "a", agent(Map.of("done", List.of("ask")), "write_file"), "ask", decision,
         "b", agent(Map.of("done", List.of("j")), "read_file", "http_fetch"), "j", forkingJoin,
@@ -67,6 +67,22 @@ class WorkflowValidatorTest {
 
     // Act & Assert
     assertThat(validator.validate(definition)).isEmpty();
+  }
+
+  @Test
+  void validate_NodeReachedOnlyByOnLimit_IsReachable() {
+    // Arrange
+    WorkflowNode ask = new WorkflowNode(WorkflowNodeType.DECISION, null, null, false, List.of(),
+        "Go on?", Map.of("yes", List.of("a"), "no", List.of("end")), null, null, null);
+
+    // Act & Assert
+    assertThat(validator.validate(workflow("a", limited("ask"), "ask", ask))).isEmpty();
+  }
+
+  /** An agent that ends the run and goes to {@code onLimit} when its visits are used up. */
+  private static WorkflowNode limited(String onLimit) {
+    return new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false, List.of(),
+        "Work", Map.of("done", List.of("end")), null, null, onLimit);
   }
 
   private static Stream<Arguments> brokenWorkflows() {
@@ -104,6 +120,26 @@ class WorkflowValidatorTest {
         arguments("NoVisits",
             workflow("a", node(WorkflowNodeType.DECISION, null, "Ok?", List.of(), 0)),
             List.of(problem(Kind.INVALID_MAX_VISITS, "a", "0"))),
+        arguments("OnLimitToItself",
+            workflow("a", limited("a")),
+            List.of(problem(Kind.INVALID_ON_LIMIT, "a", "a"))),
+        arguments("OnLimitToAnAgent",
+            workflow("a", agentTo("b"), "b", limited("a")),
+            List.of(problem(Kind.INVALID_ON_LIMIT, "b", "a"))),
+        arguments("OnLimitToNothing",
+            workflow("a", limited("x")),
+            List.of(problem(Kind.INVALID_ON_LIMIT, "a", "x"))),
+        arguments("OnLimitOfAJoin",
+            workflow("f", agentTo("a", "b"), "a", agentTo("j"), "b", agentTo("j"), "j",
+                new WorkflowNode(WorkflowNodeType.JOIN, null, null, false, List.of(), null,
+                    Map.of("done", List.of("end")), null, null, "a")),
+            List.of(problem(Kind.FIELD_NOT_ALLOWED, "j", "onLimit"))),
+        arguments("OnLimitIntoABranch",
+            workflow("f", agentTo("a", "b"),
+                "a", new WorkflowNode(WorkflowNodeType.DECISION, null, null, false, List.of(),
+                    "Ok?", Map.of("done", List.of("j")), null, null, null),
+                "b", agentTo("j"), "j", joinTo("c"), "c", limited("a")),
+            List.of(problem(Kind.BRANCH_ENTERED_FROM_OUTSIDE, "a", "c"))),
         arguments("ChatTool",
             workflow("a", agent(Map.of("done", List.of("end")), "save_answer", "present_plan")),
             List.of(problem(Kind.TOOL_NOT_ALLOWED, "a", "save_answer"),
@@ -138,7 +174,7 @@ class WorkflowValidatorTest {
         arguments("JoinWithOtherOutcome",
             workflow("f", agentTo("a", "b"), "a", agentTo("j"), "b", agentTo("j"), "j",
                 new WorkflowNode(WorkflowNodeType.JOIN, null, null, false, List.of(), null,
-                Map.of("ready", List.of("end")), null, null)),
+                Map.of("ready", List.of("end")), null, null, null)),
             List.of(problem(Kind.INVALID_JOIN_OUTCOMES, "j", null))),
         arguments("EmptyBranch",
             workflow("f", agentTo("a", "j"), "a", agentTo("j"), "j", joinTo("end")),
@@ -188,7 +224,7 @@ class WorkflowValidatorTest {
   private static WorkflowNode node(WorkflowNodeType type, @Nullable String provider,
       @Nullable String prompt, List<String> tools, @Nullable Integer maxVisits) {
     return new WorkflowNode(type, provider, null, false, tools, prompt,
-        Map.of("done", List.of("end")), maxVisits, null);
+        Map.of("done", List.of("end")), maxVisits, null, null);
   }
 
   private static WorkflowProblem problem(Kind kind, @Nullable String node,

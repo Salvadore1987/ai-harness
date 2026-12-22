@@ -16,6 +16,7 @@ import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.NodeStatus;
+import dev.localllm.harness.application.model.VisitLoop;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowNodeType;
@@ -84,7 +85,7 @@ class ConsoleWorkflowOutputAdapterTest {
   @Test
   void times_AgreesTheWordWithTheNumber() {
     // Act
-    List<String> words = List.of(1, 2, 5, 12, 22).stream().map(NodeFailureText::times).toList();
+    List<String> words = List.of(1, 2, 5, 12, 22).stream().map(VisitLoop::times).toList();
 
     // Assert
     assertThat(words).containsExactly("1 раз", "2 раза", "5 раз", "12 раз", "22 раза");
@@ -92,7 +93,7 @@ class ConsoleWorkflowOutputAdapterTest {
 
   private static WorkflowNode agent(Map<String, List<String>> outcomes) {
     return new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen", false, List.of(), "do",
-        outcomes, null, null);
+        outcomes, null, null, null);
   }
 
   private static NodeEvent content(String node, String text) {

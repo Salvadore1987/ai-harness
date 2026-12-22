@@ -365,6 +365,6 @@ class NodeExecutorTest {
     Map<String, List<String>> targets = new LinkedHashMap<>();
     outcomes.forEach(outcome -> targets.put(outcome, List.of("end")));
     return new WorkflowNode(WorkflowNodeType.AGENT, provider, "model", false, List.of(tools),
-        "Task: {{input}}", targets, null, null);
+        "Task: {{input}}", targets, null, null, null);
   }
 }

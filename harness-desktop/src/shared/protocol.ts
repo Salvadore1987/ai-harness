@@ -410,6 +410,8 @@ export interface WorkflowNode {
   /** Targets by outcome; several targets start parallel branches, `end` ends the run. */
   outcomes?: Record<string, string[]>;
   maxVisits?: number;
+  /** Decision the run goes to instead of failing when `maxVisits` is used up. */
+  onLimit?: string;
   position?: { x: number; y: number };
 }
 

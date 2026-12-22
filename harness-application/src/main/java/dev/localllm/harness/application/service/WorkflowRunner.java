@@ -23,6 +23,7 @@ import dev.localllm.harness.application.model.NodeResult;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.NodeStatus;
 import dev.localllm.harness.application.model.NodeVisit;
+import dev.localllm.harness.application.model.VisitLoop;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowRun;
@@ -39,8 +40,6 @@ import dev.localllm.harness.application.port.out.WorkflowRunPort;
  * resumed as an interrupted one.
  */
 public class WorkflowRunner {
-
-  private static final int DEFAULT_MAX_VISITS = 3;
 
   private final WorkflowRunSlot slot;
   private final NodeExecutor nodeExecutor;
@@ -88,6 +87,12 @@ public class WorkflowRunner {
     private final CompletionService<Visited> visits;
     private final Set<String> busy = new HashSet<>();
     private final Set<String> halted = new HashSet<>();
+    /**
+     * Loops that sent the run to a node by {@code onLimit}, by that node.
+     * shortcut: kept in memory, so a decision entered after a restart asks without the loop;
+     * store it in the snapshot if that matters.
+     */
+    private final Map<String, VisitLoop> loops = new HashMap<>();
     private WorkflowRun run;
 
     private Execution(WorkflowRunSlot.Held held, ExecutorService threads) {
@@ -142,7 +147,13 @@ public class WorkflowRunner {
     private void enter(String id) {
       WorkflowNode node = run.definitionOf(id);
       NodeState state = run.node(id);
-      int limit = Objects.requireNonNullElse(node.maxVisits(), DEFAULT_MAX_VISITS);
+      int limit = Objects.requireNonNullElse(node.maxVisits(), WorkflowNode.DEFAULT_MAX_VISITS);
+      String onLimit = node.onLimit();
+      if (state.visits() - state.visitsBeforeResume() >= limit && onLimit != null) {
+        loops.put(onLimit, VisitLoop.of(run, id));
+        store(run.redirected(id, onLimit), id);
+        return;
+      }
       if (state.visits() - state.visitsBeforeResume() >= limit) {
         halted.add(id);
         fail(id, state, new NodeFailure(Reason.VISIT_LIMIT,
@@ -150,9 +161,7 @@ public class WorkflowRunner {
         return;
       }
       switch (node.type()) {
-        case DECISION -> store(run.withNode(id, state.asking(
-            new PromptTemplate(Objects.requireNonNullElse(node.prompt(), "")).render(values()))),
-            id);
+        case DECISION -> store(run.withNode(id, state.asking(question(id, node))), id);
         case JOIN -> store(run.leave(id, state.passed(node.outcomes().keySet().iterator().next()),
             clock.instant()), id);
         case AGENT -> {
@@ -164,6 +173,14 @@ public class WorkflowRunner {
           visits.submit(() -> work(id, number, visit));
         }
       }
+    }
+
+    /** The prompt of a decision; one reached by a used-up limit tells the loop after it. */
+    private String question(String id, WorkflowNode node) {
+      String text =
+          new PromptTemplate(Objects.requireNonNullElse(node.prompt(), "")).render(values());
+      VisitLoop loop = loops.remove(id);
+      return loop == null ? text : text + "\n\n" + loop.text();
     }
 
     /** Runs on the thread of the branch. */

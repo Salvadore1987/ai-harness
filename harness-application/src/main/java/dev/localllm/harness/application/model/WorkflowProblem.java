@@ -27,6 +27,8 @@ public record WorkflowProblem(Kind kind, @Nullable String node, @Nullable String
     FIELD_NOT_ALLOWED,
     /** The visit limit is out of range. */
     INVALID_MAX_VISITS,
+    /** {@code onLimit} names no decision node. */
+    INVALID_ON_LIMIT,
     /** The tool works with the chat or the user and cannot run in a node. */
     TOOL_NOT_ALLOWED,
     /** The node has no outcome. */
