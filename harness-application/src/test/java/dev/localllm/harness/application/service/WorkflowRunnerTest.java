@@ -81,6 +81,7 @@ import dev.localllm.harness.application.model.WorkflowProblem.Kind;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.application.model.WorkflowRunStatus;
+import dev.localllm.harness.application.model.WorkflowScope;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -200,7 +201,7 @@ class WorkflowRunnerTest {
     // Act
     execute(id);
     WorkflowRun stopped = runs.find(id).orElseThrow();
-    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
     execute(id);
 
     // Assert
@@ -229,7 +230,7 @@ class WorkflowRunnerTest {
     execute(id);
     WorkflowRun failed = runs.find(id).orElseThrow();
     model.failure = "none";
-    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
     WorkflowRunSummaryResult done = execute(id);
 
     // Assert
@@ -239,6 +240,53 @@ class WorkflowRunnerTest {
     assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
     assertThat(runs.find(id).orElseThrow().nodes().values()).extracting(NodeState::visits)
         .containsExactly(1, 2);
+  }
+
+  @Test
+  void resume_WithReload_TakesTheFixedPromptAndKeepsTheDoneNodes() {
+    // Arrange
+    define("test", workflow("plan", agent("Plan", Map.of("done", "code")),
+        "code", agent("Code broken", Map.of("done", "end"))));
+    model.failure = "Code broken";
+    WorkflowRunId id = start("test");
+    execute(id);
+    String revision = files.find(new WorkflowName("test"), null).orElseThrow().revision();
+    String fixed = files.save(new WorkflowName("test"), workflow(
+        "plan", agent("Plan", Map.of("done", "code")),
+        "code", agent("Code", Map.of("done", "end"))), null, revision);
+
+    // Act
+    process.resume.execute(new ResumeWorkflowRunCommand(id, true));
+    WorkflowRunSummaryResult done = execute(id);
+
+    // Assert
+    WorkflowRun run = runs.find(id).orElseThrow();
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+    assertThat(run.definitionOf("code").prompt()).isEqualTo("Code");
+    assertThat(run.scope()).isEqualTo(WorkflowScope.GLOBAL);
+    assertThat(run.revision()).isEqualTo(fixed);
+    assertThat(run.nodes().values()).extracting(NodeState::visits).containsExactly(1, 2);
+  }
+
+  @Test
+  void resume_WithReloadOfAGraphWithoutAnEnteredNode_IsRefusedAndKeepsTheCopy() {
+    // Arrange
+    define("test", workflow("plan", agent("Plan", Map.of("done", "code")),
+        "code", agent("Code broken", Map.of("done", "end"))));
+    model.failure = "Code broken";
+    WorkflowRunId id = start("test");
+    execute(id);
+    String revision = files.find(new WorkflowName("test"), null).orElseThrow().revision();
+    files.save(new WorkflowName("test"), workflow(
+        "code", agent("Code", Map.of("done", "end"))), null, revision);
+
+    // Act & Assert
+    assertThatThrownBy(() -> process.resume.execute(new ResumeWorkflowRunCommand(id, true)))
+        .isInstanceOf(WorkflowRunStateException.class).hasMessageContaining("plan");
+    assertThat(runs.find(id).orElseThrow().definitionOf("code").prompt()).isEqualTo("Code broken");
+    model.failure = "none";
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
+    assertThat(execute(id).status()).isEqualTo(WorkflowRunStatus.COMPLETED);
   }
 
   @Test
@@ -268,7 +316,7 @@ class WorkflowRunnerTest {
     // Act
     WorkflowRunSummaryResult cancelled = execute(id);
     engine.status(TurnStatus.COMPLETED).cancelBeforeCalls(() -> { }).answer("ok", null);
-    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
     WorkflowRunSummaryResult done = execute(id);
 
     // Assert
@@ -300,7 +348,7 @@ class WorkflowRunnerTest {
     // Act
     boolean cancelled = process.cancel.execute(new CancelWorkflowRunCommand(id));
     WorkflowRunStatus stopped = runs.find(id).orElseThrow().status();
-    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
 
     // Assert
     assertThat(cancelled).isTrue();
@@ -370,7 +418,7 @@ class WorkflowRunnerTest {
     WorkflowRunSummaryResult failed = execute(id);
     WorkflowRun stopped = runs.find(id).orElseThrow();
     model.failure = "none";
-    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
     WorkflowRunSummaryResult done = execute(id);
 
     // Assert
@@ -401,7 +449,7 @@ class WorkflowRunnerTest {
     user.join();
     WorkflowRun stopped = runs.find(id).orElseThrow();
     model.hold = false;
-    process.resume.execute(new ResumeWorkflowRunCommand(id));
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
     WorkflowRunSummaryResult done = execute(id);
 
     // Assert
@@ -471,7 +519,7 @@ class WorkflowRunnerTest {
     execute(id);
 
     // Act & Assert
-    assertThatThrownBy(() -> process.resume.execute(new ResumeWorkflowRunCommand(id)))
+    assertThatThrownBy(() -> process.resume.execute(new ResumeWorkflowRunCommand(id, false)))
         .isInstanceOf(WorkflowRunStateException.class);
     assertThatThrownBy(() -> process.decide.execute(
         new DecideWorkflowNodeCommand(id, "plan", "done", "")))
@@ -480,7 +528,7 @@ class WorkflowRunnerTest {
         new DecideWorkflowNodeCommand(id, "approve", "maybe", "")))
         .isInstanceOf(WorkflowRunStateException.class);
     assertThatThrownBy(() -> process.resume.execute(
-        new ResumeWorkflowRunCommand(WorkflowRunId.newId())))
+        new ResumeWorkflowRunCommand(WorkflowRunId.newId(), false)))
         .isInstanceOf(WorkflowRunNotFoundException.class);
     process.decide.execute(new DecideWorkflowNodeCommand(id, "approve", "approved", ""));
     assertThat(execute(id).status()).isEqualTo(WorkflowRunStatus.COMPLETED);
@@ -584,7 +632,7 @@ class WorkflowRunnerTest {
           execute(run.id());
         } else {
           assertThat(run.status()).isEqualTo(WorkflowRunStatus.INTERRUPTED);
-          process.resume.execute(new ResumeWorkflowRunCommand(run.id()));
+          process.resume.execute(new ResumeWorkflowRunCommand(run.id(), false));
           execute(run.id());
         }
       } catch (UncheckedIOException e) {
@@ -655,11 +703,13 @@ class WorkflowRunnerTest {
         FakeProviderCatalogPort.ANTHROPIC_UNAVAILABLE);
     private final WorkflowRunSlot slot =
         new WorkflowRunSlot(runs, model, engine, new TurnCancellation());
-    private final StartWorkflowRunService start = new StartWorkflowRunService(
-        new WorkflowCatalog(new FakeProjectDirectoryPort()), files,
-        new WorkflowPreflight(new WorkflowValidator(), providers, models, tools,
-            knowledge.catalog()), slot, Clock.systemUTC());
-    private final ResumeWorkflowRunService resume = new ResumeWorkflowRunService(slot);
+    private final WorkflowCatalog catalog = new WorkflowCatalog(new FakeProjectDirectoryPort());
+    private final WorkflowPreflight preflight = new WorkflowPreflight(new WorkflowValidator(),
+        providers, models, tools, knowledge.catalog());
+    private final StartWorkflowRunService start =
+        new StartWorkflowRunService(catalog, files, preflight, slot, Clock.systemUTC());
+    private final ResumeWorkflowRunService resume =
+        new ResumeWorkflowRunService(catalog, files, preflight, slot);
     private final DecideWorkflowNodeService decide =
         new DecideWorkflowNodeService(slot, Clock.systemUTC());
     private final CancelWorkflowRunService cancel =

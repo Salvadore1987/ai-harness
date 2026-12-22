@@ -11,7 +11,9 @@ import org.jspecify.annotations.Nullable;
  *
  * @param runId id of the run
  * @param workflowName name of the workflow
- * @param definition the workflow as it was when the run started
+ * @param definition the workflow the run goes by
+ * @param scope where the file of the workflow lives in lower case, absent for an old run
+ * @param revision revision of the file the definition was read from, absent for an old run
  * @param cwd directory the agents work in
  * @param input task of the run
  * @param status state in lower case
@@ -26,6 +28,8 @@ public record WorkflowRunDto(
     String runId,
     String workflowName,
     WorkflowDefinitionDto definition,
+    @Nullable String scope,
+    @Nullable String revision,
     String cwd,
     String input,
     String status,

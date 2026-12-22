@@ -83,10 +83,10 @@ public interface WorkflowCliMapper {
    * Builds the command that prepares a stopped run to go on.
    *
    * @param runId the run
+   * @param reload whether to take the workflow file as it is now
    * @return resume command
    */
-  @Mapping(target = "runId", source = "runId")
-  ResumeWorkflowRunCommand toResumeCommand(WorkflowRunId runId);
+  ResumeWorkflowRunCommand toResumeCommand(WorkflowRunId runId, boolean reload);
 
   /**
    * Builds the command that cancels a run.

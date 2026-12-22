@@ -279,6 +279,7 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
    * @param runId the run
    * @param outcome the outcome of the waiting decision, {@code null} to ask
    * @param comment what the next nodes should know about the decision
+   * @param reload whether to take the workflow file as it is now
    * @return exit code as of {@link #run}
    */
   @Command(name = "resume", mixinStandardHelpOptions = true,
@@ -289,8 +290,14 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
       @Option(names = "--outcome", paramLabel = "OUTCOME",
           description = "Outcome of the decision the run waits for.") @Nullable String outcome,
       @Option(names = "--comment", defaultValue = "", paramLabel = "TEXT",
-          description = "Comment to the decision.") String comment) {
+          description = "Comment to the decision.") String comment,
+      @Option(names = "--reload", description = "Go on with the workflow file as it is now, not "
+          + "with the copy of the run; the nodes the run has entered must stay.") boolean reload) {
     WorkflowRun run = getRunQuery.execute(mapper.toGetRunCriteria(runId)).run();
+    if (run.status() == WorkflowRunStatus.WAITING && reload) {
+      progress("✗ --reload нельзя, пока запуск ждёт решения: сначала ответьте на него");
+      return ExitCode.USAGE;
+    }
     if (run.status() == WorkflowRunStatus.WAITING) {
       if (outcome != null) {
         decideUseCase.execute(mapper.toDecideCommand(
@@ -307,7 +314,7 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
     }
     restartedAgents(run).forEach(node -> progress("⚠ Узел " + node
         + " начнётся заново; файлы, которые он успел изменить, не откатываются"));
-    resumeUseCase.execute(mapper.toResumeCommand(runId));
+    resumeUseCase.execute(mapper.toResumeCommand(runId, reload));
     return drive(runId);
   }
 

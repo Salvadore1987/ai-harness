@@ -56,18 +56,19 @@ public class StartWorkflowRunService implements StartWorkflowRunUseCase {
 
   @Override
   public StartedWorkflowRunResult execute(StartWorkflowRunCommand command) {
-    WorkflowDefinition definition = read(command);
+    StoredWorkflow workflow = read(command);
+    WorkflowDefinition definition = Objects.requireNonNull(workflow.definition(), "definition");
     List<WorkflowProblem> warnings =
         preflight.check(definition, command.workingDirectory());
-    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition,
-        command.workingDirectory(), command.input(), WorkflowRunStatus.RUNNING,
+    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition, workflow.scope(),
+        workflow.revision(), command.workingDirectory(), command.input(), WorkflowRunStatus.RUNNING,
         List.of(Objects.requireNonNull(definition.start(), "start")), Map.of(), null,
         clock.instant(), null);
     slot.begin(run);
     return new StartedWorkflowRunResult(run.id(), warnings);
   }
 
-  private WorkflowDefinition read(StartWorkflowRunCommand command) {
+  private StoredWorkflow read(StartWorkflowRunCommand command) {
     WorkflowName name = new WorkflowName(command.name());
     Path project = workflowCatalog.project(command.workingDirectory());
     StoredWorkflow workflow = Optional.ofNullable(project)
@@ -77,6 +78,6 @@ public class StartWorkflowRunService implements StartWorkflowRunUseCase {
     if (workflow.definition() == null) {
       throw new WorkflowNotRunnableException(command.name(), String.valueOf(workflow.error()));
     }
-    return workflow.definition();
+    return workflow;
   }
 }

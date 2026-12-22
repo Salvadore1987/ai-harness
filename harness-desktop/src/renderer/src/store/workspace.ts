@@ -29,6 +29,8 @@ export interface ConfirmRequest {
   confirmLabel: string;
   danger: boolean;
   onConfirm: () => Promise<void>;
+  /** A second way to go on, besides the confirm and the cancel. */
+  alternative?: { label: string; onChoose: () => Promise<void> };
 }
 
 export interface WorkspaceState {

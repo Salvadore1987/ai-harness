@@ -313,6 +313,40 @@ describe('workflows store', () => {
     expect(store.getState().run?.status).toBe('cancelled');
   });
 
+  it('resumes with the copy of the run while its file is unchanged', async () => {
+    // Arrange
+    fixture.stored = { ...fixture.stored, status: 'failed', scope: 'project', revision: 'r' };
+    await store.getState().openRun('run-1');
+
+    // Act
+    await store.getState().resume();
+
+    // Assert
+    expect(fixture.confirm).toBeNull();
+    expect(fixture.calls).toContainEqual(['resume', { runId: 'run-1', reload: false }]);
+  });
+
+  it('offers the new version of a file changed after the start, or the copy of the run', async () => {
+    // Arrange
+    fixture.stored = { ...fixture.stored, status: 'failed', scope: 'project', revision: 'old' };
+    await store.getState().openRun('run-1');
+
+    // Act
+    await store.getState().resume();
+    await fixture.confirm?.onConfirm();
+    await fixture.confirm?.alternative?.onChoose();
+
+    // Assert
+    expect(fixture.calls).toContainEqual([
+      'get',
+      { cwd: '/work/app', name: 'feature', scope: 'project' },
+    ]);
+    expect(fixture.calls.filter(([name]) => name === 'resume')).toEqual([
+      ['resume', { runId: 'run-1', reload: true }],
+      ['resume', { runId: 'run-1', reload: false }],
+    ]);
+  });
+
   it('deletes a run after confirmation and goes back to the list', async () => {
     // Arrange
     await store.getState().openRun('run-1');

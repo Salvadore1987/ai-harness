@@ -142,6 +142,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunGetResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunIdParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunIdResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunResumeParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunStartParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunStartResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunSummaryDto;
@@ -272,8 +273,9 @@ public class NativeHintsConfig {
         WorkflowProblemDto.class, WorkflowSummaryDto.class, WorkflowListResult.class,
         WorkflowDto.class, WorkflowProblemsResult.class, WorkflowSavedResult.class,
         WorkflowDeletedResult.class, WorkflowRunStartParams.class, WorkflowRunIdParams.class,
-        WorkflowRunDecideParams.class, WorkflowRunStartResult.class, WorkflowRunIdResult.class,
-        WorkflowRunCancelResult.class, WorkflowRunSummaryDto.class, WorkflowRunListResult.class,
+        WorkflowRunResumeParams.class, WorkflowRunDecideParams.class, WorkflowRunStartResult.class,
+        WorkflowRunIdResult.class, WorkflowRunCancelResult.class, WorkflowRunSummaryDto.class,
+        WorkflowRunListResult.class,
         WorkflowNodeFailureDto.class, WorkflowNodeStateDto.class, WorkflowRunDto.class,
         WorkflowRunGetResult.class, WorkflowRunChangedParams.class, WorkflowRunEventParams.class,
         WorkflowToolResultDto.class,

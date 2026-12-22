@@ -9,13 +9,13 @@ import dev.localllm.harness.application.port.in.ResumeWorkflowRunUseCase;
 import dev.localllm.harness.infrastructure.in.rpc.RpcMethod;
 import dev.localllm.harness.infrastructure.in.rpc.RpcParams;
 import dev.localllm.harness.infrastructure.in.rpc.RpcWorkflowRuns;
-import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunIdParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunResumeParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowRunIdResult;
 import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcWorkflowMapper;
 
 /**
  * {@code workflow.run.resume}: lets a failed, cancelled or interrupted run go on from its
- * unfinished nodes after the answer.
+ * unfinished nodes after the answer; with {@code reload} by the workflow file as it is now.
  */
 @Component
 public class WorkflowRunResumeMethod implements RpcMethod {
@@ -47,9 +47,10 @@ public class WorkflowRunResumeMethod implements RpcMethod {
 
   @Override
   public Object invoke(RpcParams params) {
-    WorkflowRunId id = mapper.toRunId(params.read(WorkflowRunIdParams.class).runId());
+    WorkflowRunResumeParams resume = params.read(WorkflowRunResumeParams.class);
+    WorkflowRunId id = mapper.toRunId(resume.runId());
     runs.prepare(name(), () -> {
-      resumeUseCase.execute(mapper.toResumeCommand(id));
+      resumeUseCase.execute(mapper.toResumeCommand(id, Boolean.TRUE.equals(resume.reload())));
       return id;
     }, Function.identity());
     return new WorkflowRunIdResult(id.toString());

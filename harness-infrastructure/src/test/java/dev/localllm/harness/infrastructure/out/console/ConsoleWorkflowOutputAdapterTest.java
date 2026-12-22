@@ -59,8 +59,8 @@ class ConsoleWorkflowOutputAdapterTest {
     WorkflowDefinition definition = new WorkflowDefinition("flow", null, "spec", Map.of(
         "spec", agent(Map.of("done", List.of("review"))),
         "review", agent(Map.of("valid", List.of("end"), "invalid", List.of("spec")))));
-    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition, Path.of("/work"), "task",
-        WorkflowRunStatus.FAILED, List.of("spec"), Map.of(
+    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition, null, null,
+        Path.of("/work"), "task", WorkflowRunStatus.FAILED, List.of("spec"), Map.of(
             "spec", new NodeState(NodeStatus.FAILED, 3, 0, null, null, "done", null, null,
                 new NodeFailure(Reason.VISIT_LIMIT, "The node may be visited 3 times")),
             "review", new NodeState(NodeStatus.COMPLETED, 3, 0, null, "No REST contract",

@@ -34,6 +34,7 @@ import dev.localllm.harness.application.model.WorkflowPosition;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.application.model.WorkflowRunStatus;
+import dev.localllm.harness.application.model.WorkflowScope;
 import dev.localllm.harness.application.port.out.WorkflowRunPort;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.out.file.PrivateFiles;
@@ -182,9 +183,9 @@ class FileWorkflowRunAdapterTest {
   }
 
   private static WorkflowRun withId(WorkflowRun run, String id) {
-    return new WorkflowRun(new WorkflowRunId(UUID.fromString(id)), run.definition(),
-        run.workingDirectory(), run.input(), run.status(), run.active(), run.nodes(),
-        run.result(), run.startedAt(), run.finishedAt());
+    return new WorkflowRun(new WorkflowRunId(UUID.fromString(id)), run.definition(), run.scope(),
+        run.revision(), run.workingDirectory(), run.input(), run.status(), run.active(),
+        run.nodes(), run.result(), run.startedAt(), run.finishedAt());
   }
 
   private static WorkflowRun run(WorkflowRunStatus status) {
@@ -195,7 +196,7 @@ class FileWorkflowRunAdapterTest {
         List.of(), "Ok?", Map.of("yes", List.of("end")), null, null);
     return new WorkflowRun(WorkflowRunId.newId(),
         new WorkflowDefinition("flow", "Текст", "a", Map.of("a", agent, "ask", decision)),
-        Path.of("/work/app"), "task", status, List.of("a"),
+        WorkflowScope.PROJECT, "r1", Path.of("/work/app"), "task", status, List.of("a"),
         Map.of("a", new NodeState(NodeStatus.FAILED, 4, 2, null, "answer", "done",
                 new TokenUsage(3, 4), Duration.ofMillis(1500),
                 new NodeFailure(Reason.VISIT_LIMIT, "enough")),

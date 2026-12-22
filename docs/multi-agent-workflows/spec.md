@@ -319,7 +319,8 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 
 ### Entities
 
-**WorkflowRun**: `runId` (UUIDv7), `workflowName`, `definition` (копия на момент запуска),
+**WorkflowRun**: `runId` (UUIDv7), `workflowName`, `definition` (копия на момент запуска
+или продолжения с `reload`), `scope` и `revision` файла, из которого взята копия,
 `workingDirectory`, `input`, `status`, `active` (узлы в работе, ждущие решения и следующие),
 `nodes`, `result`, `startedAt`, `finishedAt`. Отдельного списка дошедших до `join` веток нет:
 `join` становится активным, когда ветка приходит к нему последней, а других активных узлов
@@ -355,7 +356,11 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 - `RUNNING` без блокировки читается как `INTERRUPTED`. Блокировка не даёт desktop и CLI вести
   один запуск одновременно.
 - Решение человека переживает перезапуск приложения.
-- Продолжение использует копию определения, а не изменённый файл.
+- Продолжение использует копию определения, а не изменённый файл. С `reload` оно берёт файл
+  из той же области (`scope`) заново: новая версия проходит проверку графа и моделей, а узлы,
+  которые запуск уже прошёл или продолжит, должны остаться в ней с тем же id и типом. Иначе
+  продолжение отклоняется с причиной, и копия запуска не меняется. У запусков, начатых до
+  появления `scope`, файл ищется как при старте: сначала в проекте, потом глобальный.
 - Запуски удаляются только пользователем.
 
 ## API Design
@@ -372,7 +377,7 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 | `workflow.delete` | `cwd`, `name`, `scope` | `deleted` |
 | `workflow.run.start` | `cwd`, `name`, `input` | `runId`, предупреждения |
 | `workflow.run.cancel` | `runId` | `cancelled` |
-| `workflow.run.resume` | `runId` | `runId` |
+| `workflow.run.resume` | `runId`, `reload` (необязательно) | `runId` |
 | `workflow.run.decide` | `runId`, `nodeId`, `outcome`, `comment` | `runId` |
 | `workflow.run.list` | `cwd` | сводки запусков |
 | `workflow.run.get` | `runId` | снимок и лента |
@@ -405,8 +410,10 @@ harness workflow list
 harness workflow validate <name>
 harness workflow run <name> -p "задача"
 harness workflow runs
-harness workflow resume <runId> [--outcome <исход>] [--comment <текст>]
+harness workflow resume <runId> [--outcome <исход>] [--comment <текст>] [--reload]
 ```
+
+- `--reload` продолжает упавший или отменённый запуск по текущей версии файла.
 
 - Вывод параллельных узлов печатается целыми строками с префиксом `[node]`.
 - В терминале узел решения спрашивает исход. Без терминала команда завершается отдельным

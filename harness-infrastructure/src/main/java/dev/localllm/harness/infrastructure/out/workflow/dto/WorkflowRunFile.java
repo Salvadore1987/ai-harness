@@ -8,12 +8,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.model.WorkflowRunStatus;
+import dev.localllm.harness.application.model.WorkflowScope;
 
 /**
  * The {@code run.json} of a workflow run.
  *
  * @param id id of the run
- * @param definition the workflow as it was when the run started
+ * @param definition the workflow as it was when the run started, or as a resume reloaded it
+ * @param scope where the file of the workflow lives, absent in runs started before it was kept
+ * @param revision revision of the file the definition was read from, absent as the scope
  * @param cwd directory the agents work in
  * @param input task of the run
  * @param status state of the run
@@ -27,6 +30,8 @@ import dev.localllm.harness.application.model.WorkflowRunStatus;
 public record WorkflowRunFile(
     String id,
     WorkflowFile definition,
+    @Nullable WorkflowScope scope,
+    @Nullable String revision,
     String cwd,
     String input,
     WorkflowRunStatus status,

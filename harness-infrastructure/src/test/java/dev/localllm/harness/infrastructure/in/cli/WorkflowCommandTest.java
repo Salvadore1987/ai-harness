@@ -221,6 +221,31 @@ class WorkflowCommandTest {
   }
 
   @Test
+  void resume_Reload_GoesOnWithTheFixedFile() {
+    // Arrange
+    prompt = FakeConsolePrompt.answering("y");
+    model.onStream = () -> {
+      throw new IllegalStateException("model is down");
+    };
+    shell("run", "feature", "-p", "a button");
+    WorkflowRunId id = runs.list().getFirst().id();
+    model.onStream = () -> { };
+    prompt = FakeConsolePrompt.answering("");
+    String revision = files.find(new WorkflowName("feature"), null).orElseThrow().revision();
+    files.save(new WorkflowName("feature"), new WorkflowDefinition("feature", "Plan and code",
+        "plan", nodes("plan", agent("Sketch {{input}}", "approve", "read_file"),
+            "approve", APPROVE, "code", CODE)), null, revision);
+
+    // Act
+    int waiting = shell("resume", id.toString(), "--reload");
+
+    // Assert
+    assertThat(waiting).isEqualTo(WorkflowCommand.WAITING_EXIT_CODE);
+    assertThat(runs.find(id).orElseThrow().definitionOf("plan").prompt())
+        .isEqualTo("Sketch {{input}}");
+  }
+
+  @Test
   void resume_OutcomeForARunThatDoesNotWait_IsRefused() {
     // Arrange
     prompt = FakeConsolePrompt.answering("y", "1", "");
@@ -329,6 +354,8 @@ class WorkflowCommandTest {
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA);
     FakeModelCatalogPort models = new FakeModelCatalogPort(FakeModelCatalogPort.QWEN);
     WorkflowRunSlot slot = new WorkflowRunSlot(runs, model, engine, new TurnCancellation());
+    WorkflowPreflight preflight =
+        new WorkflowPreflight(validator, providers, models, tools, knowledge.catalog());
     NodeExecutor executor = new NodeExecutor(tools, new FakeToolCallInspectorPort(),
         new InMemoryPermissionSettingsPort(), model, engine, providers,
         new ContextMeter(new FixedContextBudgetPort(65_536), new ContextPolicy(0.8, 0.25, 4.0)),
@@ -343,9 +370,9 @@ class WorkflowCommandTest {
     return new WorkflowCommand(
         new ListWorkflowsQueryService(catalog, files, validator, mapper),
         new GetWorkflowQueryService(catalog, files, validator, mapper),
-        new StartWorkflowRunService(catalog, files, new WorkflowPreflight(validator, providers,
-            models, tools, knowledge.catalog()), slot, Clock.systemUTC()),
-        new ResumeWorkflowRunService(slot), new DecideWorkflowNodeService(slot, Clock.systemUTC()),
+        new StartWorkflowRunService(catalog, files, preflight, slot, Clock.systemUTC()),
+        new ResumeWorkflowRunService(catalog, files, preflight, slot),
+        new DecideWorkflowNodeService(slot, Clock.systemUTC()),
         new ExecuteWorkflowRunService(runner, mapper),
         new CancelWorkflowRunService(slot, runs, Clock.systemUTC()),
         new GetWorkflowRunQueryService(runs), new ListWorkflowRunsQueryService(runs, mapper),

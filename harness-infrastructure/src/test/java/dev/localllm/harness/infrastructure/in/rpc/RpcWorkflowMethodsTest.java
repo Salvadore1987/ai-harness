@@ -111,6 +111,8 @@ class RpcWorkflowMethodsTest {
     JsonNode run = got.path("run");
     assertThat(run.path("status").asString()).isEqualTo("completed");
     assertThat(run.path("cwd").asString()).isEqualTo(project.toString());
+    assertThat(run.path("scope").asString()).isEqualTo("project");
+    assertThat(run.path("revision").asString()).isNotEmpty();
     assertThat(run.path("nodes").path("plan").path("answer").asString()).isEqualTo("plan v1");
     assertThat(run.path("nodes").path("approve").path("answer").asString()).isEqualTo("ok");
     assertThat(run.path("definition").path("nodes").propertyNames())
@@ -123,7 +125,7 @@ class RpcWorkflowMethodsTest {
   }
 
   @Test
-  void listCancelAndResume_WaitingRun_ListedUnfinishedThenAsksAgain() {
+  void listCancelAndResume_WaitingRunReloaded_ListedUnfinishedThenAsksAgain() {
     // Arrange
     save();
     context.chatModel.respondWith(new ChatChunk.Content("plan v1"));
@@ -136,7 +138,8 @@ class RpcWorkflowMethodsTest {
     JsonNode cancelled = context.result("workflow.run.cancel", "{\"runId\":\"" + runId + "\"}");
     String stopped = context.result("workflow.run.get", "{\"runId\":\"" + runId + "\"}")
         .path("run").path("status").asString();
-    JsonNode resumed = context.result("workflow.run.resume", "{\"runId\":\"" + runId + "\"}");
+    JsonNode resumed = context.result("workflow.run.resume",
+        "{\"runId\":\"" + runId + "\",\"reload\":true}");
 
     // Assert
     assertThat(waiting.path("status").asString()).isEqualTo("waiting");

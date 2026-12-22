@@ -256,13 +256,17 @@ public class WorkflowBeanConfig {
   /**
    * Lets a stopped run go on from its unfinished nodes.
    *
+   * @param workflowCatalog tells where the files live
+   * @param catalogPort workflow files
+   * @param preflight checks that a reloaded workflow can run
    * @param slot the run of this process
    * @return the bean
    */
   @Bean
   public ResumeWorkflowRunUseCase resumeWorkflowRunUseCase(
-      WorkflowRunSlot slot) {
-    return new ResumeWorkflowRunService(slot);
+      WorkflowCatalog workflowCatalog, WorkflowCatalogPort catalogPort,
+      WorkflowPreflight preflight, WorkflowRunSlot slot) {
+    return new ResumeWorkflowRunService(workflowCatalog, catalogPort, preflight, slot);
   }
 
   /**

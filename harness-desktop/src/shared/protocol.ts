@@ -482,8 +482,12 @@ export interface WorkflowRunSummary {
 }
 
 export interface WorkflowRun extends WorkflowRunSummary {
-  /** The workflow as it was when the run started. */
+  /** The workflow as it was when the run started, or as a resume with `reload` read it. */
   definition: WorkflowDefinition;
+  /** Where the file of the workflow lives; absent for runs started before it was kept. */
+  scope?: WorkflowScope;
+  /** Revision of the file `definition` was read from; absent as `scope`. */
+  revision?: string;
   cwd: string;
   /** Nodes that work, wait for a decision or are next. */
   active: string[];
@@ -659,7 +663,8 @@ export interface RequestMap {
     result: { runId: string; warnings: WorkflowProblem[] };
   };
   'workflow.run.cancel': { params: { runId: string }; result: { cancelled: boolean } };
-  'workflow.run.resume': { params: { runId: string }; result: { runId: string } };
+  /** `reload` takes the workflow file as it is now instead of the copy of the run. */
+  'workflow.run.resume': { params: { runId: string; reload?: boolean }; result: { runId: string } };
   'workflow.run.decide': {
     params: { runId: string; nodeId: string; outcome: string; comment?: string };
     result: { runId: string };

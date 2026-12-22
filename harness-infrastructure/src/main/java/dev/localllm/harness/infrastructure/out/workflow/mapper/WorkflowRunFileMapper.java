@@ -37,6 +37,8 @@ public interface WorkflowRunFileMapper {
    * @return the run
    */
   @Mapping(target = "workingDirectory", source = "cwd")
+  // MapStruct takes the methods that return the next snapshot for setters.
+  @Mapping(target = "reloaded", ignore = true)
   WorkflowRun toRun(WorkflowRunFile file);
 
   /**

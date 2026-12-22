@@ -241,6 +241,30 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       }
     }
 
+    async function resumeRun(run: WorkflowRun, reload: boolean): Promise<void> {
+      await attempt(async () => {
+        await api.workflowRun.resume({ runId: run.runId, reload });
+        markRunning(run);
+      });
+    }
+
+    /** The file of the run has another revision now; an old run or a lost file tells no. */
+    async function fileChanged(run: WorkflowRun): Promise<boolean> {
+      if (run.scope === undefined || run.revision === undefined) {
+        return false;
+      }
+      try {
+        const workflow = await api.workflow.get({
+          cwd: run.cwd,
+          name: run.workflowName,
+          scope: run.scope,
+        });
+        return workflow.revision !== run.revision;
+      } catch {
+        return false;
+      }
+    }
+
     async function loadRun(runId: string): Promise<void> {
       const { run, events } = await api.workflowRun.get({ runId });
       const waiting = run.active.find((id) => run.nodes[id]?.status === 'waiting');
@@ -390,9 +414,19 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         if (run === null) {
           return;
         }
-        await attempt(async () => {
-          await api.workflowRun.resume({ runId: run.runId });
-          markRunning(run);
+        if (!(await fileChanged(run))) {
+          await resumeRun(run, false);
+          return;
+        }
+        workspace.getState().requestConfirm({
+          title: 'Workflow изменён после старта',
+          message:
+            `Файл ${run.workflowName} правили после старта запуска. Продолжить по новой версии? ` +
+            'Узлы, которые запуск уже прошёл, должны в ней остаться.',
+          confirmLabel: 'По новой версии',
+          danger: false,
+          onConfirm: () => resumeRun(run, true),
+          alternative: { label: 'Как при старте', onChoose: () => resumeRun(run, false) },
         });
       },
 

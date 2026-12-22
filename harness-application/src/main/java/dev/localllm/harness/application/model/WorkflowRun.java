@@ -15,7 +15,11 @@ import org.jspecify.annotations.Nullable;
  * Snapshot of a workflow run, enough to show it and to go on with it.
  *
  * @param id id of the run
- * @param definition the workflow as it was when the run started
+ * @param definition the workflow as it was when the run started, or as a resume reloaded it
+ * @param scope where the file of the workflow lives, {@code null} for a run started before it was
+ *     kept
+ * @param revision revision of the file {@code definition} was read from, {@code null} as for
+ *     {@code scope}
  * @param workingDirectory directory the agents work in
  * @param input task of the run
  * @param status state of the run
@@ -28,6 +32,8 @@ import org.jspecify.annotations.Nullable;
 public record WorkflowRun(
     WorkflowRunId id,
     WorkflowDefinition definition,
+    @Nullable WorkflowScope scope,
+    @Nullable String revision,
     Path workingDirectory,
     String input,
     WorkflowRunStatus status,
@@ -75,8 +81,8 @@ public record WorkflowRun(
   public WorkflowRun withNode(String node, NodeState state) {
     Map<String, NodeState> next = new LinkedHashMap<>(nodes);
     next.put(node, state);
-    return new WorkflowRun(id, definition, workingDirectory, input, status, active, next, result,
-        startedAt, finishedAt);
+    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input, status,
+        active, next, result, startedAt, finishedAt);
   }
 
   /**
@@ -87,8 +93,8 @@ public record WorkflowRun(
    * @return the next snapshot
    */
   public WorkflowRun withStatus(WorkflowRunStatus next, @Nullable Instant stoppedAt) {
-    return new WorkflowRun(id, definition, workingDirectory, input, next, active, nodes, result,
-        startedAt, stoppedAt);
+    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input, next,
+        active, nodes, result, startedAt, stoppedAt);
   }
 
   /**
@@ -105,7 +111,7 @@ public record WorkflowRun(
         definitionOf(node).outcomes().get(state.outcome()), "outcome");
     if (targets.contains(WorkflowDefinition.END)) {
       // The validator keeps the end out of branches, so nothing else is active.
-      return new WorkflowRun(id, definition, workingDirectory, input,
+      return new WorkflowRun(id, definition, scope, revision, workingDirectory, input,
           WorkflowRunStatus.COMPLETED, List.of(), withNode(node, state).nodes(), state.answer(),
           startedAt, now);
     }
@@ -116,8 +122,8 @@ public record WorkflowRun(
         .filter(target -> alone || definitionOf(target).type() != WorkflowNodeType.JOIN)
         .filter(target -> !next.contains(target))
         .forEach(next::add);
-    return new WorkflowRun(id, definition, workingDirectory, input, WorkflowRunStatus.RUNNING,
-        next, withNode(node, state).nodes(), null, startedAt, null);
+    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input,
+        WorkflowRunStatus.RUNNING, next, withNode(node, state).nodes(), null, startedAt, null);
   }
 
   /**
@@ -130,6 +136,18 @@ public record WorkflowRun(
   }
 
   /**
+   * Takes another version of the workflow file; the states of the nodes stay.
+   *
+   * @param workflow the file read again
+   * @return the next snapshot
+   */
+  public WorkflowRun reloaded(StoredWorkflow workflow) {
+    return new WorkflowRun(id, Objects.requireNonNull(workflow.definition(), "definition"),
+        workflow.scope(), workflow.revision(), workingDirectory, input, status, active, nodes,
+        result, startedAt, finishedAt);
+  }
+
+  /**
    * Goes on with the active nodes; every node may use its whole visit limit again.
    *
    * @return the next snapshot
@@ -137,7 +155,7 @@ public record WorkflowRun(
   public WorkflowRun resumed() {
     Map<String, NodeState> next = new LinkedHashMap<>();
     nodes.forEach((node, state) -> next.put(node, state.resumed()));
-    return new WorkflowRun(id, definition, workingDirectory, input, WorkflowRunStatus.RUNNING,
-        active, next, null, startedAt, null);
+    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input,
+        WorkflowRunStatus.RUNNING, active, next, null, startedAt, null);
   }
 }

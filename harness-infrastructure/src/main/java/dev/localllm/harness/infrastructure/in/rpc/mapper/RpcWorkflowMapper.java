@@ -155,9 +155,10 @@ public interface RpcWorkflowMapper {
    * Command of {@code workflow.run.resume}.
    *
    * @param runId the run
+   * @param reload whether to take the workflow file as it is now
    * @return command
    */
-  ResumeWorkflowRunCommand toResumeCommand(WorkflowRunId runId);
+  ResumeWorkflowRunCommand toResumeCommand(WorkflowRunId runId, boolean reload);
 
   /**
    * Command that executes a prepared run.
@@ -361,6 +362,9 @@ public interface RpcWorkflowMapper {
   @Mapping(target = "runId", source = "id")
   @Mapping(target = "workflowName", source = "definition.name")
   @Mapping(target = "cwd", source = "workingDirectory")
+  // A run started before the scope was kept has none.
+  @Mapping(target = "scope",
+      expression = "java(run.scope() == null ? null : toWireName(run.scope()))")
   WorkflowRunDto toRunDto(WorkflowRun run);
 
   /**
