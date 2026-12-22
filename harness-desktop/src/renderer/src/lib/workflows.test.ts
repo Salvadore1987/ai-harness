@@ -7,6 +7,7 @@ import {
   launchSummary,
   layout,
   nodeFeed,
+  runFailures,
   runProgress,
   times,
 } from './workflows';
@@ -266,5 +267,38 @@ describe('times', () => {
 
     // Assert
     expect(words).toEqual(['1 раз', '2 раза', '5 раз', '11 раз', '21 раз', '22 раза']);
+  });
+});
+
+describe('runFailures', () => {
+  const limit = { reason: 'visit_limit', message: 'The node may be visited 1 times' };
+
+  it('keeps the failures a resume passed, the newest first, and marks the one in force', () => {
+    // Act
+    const failures = runFailures(
+      { nodes: { spec: { status: 'failed', visits: 2, failure: limit } } },
+      [
+        { runId: 'r', nodeId: 'spec', visit: 1, kind: 'failure', failure: limit },
+        { runId: 'r', nodeId: 'spec', visit: 2, kind: 'content', text: 'x' },
+        { runId: 'r', nodeId: 'spec', visit: 2, kind: 'failure', failure: limit },
+      ],
+    );
+
+    // Assert
+    expect(failures.map(({ visit, current }) => ({ visit, current }))).toEqual([
+      { visit: 2, current: true },
+      { visit: 1, current: false },
+    ]);
+  });
+
+  it('takes the failure of a run older than failures in the feed from the node', () => {
+    // Act
+    const failures = runFailures(
+      { nodes: { spec: { status: 'failed', visits: 3, failure: limit } } },
+      [],
+    );
+
+    // Assert
+    expect(failures).toEqual([{ nodeId: 'spec', visit: 3, ...limit, current: true }]);
   });
 });

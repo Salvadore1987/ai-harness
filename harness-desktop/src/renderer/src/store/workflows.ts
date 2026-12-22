@@ -13,7 +13,7 @@ import type {
   WorkflowSummary,
 } from '@shared/protocol';
 import { emptyWorkflow, freeWorkflowName } from '../lib/workflowEditor';
-import { failedNode } from '../lib/workflows';
+import { failedNode, runFailures } from '../lib/workflows';
 import { contextCwd, type WorkspaceStore } from './workspace';
 
 /** A workflow open in the editor. */
@@ -64,6 +64,8 @@ export interface WorkflowsState {
   events: WorkflowRunEvent[];
   /** Node whose feed the panel shows. */
   selected: string | null;
+  /** The panel of the failures of the open run is shown. */
+  errorsOpen: boolean;
   /** The workflow being edited; kept while the screen is hidden, so no change is lost. */
   editor: WorkflowEditor | null;
   busy: boolean;
@@ -87,6 +89,8 @@ export interface WorkflowsState {
   /** Reloads `live`. */
   loadLive(): Promise<void>;
   select(nodeId: string): void;
+  /** Shows or hides the panel of the failures of the open run. */
+  showErrors(open: boolean): void;
   decide(nodeId: string, outcome: string, comment: string): Promise<void>;
   cancel(): Promise<void>;
   resume(): Promise<void>;
@@ -244,6 +248,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         run,
         events,
         selected: waiting ?? failedNode(run) ?? get().selected ?? run.active[0] ?? null,
+        errorsOpen: runFailures(run, events).length > 0,
       });
     }
 
@@ -256,6 +261,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       run: null,
       events: [],
       selected: null,
+      errorsOpen: false,
       editor: null,
       busy: false,
       error: null,
@@ -343,6 +349,10 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
 
       select(selected) {
         set({ selected });
+      },
+
+      showErrors(errorsOpen) {
+        set({ errorsOpen });
       },
 
       async decide(nodeId, outcome, comment) {
@@ -571,16 +581,21 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
     }
     const { status, active, nodes, result } = change;
     // A decision to take or a failure to read: show it without a click.
-    const shown = active.find((id) => nodes[id]?.status === 'waiting') ?? failedNode({ nodes });
+    const failed = failedNode({ nodes });
+    const shown = active.find((id) => nodes[id]?.status === 'waiting') ?? failed;
     store.setState({
       run: { ...run, status, active, nodes, ...(result === undefined ? {} : { result }) },
       ...(shown === undefined ? {} : { selected: shown }),
+      ...(failed !== undefined && failedNode(run) === undefined ? { errorsOpen: true } : {}),
     });
   });
 
   api.on('workflow.run.event', function onEvent(event) {
     if (!held(event.runId, () => onEvent(event))) {
-      store.setState({ events: [...store.getState().events, event] });
+      store.setState({
+        events: [...store.getState().events, event],
+        ...(event.kind === 'failure' ? { errorsOpen: true } : {}),
+      });
     }
   });
 

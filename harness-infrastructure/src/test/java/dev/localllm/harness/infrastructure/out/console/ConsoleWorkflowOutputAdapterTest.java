@@ -96,6 +96,6 @@ class ConsoleWorkflowOutputAdapterTest {
   }
 
   private static NodeEvent content(String node, String text) {
-    return new NodeEvent(node, 1, NodeEvent.Kind.CONTENT, text, null, null);
+    return new NodeEvent(node, 1, NodeEvent.Kind.CONTENT, text, null, null, null);
   }
 }

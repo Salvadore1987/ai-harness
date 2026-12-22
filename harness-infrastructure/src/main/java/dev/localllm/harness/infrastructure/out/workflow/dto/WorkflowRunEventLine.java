@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.model.NodeEvent;
+import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 
@@ -16,6 +17,7 @@ import dev.localllm.harness.application.model.ToolResult;
  * @param text reasoning or answer
  * @param call the tool call
  * @param result the outcome of a call
+ * @param failure why the visit failed
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WorkflowRunEventLine(
@@ -24,5 +26,6 @@ public record WorkflowRunEventLine(
     NodeEvent.Kind kind,
     @Nullable String text,
     @Nullable ToolCall call,
-    @Nullable ToolResult result) {
+    @Nullable ToolResult result,
+    @Nullable NodeFailure failure) {
 }

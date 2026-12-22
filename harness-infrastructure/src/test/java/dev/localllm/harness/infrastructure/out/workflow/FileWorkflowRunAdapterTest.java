@@ -117,11 +117,13 @@ class FileWorkflowRunAdapterTest {
     // Arrange
     WorkflowRunId id = WorkflowRunId.newId();
     NodeEvent thinking =
-        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "line\nbreak", null, null);
+        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "line\nbreak", null, null, null);
     NodeEvent call = new NodeEvent("a", 1, NodeEvent.Kind.TOOL_CALL, null,
-        new ToolCall("c", "read_file", "{\"path\":\"a\"}"), null);
+        new ToolCall("c", "read_file", "{\"path\":\"a\"}"), null, null);
     NodeEvent result = new NodeEvent("a", 1, NodeEvent.Kind.TOOL_RESULT, null, null,
-        new ToolResult("c", "read_file", "текст", false, true, Duration.ofMillis(7)));
+        new ToolResult("c", "read_file", "текст", false, true, Duration.ofMillis(7)), null);
+    NodeEvent failure = new NodeEvent("a", 1, NodeEvent.Kind.FAILURE, null, null, null,
+        new NodeFailure(Reason.VISIT_LIMIT, "The node may be visited 3 times"));
 
     // Act
     adapter.append(id, thinking);
@@ -129,9 +131,10 @@ class FileWorkflowRunAdapterTest {
     Files.write(home.resolve("workflow-runs/" + id + "/events.jsonl"),
         new byte[] {'\n', '{', '"', (byte) 0xD1}, StandardOpenOption.APPEND);
     adapter.append(id, result);
+    adapter.append(id, failure);
 
     // Assert
-    assertThat(adapter.events(id)).containsExactly(thinking, call, result);
+    assertThat(adapter.events(id)).containsExactly(thinking, call, result, failure);
   }
 
   @Test
@@ -158,7 +161,7 @@ class FileWorkflowRunAdapterTest {
     // Arrange
     WorkflowRun run = run(WorkflowRunStatus.COMPLETED);
     adapter.save(run);
-    adapter.append(run.id(), new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null));
+    adapter.append(run.id(), new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null, null));
 
     // Act & Assert
     assertThat(adapter.delete(run.id())).isTrue();

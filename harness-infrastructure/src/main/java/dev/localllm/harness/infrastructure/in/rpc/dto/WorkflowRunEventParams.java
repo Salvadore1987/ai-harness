@@ -9,10 +9,12 @@ import org.jspecify.annotations.Nullable;
  * @param runId id of the run
  * @param nodeId id of the node
  * @param visit number of the visit
- * @param kind {@code thinking}, {@code content}, {@code toolCall} or {@code toolResult}
+ * @param kind {@code thinking}, {@code content}, {@code toolCall}, {@code toolResult} or
+ *     {@code failure}
  * @param text fragment of a text
  * @param toolCall the call
  * @param toolResult the end of a call
+ * @param failure why the visit failed
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WorkflowRunEventParams(
@@ -22,5 +24,6 @@ public record WorkflowRunEventParams(
     String kind,
     @Nullable String text,
     @Nullable ToolCallDto toolCall,
-    @Nullable WorkflowToolResultDto toolResult) {
+    @Nullable WorkflowToolResultDto toolResult,
+    @Nullable WorkflowNodeFailureDto failure) {
 }

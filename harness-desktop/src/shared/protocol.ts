@@ -506,10 +506,12 @@ export interface WorkflowRunEvent {
   runId: string;
   nodeId: string;
   visit: number;
-  kind: 'thinking' | 'content' | 'toolCall' | 'toolResult';
+  kind: 'thinking' | 'content' | 'toolCall' | 'toolResult' | 'failure';
   text?: string;
   toolCall?: ToolCall;
   toolResult?: WorkflowToolResult;
+  /** Why the visit failed, for `failure`: the feed keeps every failure, the node only the last. */
+  failure?: { reason: string; message: string };
 }
 
 export interface RequestMap {

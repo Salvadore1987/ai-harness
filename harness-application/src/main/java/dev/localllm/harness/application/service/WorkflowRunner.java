@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException;
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Reason;
+import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeResult;
 import dev.localllm.harness.application.model.NodeState;
@@ -144,8 +145,8 @@ public class WorkflowRunner {
       int limit = Objects.requireNonNullElse(node.maxVisits(), DEFAULT_MAX_VISITS);
       if (state.visits() - state.visitsBeforeResume() >= limit) {
         halted.add(id);
-        store(run.withNode(id, state.stopped(NodeStatus.FAILED, new NodeFailure(
-            Reason.VISIT_LIMIT, "The node may be visited " + limit + " times"))), id);
+        fail(id, state, new NodeFailure(Reason.VISIT_LIMIT,
+            "The node may be visited " + limit + " times"));
         return;
       }
       switch (node.type()) {
@@ -188,10 +189,20 @@ public class WorkflowRunner {
       }
       halted.add(id);
       // A cancelled call may also end with an error of the provider.
-      NodeState stopped = error == null || held.cancellation().isRequested()
-          ? run.node(id).stopped(NodeStatus.CANCELLED, null)
-          : run.node(id).stopped(NodeStatus.FAILED, failure(error));
-      store(run.withNode(id, stopped), id);
+      if (error == null || held.cancellation().isRequested()) {
+        store(run.withNode(id, run.node(id).stopped(NodeStatus.CANCELLED, null)), id);
+      } else {
+        fail(id, run.node(id), failure(error));
+      }
+    }
+
+    /** Stops a node with a failure and keeps the failure in the feed. */
+    private void fail(String id, NodeState state, NodeFailure failure) {
+      NodeEvent event = new NodeEvent(id, state.visits(), NodeEvent.Kind.FAILURE, null, null,
+          null, failure);
+      runPort.append(run.id(), event);
+      outputPort.onNodeEvent(run.id(), event);
+      store(run.withNode(id, state.stopped(NodeStatus.FAILED, failure)), id);
     }
 
     /** The state of a run in which no node can be entered and none works. */

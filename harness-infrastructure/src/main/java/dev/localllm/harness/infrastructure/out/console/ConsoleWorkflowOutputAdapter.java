@@ -122,6 +122,8 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
           printResult(node, result);
         }
       }
+      // onRunChanged prints the failure with its explanation.
+      case FAILURE -> endLine(node);
     }
   }
 

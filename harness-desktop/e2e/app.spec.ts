@@ -709,14 +709,29 @@ test('explains a node that ran out of visits and names the node that sent it bac
   await expect(
     screen.getByRole('button', { name: 'spec: Узел исчерпал лимит посещений' }),
   ).toBeVisible();
-  const failure = screen.getByRole('region', { name: 'Узел' }).getByRole('alert');
+  const errors = screen.getByRole('region', { name: 'Ошибки' });
+  const failure = errors.getByRole('alert');
   await expect(failure).toContainText('Узел исчерпал лимит посещений');
   await expect(failure).toContainText('spec выполнялся 1 раз, лимит maxVisits — 1.');
   await expect(failure).toContainText('Последним его вернул review с исходом invalid');
+  await expect(screen.getByRole('region', { name: 'Узел' })).toContainText(
+    'Ошибка — в панели справа',
+  );
   await failure.getByRole('button', { name: 'Открыть review' }).click();
   await expect(screen.getByRole('region', { name: 'Узел' }).getByRole('heading')).toContainText(
     'review',
   );
+  await expect(errors).toBeVisible();
+
+  // A resume gives spec one more visit, and review sends it back again.
+  await failure.getByRole('button', { name: 'Продолжить с spec' }).click();
+  await expect(errors.getByRole('alert', { name: 'spec, посещение 2' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(errors.getByRole('article', { name: 'spec, посещение 1' })).toContainText(
+    'пройдено продолжением',
+  );
+  await expect(screen.getByRole('button', { name: 'Ошибки: 2' })).toBeVisible();
 });
 
 test('runs a workflow file, takes a decision and continues the run after a restart', async ({

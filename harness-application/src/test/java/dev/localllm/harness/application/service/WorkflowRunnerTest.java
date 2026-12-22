@@ -84,6 +84,7 @@ import dev.localllm.harness.application.model.WorkflowRunStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -185,8 +186,8 @@ class WorkflowRunnerTest {
         .containsExactly("RUNNING", "RUNNING a RUNNING", "COMPLETED a COMPLETED");
     assertThat(output.events()).extracting(NodeEvent::text).containsExactly("hm", "fi", "ne");
     assertThat(process.get.execute(new GetWorkflowRunCriteria(id)).events()).containsExactly(
-        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "hm", null, null),
-        new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "fine", null, null));
+        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "hm", null, null, null),
+        new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "fine", null, null, null));
   }
 
   @Test
@@ -210,6 +211,10 @@ class WorkflowRunnerTest {
         .isEqualTo(Reason.VISIT_LIMIT);
     assertThat(runs.find(id).orElseThrow().nodes().values()).extracting(NodeState::visits)
         .containsExactly(6, 6);
+    assertThat(process.get.execute(new GetWorkflowRunCriteria(id)).events())
+        .filteredOn(event -> event.kind() == NodeEvent.Kind.FAILURE)
+        .extracting(NodeEvent::node, NodeEvent::visit)
+        .containsExactly(tuple("code", 3), tuple("code", 6));
   }
 
   @Test

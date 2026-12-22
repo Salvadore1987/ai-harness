@@ -4,18 +4,19 @@ import {
   RUN_TONE,
   failedNode,
   failureExplanation,
+  runFailures,
   nodeFeed,
   nodeStatus,
   resumable,
   runProgress,
   runStatusText,
-  times,
 } from '../../lib/workflows';
 import { formatDuration } from '../../lib/tools';
 import { useWorkflows, workflows } from '../../store';
 import { Markdown } from '../chat/Markdown';
 import { ThinkingBlock } from '../chat/ThinkingBlock';
 import { ToolCard } from '../chat/ToolCard';
+import { ErrorsPanel } from './ErrorsPanel';
 import { WorkflowGraph } from './WorkflowGraph';
 
 const button =
@@ -34,6 +35,9 @@ export function RunView({ run }: { run: WorkflowRun }) {
   const { stages, percent } = runProgress(run);
   const failed = failedNode(run);
   const failure = failed === undefined ? null : failureExplanation(run, failed);
+  const events = useWorkflows((state) => state.events);
+  const errorsOpen = useWorkflows((state) => state.errorsOpen);
+  const failures = runFailures(run, events);
 
   return (
     <>
@@ -50,10 +54,23 @@ export function RunView({ run }: { run: WorkflowRun }) {
         {failed !== undefined && (
           <button
             type="button"
-            onClick={() => actions.select(failed)}
+            onClick={() => {
+              actions.select(failed);
+              actions.showErrors(true);
+            }}
             className="truncate text-[13px] text-danger hover:underline"
           >
             {failed}: {failure?.title ?? 'ошибка'}
+          </button>
+        )}
+        {failures.length > 0 && (
+          <button
+            type="button"
+            aria-pressed={errorsOpen}
+            onClick={() => actions.showErrors(!errorsOpen)}
+            className={`${button} flex-none text-danger`}
+          >
+            Ошибки: {failures.length}
           </button>
         )}
         {stages.length > 0 && (
@@ -132,6 +149,7 @@ export function RunView({ run }: { run: WorkflowRun }) {
           )}
           {selected !== null && <NodePanel run={run} nodeId={selected} />}
         </section>
+        {errorsOpen && failures.length > 0 && <ErrorsPanel run={run} failures={failures} />}
       </div>
     </>
   );
@@ -160,7 +178,13 @@ function NodePanel({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
       )}
       {state === undefined && <p className="text-muted">Узел ещё не запускался.</p>}
       {state?.failure !== undefined && (
-        <Failure run={run} nodeId={nodeId} message={state.failure.message} />
+        <button
+          type="button"
+          onClick={() => workflows.getState().showErrors(true)}
+          className="self-start text-[13px] text-danger hover:underline"
+        >
+          Ошибка — в панели справа
+        </button>
       )}
       {state?.status === 'waiting' && <Decision run={run} nodeId={nodeId} />}
       {node.type === 'decision' && state?.status === 'completed' && (
@@ -239,72 +263,5 @@ function Decision({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
         Комментарий увидит следующий узел, если в его промпте есть {`{{${nodeId}}}`}.
       </p>
     </div>
-  );
-}
-
-/** Why a node failed and what a resume repeats: only the unfinished nodes. */
-function Failure({ run, nodeId, message }: { run: WorkflowRun; nodeId: string; message: string }) {
-  const busy = useWorkflows((state) => state.busy);
-  const explanation = failureExplanation(run, nodeId);
-  const kept = Object.entries(run.nodes)
-    .filter(([, state]) => state.status === 'completed')
-    .map(([id]) => id);
-  const loop = explanation?.loop;
-  return (
-    <>
-      <div
-        role="alert"
-        className="flex flex-col gap-1.5 rounded-[10px] border border-border bg-raised px-3 py-2 text-[13px]"
-      >
-        <b className="text-danger">{explanation?.title ?? message}</b>
-        {explanation?.visits !== undefined && (
-          <p>
-            {nodeId} выполнялся {times(explanation.visits.done)}, лимит maxVisits —{' '}
-            {explanation.visits.limit}.
-          </p>
-        )}
-        {loop !== undefined && (
-          <>
-            <p>
-              Последним его вернул <b>{loop.node}</b> с исходом <b>{loop.outcome}</b>
-              {loop.answer === '' ? '.' : ':'}
-            </p>
-            {loop.answer !== '' && (
-              <blockquote className="border-l-2 border-border-strong pl-2 whitespace-pre-wrap text-muted">
-                {loop.answer}
-              </blockquote>
-            )}
-            <button
-              type="button"
-              onClick={() => workflows.getState().select(loop.node)}
-              className="self-start text-accent hover:underline"
-            >
-              Открыть {loop.node}
-            </button>
-          </>
-        )}
-        {explanation !== null && <p className="text-muted">{explanation.hint}</p>}
-        {explanation !== null && (
-          <details className="text-xs text-muted">
-            <summary className="cursor-pointer">Подробности</summary>
-            {message}
-          </details>
-        )}
-      </div>
-      <p>
-        Продолжение запустит заново только <b>{nodeId}</b>
-        {kept.length === 0 ? '.' : `. Ответы ${kept.join(', ')} сохранены.`}
-      </p>
-      {resumable(run.status) && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void workflows.getState().resume()}
-          className={`${mainButton} self-start`}
-        >
-          Продолжить с {nodeId}
-        </button>
-      )}
-    </>
   );
 }

@@ -254,6 +254,48 @@ const OTHER_FAILURE = {
   hint: 'Причина в подробностях. Исправьте её и продолжите запуск.',
 };
 
+/** A failure code in words and what to do about it. */
+export function failureWords(reason: string): { title: string; hint: string } {
+  return { ...(FAILURES[reason] ?? OTHER_FAILURE) };
+}
+
+/** A failure of a visit of a node. */
+export interface RunFailure {
+  nodeId: string;
+  visit: number;
+  reason: string;
+  message: string;
+  /** The failure the node is stopped by now, not one a resume has passed. */
+  current: boolean;
+}
+
+/**
+ * Every failure of a run, the newest first: those the feed keeps and, for a run older than
+ * failures in the feed, the one in the state of a failed node.
+ */
+export function runFailures(
+  run: Pick<WorkflowRun, 'nodes'>,
+  events: readonly WorkflowRunEvent[],
+): RunFailure[] {
+  const failures: RunFailure[] = events.flatMap((event) =>
+    event.kind === 'failure' && event.failure !== undefined
+      ? [{ nodeId: event.nodeId, visit: event.visit, ...event.failure, current: false }]
+      : [],
+  );
+  for (const [nodeId, state] of Object.entries(run.nodes)) {
+    if (state.status !== 'failed' || state.failure === undefined) {
+      continue;
+    }
+    const kept = failures.find((item) => item.nodeId === nodeId && item.visit === state.visits);
+    if (kept === undefined) {
+      failures.push({ nodeId, visit: state.visits, ...state.failure, current: true });
+    } else {
+      kept.current = true;
+    }
+  }
+  return failures.reverse();
+}
+
 /** The node that sent a failed node back last, with the outcome and the start of its answer. */
 export interface FailureLoop {
   node: string;
@@ -281,9 +323,9 @@ export function failureExplanation(
   if (failure === undefined) {
     return null;
   }
-  const words = FAILURES[failure.reason] ?? OTHER_FAILURE;
+  const words = failureWords(failure.reason);
   if (failure.reason !== 'visit_limit') {
-    return { ...words };
+    return words;
   }
   const limit = run.definition.nodes[nodeId]?.maxVisits ?? DEFAULT_MAX_VISITS;
   const explanation: FailureExplanation = {

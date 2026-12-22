@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
  * @param text reasoning or answer: a fragment while it is streamed, the whole text in the feed
  * @param call the tool call of {@code TOOL_CALL}
  * @param result the outcome of {@code TOOL_RESULT}
+ * @param failure why the visit failed, for {@code FAILURE}
  */
 public record NodeEvent(
     String node,
@@ -18,7 +19,8 @@ public record NodeEvent(
     Kind kind,
     @Nullable String text,
     @Nullable ToolCall call,
-    @Nullable ToolResult result) {
+    @Nullable ToolResult result,
+    @Nullable NodeFailure failure) {
 
   /** What an agent can do. */
   public enum Kind {
@@ -29,6 +31,8 @@ public record NodeEvent(
     /** The agent called a tool. */
     TOOL_CALL,
     /** The call ended. */
-    TOOL_RESULT
+    TOOL_RESULT,
+    /** The visit failed: the feed keeps every failure, the state of the node only the last. */
+    FAILURE
   }
 }

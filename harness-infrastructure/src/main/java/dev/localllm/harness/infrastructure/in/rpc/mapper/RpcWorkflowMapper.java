@@ -420,10 +420,13 @@ public interface RpcWorkflowMapper {
       case CONTENT -> "content";
       case TOOL_CALL -> "toolCall";
       case TOOL_RESULT -> "toolResult";
+      case FAILURE -> "failure";
     };
+    NodeFailure failure = event.failure();
     return new WorkflowRunEventParams(runId.toString(), event.node(), event.visit(), kind,
         event.text(), call == null ? null : toToolCallDto(call),
-        result == null ? null : toToolResultDto(result));
+        result == null ? null : toToolResultDto(result),
+        failure == null ? null : toFailureDto(failure));
   }
 
   /**

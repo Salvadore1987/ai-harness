@@ -347,7 +347,7 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 ```
 <HARNESS_HOME>/workflow-runs/<runId>/
   run.json       снимок, заменяется атомарно после каждого узла
-  events.jsonl   лента узлов для просмотра
+  events.jsonl   лента узлов для просмотра и все сбои посещений (в узле — только последний)
   run.lock       блокировка процесса, который ведёт запуск
 ```
 
@@ -386,7 +386,7 @@ Use cases: `SaveWorkflow`, `DeleteWorkflow`, `StartWorkflowRun`, `ResumeWorkflow
 | Уведомление | Содержимое |
 |---|---|
 | `workflow.run.changed` | `runId`, статус запуска, `nodeId` изменившегося узла, `active`, состояния узлов, `result` |
-| `workflow.run.event` | `runId`, `nodeId`, `visit`, вид (`thinking`, `content`, `toolCall`, `toolResult`), данные |
+| `workflow.run.event` | `runId`, `nodeId`, `visit`, вид (`thinking`, `content`, `toolCall`, `toolResult`, `failure`), данные; `failure` несёт `reason` и `message` сбоя посещения |
 
 Как и у ходов, первое уведомление уходит только после ответа на `start`, `resume` или `decide`.
 Снимок, на котором запуск остановился или стал ждать решения, приходит последним и уже после

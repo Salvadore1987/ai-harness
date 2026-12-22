@@ -56,12 +56,12 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
 
   @Override
   public synchronized void onToolCall(ToolCall call) {
-    add(new NodeEvent(node, visit, Kind.TOOL_CALL, null, call, null));
+    add(new NodeEvent(node, visit, Kind.TOOL_CALL, null, call, null, null));
   }
 
   @Override
   public synchronized void onToolResult(ToolResult result) {
-    add(new NodeEvent(node, visit, Kind.TOOL_RESULT, null, null, result));
+    add(new NodeEvent(node, visit, Kind.TOOL_RESULT, null, null, result, null));
   }
 
   /** Ends a turn; a reminder of the outcome makes a second one. The runner takes the result. */
@@ -92,7 +92,7 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
       textKind = kind;
     }
     text.append(fragment);
-    outputPort.onNodeEvent(runId, new NodeEvent(node, visit, kind, fragment, null, null));
+    outputPort.onNodeEvent(runId, new NodeEvent(node, visit, kind, fragment, null, null, null));
   }
 
   private void add(NodeEvent event) {
@@ -105,7 +105,7 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
     if (!text.isEmpty()) {
       String whole = text.toString();
       text.setLength(0);
-      runPort.append(runId, new NodeEvent(node, visit, textKind, whole, null, null));
+      runPort.append(runId, new NodeEvent(node, visit, textKind, whole, null, null, null));
     }
   }
 }
