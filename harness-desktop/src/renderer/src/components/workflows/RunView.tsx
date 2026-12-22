@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { WorkflowRun } from '@shared/protocol';
 import {
   RUN_TONE,
+  failedNode,
   failureExplanation,
   nodeFeed,
   nodeStatus,
@@ -31,6 +32,8 @@ export function RunView({ run }: { run: WorkflowRun }) {
   const actions = workflows.getState();
   const stopped = run.status !== 'running' && run.status !== 'waiting';
   const { stages, percent } = runProgress(run);
+  const failed = failedNode(run);
+  const failure = failed === undefined ? null : failureExplanation(run, failed);
 
   return (
     <>
@@ -44,6 +47,15 @@ export function RunView({ run }: { run: WorkflowRun }) {
         <span role="status" className={`text-[13px] ${RUN_TONE[run.status]}`}>
           {runStatusText(run.status)}
         </span>
+        {failed !== undefined && (
+          <button
+            type="button"
+            onClick={() => actions.select(failed)}
+            className="truncate text-[13px] text-danger hover:underline"
+          >
+            {failed}: {failure?.title ?? 'ошибка'}
+          </button>
+        )}
         {stages.length > 0 && (
           <span className="truncate text-[13px]">
             <span className="text-muted">Этап: </span>

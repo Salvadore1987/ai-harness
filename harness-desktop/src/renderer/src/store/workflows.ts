@@ -13,6 +13,7 @@ import type {
   WorkflowSummary,
 } from '@shared/protocol';
 import { emptyWorkflow, freeWorkflowName } from '../lib/workflowEditor';
+import { failedNode } from '../lib/workflows';
 import { contextCwd, type WorkspaceStore } from './workspace';
 
 /** A workflow open in the editor. */
@@ -239,7 +240,11 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
     async function loadRun(runId: string): Promise<void> {
       const { run, events } = await api.workflowRun.get({ runId });
       const waiting = run.active.find((id) => run.nodes[id]?.status === 'waiting');
-      set({ run, events, selected: waiting ?? get().selected ?? run.active[0] ?? null });
+      set({
+        run,
+        events,
+        selected: waiting ?? failedNode(run) ?? get().selected ?? run.active[0] ?? null,
+      });
     }
 
     return {
@@ -565,10 +570,11 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       return;
     }
     const { status, active, nodes, result } = change;
-    const waiting = active.find((id) => nodes[id]?.status === 'waiting');
+    // A decision to take or a failure to read: show it without a click.
+    const shown = active.find((id) => nodes[id]?.status === 'waiting') ?? failedNode({ nodes });
     store.setState({
       run: { ...run, status, active, nodes, ...(result === undefined ? {} : { result }) },
-      ...(waiting === undefined ? {} : { selected: waiting }),
+      ...(shown === undefined ? {} : { selected: shown }),
     });
   });
 

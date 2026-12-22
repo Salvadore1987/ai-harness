@@ -219,6 +219,30 @@ describe('workflows store', () => {
     ]);
   });
 
+  it('opens a failed run on its failed node, not on the node shown before', async () => {
+    // Arrange
+    fixture.stored = {
+      ...fixture.stored,
+      status: 'failed',
+      active: ['plan'],
+      nodes: {
+        plan: {
+          status: 'failed',
+          visits: 3,
+          failure: { reason: 'visit_limit', message: 'The node may be visited 3 times' },
+        },
+        approve: { status: 'completed', visits: 3, outcome: 'rework' },
+      },
+    };
+    store.getState().select('approve');
+
+    // Act
+    await store.getState().openRun('run-1');
+
+    // Assert
+    expect(store.getState().selected).toBe('plan');
+  });
+
   it('decides with the trimmed comment and leaves it out when empty', async () => {
     // Arrange
     await store.getState().openRun('run-1');

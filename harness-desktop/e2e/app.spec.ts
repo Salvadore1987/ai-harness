@@ -706,6 +706,9 @@ test('explains a node that ran out of visits and names the node that sent it bac
   // The failed node is selected by itself.
 
   // Assert
+  await expect(
+    screen.getByRole('button', { name: 'spec: Узел исчерпал лимит посещений' }),
+  ).toBeVisible();
   const failure = screen.getByRole('region', { name: 'Узел' }).getByRole('alert');
   await expect(failure).toContainText('Узел исчерпал лимит посещений');
   await expect(failure).toContainText('spec выполнялся 1 раз, лимит maxVisits — 1.');

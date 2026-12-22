@@ -213,6 +213,11 @@ export function times(count: number): string {
   return `${String(count)} ${PLURAL.select(count) === 'few' ? 'раза' : 'раз'}`;
 }
 
+/** The node whose failure stopped the run; `undefined` when none failed. */
+export function failedNode(run: Pick<WorkflowRun, 'nodes'>): string | undefined {
+  return Object.keys(run.nodes).find((id) => run.nodes[id]?.status === 'failed');
+}
+
 /** Visits a node gets when `maxVisits` is absent, as in the harness. */
 const DEFAULT_MAX_VISITS = 3;
 
