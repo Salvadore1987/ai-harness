@@ -7,6 +7,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
@@ -19,6 +20,7 @@ import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.PermissionSettingsPort;
@@ -63,11 +65,12 @@ public class ToolCallGuard {
   private final PermissionSettingsPort settingsPort;
   private final ApprovalPort approvalPort;
   private final TurnCancellation cancellation;
+  private final @Nullable RunSubAgentUseCase subAgents;
   private final ReentrantLock questions = new ReentrantLock(true);
   private volatile @Nullable ApprovedPlan approvedPlan;
 
   /**
-   * Creates the guard.
+   * Creates the guard of turns that call no agents.
    *
    * @param toolExecutorPort executes the allowed calls
    * @param inspectorPort tells what a call touches
@@ -78,11 +81,28 @@ public class ToolCallGuard {
   public ToolCallGuard(ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
       PermissionSettingsPort settingsPort, ApprovalPort approvalPort,
       TurnCancellation cancellation) {
+    this(toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, null);
+  }
+
+  /**
+   * Creates the guard.
+   *
+   * @param toolExecutorPort executes the allowed calls
+   * @param inspectorPort tells what a call touches
+   * @param settingsPort permission rules of the project
+   * @param approvalPort asks the user
+   * @param cancellation cancellation request of the turn, which also ends a question
+   * @param subAgents runs the agents of {@code agent_run}, {@code null} if the turns call none
+   */
+  public ToolCallGuard(ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
+      PermissionSettingsPort settingsPort, ApprovalPort approvalPort,
+      TurnCancellation cancellation, @Nullable RunSubAgentUseCase subAgents) {
     this.toolExecutorPort = toolExecutorPort;
     this.inspectorPort = inspectorPort;
     this.settingsPort = settingsPort;
     this.approvalPort = approvalPort;
     this.cancellation = cancellation;
+    this.subAgents = subAgents;
   }
 
   /**
@@ -97,10 +117,10 @@ public class ToolCallGuard {
     Verdict verdict = verdict(turn, tool, call);
     if (verdict.outcome() == Outcome.ASK) {
       String refusal = ask(turn, tool, call);
-      return refusal == null ? run(turn, call) : ToolResult.rejected(call, refusal);
+      return refusal == null ? run(turn, tool, call) : ToolResult.rejected(call, refusal);
     }
     return verdict.outcome() == Outcome.RUN
-        ? run(turn, call) : ToolResult.rejected(call, planRefusal(turn));
+        ? run(turn, tool, call) : ToolResult.rejected(call, planRefusal(turn));
   }
 
   /** An agent and a workflow node have no {@code present_plan} to finish the plan with. */
@@ -108,7 +128,13 @@ public class ToolCallGuard {
     return turn.profile() == null ? PLAN_REFUSAL : AGENT_PLAN_REFUSAL;
   }
 
-  private ToolResult run(ToolTurn turn, ToolCall call) {
+  private ToolResult run(ToolTurn turn, ToolSpec tool, ToolCall call) {
+    if (subAgents != null && tool.source() == ToolSource.BUILTIN
+        && RunSubAgentUseCase.TOOL_NAME.equals(tool.name())) {
+      // An approved plan has changed the mode inside the turn, and only the guard knows it.
+      return subAgents.execute(new RunSubAgentCommand(
+          turn.sessionId(), turn.workingDirectory(), mode(turn), call));
+    }
     return toolExecutorPort.execute(call, turn.sessionId(), turn.workingDirectory());
   }
 
@@ -136,7 +162,8 @@ public class ToolCallGuard {
 
   private static boolean runsInEveryMode(String tool) {
     return ReadingTools.NAMES.contains(tool) || TurnTools.MEMORY_TOOLS.contains(tool)
-        || TurnOutputPort.CREATE_CHAT_TOOL.equals(tool) || NodeTools.OUTCOME_TOOL.equals(tool);
+        || TurnOutputPort.CREATE_CHAT_TOOL.equals(tool) || NodeTools.OUTCOME_TOOL.equals(tool)
+        || RunSubAgentUseCase.TOOL_NAME.equals(tool);
   }
 
   private Verdict planVerdict(ToolTurn turn, ToolCall call) {
@@ -194,7 +221,8 @@ public class ToolCallGuard {
           return CANCELLED;
         }
         ApprovalDecision decision = cancellation.await(approvalPort.request(new ApprovalRequest(
-            turn.sessionId(), turn.workingDirectory(), call, verdict.reason(), verdict.rule())));
+            turn.sessionId(), turn.workingDirectory(), call, verdict.reason(), verdict.rule(),
+            null)));
         return apply(turn, verdict, decision);
       } finally {
         questions.unlock();

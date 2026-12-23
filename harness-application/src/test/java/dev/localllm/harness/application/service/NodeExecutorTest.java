@@ -69,16 +69,20 @@ class NodeExecutorTest {
   private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   private final TurnCancellation cancellation = new TurnCancellation().forSingleTurn();
-  private final NodeExecutor executor = new NodeExecutor(registry, inspector, settings, chatModel,
-      engine, new FakeProviderCatalogPort(
-          FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE),
-      new ContextMeter(budget, new ContextPolicy(0.8, 0.25, 4.0)),
-      new SystemPromptBuilder(instructions, new InMemoryMemoryPort().catalog(),
-          skills.catalog(), knowledge.catalog(),
-          criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
-      new AgentPolicy(4, 2), Clock.systemUTC(), Mappers.getMapper(TurnApplicationMapper.class),
-      Mappers.getMapper(WorkflowApplicationMapper.class),
-      Mappers.getMapper(AgentApplicationMapper.class));
+  private final NodeExecutor executor = new NodeExecutor(new AgentTurns(inspector, settings,
+          chatModel,
+          engine,
+          new FakeProviderCatalogPort(
+              FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE),
+          new ContextMeter(budget, new ContextPolicy(0.8, 0.25, 4.0)),
+          new SystemPromptBuilder(instructions, new InMemoryMemoryPort().catalog(),
+              skills.catalog(), knowledge.catalog(),
+              criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
+          new AgentPolicy(4, 2),
+          Clock.systemUTC(),
+          Mappers.getMapper(TurnApplicationMapper.class)),
+          registry, inspector, Mappers.getMapper(WorkflowApplicationMapper.class),
+          Mappers.getMapper(AgentApplicationMapper.class));
 
   @Test
   void execute_SingleOutcome_OffersOnlyTheToolsOfTheNodeAndTakesTheOutcome() {

@@ -54,6 +54,7 @@ import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AddSessionToKnowledgeService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
@@ -293,7 +294,8 @@ final class RpcTestContext {
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
   private final TurnTools turnTools = new TurnTools(tools, skills.catalog(),
-            knowledge.catalog(), turnOutput);
+            knowledge.catalog(), turnOutput,
+            new InMemoryAgentCatalogPort().tool());
   private final AgentEngineTurn engineTurn = new AgentEngineTurn(
       new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
       conversation, registrar,
@@ -354,10 +356,18 @@ final class RpcTestContext {
   RpcWorkflowRuns workflowRuns() {
     RpcWorkflowRuns current = rpcWorkflowRuns;
     if (current == null) {
-      NodeExecutor executor = new NodeExecutor(tools, new FakeToolCallInspectorPort(),
-          new InMemoryPermissionSettingsPort(), chatModel, new FakeAgentEnginePort(), providers,
-          meter, promptBuilder, new AgentPolicy(25, 2), Clock.systemUTC(), applicationMapper,
-          workflowMapper, Mappers.getMapper(AgentApplicationMapper.class));
+      NodeExecutor executor = new NodeExecutor(new AgentTurns(
+          new FakeToolCallInspectorPort(), new InMemoryPermissionSettingsPort(),
+          chatModel,
+          new FakeAgentEnginePort(),
+          providers,
+          meter,
+          promptBuilder,
+          new AgentPolicy(25, 2),
+          Clock.systemUTC(),
+          applicationMapper),
+          tools, new FakeToolCallInspectorPort(), workflowMapper,
+          Mappers.getMapper(AgentApplicationMapper.class));
       WorkflowRunner runner = new WorkflowRunner(workflowSlot, executor, workflowRuns,
           workflowOutput, Clock.systemUTC());
       current = new RpcWorkflowRuns(connection,

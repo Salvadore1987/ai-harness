@@ -15,9 +15,11 @@ import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisplay;
@@ -49,6 +51,31 @@ class ConsoleTurnOutputAdapterTest {
     // Assert
     assertThat(terminal.plainText()).isEqualTo("✻ Let me think\n\n42\n");
     assertThat(terminal.rawText()).contains("\u001B[");
+  }
+
+  @Test
+  void subAgent_Work_IsPrintedInWholeLinesAfterItsName() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    ToolCall run = new ToolCall("a1", "agent_run", "{}");
+    adapter.onToolCall(run);
+
+    // Act
+    TurnOutputPort agent = adapter.subAgent(new SubAgentCall("a1", null, "reviewer"))
+        .orElseThrow();
+    agent.onThinking("Let me ");
+    agent.onThinking("think");
+    agent.onToolCall(new ToolCall("r1", "read_file", "{\"path\":\"A.java\"}"));
+    agent.onToolResult(new ToolResult("r1", "read_file", "class A", false, false, Duration.ZERO));
+    agent.onContent("One\nTw");
+    agent.onContent("o");
+    adapter.onToolResult(ToolResult.rejected(run, "failed"));
+
+    // Assert
+    assertThat(terminal.plainText().lines().skip(1)).containsExactly(
+        "[reviewer] ✻ размышляет…", "[reviewer] ⏺ read_file(A.java)",
+        "[reviewer]   ⎿ class A", "[reviewer] One", "[reviewer] Two", "  ⎿ failed", "");
   }
 
   @Test

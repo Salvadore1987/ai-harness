@@ -187,7 +187,7 @@ class RpcApprovalTest {
     context.approvals.request(new ApprovalRequest(
         SessionId.newId(), project,
         new ToolCall("call-1", "write_file", "{\"path\":\"a.txt\",\"content\":\"new\\n\"}"),
-        ApprovalReason.MODE, null));
+        ApprovalReason.MODE, null, null));
 
     // Assert
     assertThat(context.await("approval.requested").path("diff").asString())
@@ -199,7 +199,7 @@ class RpcApprovalTest {
     // Act & Assert
     assertThat(context.approvals.request(new ApprovalRequest(
         SessionId.newId(), project, new ToolCall("call-1", MCP_TOOL, "{}"),
-        ApprovalReason.MODE, null))).isCompletedExceptionally();
+        ApprovalReason.MODE, null, null))).isCompletedExceptionally();
     assertThat(context.notifications()).isEmpty();
   }
 

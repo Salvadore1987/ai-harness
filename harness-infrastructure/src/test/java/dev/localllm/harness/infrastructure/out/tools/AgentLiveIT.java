@@ -27,9 +27,11 @@ import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.fixture.FakeAgentEnginePort;
 import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
+import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
@@ -37,7 +39,9 @@ import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
@@ -53,10 +57,12 @@ import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
 import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.LocateProjectRulesQueryService;
+import dev.localllm.harness.application.service.RunSubAgentService;
 import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.ToolCallGuard;
@@ -93,6 +99,7 @@ class AgentLiveIT {
   @TempDir
   private Path cwd;
   private final FakeApprovalPort user = new FakeApprovalPort();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
 
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
@@ -110,6 +117,34 @@ class AgentLiveIT {
     assertThat(result.status()).isEqualTo(TurnStatus.COMPLETED);
     assertThat(output.toolCalls()).extracting(ToolCall::name).contains("read_file");
     assertThat(output.toolResults()).anyMatch(toolResult -> toolResult.output().contains("a * b"));
+    assertThat(result.content()).isNotBlank();
+  }
+
+  @Test
+  void execute_NamedAgent_IsCalledAndItsAnswerComesBack() throws IOException {
+    // Arrange
+    writeCalc();
+    agents.save(new AgentDefinition("java-reviewer", "Ревьюер Java-кода", "ollama",
+        OllamaTestSupport.MODEL, false, List.of(),
+        "Ты ревьюер Java-кода. Отвечай списком ошибок.", PermissionMode.PLAN, null, Map.of()),
+        null, null);
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    AgentLoopService service = service(OllamaTestSupport.chatAdapter(BASE_URL), output);
+
+    // Act
+    TurnResult result = service.execute(
+        command("Пусть java-reviewer проверит файл Calc.java", false));
+
+    // Assert
+    report("named agent", result, output);
+    assertThat(output.toolCalls()).extracting(ToolCall::name).contains("agent_run");
+    assertThat(output.toolResults()).anySatisfy(answer -> {
+      assertThat(answer.toolName()).isEqualTo("agent_run");
+      assertThat(answer.error()).isFalse();
+      assertThat(answer.output()).contains("[java-reviewer: ");
+    });
+    assertThat(output.subAgents().values()).anySatisfy(work ->
+        assertThat(work.toolCalls()).extracting(ToolCall::name).contains("read_file"));
     assertThat(result.content()).isNotBlank();
   }
 
@@ -258,9 +293,17 @@ class AgentLiveIT {
         new InMemorySkillCatalogPort().catalog(), new InMemoryKnowledgeCatalogPort().catalog(),
         criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000));
     TurnCancellation cancellation = new TurnCancellation();
+    JsonToolCallInspectorAdapter inspector = new JsonToolCallInspectorAdapter();
+    InMemoryPermissionSettingsPort settings = new InMemoryPermissionSettingsPort();
+    AgentTurns agentTurns = new AgentTurns(inspector, settings, chatModel,
+        new FakeAgentEnginePort(), new FakeProviderCatalogPort(), meter, prompt,
+        new AgentPolicy(10, 2), Clock.systemUTC(), mapper);
+    RunSubAgentService subAgents = new RunSubAgentService(agents.tool(), agentTurns,
+        new FakeModelCatalogPort(FakeModelCatalogPort.QWEN), tools, inspector, user,
+        new FakeAgentEnginePort(), output, cancellation,
+        Mappers.getMapper(AgentApplicationMapper.class));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
-        new ToolCallGuard(tools, new JsonToolCallInspectorAdapter(),
-            new InMemoryPermissionSettingsPort(), user, cancellation),
+        new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents),
         output,
         new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
         new AgentPolicy(10, 2), mapper);
@@ -271,7 +314,8 @@ class AgentLiveIT {
         mapper);
     return new AgentLoopService(loop, engineTurn,
         new TurnTools(tools, new InMemorySkillCatalogPort().catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog(), output), mapper);
+            new InMemoryKnowledgeCatalogPort().catalog(), output,
+            agents.tool()), mapper);
   }
 
   private RunAgentTurnCommand command(String text, boolean thinking) {

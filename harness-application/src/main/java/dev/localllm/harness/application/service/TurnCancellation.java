@@ -1,6 +1,8 @@
 package dev.localllm.harness.application.service;
 
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -20,18 +22,21 @@ public class TurnCancellation {
   private final AtomicBoolean requested = new AtomicBoolean();
   private final AtomicInteger running;
   private final boolean singleTurn;
+  private final Runnable onRequest;
+  private final Set<TurnCancellation> subAgents = ConcurrentHashMap.newKeySet();
   private volatile @Nullable CompletableFuture<?> awaited;
 
   /**
    * Creates the cancellation of turns that run one after another.
    */
   public TurnCancellation() {
-    this(new AtomicInteger(), false);
+    this(new AtomicInteger(), false, () -> { });
   }
 
-  private TurnCancellation(AtomicInteger running, boolean singleTurn) {
+  private TurnCancellation(AtomicInteger running, boolean singleTurn, Runnable onRequest) {
     this.running = running;
     this.singleTurn = singleTurn;
+    this.onRequest = onRequest;
   }
 
   /**
@@ -41,7 +46,32 @@ public class TurnCancellation {
    * @return cancellation for a single turn
    */
   public TurnCancellation forSingleTurn() {
-    return new TurnCancellation(running, true);
+    return new TurnCancellation(running, true, () -> { });
+  }
+
+  /**
+   * Creates the cancellation of an agent that works for this turn: a request to this one, made
+   * before or later, is a request to it as well.
+   *
+   * @param onRequest interrupts what the agent waits for
+   * @return cancellation of the agent, to be given back to {@link #release}
+   */
+  TurnCancellation forSubAgent(Runnable onRequest) {
+    TurnCancellation agent = new TurnCancellation(running, true, onRequest);
+    subAgents.add(agent);
+    if (isRequested()) {
+      agent.request();
+    }
+    return agent;
+  }
+
+  /**
+   * Forgets an agent that has finished.
+   *
+   * @param agent its cancellation
+   */
+  void release(TurnCancellation agent) {
+    subAgents.remove(agent);
   }
 
   /**
@@ -79,7 +109,8 @@ public class TurnCancellation {
   }
 
   /**
-   * Requests cancellation of the running turn and ends the wait of {@link #await}.
+   * Requests cancellation of the running turn and of its agents and ends the wait of
+   * {@link #await}.
    */
   public void request() {
     requested.set(true);
@@ -87,6 +118,8 @@ public class TurnCancellation {
     if (answer != null) {
       answer.cancel(false);
     }
+    onRequest.run();
+    subAgents.forEach(TurnCancellation::request);
   }
 
   /**

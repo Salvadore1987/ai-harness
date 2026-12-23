@@ -23,6 +23,7 @@ import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
@@ -139,6 +140,7 @@ class SkillLiveIT {
         new TurnCancellation(), mapper);
     return new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, new TurnTools(tools, skills,
-            new InMemoryKnowledgeCatalogPort().catalog(), output), mapper);
+            new InMemoryKnowledgeCatalogPort().catalog(), output,
+            new InMemoryAgentCatalogPort().tool()), mapper);
   }
 }

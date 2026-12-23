@@ -19,6 +19,7 @@ import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PermissionRule;
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
@@ -57,6 +58,20 @@ class CliApprovalAdapterTest {
   }
 
   @Test
+  void request_CallOfAnAgent_NamesTheAgent() {
+    // Arrange
+    ApprovalRequest request = new ApprovalRequest(SessionId.newId(), project, COMMAND,
+        ApprovalReason.MODE, null, new SubAgentCall("a1", null, "reviewer"));
+
+    // Act
+    new CliApprovalAdapter(FakeConsolePrompt.answering("1"), displayOptions, terminal.terminal())
+        .request(request);
+
+    // Assert
+    assertThat(terminal.plainText()).startsWith("? [reviewer] Разрешить run_command?");
+  }
+
+  @Test
   void request_UnclearAnswers_AsksAgainAndThenRejects() {
     // Arrange
     FakeConsolePrompt clear = FakeConsolePrompt.answering("да", "2", "1");
@@ -74,7 +89,7 @@ class CliApprovalAdapterTest {
     // Arrange
     ToolCall plan = new ToolCall("c1", "present_plan", "{\"plan\":\"# Цель\\n1. Файл\"}");
     ApprovalRequest request = new ApprovalRequest(
-        SessionId.newId(), project, plan, ApprovalReason.PLAN, null);
+        SessionId.newId(), project, plan, ApprovalReason.PLAN, null, null);
     CliApprovalAdapter adapter = new CliApprovalAdapter(
         FakeConsolePrompt.answering("2", "1", "3 добавь тесты"), displayOptions,
         terminal.terminal());
@@ -183,6 +198,6 @@ class CliApprovalAdapterTest {
   private CompletableFuture<ApprovalDecision> ask(FakeConsolePrompt prompt, ToolCall call,
       @Nullable PermissionRule rule) {
     return new CliApprovalAdapter(prompt, displayOptions, terminal.terminal()).request(
-        new ApprovalRequest(SessionId.newId(), project, call, ApprovalReason.MODE, rule));
+        new ApprovalRequest(SessionId.newId(), project, call, ApprovalReason.MODE, rule, null));
   }
 }

@@ -17,6 +17,9 @@ import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowScope;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
+import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentValidator;
+import dev.localllm.harness.application.service.SubAgentTool;
 
 /**
  * Agents kept in memory; a revision is a counter.
@@ -25,6 +28,18 @@ public final class InMemoryAgentCatalogPort implements AgentCatalogPort {
 
   private final Map<String, StoredAgent> agents = new TreeMap<>();
   private int revisions;
+
+  /**
+   * The tool {@code agent_run} over these agents, with the provider {@code ollama} and no skills.
+   *
+   * @return the tool
+   */
+  public SubAgentTool tool() {
+    return new SubAgentTool(new AgentCatalog(this, new FakeProjectDirectoryPort()),
+        new AgentValidator(new FakeProviderCatalogPort(
+            FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE),
+            new InMemorySkillCatalogPort().catalog()));
+  }
 
   /**
    * Adds a global agent file that cannot be read.

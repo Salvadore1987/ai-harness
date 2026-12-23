@@ -1,18 +1,11 @@
 package dev.localllm.harness.infrastructure.out.console;
 
 import java.io.PrintStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 
 import org.jline.terminal.Terminal;
-import org.jline.utils.AttributedString;
 import org.jline.utils.AttributedStyle;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,8 +15,6 @@ import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.TokenUsage;
-import dev.localllm.harness.application.model.ToolCall;
-import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
@@ -39,19 +30,12 @@ import dev.localllm.harness.infrastructure.out.workflow.LogWorkflowOutputAdapter
 @Component
 public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
 
-  private static final AttributedStyle NODE_STYLE = AttributedStyle.DEFAULT.faint();
-  private static final AttributedStyle TOOL_STYLE =
-      AttributedStyle.DEFAULT.foreground(AttributedStyle.GREEN);
+  private static final AttributedStyle NODE_STYLE = LabelledLines.FAINT_STYLE;
+  private static final AttributedStyle ERROR_STYLE = LabelledLines.ERROR_STYLE;
   private static final AttributedStyle DONE_STYLE = AttributedStyle.BOLD;
-  private static final AttributedStyle ERROR_STYLE =
-      AttributedStyle.DEFAULT.foreground(AttributedStyle.RED);
 
-  private final Terminal terminal;
-  private final PrintWriter diagnostics;
+  private final LabelledLines lines;
   private final WorkflowOutputPort log;
-  private final ToolCallFormatter formatter = new ToolCallFormatter();
-  private final Map<String, StringBuilder> partialLines = new HashMap<>();
-  private final Set<String> thinking = new HashSet<>();
 
   /**
    * Creates the adapter.
@@ -66,8 +50,7 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
 
   ConsoleWorkflowOutputAdapter(Terminal terminal, PrintStream diagnostics,
       WorkflowOutputPort log) {
-    this.terminal = terminal;
-    this.diagnostics = new PrintWriter(diagnostics, true, StandardCharsets.UTF_8);
+    this.lines = new LabelledLines(terminal, diagnostics);
     this.log = log;
   }
 
@@ -83,8 +66,7 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
     if (node == null) {
       return;
     }
-    endLine(node);
-    thinking.remove(node);
+    lines.end(node);
     NodeState state = run.node(node);
     WorkflowNode definition = run.definitionOf(node);
     switch (state.status()) {
@@ -94,9 +76,9 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
       case COMPLETED -> println(styled("✓ " + node + " → " + state.outcome(), DONE_STYLE)
           + styled(details(state), NODE_STYLE));
       case FAILED -> {
-        List<String> lines = NodeFailureText.lines(run, node);
-        println(styled("✗ " + node + ": " + lines.getFirst(), ERROR_STYLE));
-        lines.stream().skip(1).forEach(line -> println(styled("  " + line, NODE_STYLE)));
+        List<String> failure = NodeFailureText.lines(run, node);
+        println(styled("✗ " + node + ": " + failure.getFirst(), ERROR_STYLE));
+        failure.stream().skip(1).forEach(line -> println(styled("  " + line, NODE_STYLE)));
       }
       case CANCELLED -> println(styled("⏹ " + node + " остановлен", ERROR_STYLE));
       case WAITING -> {
@@ -109,55 +91,20 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
   public synchronized void onNodeEvent(WorkflowRunId id, NodeEvent event) {
     String node = event.node();
     switch (event.kind()) {
-      case THINKING -> {
-        if (thinking.add(node)) {
-          endLine(node);
-          println(prefix(node) + styled("✻ размышляет…", NODE_STYLE));
-        }
-      }
-      case CONTENT -> write(node, String.valueOf(event.text()));
+      case THINKING -> lines.thinking(node);
+      case CONTENT -> lines.write(node, String.valueOf(event.text()));
       case TOOL_CALL -> {
-        endLine(node);
-        ToolCall call = event.call();
-        if (call != null) {
-          println(prefix(node) + styled("⏺ ", TOOL_STYLE) + formatter.call(call));
+        if (event.call() != null) {
+          lines.call(node, event.call());
         }
       }
       case TOOL_RESULT -> {
-        ToolResult result = event.result();
-        if (result != null) {
-          printResult(node, result);
+        if (event.result() != null) {
+          lines.result(node, event.result());
         }
       }
       // onRunChanged prints the failure with its explanation.
-      case FAILURE -> endLine(node);
-    }
-  }
-
-  private void printResult(String node, ToolResult result) {
-    List<String> lines = formatter.outputLines(result, false);
-    for (int i = 0; i < lines.size(); i++) {
-      println(prefix(node) + (i == 0 ? "  ⎿ " : "    ")
-          + styled(lines.get(i), result.error() ? ERROR_STYLE : NODE_STYLE));
-    }
-  }
-
-  /** Prints the complete lines of a fragment and keeps the rest until its line ends. */
-  private void write(String node, String fragment) {
-    StringBuilder line = partialLines.computeIfAbsent(node, key -> new StringBuilder());
-    line.append(fragment);
-    int end = line.indexOf("\n");
-    while (end >= 0) {
-      println(prefix(node) + line.substring(0, end));
-      line.delete(0, end + 1);
-      end = line.indexOf("\n");
-    }
-  }
-
-  private void endLine(String node) {
-    StringBuilder line = partialLines.remove(node);
-    if (line != null && !line.isEmpty()) {
-      println(prefix(node) + line);
+      case FAILURE -> lines.endLine(node);
     }
   }
 
@@ -179,22 +126,11 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
     return text.toString();
   }
 
-  private String prefix(String node) {
-    return styled("[" + node + "] ", NODE_STYLE);
-  }
-
   private String styled(String text, AttributedStyle style) {
-    return interactive() ? new AttributedString(text, style).toAnsi(terminal) : text;
+    return lines.styled(text, style);
   }
 
   private void println(String line) {
-    PrintWriter writer = interactive() ? terminal.writer() : diagnostics;
-    writer.println(line);
-    writer.flush();
-  }
-
-  private boolean interactive() {
-    String type = terminal.getType();
-    return !Terminal.TYPE_DUMB.equals(type) && !Terminal.TYPE_DUMB_COLOR.equals(type);
+    lines.println(line);
   }
 }

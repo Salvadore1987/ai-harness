@@ -1,12 +1,16 @@
 package dev.localllm.harness.application.fixture;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -18,6 +22,7 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
 
   private final List<String> warnings = new ArrayList<>();
   private boolean opensChats;
+  private final Map<SubAgentCall, RecordingTurnOutputPort> subAgents = new LinkedHashMap<>();
   private final List<String> thinking = new ArrayList<>();
   private final List<String> content = new ArrayList<>();
   private final List<TurnResult> results = new ArrayList<>();
@@ -60,6 +65,21 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
   @Override
   public void onMemoryChanged(MemoryChangeResult change) {
     memoryChanges.add(change);
+  }
+
+  @Override
+  public Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
+    return Optional.of(
+        subAgents.computeIfAbsent(agent, call -> new RecordingTurnOutputPort()));
+  }
+
+  /**
+   * Presentations of the agents the model called.
+   *
+   * @return what each of them did
+   */
+  public Map<SubAgentCall, RecordingTurnOutputPort> subAgents() {
+    return Map.copyOf(subAgents);
   }
 
   /**

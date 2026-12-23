@@ -1,25 +1,44 @@
 package dev.localllm.harness.bootstrap.config;
 
+import java.time.Clock;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
+import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.port.in.DeleteAgentUseCase;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
 import dev.localllm.harness.application.port.in.ValidateAgentQuery;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
+import dev.localllm.harness.application.port.out.AgentEnginePort;
+import dev.localllm.harness.application.port.out.ApprovalPort;
+import dev.localllm.harness.application.port.out.ChatModelPort;
+import dev.localllm.harness.application.port.out.ModelCatalogPort;
+import dev.localllm.harness.application.port.out.PermissionSettingsPort;
 import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
+import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
+import dev.localllm.harness.application.port.out.ToolExecutorPort;
+import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.application.port.out.WorkflowCatalogPort;
 import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.AgentValidator;
+import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.DeleteAgentService;
 import dev.localllm.harness.application.service.GetAgentQueryService;
 import dev.localllm.harness.application.service.ListAgentsQueryService;
+import dev.localllm.harness.application.service.RunSubAgentService;
 import dev.localllm.harness.application.service.SaveAgentService;
 import dev.localllm.harness.application.service.SkillCatalog;
+import dev.localllm.harness.application.service.SubAgentTool;
+import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.ValidateAgentQueryService;
 import dev.localllm.harness.application.service.WorkflowCatalog;
 
@@ -125,5 +144,68 @@ public class AgentBeanConfig {
   public DeleteAgentUseCase deleteAgentUseCase(AgentCatalog agentCatalog,
       AgentCatalogPort catalogPort) {
     return new DeleteAgentService(agentCatalog, catalogPort);
+  }
+
+  /**
+   * Describes the agents of a session to the model.
+   *
+   * @param agentCatalog agents of the session
+   * @param validator tells which of them can be used
+   * @return the bean
+   */
+  @Bean
+  public SubAgentTool subAgentTool(AgentCatalog agentCatalog, AgentValidator validator) {
+    return new SubAgentTool(agentCatalog, validator);
+  }
+
+  /**
+   * Runs the turns of the workflow nodes and of the agents the model calls.
+   *
+   * @param inspectorPort reads the arguments of the calls
+   * @param settingsPort permission rules of the project
+   * @param chatModelPort language model
+   * @param agentEnginePort engines of the providers that drive the agent loop themselves
+   * @param providerCatalogPort tells which providers those are
+   * @param contextMeter measures the prompt against the context window
+   * @param systemPromptBuilder builds the system prompt
+   * @param policy limits of the agent loop
+   * @param clock source of the time
+   * @param turnMapper converts the outcome of a turn
+   * @return the bean
+   */
+  @Bean
+  public AgentTurns agentTurns(
+      ToolCallInspectorPort inspectorPort, PermissionSettingsPort settingsPort,
+      ChatModelPort chatModelPort, AgentEnginePort agentEnginePort,
+      ProviderCatalogPort providerCatalogPort, ContextMeter contextMeter,
+      SystemPromptBuilder systemPromptBuilder, AgentPolicy policy, Clock clock,
+      TurnApplicationMapper turnMapper) {
+    return new AgentTurns(inspectorPort, settingsPort, chatModelPort, agentEnginePort,
+        providerCatalogPort, contextMeter, systemPromptBuilder, policy, clock, turnMapper);
+  }
+
+  /**
+   * Runs an agent the model calls.
+   *
+   * @param subAgentTool tells which agents a session can use
+   * @param agentTurns runs the turns of the agent
+   * @param modelCatalogPort tells what the model of the agent can do
+   * @param toolExecutorPort all registered tools
+   * @param inspectorPort reads the arguments of the call
+   * @param approvalPort asks the user
+   * @param agentEnginePort engines whose turn a cancellation interrupts
+   * @param turnOutputPort presentation of the chat
+   * @param cancellation cancellation of the turn of the chat
+   * @param mapper builds the turn of the agent
+   * @return the bean
+   */
+  @Bean
+  public RunSubAgentUseCase runSubAgentUseCase(
+      SubAgentTool subAgentTool, AgentTurns agentTurns, ModelCatalogPort modelCatalogPort,
+      ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
+      ApprovalPort approvalPort, AgentEnginePort agentEnginePort, TurnOutputPort turnOutputPort,
+      TurnCancellation cancellation, AgentApplicationMapper mapper) {
+    return new RunSubAgentService(subAgentTool, agentTurns, modelCatalogPort, toolExecutorPort,
+        inspectorPort, approvalPort, agentEnginePort, turnOutputPort, cancellation, mapper);
   }
 }

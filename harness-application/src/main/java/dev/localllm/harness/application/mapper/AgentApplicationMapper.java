@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
 import dev.localllm.harness.application.dto.result.AgentResult;
 import dev.localllm.harness.application.dto.result.AgentSummaryResult;
 import dev.localllm.harness.application.dto.result.SavedAgentResult;
@@ -14,7 +15,10 @@ import dev.localllm.harness.application.model.AgentDescriptor;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.AgentProblem;
 import dev.localllm.harness.application.model.AgentProfile;
+import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.StoredAgent;
+import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.model.WorkflowNode;
 
 /**
@@ -56,6 +60,41 @@ public interface AgentApplicationMapper {
    * @return the result
    */
   SavedAgentResult toSavedResult(String revision, List<AgentProblem> problems);
+
+  /**
+   * Builds the turn of an agent the chat called: without the switches of the chat, in the mode
+   * of the caller or the stricter one of the agent.
+   *
+   * @param command the call
+   * @param sessionId session of the agent
+   * @param profile its profile
+   * @param text its task
+   * @return the turn
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  @Mapping(target = "workingDirectory", source = "command.workingDirectory")
+  @Mapping(target = "provider", source = "profile.provider")
+  @Mapping(target = "model", source = "profile.model")
+  @Mapping(target = "text", source = "text")
+  @Mapping(target = "thinkingEnabled", source = "profile.thinking")
+  @Mapping(target = "memoryEnabled", constant = "false")
+  @Mapping(target = "knowledgeEnabled", constant = "false")
+  @Mapping(target = "mode", constant = "AGENT")
+  @Mapping(target = "permissionMode",
+      expression = "java(command.permissionMode().stricter(profile.permissionMode()))")
+  @Mapping(target = "profile", source = "profile")
+  ToolTurn toToolTurn(RunSubAgentCommand command, SessionId sessionId, AgentProfile profile,
+      String text);
+
+  /**
+   * Wraps the id of a provider.
+   *
+   * @param provider the id
+   * @return the id as a value object
+   */
+  default ProviderId toProviderId(String provider) {
+    return new ProviderId(provider);
+  }
 
   /**
    * Builds the profile of a workflow node: that of its agent, or one from its own fields.

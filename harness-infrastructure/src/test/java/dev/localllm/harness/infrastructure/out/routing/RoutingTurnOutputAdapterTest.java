@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
@@ -37,8 +38,10 @@ class RoutingTurnOutputAdapterTest {
     // Act
     router.onThinking("хм");
     router.onContent("Привет");
+    router.subAgent(new SubAgentCall("a1", null, "reviewer")).orElseThrow().onContent("агент");
 
     // Assert
+    assertThat(desktop.subAgents()).hasSize(1);
     assertThat(desktop.thinking()).containsExactly("хм");
     assertThat(desktop.content()).containsExactly("Привет");
     assertThat(terminal.plainText()).isEmpty();

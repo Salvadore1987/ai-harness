@@ -43,6 +43,7 @@ import dev.localllm.harness.application.port.in.LocateProjectRulesQuery;
 import dev.localllm.harness.application.port.in.PurgeSessionsUseCase;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
@@ -132,6 +133,7 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SkillCatalog;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
+import dev.localllm.harness.application.service.SubAgentTool;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
@@ -364,12 +366,15 @@ public class BeanConfig {
    * @param skillCatalog tells whether a session sees skills
    * @param knowledgeCatalog tells whether a session sees knowledge collections
    * @param turnOutputPort tells whether the client opens new chats
+   * @param subAgentTool describes the agents of a session
    * @return the selection
    */
   @Bean
   public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
-      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort) {
-    return new TurnTools(toolExecutorPort, skillCatalog, knowledgeCatalog, turnOutputPort);
+      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort,
+      SubAgentTool subAgentTool) {
+    return new TurnTools(
+        toolExecutorPort, skillCatalog, knowledgeCatalog, turnOutputPort, subAgentTool);
   }
 
   /**
@@ -380,14 +385,15 @@ public class BeanConfig {
    * @param settingsPort permission rules of the project
    * @param approvalPort asks the user
    * @param cancellation cancellation request of the turn
+   * @param subAgents runs the agents the model calls
    * @return the guard
    */
   @Bean
   public ToolCallGuard toolCallGuard(ToolExecutorPort toolExecutorPort,
       ToolCallInspectorPort inspectorPort, PermissionSettingsPort settingsPort,
-      ApprovalPort approvalPort, TurnCancellation cancellation) {
+      ApprovalPort approvalPort, TurnCancellation cancellation, RunSubAgentUseCase subAgents) {
     return new ToolCallGuard(
-        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation);
+        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents);
   }
 
   /**

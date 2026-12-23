@@ -361,7 +361,8 @@ final class CliTestContext {
         output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
-            knowledge.catalog(), output);
+            knowledge.catalog(), output,
+            new InMemoryAgentCatalogPort().tool());
     AgentEngineTurn engineTurn = engineTurn();
     AgentLoopService agent =
         new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);

@@ -21,7 +21,7 @@ class RoutingApprovalAdapterTest {
     FakeApprovalPort desktop = new FakeApprovalPort();
     RoutingApprovalAdapter router = new RoutingApprovalAdapter(terminal);
     ApprovalRequest request = new ApprovalRequest(SessionId.newId(), Path.of("project"),
-        new ToolCall("call-1", "run_command", "{}"), ApprovalReason.MODE, null);
+        new ToolCall("call-1", "run_command", "{}"), ApprovalReason.MODE, null, null);
 
     // Act
     router.request(request);

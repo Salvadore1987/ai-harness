@@ -3,6 +3,7 @@ package dev.localllm.harness.application.service;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +27,9 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * <p>{@code agent} gets every tool, but the memory tools only while the memory of the session is
  * on, {@code skill} only when the session sees a skill, {@code knowledge_search} only while the
  * knowledge base of the session is on and it sees an enabled collection, {@code chat_create}
- * only when the client opens chats, and {@code present_plan} only in plan mode. {@code chat}
- * gets only the context tools, and only when the model can call tools. Without any of them the
+ * only when the client opens chats, {@code present_plan} only in plan mode, and {@code agent_run}
+ * only when the session has an agent it can use. {@code chat} gets only the context tools and
+ * {@code agent_run}, and only when the model can call tools. Without any of them the
  * chat turn is streamed without tools.
  */
 public class TurnTools {
@@ -40,6 +42,7 @@ public class TurnTools {
   private final SkillCatalog skillCatalog;
   private final KnowledgeCatalog knowledgeCatalog;
   private final TurnOutputPort turnOutputPort;
+  private final SubAgentTool subAgentTool;
 
   /**
    * Creates the selection.
@@ -48,13 +51,16 @@ public class TurnTools {
    * @param skillCatalog skills of a session
    * @param knowledgeCatalog knowledge collections of a session
    * @param turnOutputPort tells whether the client opens new chats
+   * @param subAgentTool describes the agents of a session
    */
   public TurnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
-      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort) {
+      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort,
+      SubAgentTool subAgentTool) {
     this.toolExecutorPort = toolExecutorPort;
     this.skillCatalog = skillCatalog;
     this.knowledgeCatalog = knowledgeCatalog;
     this.turnOutputPort = turnOutputPort;
+    this.subAgentTool = subAgentTool;
   }
 
   /**
@@ -135,7 +141,8 @@ public class TurnTools {
    * @param knowledgeEnabled knowledge base switch of the session
    * @param toolsSupported whether the model can call tools
    * @param planning whether an agent turn starts in plan mode
-   * @return tools in registration order; empty if the turn is answered without tools
+   * @return tools in registration order, {@code agent_run} last; empty if the turn is
+   *     answered without tools
    */
   public List<ToolSpec> select(PromptMode mode, Path workingDirectory, boolean memoryEnabled,
       boolean knowledgeEnabled, boolean toolsSupported, boolean planning) {
@@ -147,13 +154,12 @@ public class TurnTools {
     boolean knowledge =
         knowledgeEnabled && !knowledgeCatalog.searchable(workingDirectory).isEmpty();
     boolean chats = turnOutputPort.opensChats();
-    if (mode == PromptMode.CHAT && !memory && !skills && !knowledge && !chats) {
-      return List.of();
-    }
-    return toolExecutorPort.available().stream()
+    Stream<ToolSpec> registered = mode == PromptMode.CHAT && !memory && !skills && !knowledge
+        && !chats ? Stream.empty() : toolExecutorPort.available().stream();
+    return Stream.concat(registered
         .filter(tool -> planning || !ApprovalPort.PRESENT_PLAN_TOOL.equals(tool.name()))
-        .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge, chats))
-        .toList();
+        .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge, chats)),
+        subAgentTool.spec(workingDirectory).stream()).toList();
   }
 
   private static boolean offers(String name, PromptMode mode, boolean memory, boolean skills,

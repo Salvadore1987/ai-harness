@@ -6,6 +6,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
@@ -22,6 +25,7 @@ import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
@@ -41,7 +45,7 @@ import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
  * Tool calls are shown as {@code ⏺ name(arguments)} followed by the first lines of the result,
  * or the whole result with {@code --verbose}; on a non-interactive terminal they go to stderr.
  * The diff of {@code edit_file} is shown in full up to 40 lines, added lines green and removed
- * lines red.
+ * lines red. The work of an agent the model called is printed in whole lines after its name.
  */
 @Component
 public class ConsoleTurnOutputAdapter implements TurnOutputPort {
@@ -72,6 +76,8 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   private final PrintStream diagnostics;
   private final DisplayOptions displayOptions;
   private final ToolCallFormatter formatter = new ToolCallFormatter();
+  private final LabelledLines agentLines;
+  private final Map<String, String> agents = new ConcurrentHashMap<>();
 
   private Phase phase = Phase.IDLE;
   private long thinkingStartedAt;
@@ -97,6 +103,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     this.display = display;
     this.diagnostics = diagnostics;
     this.displayOptions = displayOptions;
+    this.agentLines = new LabelledLines(terminal, diagnostics);
   }
 
   @Override
@@ -145,7 +152,18 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   }
 
   @Override
+  public Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
+    agents.put(agent.id(), agent.agent());
+    return Optional.of(new ConsoleAgentOutput(agentLines, agent.agent()));
+  }
+
+  @Override
   public synchronized void onToolResult(ToolResult result) {
+    String agent = agents.remove(result.callId());
+    if (agent != null) {
+      // An agent that failed has not ended its last line.
+      agentLines.end(agent);
+    }
     boolean verbose = displayOptions.isVerbose();
     boolean isKnowledge =
         SearchKnowledgeQuery.TOOL_NAME.equals(result.toolName()) && !result.error();

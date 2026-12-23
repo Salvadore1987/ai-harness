@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
 
@@ -34,6 +35,12 @@ class RpcTurnOutputAdapterTest {
         .containsExactly("turn.content", "session.compacted");
     assertThat(completion).isEqualTo(new TurnCompleteParams(TURN, "completed", 5, 2, 9L));
     assertThat(adapter.end()).isNull();
+  }
+
+  @Test
+  void subAgent_Desktop_DoesNotShowItsWork() {
+    // Act & Assert: the client could not tell it from the answer of the chat
+    assertThat(adapter.subAgent(new SubAgentCall("a1", null, "reviewer"))).isEmpty();
   }
 
   @Test

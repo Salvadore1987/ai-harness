@@ -23,6 +23,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
@@ -102,7 +103,8 @@ class AgentEngineTurnTest {
         FakeApprovalPort.consentingGuard(tools, cancellation),
         output, prompt, cancellation, mapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog(), output);
+            new InMemoryKnowledgeCatalogPort().catalog(), output,
+            new InMemoryAgentCatalogPort().tool());
     agent = new AgentLoopService(loop, engineTurn, turnTools, mapper);
     chat = new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, turnTools, mapper);

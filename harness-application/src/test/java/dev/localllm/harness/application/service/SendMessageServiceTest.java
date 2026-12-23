@@ -23,6 +23,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
@@ -114,7 +115,8 @@ class SendMessageServiceTest {
             search, new PromptPolicy(8000, 4000, 4000, 4000)),
             new TurnCancellation(), Mappers.getMapper(TurnApplicationMapper.class)),
         new TurnTools(tools, skills.catalog(),
-            knowledge.catalog(), output),
+            knowledge.catalog(), output,
+            new InMemoryAgentCatalogPort().tool()),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 

@@ -57,6 +57,7 @@ import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.application.model.WorkflowRunStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
+import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.CancelWorkflowRunService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.DecideWorkflowNodeService;
@@ -384,14 +385,19 @@ class WorkflowCommandTest {
     WorkflowPreflight preflight =
         new WorkflowPreflight(validator, providers, models, tools, knowledge.catalog(),
             agentMapper);
-    NodeExecutor executor = new NodeExecutor(tools, new FakeToolCallInspectorPort(),
-        new InMemoryPermissionSettingsPort(), model, engine, providers,
-        new ContextMeter(new FixedContextBudgetPort(65_536), new ContextPolicy(0.8, 0.25, 4.0)),
-        new SystemPromptBuilder(new FakeInstructionsPort(), new InMemoryMemoryPort().catalog(),
-            new InMemorySkillCatalogPort().catalog(), knowledge.catalog(),
-            criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
-        new AgentPolicy(4, 2), Clock.systemUTC(), Mappers.getMapper(TurnApplicationMapper.class),
-        mapper, agentMapper);
+    NodeExecutor executor = new NodeExecutor(new AgentTurns(
+          new FakeToolCallInspectorPort(), new InMemoryPermissionSettingsPort(),
+          model,
+          engine,
+          providers,
+          new ContextMeter(new FixedContextBudgetPort(65_536), new ContextPolicy(0.8, 0.25, 4.0)),
+          new SystemPromptBuilder(new FakeInstructionsPort(), new InMemoryMemoryPort().catalog(),
+              new InMemorySkillCatalogPort().catalog(), knowledge.catalog(),
+              criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
+          new AgentPolicy(4, 2),
+          Clock.systemUTC(),
+          Mappers.getMapper(TurnApplicationMapper.class)),
+          tools, new FakeToolCallInspectorPort(), mapper, agentMapper);
     WorkflowRunner runner = new WorkflowRunner(slot, executor, runs,
         new ConsoleWorkflowOutputAdapter(terminal.terminal(), new LogWorkflowOutputAdapter()),
         Clock.systemUTC());

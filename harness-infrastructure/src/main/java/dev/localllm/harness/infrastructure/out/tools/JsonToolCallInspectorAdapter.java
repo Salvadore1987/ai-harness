@@ -14,6 +14,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.model.AgentTask;
 import dev.localllm.harness.application.model.FileLocation;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
@@ -42,6 +43,14 @@ public class JsonToolCallInspectorAdapter implements ToolCallInspectorPort {
   @Override
   public Optional<String> outcome(ToolCall call) {
     return Optional.ofNullable(argument(call, "outcome"));
+  }
+
+  @Override
+  public Optional<AgentTask> agentTask(ToolCall call) {
+    String agent = argument(call, "agent");
+    String task = argument(call, "task");
+    return agent == null || task == null || task.isBlank()
+        ? Optional.empty() : Optional.of(new AgentTask(agent.strip(), task));
   }
 
   @Override

@@ -113,13 +113,13 @@ public class CliApprovalAdapter implements ApprovalPort {
 
   private void show(ApprovalRequest request) {
     ToolCall call = request.call();
-    String allow = "? Разрешить " + call.name() + "?";
+    String allow = asker(request) + "Разрешить " + call.name() + "?";
     println(switch (request.reason()) {
       case MODE -> allow;
       case OUTSIDE_PROJECT -> allow + " Файл вне папки проекта";
       case PERMISSION_SETTINGS -> allow + " Это настройки разрешений проекта";
       case DANGEROUS_COMMAND -> allow + " Опасная команда";
-      case PLAN -> "? Выполнить план?";
+      case PLAN -> asker(request) + "Выполнить план?";
     }, TITLE_STYLE);
     Optional<String> diff = EditPreview.diff(call, request.workingDirectory());
     if (diff.isPresent()) {
@@ -131,6 +131,10 @@ public class CliApprovalAdapter implements ApprovalPort {
           .forEach(line -> println(INDENT + line, AttributedStyle.DEFAULT));
     }
     println(choices(request), AttributedStyle.DEFAULT);
+  }
+
+  private static String asker(ApprovalRequest request) {
+    return request.agent() == null ? "? " : "? [" + request.agent().agent() + "] ";
   }
 
   private void showDiff(String diff) {

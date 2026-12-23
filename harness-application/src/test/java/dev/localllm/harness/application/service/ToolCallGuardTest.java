@@ -2,6 +2,7 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -307,6 +308,31 @@ class ToolCallGuardTest {
 
     // Assert
     assertThat(result.error()).isFalse();
+  }
+
+  @Test
+  void execute_AgentRunAfterAnApprovedPlan_StartsTheAgentInTheChosenMode() {
+    // Arrange
+    List<PermissionMode> modes = new ArrayList<>();
+    ToolCallGuard withAgents = new ToolCallGuard(tools, inspector, settings, user, cancellation,
+        command -> {
+          modes.add(command.permissionMode());
+          return ToolResult.rejected(command.call(), "done");
+        });
+    ToolTurn turn = turn(PermissionMode.PLAN);
+    ToolSpec agentRun =
+        new ToolSpec("agent_run", "", "{}", ToolSource.BUILTIN, null);
+    ToolSpec plan = new ToolSpec("present_plan", "", "{}", ToolSource.BUILTIN, null);
+    user.answer(ApprovalDecision.alwaysAllow());
+
+    // Act
+    withAgents.execute(turn, agentRun, new ToolCall("a1", "agent_run", "{}"));
+    withAgents.execute(turn, plan, new ToolCall("p1", "present_plan", "1. Write"));
+    withAgents.execute(turn, agentRun, new ToolCall("a2", "agent_run", "{}"));
+
+    // Assert
+    assertThat(modes).containsExactly(PermissionMode.PLAN, PermissionMode.ACCEPT_EDITS);
+    assertThat(user.requests()).hasSize(1);
   }
 
   @Test

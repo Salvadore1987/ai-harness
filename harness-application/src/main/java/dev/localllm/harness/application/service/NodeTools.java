@@ -57,7 +57,13 @@ class NodeTools implements ToolExecutorPort {
     }
   }
 
-  private static List<ToolSpec> forAgent(List<ToolSpec> registered) {
+  /**
+   * Selects the tools of an agent: all but those of the chat.
+   *
+   * @param registered all registered tools
+   * @return the tools in a new list
+   */
+  static List<ToolSpec> forAgent(List<ToolSpec> registered) {
     return new ArrayList<>(registered.stream()
         .filter(tool -> !WorkflowValidator.CHAT_TOOLS.contains(tool.name())).toList());
   }

@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.model.AgentTask;
 import dev.localllm.harness.application.model.FileLocation;
 import dev.localllm.harness.application.model.ToolCall;
 
@@ -60,6 +61,18 @@ class JsonToolCallInspectorAdapterTest {
     assertThat(inspector.outcome(
         new ToolCall("c", "workflow_outcome", "{\"outcome\":\"rework\"}"))).contains("rework");
     assertThat(inspector.outcome(new ToolCall("c", "workflow_outcome", "rework"))).isEmpty();
+  }
+
+  @Test
+  void agentTask_Call_NeedsBothArguments() {
+    // Act & Assert
+    assertThat(inspector.agentTask(new ToolCall("c", "agent_run",
+        "{\"agent\":\" reviewer\",\"task\":\"Check\"}")))
+        .contains(new AgentTask("reviewer", "Check"));
+    assertThat(inspector.agentTask(new ToolCall("c", "agent_run", "{\"agent\":\"a\"}")))
+        .isEmpty();
+    assertThat(inspector.agentTask(new ToolCall("c", "agent_run",
+        "{\"agent\":\"a\",\"task\":\" \"}"))).isEmpty();
   }
 
   @Test

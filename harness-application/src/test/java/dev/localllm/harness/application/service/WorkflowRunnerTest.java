@@ -817,14 +817,19 @@ class WorkflowRunnerTest {
         new WorkflowRunner(slot, nodeExecutor(), runs, output, Clock.systemUTC()), mapper);
 
     private NodeExecutor nodeExecutor() {
-      return new NodeExecutor(tools, new FakeToolCallInspectorPort(),
-          new InMemoryPermissionSettingsPort(), model, engine, providers,
+      return new NodeExecutor(new AgentTurns(
+          new FakeToolCallInspectorPort(), new InMemoryPermissionSettingsPort(),
+          model,
+          engine,
+          providers,
           new ContextMeter(new FixedContextBudgetPort(65_536), new ContextPolicy(0.8, 0.25, 4.0)),
           new SystemPromptBuilder(new FakeInstructionsPort(), new InMemoryMemoryPort().catalog(),
               new InMemorySkillCatalogPort().catalog(), knowledge.catalog(),
               criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
-          new AgentPolicy(4, 2), Clock.systemUTC(), Mappers.getMapper(TurnApplicationMapper.class),
-          mapper, agentMapper);
+          new AgentPolicy(4, 2),
+          Clock.systemUTC(),
+          Mappers.getMapper(TurnApplicationMapper.class)),
+          tools, new FakeToolCallInspectorPort(), mapper, agentMapper);
     }
   }
 

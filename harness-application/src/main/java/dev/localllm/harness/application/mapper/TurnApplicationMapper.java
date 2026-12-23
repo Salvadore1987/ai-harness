@@ -289,6 +289,16 @@ public interface TurnApplicationMapper {
   ToolTurn toToolTurn(SendMessageCommand command, PromptMode mode);
 
   /**
+   * Builds the next turn of the same session.
+   *
+   * @param turn the turn before
+   * @param text the next message
+   * @return the turn with that message
+   */
+  @Mapping(target = "text", source = "text")
+  ToolTurn toNextTurn(ToolTurn turn, String text);
+
+  /**
    * Converts a compaction outcome into its result.
    *
    * @param outcome compaction outcome

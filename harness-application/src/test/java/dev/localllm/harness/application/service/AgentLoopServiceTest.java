@@ -24,6 +24,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
@@ -177,7 +178,8 @@ class AgentLoopServiceTest {
         cancellation, mapper);
     return new AgentLoopService(
         loop, engineTurn, new TurnTools(registry, skills.catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog(), output), mapper);
+            new InMemoryKnowledgeCatalogPort().catalog(), output,
+            new InMemoryAgentCatalogPort().tool()), mapper);
   }
 
   @Test
