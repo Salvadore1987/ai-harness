@@ -150,7 +150,8 @@ nodes:
 | `start` | workflow | id первого узла |
 | ключ узла | все | `[a-z0-9_-]{1,64}`, кроме `input` и `end` |
 | `type` | все | `agent`, `decision`, `join` |
-| `provider`, `model` | agent | обязательны; секретов в файле нет, только id провайдера |
+| `agent` | agent | имя [агента](../agents.md); тогда `provider`, `model`, `thinking` и `tools` не указываются |
+| `provider`, `model` | agent | обязательны без `agent`; секретов в файле нет, только id провайдера |
 | `thinking` | agent | по умолчанию `false` |
 | `tools` | agent | точный список; по умолчанию пуст |
 | `prompt` | agent, decision | шаблон, обязателен |

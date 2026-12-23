@@ -12,6 +12,7 @@ import dev.localllm.harness.application.model.WorkflowNodeType;
  * A node in a workflow file.
  *
  * @param type what the node does
+ * @param agent name of the agent that does the work, instead of a model and tools
  * @param provider provider id of an agent
  * @param model model tag of an agent
  * @param thinking whether an agent reasons before it answers
@@ -25,6 +26,7 @@ import dev.localllm.harness.application.model.WorkflowNodeType;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record WorkflowFileNode(
     @Nullable WorkflowNodeType type,
+    @Nullable String agent,
     @Nullable String provider,
     @Nullable String model,
     @Nullable Boolean thinking,

@@ -1,15 +1,21 @@
 package dev.localllm.harness.application.service;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentName;
+import dev.localllm.harness.application.model.AgentProblem;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowName;
 import dev.localllm.harness.application.model.WorkflowNode;
@@ -23,8 +29,8 @@ import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 
 /**
- * Checks the rules a workflow must meet to run. It looks at the workflow alone: whether its
- * providers, models and tools exist is checked before a run.
+ * Checks the rules a workflow must meet to run. It looks at the workflow and the agents its nodes
+ * name: whether the providers, models and tools exist is checked before a run.
  */
 public class WorkflowValidator {
 
@@ -34,17 +40,65 @@ public class WorkflowValidator {
   /** Outcome name no author can write: it has a character outcome names may not have. */
   private static final String LIMIT_LINK = "@onLimit";
   /** Tools for the chat, the memory and the consent of the user rather than for a task. */
-  private static final Set<String> CHAT_TOOLS = Set.of(SaveAnswerUseCase.TOOL_NAME,
+  static final Set<String> CHAT_TOOLS = Set.of(SaveAnswerUseCase.TOOL_NAME,
       SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME,
       TurnOutputPort.CREATE_CHAT_TOOL, ApprovalPort.PRESENT_PLAN_TOOL);
+
+  private final AgentCatalog agentCatalog;
+  private final AgentValidator agentValidator;
+
+  /**
+   * Creates the validator.
+   *
+   * @param agentCatalog finds the agents the nodes name
+   * @param agentValidator finds the mistakes of those agents
+   */
+  public WorkflowValidator(AgentCatalog agentCatalog, AgentValidator agentValidator) {
+    this.agentCatalog = agentCatalog;
+    this.agentValidator = agentValidator;
+  }
+
+  /**
+   * Reads the agents the nodes of a workflow name.
+   *
+   * @param definition the workflow, maybe a draft
+   * @param workingDirectory directory of the session; {@code null} for the global agents
+   * @return the agents by name, without those the session does not see
+   */
+  public Map<String, StoredAgent> agents(WorkflowDefinition definition,
+      @Nullable Path workingDirectory) {
+    Map<String, StoredAgent> agents = new LinkedHashMap<>();
+    definition.nodes().values().stream().map(WorkflowNode::agent).filter(Objects::nonNull)
+        .distinct().filter(AgentName::isValid)
+        .forEach(name -> agentCatalog.find(new AgentName(name), workingDirectory)
+            .ifPresent(agent -> agents.put(name, agent)));
+    return agents;
+  }
 
   /**
    * Finds the mistakes of a workflow.
    *
    * @param definition the workflow, maybe a draft
+   * @param workingDirectory directory of the session, tells the visible agents; {@code null} for
+   *     the global agents
    * @return broken rules, empty for a workflow that can run
    */
-  public List<WorkflowProblem> validate(WorkflowDefinition definition) {
+  public List<WorkflowProblem> validate(WorkflowDefinition definition,
+      @Nullable Path workingDirectory) {
+    return validate(definition, agents(definition, workingDirectory), workingDirectory);
+  }
+
+  /**
+   * Finds the mistakes of a workflow whose agents are read already.
+   *
+   * @param definition the workflow, maybe a draft
+   * @param agents the agents from {@link #agents}
+   * @param workingDirectory directory of the session, tells the visible skills; {@code null} for
+   *     the global ones
+   * @return broken rules, empty for a workflow that can run
+   */
+  public List<WorkflowProblem> validate(WorkflowDefinition definition,
+      Map<String, StoredAgent> agents, @Nullable Path workingDirectory) {
     List<WorkflowProblem> problems = new ArrayList<>();
     if (!WorkflowName.isValid(definition.name())) {
       problems.add(new WorkflowProblem(Kind.INVALID_NAME, null, definition.name()));
@@ -56,12 +110,13 @@ public class WorkflowValidator {
     definition.nodes().forEach((id, node) -> {
       checkId(id, problems);
       checkFields(id, node, definition.nodes(), problems);
+      checkAgent(id, node, agents, workingDirectory, problems);
       checkOutcomes(id, node, definition.nodes(), problems);
       checkTemplate(id, node, definition.nodes(), problems);
     });
     WorkflowDefinition linked = withLimitLinks(definition);
     checkPaths(linked, problems);
-    problems.addAll(WorkflowForkRules.check(linked));
+    problems.addAll(WorkflowForkRules.check(linked, agents));
     return problems;
   }
 
@@ -80,8 +135,9 @@ public class WorkflowValidator {
       }
       Map<String, List<String>> outcomes = new LinkedHashMap<>(node.outcomes());
       outcomes.put(LIMIT_LINK, List.of(onLimit));
-      nodes.put(id, new WorkflowNode(node.type(), node.provider(), node.model(), node.thinking(),
-          node.tools(), node.prompt(), outcomes, node.maxVisits(), node.position(), onLimit));
+      nodes.put(id, new WorkflowNode(node.type(), node.agent(), node.provider(), node.model(),
+          node.thinking(), node.tools(), node.prompt(), outcomes, node.maxVisits(),
+          node.position(), onLimit));
     });
     return new WorkflowDefinition(definition.name(), definition.description(),
         definition.start(), nodes);
@@ -96,13 +152,14 @@ public class WorkflowValidator {
 
   private static void checkFields(String id, WorkflowNode node, Map<String, WorkflowNode> nodes,
       List<WorkflowProblem> problems) {
-    boolean agent = node.type() == WorkflowNodeType.AGENT;
+    // An agent brings its own model, thinking and tools.
+    boolean model = node.type() == WorkflowNodeType.AGENT && node.agent() == null;
     boolean join = node.type() == WorkflowNodeType.JOIN;
-    checkText(id, "provider", node.provider(), agent, problems);
-    checkText(id, "model", node.model(), agent, problems);
+    checkText(id, "provider", node.provider(), model, problems);
+    checkText(id, "model", node.model(), model, problems);
     checkText(id, "prompt", node.prompt(), !join, problems);
-    checkUnused(id, "thinking", !agent && node.thinking(), problems);
-    checkUnused(id, "tools", !agent && !node.tools().isEmpty(), problems);
+    checkUnused(id, "thinking", !model && node.thinking(), problems);
+    checkUnused(id, "tools", !model && !node.tools().isEmpty(), problems);
     Integer maxVisits = node.maxVisits();
     checkUnused(id, "maxVisits", join && maxVisits != null, problems);
     if (!join && maxVisits != null && (maxVisits < 1 || maxVisits > MAX_VISITS)) {
@@ -112,6 +169,28 @@ public class WorkflowValidator {
     checkOnLimit(id, node, nodes, problems);
     node.tools().stream().filter(CHAT_TOOLS::contains).distinct()
         .forEach(tool -> problems.add(new WorkflowProblem(Kind.TOOL_NOT_ALLOWED, id, tool)));
+  }
+
+  private void checkAgent(String id, WorkflowNode node, Map<String, StoredAgent> agents,
+      @Nullable Path workingDirectory, List<WorkflowProblem> problems) {
+    String name = node.agent();
+    if (name == null) {
+      return;
+    }
+    if (node.type() != WorkflowNodeType.AGENT) {
+      checkUnused(id, "agent", true, problems);
+      return;
+    }
+    StoredAgent agent = agents.get(name);
+    if (agent == null) {
+      problems.add(new WorkflowProblem(Kind.UNKNOWN_AGENT, id, name));
+      return;
+    }
+    AgentDefinition definition = agent.definition();
+    if (definition == null || agentValidator.validate(definition, workingDirectory).stream()
+        .anyMatch(AgentProblem::blocking)) {
+      problems.add(new WorkflowProblem(Kind.INVALID_AGENT, id, name));
+    }
   }
 
   private static void checkOnLimit(String id, WorkflowNode node,

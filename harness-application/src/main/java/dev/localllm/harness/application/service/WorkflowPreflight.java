@@ -3,17 +3,20 @@ package dev.localllm.harness.application.service;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import dev.localllm.harness.application.exception.HarnessException;
 import dev.localllm.harness.application.exception.WorkflowNotRunnableException;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ModelCapability;
 import dev.localllm.harness.application.model.ModelInfo;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
@@ -36,6 +39,7 @@ public class WorkflowPreflight {
   private final ModelCatalogPort modelCatalogPort;
   private final ToolExecutorPort toolExecutorPort;
   private final KnowledgeCatalog knowledgeCatalog;
+  private final AgentApplicationMapper agentMapper;
 
   /**
    * Creates the check.
@@ -45,27 +49,31 @@ public class WorkflowPreflight {
    * @param modelCatalogPort tells what the models can do
    * @param toolExecutorPort all registered tools
    * @param knowledgeCatalog collections of the project
+   * @param agentMapper builds the profiles of the nodes
    */
   public WorkflowPreflight(WorkflowValidator validator, ProviderCatalogPort providerCatalogPort,
       ModelCatalogPort modelCatalogPort, ToolExecutorPort toolExecutorPort,
-      KnowledgeCatalog knowledgeCatalog) {
+      KnowledgeCatalog knowledgeCatalog, AgentApplicationMapper agentMapper) {
     this.validator = validator;
     this.providerCatalogPort = providerCatalogPort;
     this.modelCatalogPort = modelCatalogPort;
     this.toolExecutorPort = toolExecutorPort;
     this.knowledgeCatalog = knowledgeCatalog;
+    this.agentMapper = agentMapper;
   }
 
   /**
-   * Checks a workflow.
+   * Checks a workflow and the agents its nodes name.
    *
    * @param definition the workflow
    * @param workingDirectory directory of the run
-   * @return warnings that do not keep it from running
+   * @return the agents that were checked, and warnings that do not keep it from running
    * @throws WorkflowNotRunnableException if it cannot run
    */
-  public List<WorkflowProblem> check(WorkflowDefinition definition, Path workingDirectory) {
-    List<WorkflowProblem> problems = new ArrayList<>(validator.validate(definition));
+  public Passed check(WorkflowDefinition definition, Path workingDirectory) {
+    Map<String, StoredAgent> agents = validator.agents(definition, workingDirectory);
+    List<WorkflowProblem> problems =
+        new ArrayList<>(validator.validate(definition, agents, workingDirectory));
     if (problems.isEmpty()) {
       Set<String> tools = toolExecutorPort.available().stream().map(ToolSpec::name)
           .collect(Collectors.toSet());
@@ -73,18 +81,21 @@ public class WorkflowPreflight {
         if (node.type() == WorkflowNodeType.AGENT) {
           node.tools().stream().filter(tool -> !tools.contains(tool)).forEach(
               tool -> problems.add(new WorkflowProblem(Kind.TOOL_NOT_FOUND, id, tool)));
-          checkModel(id, node, problems);
+          StoredAgent agent = node.agent() == null ? null : agents.get(node.agent());
+          checkModel(id, node, agentMapper.toProfile(node,
+              agent == null ? null : agent.definition()), problems);
         }
       });
     }
     if (!problems.isEmpty()) {
       throw new WorkflowNotRunnableException(definition.name(), problems);
     }
-    return warnings(definition, workingDirectory);
+    return new Passed(agents, warnings(definition, workingDirectory));
   }
 
-  private void checkModel(String id, WorkflowNode node, List<WorkflowProblem> problems) {
-    String name = Objects.requireNonNull(node.provider(), "provider");
+  private void checkModel(String id, WorkflowNode node, AgentProfile profile,
+      List<WorkflowProblem> problems) {
+    String name = profile.provider();
     ProviderId provider = new ProviderId(name);
     Optional<ProviderInfo> info = providerCatalogPort.find(provider);
     if (info.isEmpty() || !info.get().available()) {
@@ -92,23 +103,24 @@ public class WorkflowPreflight {
           info.isEmpty() ? Kind.PROVIDER_NOT_FOUND : Kind.PROVIDER_UNAVAILABLE, id, name));
       return;
     }
-    String model = Objects.requireNonNull(node.model(), "model");
+    String model = profile.model();
     try {
       modelCatalogPort.findModel(provider, model).ifPresentOrElse(
-          found -> checkCapabilities(id, node, found, problems),
+          found -> checkCapabilities(id, node, profile, found, problems),
           () -> problems.add(new WorkflowProblem(Kind.MODEL_NOT_FOUND, id, model)));
     } catch (HarnessException e) {
       problems.add(new WorkflowProblem(Kind.PROVIDER_UNAVAILABLE, id, e.getMessage()));
     }
   }
 
-  private static void checkCapabilities(String id, WorkflowNode node, ModelInfo model,
-      List<WorkflowProblem> problems) {
-    boolean needsTools = !node.tools().isEmpty() || node.outcomes().size() > 1;
+  private static void checkCapabilities(String id, WorkflowNode node, AgentProfile profile,
+      ModelInfo model, List<WorkflowProblem> problems) {
+    List<String> tools = profile.tools();
+    boolean needsTools = tools == null || !tools.isEmpty() || node.outcomes().size() > 1;
     if (needsTools && !model.capabilities().contains(ModelCapability.TOOLS)) {
       problems.add(new WorkflowProblem(Kind.MODEL_WITHOUT_TOOLS, id, model.name()));
     }
-    if (node.thinking() && !model.capabilities().contains(ModelCapability.THINKING)) {
+    if (profile.thinking() && !model.capabilities().contains(ModelCapability.THINKING)) {
       problems.add(new WorkflowProblem(Kind.MODEL_WITHOUT_THINKING, id, model.name()));
     }
   }
@@ -121,5 +133,14 @@ public class WorkflowPreflight {
         .filter(node -> node.getValue().tools().contains(SearchKnowledgeQuery.TOOL_NAME))
         .map(node -> new WorkflowProblem(Kind.NO_KNOWLEDGE, node.getKey(), null))
         .toList();
+  }
+
+  /**
+   * What a workflow that can run was checked with.
+   *
+   * @param agents the agents its nodes name, by name
+   * @param warnings warnings for the user
+   */
+  public record Passed(Map<String, StoredAgent> agents, List<WorkflowProblem> warnings) {
   }
 }

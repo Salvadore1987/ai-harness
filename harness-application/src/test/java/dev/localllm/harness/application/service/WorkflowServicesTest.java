@@ -22,7 +22,9 @@ import dev.localllm.harness.application.exception.WorkflowNotFoundException;
 import dev.localllm.harness.application.exception.WorkflowRequiresProjectException;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowProblem;
@@ -41,8 +43,9 @@ class WorkflowServicesTest {
       new WorkflowProblem(Kind.UNKNOWN_TARGET, "a", "x");
 
   private final InMemoryWorkflowCatalogPort port = new InMemoryWorkflowCatalogPort();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final WorkflowCatalog catalog = new WorkflowCatalog(new FakeProjectDirectoryPort());
-  private final WorkflowValidator validator = new WorkflowValidator();
+  private final WorkflowValidator validator = WorkflowFixtures.validator(agents);
   private final WorkflowApplicationMapper mapper =
       Mappers.getMapper(WorkflowApplicationMapper.class);
   private final SaveWorkflowService save =
@@ -66,7 +69,7 @@ class WorkflowServicesTest {
     WorkflowResult read = get.execute(
         new GetWorkflowCriteria("flow", WorkflowScope.PROJECT, APP));
     assertThat(read).isEqualTo(new WorkflowResult("flow", WorkflowScope.PROJECT, draft, null,
-        saved.revision(), List.of(BAD_TARGET), false));
+        saved.revision(), Map.of(), List.of(BAD_TARGET), false));
   }
 
   @Test
@@ -126,7 +129,7 @@ class WorkflowServicesTest {
 
     // Assert
     assertThat(result).isEqualTo(new WorkflowResult(
-        "bad", WorkflowScope.GLOBAL, null, "not YAML", "broken", List.of(), false));
+        "bad", WorkflowScope.GLOBAL, null, "not YAML", "broken", Map.of(), List.of(), false));
   }
 
   @Test
@@ -155,8 +158,37 @@ class WorkflowServicesTest {
 
     // Act & Assert
     assertThat(validate.execute(
-        new ValidateWorkflowCriteria(definition("flow", "x", "end", "x"))))
+        new ValidateWorkflowCriteria(definition("flow", "x", "end", "x"), null)))
         .containsExactly(BAD_TARGET);
+  }
+
+  @Test
+  void saveListGetAndValidate_ProjectAgent_LookForItInTheProject() {
+    // Arrange
+    agents.save(WorkflowFixtures.agentDefinition("local", null), APP, null);
+    WorkflowDefinition flow = WorkflowFixtures.workflow(
+        "a", WorkflowFixtures.agentNode("local", Map.of("done", List.of("end"))));
+    WorkflowProblem unknown = new WorkflowProblem(Kind.UNKNOWN_AGENT, "a", "local");
+    ValidateWorkflowQueryService validate = new ValidateWorkflowQueryService(validator);
+
+    // Act
+    SavedWorkflowResult saved = save(flow, WorkflowScope.GLOBAL, APP, null);
+    WorkflowResult inProject =
+        get.execute(new GetWorkflowCriteria("test", WorkflowScope.GLOBAL, APP));
+    WorkflowResult elsewhere =
+        get.execute(new GetWorkflowCriteria("test", WorkflowScope.GLOBAL, OTHER));
+
+    // Assert
+    assertThat(saved.problems()).isEmpty();
+    assertThat(inProject.problems()).isEmpty();
+    assertThat(inProject.agents()).containsOnlyKeys("local");
+    assertThat(elsewhere.problems()).containsExactly(unknown);
+    assertThat(elsewhere.agents()).isEmpty();
+    assertThat(list.execute(new ListWorkflowsCriteria(APP)).getFirst().problems()).isZero();
+    assertThat(list.execute(new ListWorkflowsCriteria(OTHER)).getFirst().problems()).isEqualTo(1);
+    assertThat(validate.execute(new ValidateWorkflowCriteria(flow, APP))).isEmpty();
+    assertThat(validate.execute(new ValidateWorkflowCriteria(flow, null)))
+        .containsExactly(unknown);
   }
 
   private SavedWorkflowResult save(WorkflowDefinition definition, WorkflowScope scope, Path cwd,

@@ -136,7 +136,7 @@ public class ToolCallGuard {
 
   private static boolean runsInEveryMode(String tool) {
     return ReadingTools.NAMES.contains(tool) || TurnTools.MEMORY_TOOLS.contains(tool)
-        || TurnOutputPort.CREATE_CHAT_TOOL.equals(tool);
+        || TurnOutputPort.CREATE_CHAT_TOOL.equals(tool) || NodeTools.OUTCOME_TOOL.equals(tool);
   }
 
   private Verdict planVerdict(ToolTurn turn, ToolCall call) {

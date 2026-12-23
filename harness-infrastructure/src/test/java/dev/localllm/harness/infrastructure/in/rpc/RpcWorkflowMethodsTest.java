@@ -70,6 +70,23 @@ class RpcWorkflowMethodsTest {
   }
 
   @Test
+  void saveAndGet_NodeWithAnAgent_KeepsTheAgent() {
+    // Act
+    context.result("workflow.save", "{\"cwd\":" + context.json(project)
+        + ",\"scope\":\"project\",\"definition\":{\"name\":\"feature\",\"start\":\"a\","
+        + "\"nodes\":{\"a\":{\"type\":\"agent\",\"agent\":\"reviewer\",\"prompt\":\"x\","
+        + "\"outcomes\":{\"done\":[\"end\"]}}}}}");
+    JsonNode got = context.result("workflow.get", "{\"cwd\":" + context.json(project)
+        + ",\"name\":\"feature\",\"scope\":\"project\"}");
+
+    // Assert
+    assertThat(got.path("definition").path("nodes").path("a").path("agent").asString())
+        .isEqualTo("reviewer");
+    assertThat(got.path("problems")).singleElement().satisfies(problem ->
+        assertThat(problem.path("kind").asString()).isEqualTo("unknown_agent"));
+  }
+
+  @Test
   void run_StartDecideAndChatWhileWaiting_ReportsTheRunAndFreesTheChat() {
     // Arrange
     save();

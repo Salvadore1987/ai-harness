@@ -29,6 +29,7 @@ import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeBundlePort;
@@ -39,6 +40,8 @@ import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -354,7 +357,7 @@ final class RpcTestContext {
       NodeExecutor executor = new NodeExecutor(tools, new FakeToolCallInspectorPort(),
           new InMemoryPermissionSettingsPort(), chatModel, new FakeAgentEnginePort(), providers,
           meter, promptBuilder, new AgentPolicy(25, 2), Clock.systemUTC(), applicationMapper,
-          workflowMapper);
+          workflowMapper, Mappers.getMapper(AgentApplicationMapper.class));
       WorkflowRunner runner = new WorkflowRunner(workflowSlot, executor, workflowRuns,
           workflowOutput, Clock.systemUTC());
       current = new RpcWorkflowRuns(connection,
@@ -489,9 +492,9 @@ final class RpcTestContext {
 
   private List<RpcMethod> workflowMethods() {
     WorkflowCatalog workflows = new WorkflowCatalog(new FakeProjectDirectoryPort());
-    WorkflowValidator validator = new WorkflowValidator();
+    WorkflowValidator validator = WorkflowFixtures.validator(new InMemoryAgentCatalogPort());
     WorkflowPreflight preflight = new WorkflowPreflight(validator, providers, models, tools,
-        knowledge.catalog());
+        knowledge.catalog(), Mappers.getMapper(AgentApplicationMapper.class));
     return List.of(
         new WorkflowListMethod(new ListWorkflowsQueryService(workflows, workflowFiles, validator,
             workflowMapper), rpcWorkflowMapper),

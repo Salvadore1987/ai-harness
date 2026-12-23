@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -24,8 +25,11 @@ import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
@@ -33,6 +37,7 @@ import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.FileLocation;
 import dev.localllm.harness.application.model.NodeResult;
 import dev.localllm.harness.application.model.NodeVisit;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -61,6 +66,7 @@ class NodeExecutorTest {
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65_536);
   private final InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
+  private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   private final TurnCancellation cancellation = new TurnCancellation().forSingleTurn();
   private final NodeExecutor executor = new NodeExecutor(registry, inspector, settings, chatModel,
@@ -68,10 +74,11 @@ class NodeExecutorTest {
           FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE),
       new ContextMeter(budget, new ContextPolicy(0.8, 0.25, 4.0)),
       new SystemPromptBuilder(instructions, new InMemoryMemoryPort().catalog(),
-          new InMemorySkillCatalogPort().catalog(), knowledge.catalog(),
+          skills.catalog(), knowledge.catalog(),
           criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
       new AgentPolicy(4, 2), Clock.systemUTC(), Mappers.getMapper(TurnApplicationMapper.class),
-      Mappers.getMapper(WorkflowApplicationMapper.class));
+      Mappers.getMapper(WorkflowApplicationMapper.class),
+      Mappers.getMapper(AgentApplicationMapper.class));
 
   @Test
   void execute_SingleOutcome_OffersOnlyTheToolsOfTheNodeAndTakesTheOutcome() {
@@ -347,6 +354,73 @@ class NodeExecutorTest {
     assertThat(engine.closed()).containsExactly(sessionId);
   }
 
+  @Test
+  void execute_Agent_GetsItsRoleSkillsAndEveryToolButThoseOfTheChat() {
+    // Arrange
+    skills.global("review", "How to review", "Read the diff.");
+    chatModel.thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    NodeResult result = execute(agent("ollama", null, "review"), List.of("done"));
+
+    // Assert
+    assertThat(result.outcome()).isEqualTo("done");
+    assertThat(chatModel.requests()).singleElement().satisfies(request -> {
+      assertThat(request.model()).isEqualTo("agent-model");
+      assertThat(request.tools()).extracting(ToolSpec::name)
+          .containsExactly("read_file", "write_file", "run_command", "knowledge_search");
+      assertThat(request.messages().getFirst().content())
+          .contains("You review code.", "Read the diff.").doesNotContain("save_answer");
+    });
+  }
+
+  @Test
+  void execute_AgentInPlanMode_OnlyReadsButChoosesAnOutcome() {
+    // Arrange
+    chatModel.thenCall(new ToolCall("c1", "write_file", "{}"),
+        new ToolCall("c2", "read_file", "{}")).thenCall(outcome("rework"))
+        .thenAnswer(new ChatChunk.Content("Two mistakes"));
+
+    // Act
+    NodeResult result =
+        execute(agent("ollama", PermissionMode.PLAN), List.of("approved", "rework"));
+
+    // Assert
+    assertThat(result.outcome()).isEqualTo("rework");
+    assertThat(registry.executed()).extracting(ToolCall::name).containsExactly("read_file");
+    assertThat(output.toolResults().getFirst().output()).contains("plan mode");
+  }
+
+  @Test
+  void execute_AgentWhoseModeAsks_IsRefusedWithoutAQuestion() {
+    // Arrange
+    chatModel.thenCall(new ToolCall("c1", "run_command", "ls"))
+        .thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    execute(agent("ollama", PermissionMode.MANUAL), List.of("done"));
+
+    // Assert
+    assertThat(registry.executed()).isEmpty();
+    assertThat(output.toolResults().getFirst().output())
+        .contains("needs the consent of the user");
+  }
+
+  @Test
+  void execute_AgentWithADangerousCommand_IsRefusedAndTheNodeGoesOn() {
+    // Arrange
+    settings.withAsk("run_command(rm *)");
+    chatModel.thenCall(new ToolCall("c1", "run_command", "rm -rf build"),
+        new ToolCall("c2", "run_command", "ls")).thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    NodeResult result = execute(agent("ollama", PermissionMode.AUTO), List.of("done"));
+
+    // Assert
+    assertThat(registry.executed()).extracting(ToolCall::argumentsJson).containsExactly("ls");
+    assertThat(result.outcome()).isEqualTo("done");
+  }
+
   private void assertFails(WorkflowNode node, Reason reason) {
     assertThatThrownBy(() -> execute(node, Map.of()))
         .isInstanceOfSatisfying(WorkflowNodeFailedException.class,
@@ -354,7 +428,21 @@ class NodeExecutorTest {
   }
 
   private NodeResult execute(WorkflowNode node, Map<String, String> values) {
-    return executor.execute(new NodeVisit(sessionId, CWD, node, values), output, cancellation);
+    return executor.execute(new NodeVisit(sessionId, CWD, node, null, values), output,
+        cancellation);
+  }
+
+  private NodeResult execute(AgentDefinition agent, List<String> outcomes) {
+    Map<String, List<String>> targets = new LinkedHashMap<>();
+    outcomes.forEach(outcome -> targets.put(outcome, List.of("end")));
+    return executor.execute(new NodeVisit(sessionId, CWD,
+        WorkflowFixtures.agentNode(agent.name(), targets), agent, Map.of()), output, cancellation);
+  }
+
+  private static AgentDefinition agent(String provider, @Nullable PermissionMode mode,
+      String... skillNames) {
+    return new AgentDefinition("reviewer", "d", provider, "agent-model", false,
+        List.of(skillNames), "You review code.", mode, null, Map.of());
   }
 
   private static ToolCall outcome(String name) {

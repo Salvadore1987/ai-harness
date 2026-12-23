@@ -100,11 +100,14 @@ public interface RpcWorkflowMapper {
   GetWorkflowCriteria toGetCriteria(String name, WorkflowScope scope, Path workingDirectory);
 
   /**
-   * Criteria of {@code workflow.validate}.
+   * Criteria of {@code workflow.validate}. The client does not send its directory yet, so only
+   * the global agents are visible.
    *
    * @param definition the workflow
    * @return criteria
    */
+  @Mapping(target = "definition", source = "definition")
+  @Mapping(target = "workingDirectory", ignore = true)
   ValidateWorkflowCriteria toValidateCriteria(WorkflowDefinition definition);
 
   /**

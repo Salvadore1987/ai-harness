@@ -11,6 +11,7 @@ import picocli.CommandLine.ExitCode;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
+import dev.localllm.harness.application.dto.result.AgentResult;
 import dev.localllm.harness.application.model.WorkflowScope;
 import dev.localllm.harness.application.port.in.DeleteAgentUseCase;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
@@ -72,9 +73,14 @@ public class AgentsRemoveCommand implements Callable<Integer> {
 
   @Override
   public Integer call() {
-    WorkflowScope found = getAgentQuery.execute(
-        mapper.toGetCriteria(name, scope, directory.path())).scope();
+    AgentResult stored = getAgentQuery.execute(
+        mapper.toGetCriteria(name, scope, directory.path()));
+    WorkflowScope found = stored.scope();
     String agent = name + " (" + AgentPrinter.scope(found) + ")";
+    if (!stored.workflows().isEmpty()) {
+      printer.println("⚠ Агента используют workflow: "
+          + String.join(", ", stored.workflows()));
+    }
     if (!confirmed && prompt.interactive() && !YES.contains(
         prompt.ask("Удалить агента " + agent + "? [y/N] ").toLowerCase(Locale.ROOT))) {
       printer.println("Отменено");

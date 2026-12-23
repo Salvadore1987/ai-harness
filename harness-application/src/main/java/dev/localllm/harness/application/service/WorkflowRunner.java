@@ -169,7 +169,7 @@ public class WorkflowRunner {
           store(run.withNode(id, state.started()), id);
           busy.add(id);
           NodeVisit visit = new NodeVisit(held.newSession(), run.workingDirectory(), node,
-              values());
+              run.agentOf(node), values());
           int number = run.node(id).visits();
           visits.submit(() -> work(id, number, visit));
         }

@@ -18,11 +18,14 @@ import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PermissionMode;
+import dev.localllm.harness.application.model.WorkflowName;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
@@ -32,6 +35,7 @@ import dev.localllm.harness.application.service.DeleteAgentService;
 import dev.localllm.harness.application.service.GetAgentQueryService;
 import dev.localllm.harness.application.service.ListAgentsQueryService;
 import dev.localllm.harness.application.service.SaveAgentService;
+import dev.localllm.harness.application.service.WorkflowCatalog;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.in.cli.handlers.AgentErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.CliErrorReporter;
@@ -53,6 +57,7 @@ class AgentsCommandTest {
   private Path project;
 
   private final TestTerminals.Captured terminal = TestTerminals.interactive();
+  private final InMemoryWorkflowCatalogPort workflows = new InMemoryWorkflowCatalogPort();
   private final InMemoryAgentCatalogPort port = new InMemoryAgentCatalogPort();
   private FakeConsolePrompt prompt = FakeConsolePrompt.piped("");
 
@@ -226,6 +231,23 @@ class AgentsCommandTest {
   }
 
   @Test
+  void remove_AgentOfAWorkflow_NamesTheWorkflowBeforeTheQuestion() {
+    // Arrange
+    port.save(FULL, project, null);
+    workflows.save(new WorkflowName("feature"), WorkflowFixtures.workflow(
+        "a", WorkflowFixtures.agentNode("flow", Map.of("done", List.of("end")))), null, null);
+    prompt = FakeConsolePrompt.answering("n");
+
+    // Act
+    int exitCode = run("remove", "flow");
+
+    // Assert
+    assertThat(exitCode).isZero();
+    assertThat(terminal.plainText()).contains("⚠ Агента используют workflow: feature");
+    assertThat(port.find(FLOW, project)).isPresent();
+  }
+
+  @Test
   void validate_AllAgents_FailsIfOneCannotBeUsed() {
     // Arrange
     port.save(new AgentDefinition("flow", "d", "ollama", "m", false, List.of("gone"), "", null,
@@ -282,7 +304,8 @@ class AgentsCommandTest {
         new InMemorySkillCatalogPort().global("review", "d", "b").catalog());
     AgentApplicationMapper results = Mappers.getMapper(AgentApplicationMapper.class);
     ListAgentsQuery list = new ListAgentsQueryService(catalog, validator, results);
-    GetAgentQuery get = new GetAgentQueryService(catalog, port, validator, results);
+    GetAgentQuery get = new GetAgentQueryService(catalog, port, validator,
+        new WorkflowCatalog(new FakeProjectDirectoryPort()), workflows, results);
     SaveAgentUseCase save = new SaveAgentService(catalog, port, validator, results);
     AgentCliMapper mapper = Mappers.getMapper(AgentCliMapper.class);
     AgentPrinter printer = new AgentPrinter(terminal.terminal());

@@ -47,6 +47,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
@@ -55,8 +56,11 @@ import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowRunPort;
 import dev.localllm.harness.application.fixture.RecordingWorkflowOutputPort;
 import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
@@ -106,6 +110,7 @@ class WorkflowRunnerTest {
       agent("Review {{code}}", Map.of("approved", "end", "changes", "code"));
 
   private final InMemoryWorkflowCatalogPort files = new InMemoryWorkflowCatalogPort();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final InMemoryWorkflowRunPort runs = new InMemoryWorkflowRunPort();
   private final InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
   private final FakeToolExecutorPort tools =
@@ -334,6 +339,55 @@ class WorkflowRunnerTest {
 
     // Assert
     assertThat(execute(id).status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+  }
+
+  @Test
+  void run_AgentChangedOrDeletedAfterTheStart_WorksByTheCopyUntilReload() {
+    // Arrange
+    String revision = agents.save(agent("coder", "First role"), null, null);
+    define("test", workflow("code", new WorkflowNode(WorkflowNodeType.AGENT, "coder", null,
+        null, false, List.of(), "Code {{input}}", Map.of("done", List.of("end")), null, null,
+        null)));
+    WorkflowRunId id = start("test");
+    agents.save(agent("coder", "Second role"), null, revision);
+    model.failure = "Code";
+
+    // Act
+    execute(id);
+    agents.delete(new AgentName("coder"), null);
+    process.resume.execute(new ResumeWorkflowRunCommand(id, false));
+    execute(id);
+    assertThatThrownBy(() -> process.resume.execute(new ResumeWorkflowRunCommand(id, true)))
+        .isInstanceOfSatisfying(WorkflowNotRunnableException.class, error ->
+            assertThat(error.getProblems())
+                .containsExactly(new WorkflowProblem(Kind.UNKNOWN_AGENT, "code", "coder")));
+    String latest = agents.save(agent("coder", "Third role"), null, null);
+    model.failure = "none";
+    process.resume.execute(new ResumeWorkflowRunCommand(id, true));
+    WorkflowRunSummaryResult done = execute(id);
+
+    // Assert
+    assertThat(done.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
+    // The fake calls a tool first, so the node that succeeds makes two requests.
+    assertThat(model.systemPrompts).hasSize(4);
+    assertThat(model.systemPrompts.get(0)).contains("First role");
+    assertThat(model.systemPrompts.get(1)).contains("First role");
+    assertThat(model.systemPrompts.subList(2, 4))
+        .allSatisfy(prompt -> assertThat(prompt).contains("Third role"));
+    assertThat(runs.find(id).orElseThrow().agents().get("coder").revision()).isEqualTo(latest);
+  }
+
+  @Test
+  void start_AgentWithAModelThatCannotWork_NamesTheProblemsOfItsNode() {
+    // Arrange
+    agents.save(new AgentDefinition("weak", "d", "ollama", "codellama:7b-instruct", true,
+        List.of(), "", null, null, Map.of()), null, null);
+
+    // Act & Assert
+    assertProblems(workflow("a",
+        WorkflowFixtures.agentNode("weak", Map.of("done", List.of("end")))),
+        new WorkflowProblem(Kind.MODEL_WITHOUT_TOOLS, "a", "codellama:7b-instruct"),
+        new WorkflowProblem(Kind.MODEL_WITHOUT_THINKING, "a", "codellama:7b-instruct"));
   }
 
   @Test
@@ -675,6 +729,11 @@ class WorkflowRunnerTest {
     throw new AssertionError("The run does not end");
   }
 
+  private static AgentDefinition agent(String name, String role) {
+    return new AgentDefinition(name, "d", "ollama", "qwen3.5:27b", false, List.of(), role, null,
+        null, Map.of());
+  }
+
   private void define(String name, WorkflowDefinition definition) {
     files.save(new WorkflowName(name), definition, null, null);
   }
@@ -731,14 +790,17 @@ class WorkflowRunnerTest {
 
     private final WorkflowApplicationMapper mapper =
         Mappers.getMapper(WorkflowApplicationMapper.class);
+    private final AgentApplicationMapper agentMapper =
+        Mappers.getMapper(AgentApplicationMapper.class);
     private final FakeProviderCatalogPort providers = new FakeProviderCatalogPort(
         FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE,
         FakeProviderCatalogPort.ANTHROPIC_UNAVAILABLE);
     private final WorkflowRunSlot slot =
         new WorkflowRunSlot(runs, model, engine, new TurnCancellation());
     private final WorkflowCatalog catalog = new WorkflowCatalog(new FakeProjectDirectoryPort());
-    private final WorkflowPreflight preflight = new WorkflowPreflight(new WorkflowValidator(),
-        providers, models, tools, knowledge.catalog());
+    private final WorkflowPreflight preflight = new WorkflowPreflight(
+        WorkflowFixtures.validator(agents), providers, models, tools, knowledge.catalog(),
+        agentMapper);
     private final StartWorkflowRunService start =
         new StartWorkflowRunService(catalog, files, preflight, slot, Clock.systemUTC());
     private final ResumeWorkflowRunService resume =
@@ -762,7 +824,7 @@ class WorkflowRunnerTest {
               new InMemorySkillCatalogPort().catalog(), knowledge.catalog(),
               criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
           new AgentPolicy(4, 2), Clock.systemUTC(), Mappers.getMapper(TurnApplicationMapper.class),
-          mapper);
+          mapper, agentMapper);
     }
   }
 
@@ -770,6 +832,7 @@ class WorkflowRunnerTest {
   private static final class ScriptedModel implements ChatModelPort {
 
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> systemPrompts = Collections.synchronizedList(new ArrayList<>());
     private final CountDownLatch started = new CountDownLatch(2);
     private final CountDownLatch released = new CountDownLatch(1);
     private volatile String thinking = "";
@@ -784,6 +847,7 @@ class WorkflowRunnerTest {
       String prompt = request.messages().stream()
           .filter(message -> message.role() == Role.USER).findFirst().orElseThrow().content();
       requests.add(prompt);
+      systemPrompts.add(request.messages().getFirst().content());
       if (prompt.startsWith(failure)) {
         throw new IllegalStateException("model is down");
       }

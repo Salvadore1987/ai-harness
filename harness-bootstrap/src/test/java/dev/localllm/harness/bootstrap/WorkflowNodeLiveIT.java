@@ -87,7 +87,7 @@ class WorkflowNodeLiveIT {
 
     // Act
     NodeResult result = executor.execute(
-        new NodeVisit(SessionId.newId(), project, node, Map.of("input", "Calc.java")), output,
+        new NodeVisit(SessionId.newId(), project, node, null, Map.of("input", "Calc.java")), output,
         new TurnCancellation().forSingleTurn());
 
     // Assert

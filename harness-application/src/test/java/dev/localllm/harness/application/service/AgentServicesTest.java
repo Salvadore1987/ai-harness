@@ -27,6 +27,8 @@ import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentName;
@@ -35,6 +37,8 @@ import dev.localllm.harness.application.model.AgentProblem.Kind;
 import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PermissionMode;
+import dev.localllm.harness.application.model.WorkflowDefinition;
+import dev.localllm.harness.application.model.WorkflowName;
 import dev.localllm.harness.application.model.WorkflowScope;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +51,7 @@ class AgentServicesTest {
   private static final AgentName FLOW = new AgentName("flow");
 
   private final InMemoryAgentCatalogPort port = new InMemoryAgentCatalogPort();
+  private final InMemoryWorkflowCatalogPort workflows = new InMemoryWorkflowCatalogPort();
   private final AgentCatalog catalog = new AgentCatalog(port, new FakeProjectDirectoryPort());
   private final AgentValidator validator = new AgentValidator(
       new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA,
@@ -58,7 +63,8 @@ class AgentServicesTest {
   private final ListAgentsQueryService list =
       new ListAgentsQueryService(catalog, validator, mapper);
   private final GetAgentQueryService get =
-      new GetAgentQueryService(catalog, port, validator, mapper);
+      new GetAgentQueryService(catalog, port, validator,
+          new WorkflowCatalog(new FakeProjectDirectoryPort()), workflows, mapper);
   private final DeleteAgentService delete = new DeleteAgentService(catalog, port);
 
   @ParameterizedTest
@@ -81,7 +87,7 @@ class AgentServicesTest {
     assertThat(created.problems()).isEmpty();
     assertThat(updated.problems()).isEqualTo(problems);
     assertThat(read).isEqualTo(
-        new AgentResult("flow", scope, changed, null, updated.revision(), problems));
+        new AgentResult("flow", scope, changed, null, updated.revision(), List.of(), problems));
     assertThat(first).isTrue();
     assertThat(second).isFalse();
     assertThatThrownBy(() -> get.execute(criteria)).isInstanceOf(AgentNotFoundException.class);
@@ -189,6 +195,25 @@ class AgentServicesTest {
   }
 
   @Test
+  void get_AgentOfWorkflows_NamesThoseTheProjectSees() {
+    // Arrange
+    save(agent("flow", "x", "ollama"), WorkflowScope.GLOBAL, APP, null);
+    WorkflowDefinition uses = WorkflowFixtures.workflow(
+        "a", WorkflowFixtures.agentNode("flow", Map.of("done", List.of("end"))));
+    workflows.save(new WorkflowName("shared"), uses, null, null);
+    workflows.save(new WorkflowName("own"), uses, APP, null);
+    workflows.save(new WorkflowName("other"),
+        WorkflowFixtures.workflow("a", WorkflowFixtures.agentTo("end")), null, null);
+    workflows.addBroken("bad", "not YAML");
+
+    // Act & Assert
+    assertThat(get.execute(new GetAgentCriteria("flow", null, APP)).workflows())
+        .containsExactly("own", "shared");
+    assertThat(get.execute(new GetAgentCriteria("flow", null, OTHER)).workflows())
+        .containsExactly("shared");
+  }
+
+  @Test
   void get_BrokenFile_ReturnsTheReason() {
     // Arrange
     port.addBroken("bad", "not YAML");
@@ -198,7 +223,7 @@ class AgentServicesTest {
 
     // Assert
     assertThat(result).isEqualTo(new AgentResult(
-        "bad", WorkflowScope.GLOBAL, null, "not YAML", "broken", List.of()));
+        "bad", WorkflowScope.GLOBAL, null, "not YAML", "broken", List.of(), List.of()));
   }
 
   @Test

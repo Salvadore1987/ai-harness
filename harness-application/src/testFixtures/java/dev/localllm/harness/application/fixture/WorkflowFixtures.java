@@ -4,9 +4,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowNodeType;
+import dev.localllm.harness.application.port.out.AgentCatalogPort;
+import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentValidator;
+import dev.localllm.harness.application.service.WorkflowValidator;
 
 /**
  * Short ways to write workflows in tests.
@@ -26,6 +34,43 @@ public final class WorkflowFixtures {
   public static WorkflowNode agent(Map<String, List<String>> outcomes, String... tools) {
     return new WorkflowNode(WorkflowNodeType.AGENT, "ollama", "qwen3.5:27b", false,
         List.of(tools), "Work", outcomes, null, null, null);
+  }
+
+  /**
+   * A node whose work an agent of the catalog does.
+   *
+   * @param agent name of the agent
+   * @param outcomes targets by outcome
+   * @return the node
+   */
+  public static WorkflowNode agentNode(String agent, Map<String, List<String>> outcomes) {
+    return new WorkflowNode(WorkflowNodeType.AGENT, agent, null, null, false, List.of(), "Work",
+        outcomes, null, null, null);
+  }
+
+  /**
+   * An agent on the local model, with the role {@code Role}.
+   *
+   * @param name its name
+   * @param permissionMode its mode, {@code null} for that of the caller
+   * @return the agent
+   */
+  public static AgentDefinition agentDefinition(String name,
+      @Nullable PermissionMode permissionMode) {
+    return new AgentDefinition(name, "When to use", "ollama", "qwen3.5:27b", false, List.of(),
+        "Role", permissionMode, null, Map.of());
+  }
+
+  /**
+   * A validator that knows the provider {@code ollama} and no skills.
+   *
+   * @param agents agents the nodes may name
+   * @return the validator
+   */
+  public static WorkflowValidator validator(AgentCatalogPort agents) {
+    return new WorkflowValidator(new AgentCatalog(agents, new FakeProjectDirectoryPort()),
+        new AgentValidator(new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA),
+            new InMemorySkillCatalogPort().catalog()));
   }
 
   /**

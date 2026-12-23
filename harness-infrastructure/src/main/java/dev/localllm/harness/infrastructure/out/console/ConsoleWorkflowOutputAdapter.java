@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -70,6 +71,12 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
     this.log = log;
   }
 
+  private static String worker(WorkflowRun run, WorkflowNode node) {
+    AgentDefinition agent = run.agentOf(node);
+    return agent == null ? node.provider() + "/" + node.model()
+        : "агент " + agent.name() + " · " + agent.provider() + "/" + agent.model();
+  }
+
   @Override
   public synchronized void onRunChanged(WorkflowRun run, @Nullable String node) {
     log.onRunChanged(run, node);
@@ -81,8 +88,8 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
     NodeState state = run.node(node);
     WorkflowNode definition = run.definitionOf(node);
     switch (state.status()) {
-      case RUNNING -> println(styled("▶ " + node + " · " + definition.provider() + "/"
-          + definition.model() + (state.visits() > 1 ? " · посещение " + state.visits() : ""),
+      case RUNNING -> println(styled("▶ " + node + " · " + worker(run, definition)
+          + (state.visits() > 1 ? " · посещение " + state.visits() : ""),
           DONE_STYLE));
       case COMPLETED -> println(styled("✓ " + node + " → " + state.outcome(), DONE_STYLE)
           + styled(details(state), NODE_STYLE));

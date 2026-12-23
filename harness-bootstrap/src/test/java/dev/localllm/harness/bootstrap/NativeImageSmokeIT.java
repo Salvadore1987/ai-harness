@@ -170,12 +170,21 @@ class NativeImageSmokeIT {
               done: [sum]
           sum:
             type: agent
-            provider: ollama
-            model: %s
+            agent: summarizer
             prompt: "Подведи итог: {{read}}"
             outcomes:
               done: [end]
-        """.formatted(MODEL, MODEL), StandardCharsets.UTF_8);
+        """.formatted(MODEL), StandardCharsets.UTF_8);
+    Files.writeString(Files.createDirectories(home.resolve("agents")).resolve("summarizer.md"), """
+        ---
+        name: summarizer
+        description: Подводит итог
+        permissionMode: plan
+        provider: ollama
+        model: %s
+        ---
+        Ты подводишь итоги.
+        """.formatted(MODEL), StandardCharsets.UTF_8);
     String folder = cwd.toString();
 
     // Act
@@ -188,12 +197,18 @@ class NativeImageSmokeIT {
     assertThat(listed.stdout()).containsPattern("duo +общий +0");
     assertThat(result.exitCode()).as(result.stderr()).isZero();
     assertThat(result.stdout()).isEqualTo("готово\n");
-    assertThat(result.stderr()).contains("  ollama — read, sum", "✓ read → done",
-        "✓ sum → done", "✓ Запуск завершён");
+    assertThat(result.stderr()).contains("  ollama — read, sum (агент summarizer, только читает)",
+        "✓ read → done", "✓ sum → done", "✓ Запуск завершён");
     assertThat(runs.stdout()).contains("duo", "завершён", "сложение");
     ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
         .withRequestBody(matchingJsonPath("$.messages[1].content",
-            containing("Подведи итог: готово"))));
+            containing("Подведи итог: готово")))
+        .withRequestBody(matchingJsonPath("$.messages[0].content",
+            containing("Ты подводишь итоги."))));
+    try (Stream<Path> files = Files.walk(home.resolve("workflow-runs"))) {
+      Path snapshot = files.filter(file -> file.endsWith("run.json")).findFirst().orElseThrow();
+      assertThat(Files.readString(snapshot)).contains("\"agents\"", "Ты подводишь итоги.");
+    }
   }
 
   @Test

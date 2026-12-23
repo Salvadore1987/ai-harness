@@ -1,6 +1,7 @@
 package dev.localllm.harness.application.mapper;
 
 import java.util.List;
+import java.util.Map;
 
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -11,17 +12,18 @@ import dev.localllm.harness.application.dto.result.WorkflowRunSummaryResult;
 import dev.localllm.harness.application.dto.result.WorkflowSummaryResult;
 import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.NodeVisit;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.ToolTurn;
-import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowProblem;
 import dev.localllm.harness.application.model.WorkflowRun;
 
 /**
  * Converts workflow files into use case results.
  */
-@Mapper
+@Mapper(imports = PermissionMode.class)
 public interface WorkflowApplicationMapper {
 
   /**
@@ -39,10 +41,12 @@ public interface WorkflowApplicationMapper {
    * Describes a workflow file.
    *
    * @param workflow the workflow file
+   * @param agents agents its nodes name, by name
    * @param problems broken rules
    * @return the result
    */
-  WorkflowResult toWorkflowResult(StoredWorkflow workflow, List<WorkflowProblem> problems);
+  WorkflowResult toWorkflowResult(StoredWorkflow workflow, Map<String, StoredAgent> agents,
+      List<WorkflowProblem> problems);
 
   /**
    * Describes a written file.
@@ -64,20 +68,8 @@ public interface WorkflowApplicationMapper {
   WorkflowRunSummaryResult toRunSummary(WorkflowRun run);
 
   /**
-   * Builds the profile of a node that names its model itself.
-   *
-   * @param node the agent node of a valid workflow
-   * @return the profile, without a role and skills
-   */
-  @Mapping(target = "skills", expression = "java(List.of())")
-  @Mapping(target = "role", ignore = true)
-  @Mapping(target = "agent", ignore = true)
-  @Mapping(target = "permissionMode", ignore = true)
-  @Mapping(target = "memory", ignore = true)
-  AgentProfile toProfile(WorkflowNode node);
-
-  /**
-   * Builds a turn of an agent node: an agent turn in the mode {@code auto} without the memory.
+   * Builds a turn of an agent node: an agent turn without the memory, in the mode {@code auto} or
+   * the stricter one of its agent.
    *
    * @param visit the visit of the node
    * @param profile what the node works with
@@ -90,7 +82,8 @@ public interface WorkflowApplicationMapper {
   @Mapping(target = "memoryEnabled", constant = "false")
   @Mapping(target = "knowledgeEnabled", constant = "false")
   @Mapping(target = "mode", constant = "AGENT")
-  @Mapping(target = "permissionMode", constant = "AUTO")
+  @Mapping(target = "permissionMode",
+      expression = "java(PermissionMode.AUTO.stricter(profile.permissionMode()))")
   @Mapping(target = "profile", source = "profile")
   ToolTurn toToolTurn(NodeVisit visit, AgentProfile profile, String text);
 

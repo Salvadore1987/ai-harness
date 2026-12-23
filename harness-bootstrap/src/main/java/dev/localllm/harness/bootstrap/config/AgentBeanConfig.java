@@ -12,6 +12,7 @@ import dev.localllm.harness.application.port.in.ValidateAgentQuery;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
 import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
+import dev.localllm.harness.application.port.out.WorkflowCatalogPort;
 import dev.localllm.harness.application.service.AgentCatalog;
 import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.DeleteAgentService;
@@ -20,6 +21,7 @@ import dev.localllm.harness.application.service.ListAgentsQueryService;
 import dev.localllm.harness.application.service.SaveAgentService;
 import dev.localllm.harness.application.service.SkillCatalog;
 import dev.localllm.harness.application.service.ValidateAgentQueryService;
+import dev.localllm.harness.application.service.WorkflowCatalog;
 
 /**
  * Wires the agent use cases: the application core has no Spring annotations.
@@ -73,13 +75,17 @@ public class AgentBeanConfig {
    * @param agentCatalog tells where the files live
    * @param catalogPort agent files
    * @param validator finds the mistakes
+   * @param workflowCatalog tells the project of the workflows
+   * @param workflowCatalogPort workflow files, tell which ones use the agent
    * @param mapper result mapper
    * @return the bean
    */
   @Bean
   public GetAgentQuery getAgentQuery(AgentCatalog agentCatalog, AgentCatalogPort catalogPort,
-      AgentValidator validator, AgentApplicationMapper mapper) {
-    return new GetAgentQueryService(agentCatalog, catalogPort, validator, mapper);
+      AgentValidator validator, WorkflowCatalog workflowCatalog,
+      WorkflowCatalogPort workflowCatalogPort, AgentApplicationMapper mapper) {
+    return new GetAgentQueryService(agentCatalog, catalogPort, validator, workflowCatalog,
+        workflowCatalogPort, mapper);
   }
 
   /**

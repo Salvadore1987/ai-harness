@@ -401,6 +401,8 @@ export type WorkflowNodeType = 'agent' | 'decision' | 'join';
 /** A node of a workflow, in the shape of its YAML file. */
 export interface WorkflowNode {
   type: WorkflowNodeType;
+  /** Agent that does the work, instead of `provider`, `model`, `thinking` and `tools`. */
+  agent?: string;
   provider?: string;
   model?: string;
   thinking?: boolean;

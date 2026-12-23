@@ -70,10 +70,10 @@ public class ResumeWorkflowRunService implements ResumeWorkflowRunUseCase {
     if (definition == null) {
       throw new WorkflowNotRunnableException(name, String.valueOf(workflow.error()));
     }
-    preflight.check(definition, run.workingDirectory());
+    WorkflowPreflight.Passed checked = preflight.check(definition, run.workingDirectory());
     run.nodes().keySet().forEach(node -> checkKept(run, definition, node));
     run.active().forEach(node -> checkKept(run, definition, node));
-    return run.reloaded(workflow);
+    return run.reloaded(workflow, checked.agents());
   }
 
   /** The file of the run; a run that does not know its scope looks as a start does. */

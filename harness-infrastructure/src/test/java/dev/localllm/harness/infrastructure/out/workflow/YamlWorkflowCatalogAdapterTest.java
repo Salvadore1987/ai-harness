@@ -17,6 +17,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 
 import dev.localllm.harness.application.exception.WorkflowConflictException;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowName;
@@ -24,7 +26,6 @@ import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowNodeType;
 import dev.localllm.harness.application.model.WorkflowPosition;
 import dev.localllm.harness.application.model.WorkflowScope;
-import dev.localllm.harness.application.service.WorkflowValidator;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.out.workflow.mapper.WorkflowFileMapper;
 
@@ -65,7 +66,8 @@ class YamlWorkflowCatalogAdapterTest {
     String revision = adapter.save(FEATURE, definition, null, read.revision());
 
     // Assert
-    assertThat(new WorkflowValidator().validate(definition)).isEmpty();
+    assertThat(WorkflowFixtures.validator(new InMemoryAgentCatalogPort())
+        .validate(definition, null)).isEmpty();
     StoredWorkflow again = adapter.find(FEATURE, null).orElseThrow();
     assertThat(again)
         .isEqualTo(new StoredWorkflow(
@@ -81,6 +83,22 @@ class YamlWorkflowCatalogAdapterTest {
     assertThat(Files.readString(global.resolve("feature.yml")))
         .contains("    prompt: |\n      Составь план").contains("type: agent")
         .doesNotContain("null", "thinking: false");
+  }
+
+  @Test
+  void save_NodeWithAnAgent_WritesItsNameWithoutAModel() throws IOException {
+    // Arrange
+    WorkflowDefinition definition = WorkflowFixtures.workflow(
+        "a", WorkflowFixtures.agentNode("reviewer", Map.of("done", List.of("end"))));
+
+    // Act
+    adapter.save(new WorkflowName("test"), definition, project, null);
+
+    // Assert
+    StoredWorkflow read = adapter.find(new WorkflowName("test"), project).orElseThrow();
+    assertThat(read.definition()).isEqualTo(definition);
+    assertThat(Files.readString(project.resolve(".harness/workflows/test.yml")))
+        .contains("type: agent\n    agent: reviewer\n").doesNotContain("provider", "tools");
   }
 
   @ParameterizedTest

@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeState;
@@ -28,11 +29,13 @@ public class LogWorkflowOutputAdapter implements WorkflowOutputPort {
       return;
     }
     WorkflowNode definition = run.definitionOf(node);
+    AgentDefinition agent = run.agentOf(definition);
     NodeState state = run.node(node);
     NodeFailure failure = state.failure();
     log.info("Workflow run {}: {}, node {} ({} {}) visit {}: {} {}, {}, {}", run.id(),
-        run.status(), node, definition.provider(), definition.model(), state.visits(),
-        state.status(), failure == null ? "" : failure.reason(), state.usage(), state.elapsed());
+        run.status(), node, agent == null ? definition.provider() : agent.provider(),
+        agent == null ? definition.model() : agent.model(), state.visits(), state.status(),
+        failure == null ? "" : failure.reason(), state.usage(), state.elapsed());
   }
 
   @Override

@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
  * A node of a workflow.
  *
  * @param type {@code agent}, {@code decision} or {@code join}
+ * @param agent name of the agent that does the work, instead of a model and tools
  * @param provider provider of an agent
  * @param model model of an agent
  * @param thinking whether the agent thinks
@@ -23,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WorkflowNodeDto(
     @Nullable String type,
+    @Nullable String agent,
     @Nullable String provider,
     @Nullable String model,
     @Nullable Boolean thinking,

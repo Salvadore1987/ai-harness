@@ -2,11 +2,13 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import dev.localllm.harness.application.dto.query.GetWorkflowCriteria;
 import dev.localllm.harness.application.dto.result.WorkflowResult;
 import dev.localllm.harness.application.exception.WorkflowNotFoundException;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowName;
@@ -49,7 +51,11 @@ public class GetWorkflowQueryService implements GetWorkflowQuery {
     StoredWorkflow workflow = catalogPort.find(name, project)
         .orElseThrow(() -> new WorkflowNotFoundException(criteria.name()));
     WorkflowDefinition definition = workflow.definition();
-    return mapper.toWorkflowResult(workflow,
-        definition == null ? List.of() : validator.validate(definition));
+    if (definition == null) {
+      return mapper.toWorkflowResult(workflow, Map.of(), List.of());
+    }
+    Map<String, StoredAgent> agents = validator.agents(definition, criteria.workingDirectory());
+    return mapper.toWorkflowResult(workflow, agents,
+        validator.validate(definition, agents, criteria.workingDirectory()));
   }
 }

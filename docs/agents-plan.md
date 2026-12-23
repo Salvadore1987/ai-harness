@@ -14,7 +14,7 @@ Requirements. Ветка `feature/agents`. Один этап за раз: ком
 | A2 | Use case'ы каталога и проверка агента | A1 | ✅ |
 | A3 | CLI: `harness agents list/add/edit/remove/validate`, `/agents` | A2 | ✅ |
 | A4 | Профиль агента: промпт и режим разрешений | A2 | ✅ |
-| A5 | Узел workflow с агентом | A4 | ⬜ |
+| A5 | Узел workflow с агентом | A4 | ✅ |
 | A6 | `agent_run`: один саб-агент из чата, Ollama и API | A4 | ⬜ |
 | A6.1 | Согласие на запуск и автозапуск агентов | A6 | ⬜ |
 | A6.2 | `agent_run` в чате Claude Code | A6.1 | ⬜ |
@@ -196,30 +196,41 @@ Claude Code с `color` и `maxTurns` тоже.
 из двух» — `PermissionMode.stricter`. Собирать профиль из файла агента (`AgentApplicationMapper.toProfile`)
 и применять его режим начнёт A5: пока агента запускать неоткуда.
 
-## A5. Узел workflow с агентом
+## ✅ A5. Узел workflow с агентом
 
-- ⬜ `WorkflowNode.agent`, `WorkflowFileNode`, мапперы; старые YAML читаются и сохраняются без изменений.
-- ⬜ `WorkflowValidator`: либо `agent`, либо `provider` и `model`; лишние `provider`, `model`,
+- ✅ `WorkflowNode.agent`, `WorkflowFileNode`, мапперы; старые YAML читаются и сохраняются без изменений.
+- ✅ `WorkflowValidator`: либо `agent`, либо `provider` и `model`; лишние `provider`, `model`,
   `thinking`, `tools` — `field_not_allowed` на каждое поле (п. 11).
-- ⬜ `WorkflowProblem.Kind`: `UNKNOWN_AGENT`, `INVALID_AGENT`; тексты в `WorkflowProblemTexts`.
-- ⬜ Проверка workflow получает агентов папки: `cwd` в `ValidateWorkflowCriteria` (Т2), а также в
+- ✅ `WorkflowProblem.Kind`: `UNKNOWN_AGENT`, `INVALID_AGENT`; тексты в `WorkflowProblemTexts`.
+- ✅ Проверка workflow получает агентов папки: `cwd` в `ValidateWorkflowCriteria` (Т2), а также в
   списке, чтении и сохранении workflow.
-- ⬜ `WorkflowForkRules`: узел с агентом меняет файлы, кроме агента, который всегда работает в `plan`.
-- ⬜ `WorkflowPreflight`: провайдер, модель, thinking и tool calling проверяются по профилю агента (Т3).
-- ⬜ Копия агентов узлов в `WorkflowRun` и файле снимка со старта (Р5), вместе с `revision` каждого
+- ✅ `WorkflowForkRules`: узел с агентом меняет файлы, кроме агента, который всегда работает в `plan`.
+- ✅ `WorkflowPreflight`: провайдер, модель, thinking и tool calling проверяются по профилю агента (Т3).
+- ✅ Копия агентов узлов в `WorkflowRun` и файле снимка со старта (Р5), вместе с `revision` каждого
   файла; `NodeExecutor` берёт агента из неё. Старые снимки читаются.
-- ⬜ `resume --reload` берёт новые версии графа и агентов вместе, обычный `resume` — копию.
-- ⬜ `NodeTools`: для агента все зарегистрированные инструменты, кроме чатовых; узел с `tools` — только свои.
-- ⬜ Режим узла — строгий из `auto` и `permissionMode`; вызов, которому нужен вопрос, отклоняется (п. 13).
-- ⬜ Сводка перед запуском в `WorkflowCommand` называет агента и говорит, меняет ли он файлы.
-- ⬜ `GetAgentQuery` возвращает workflow, которые ссылаются на агента; `harness agents remove` показывает
+- ✅ `resume --reload` берёт новые версии графа и агентов вместе, обычный `resume` — копию.
+- ✅ `NodeTools`: для агента все зарегистрированные инструменты, кроме чатовых; узел с `tools` — только свои.
+- ✅ Режим узла — строгий из `auto` и `permissionMode`; вызов, которому нужен вопрос, отклоняется (п. 13).
+- ✅ Сводка перед запуском в `WorkflowCommand` называет агента и говорит, меняет ли он файлы.
+- ✅ `GetAgentQuery` возвращает workflow, которые ссылаются на агента; `harness agents remove` показывает
   их и спрашивает подтверждение (п. 16).
-- ⬜ Тесты: каждая новая проблема; `parallel_writers` для двух агентов, для агента с читающей веткой и
+- ✅ Тесты: каждая новая проблема; `parallel_writers` для двух агентов, для агента с читающей веткой и
   для агента в `plan`; отказ на опасную команду; правка и удаление агента не меняют запуск; `--reload`.
-- ⬜ Тест узла с агентом на Claude Code: файл `--system-prompt-file` содержит `AGENT` и `AGENT_SKILLS`,
+- ✅ Тест узла с агентом на Claude Code: файл `--system-prompt-file` содержит `AGENT` и `AGENT_SKILLS`,
   инструмент `skill` есть на MCP-сервере `harness`.
 
-**Готово:** `spec-plan`, где ревью выполняет агент, проходит до конца в CLI.
+✅ **Готово:** `spec-plan`, где ревью выполняет агент, проходит до конца в CLI.
+
+*Итог:* запуск хранит `Map<имя, StoredAgent>` в `WorkflowRun.agents` и в `run.json`; у запусков без
+агентов поля в файле нет, поэтому старые снимки читаются. `WorkflowPreflight.check` возвращает
+проверенных агентов, и в запуск попадает то же, что прошло проверку. `workflow_outcome` теперь разрешён
+в любом режиме: иначе агент в `plan` или `manual` не мог бы выбрать исход. Поле `agent` есть и в узле
+протокола: без него редактор desktop терял бы агента при сохранении. RPC-метод `workflow.validate` папку
+пока не передаёт (A12), поэтому в редакторе desktop агент проекта даёт ложное «нет такого агента»;
+сохранение, список и запуск проверяют его верно. Приёмка прошла через собранный CLI на копии
+`spec-plan`: оба ревью делал агент `spec-reviewer` в режиме `plan` на локальной `qwen3.5:27b` вместо
+Claude Code. После удаления файла агента посреди запуска второе ревью прошло по копии. На Claude Code
+узел с агентом проверен тестом с подставным `claude`.
 
 ## A6. `agent_run`: один саб-агент
 

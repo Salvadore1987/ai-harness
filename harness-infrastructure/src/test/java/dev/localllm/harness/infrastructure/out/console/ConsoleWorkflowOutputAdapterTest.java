@@ -12,10 +12,12 @@ import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Reason;
 import dev.localllm.harness.application.fixture.RecordingWorkflowOutputPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.NodeStatus;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.VisitLoop;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
@@ -23,7 +25,9 @@ import dev.localllm.harness.application.model.WorkflowNodeType;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.application.model.WorkflowRunStatus;
+import dev.localllm.harness.application.model.WorkflowScope;
 import dev.localllm.harness.infrastructure.TestTerminals;
+import dev.localllm.harness.infrastructure.out.workflow.LogWorkflowOutputAdapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -60,7 +64,7 @@ class ConsoleWorkflowOutputAdapterTest {
     WorkflowDefinition definition = new WorkflowDefinition("flow", null, "spec", Map.of(
         "spec", agent(Map.of("done", List.of("review"))),
         "review", agent(Map.of("valid", List.of("end"), "invalid", List.of("spec")))));
-    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition, null, null,
+    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition, Map.of(), null, null,
         Path.of("/work"), "task", WorkflowRunStatus.FAILED, List.of("spec"), Map.of(
             "spec", new NodeState(NodeStatus.FAILED, 3, 0, null, null, "done", null, null,
                 new NodeFailure(Reason.VISIT_LIMIT, "The node may be visited 3 times")),
@@ -80,6 +84,30 @@ class ConsoleWorkflowOutputAdapterTest {
         "  Ослабьте требования того, кто возвращает узел, поднимите maxVisits или продолжите "
             + "запуск: продолжение даёт узлу ещё столько же посещений.",
         "  Подробности: The node may be visited 3 times");
+  }
+
+  @Test
+  void onRunChanged_NodeWithAnAgent_NamesTheAgentAndItsModel() {
+    // Arrange
+    ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+    ConsoleWorkflowOutputAdapter adapter = new ConsoleWorkflowOutputAdapter(
+        TestTerminals.dumb().terminal(), new PrintStream(stderr, true, StandardCharsets.UTF_8),
+        new LogWorkflowOutputAdapter());
+    StoredAgent agent = new StoredAgent("reviewer", WorkflowScope.GLOBAL, Path.of("reviewer.md"),
+        WorkflowFixtures.agentDefinition("reviewer", null), null, "r1");
+    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), WorkflowFixtures.workflow("a",
+        WorkflowFixtures.agentNode("reviewer", Map.of("done", List.of("end")))),
+        Map.of("reviewer", agent), null, null, Path.of("/work"), "task",
+        WorkflowRunStatus.RUNNING, List.of("a"), Map.of("a",
+            new NodeState(NodeStatus.RUNNING, 1, 0, null, null, null, null, null, null)),
+        null, Instant.EPOCH, null);
+
+    // Act
+    adapter.onRunChanged(run, "a");
+
+    // Assert
+    assertThat(stderr.toString(StandardCharsets.UTF_8).lines())
+        .containsExactly("▶ a · агент reviewer · ollama/qwen3.5:27b");
   }
 
   @Test

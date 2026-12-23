@@ -181,6 +181,7 @@ import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowFileNode;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowFilePosition;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunEventLine;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFile;
+import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFileAgent;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFileNode;
 
 /**
@@ -268,6 +269,7 @@ public class NativeHintsConfig {
         ApprovalRespondResult.class, SessionModeChangedParams.class,
         WorkflowFile.class, WorkflowFileNode.class, WorkflowFilePosition.class,
         WorkflowRunFile.class, WorkflowRunFileNode.class, WorkflowRunEventLine.class,
+        WorkflowRunFileAgent.class, WorkflowRunFileAgent.Definition.class,
         WorkflowReferenceParams.class, WorkflowValidateParams.class, WorkflowSaveParams.class,
         WorkflowDefinitionDto.class, WorkflowNodeDto.class, WorkflowPositionDto.class,
         WorkflowProblemDto.class, WorkflowSummaryDto.class, WorkflowListResult.class,

@@ -5,6 +5,7 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -32,6 +33,8 @@ import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.WorkflowCatalogPort;
 import dev.localllm.harness.application.port.out.WorkflowOutputPort;
 import dev.localllm.harness.application.port.out.WorkflowRunPort;
+import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.CancelWorkflowRunService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.DecideWorkflowNodeService;
@@ -76,11 +79,14 @@ public class WorkflowBeanConfig {
   /**
    * Checks the rules of a workflow.
    *
+   * @param agentCatalog finds the agents the nodes name
+   * @param agentValidator finds the mistakes of those agents
    * @return the bean
    */
   @Bean
-  public WorkflowValidator workflowValidator() {
-    return new WorkflowValidator();
+  public WorkflowValidator workflowValidator(AgentCatalog agentCatalog,
+      AgentValidator agentValidator) {
+    return new WorkflowValidator(agentCatalog, agentValidator);
   }
 
   /**
@@ -98,6 +104,7 @@ public class WorkflowBeanConfig {
    * @param clock source of the time
    * @param turnMapper converts the outcome of a turn
    * @param workflowMapper builds the turns of a node
+   * @param agentMapper builds the profile of a node
    * @return the bean
    */
   @Bean
@@ -106,10 +113,11 @@ public class WorkflowBeanConfig {
       PermissionSettingsPort settingsPort, ChatModelPort chatModelPort,
       AgentEnginePort agentEnginePort, ProviderCatalogPort providerCatalogPort,
       ContextMeter contextMeter, SystemPromptBuilder systemPromptBuilder, AgentPolicy policy,
-      Clock clock, TurnApplicationMapper turnMapper, WorkflowApplicationMapper workflowMapper) {
+      Clock clock, TurnApplicationMapper turnMapper, WorkflowApplicationMapper workflowMapper,
+      AgentApplicationMapper agentMapper) {
     return new NodeExecutor(toolExecutorPort, inspectorPort, settingsPort, chatModelPort,
         agentEnginePort, providerCatalogPort, contextMeter, systemPromptBuilder, policy, clock,
-        turnMapper, workflowMapper);
+        turnMapper, workflowMapper, agentMapper);
   }
 
   /**
@@ -192,15 +200,16 @@ public class WorkflowBeanConfig {
    * @param modelCatalogPort tells what the models can do
    * @param toolExecutorPort all registered tools
    * @param knowledgeCatalog collections of the project
+   * @param agentMapper builds the profiles of the nodes
    * @return the bean
    */
   @Bean
   public WorkflowPreflight workflowPreflight(
       WorkflowValidator validator, ProviderCatalogPort providerCatalogPort,
       ModelCatalogPort modelCatalogPort, ToolExecutorPort toolExecutorPort,
-      KnowledgeCatalog knowledgeCatalog) {
+      KnowledgeCatalog knowledgeCatalog, AgentApplicationMapper agentMapper) {
     return new WorkflowPreflight(validator, providerCatalogPort, modelCatalogPort,
-        toolExecutorPort, knowledgeCatalog);
+        toolExecutorPort, knowledgeCatalog, agentMapper);
   }
 
   /**

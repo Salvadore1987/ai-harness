@@ -2,6 +2,7 @@ package dev.localllm.harness.application.mapper;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -14,11 +15,12 @@ import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.AgentProblem;
 import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.StoredAgent;
+import dev.localllm.harness.application.model.WorkflowNode;
 
 /**
  * Converts agent files into use case results.
  */
-@Mapper
+@Mapper(imports = List.class)
 public interface AgentApplicationMapper {
 
   /**
@@ -39,10 +41,12 @@ public interface AgentApplicationMapper {
    * Describes an agent file.
    *
    * @param agent the agent file
+   * @param workflows names of the workflows that use it
    * @param problems broken rules and warnings
    * @return the result
    */
-  AgentResult toAgentResult(StoredAgent agent, List<AgentProblem> problems);
+  AgentResult toAgentResult(StoredAgent agent, List<String> workflows,
+      List<AgentProblem> problems);
 
   /**
    * Describes a written file.
@@ -52,6 +56,30 @@ public interface AgentApplicationMapper {
    * @return the result
    */
   SavedAgentResult toSavedResult(String revision, List<AgentProblem> problems);
+
+  /**
+   * Builds the profile of a workflow node: that of its agent, or one from its own fields.
+   *
+   * @param node the agent node of a valid workflow
+   * @param agent the agent the node names, {@code null} if it names none
+   * @return the profile
+   */
+  default AgentProfile toProfile(WorkflowNode node, @Nullable AgentDefinition agent) {
+    return agent == null ? toProfile(node) : toProfile(agent);
+  }
+
+  /**
+   * Builds the profile of a node that names its model itself.
+   *
+   * @param node the agent node of a valid workflow
+   * @return the profile, without a role and skills
+   */
+  @Mapping(target = "skills", expression = "java(List.of())")
+  @Mapping(target = "role", ignore = true)
+  @Mapping(target = "agent", ignore = true)
+  @Mapping(target = "permissionMode", ignore = true)
+  @Mapping(target = "memory", ignore = true)
+  AgentProfile toProfile(WorkflowNode node);
 
   /**
    * Builds the profile of an agent, which gets all the tools.

@@ -65,11 +65,22 @@ public class AgentCatalog {
    * @throws AgentNotFoundException if the session sees no agent with this name
    */
   public StoredAgent resolve(AgentName name, @Nullable Path workingDirectory) {
+    return find(name, workingDirectory)
+        .orElseThrow(() -> new AgentNotFoundException(name.value()));
+  }
+
+  /**
+   * Finds the agent a name means in a session, if there is one.
+   *
+   * @param name agent name
+   * @param workingDirectory directory of the session; {@code null} for the global agents
+   * @return the agent, maybe one whose file cannot be read; empty if the session sees none
+   */
+  public Optional<StoredAgent> find(AgentName name, @Nullable Path workingDirectory) {
     Path project = project(workingDirectory);
     Optional<StoredAgent> local =
         project == null ? Optional.empty() : catalogPort.find(name, project);
-    return local.or(() -> catalogPort.find(name, null))
-        .orElseThrow(() -> new AgentNotFoundException(name.value()));
+    return local.or(() -> catalogPort.find(name, null));
   }
 
   /**

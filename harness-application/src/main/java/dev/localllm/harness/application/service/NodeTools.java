@@ -19,7 +19,8 @@ import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 
 /**
- * Tools of one visit of an agent node: the ones the node lists and, when it has several
+ * Tools of one visit of an agent node: the ones the node lists, or for an agent all but those of
+ * the chat, and, when it has several
  * outcomes, {@code workflow_outcome}, whose calls end here and choose the outcome.
  */
 class NodeTools implements ToolExecutorPort {
@@ -37,20 +38,28 @@ class NodeTools implements ToolExecutorPort {
    * Selects the tools.
    *
    * @param node the agent node
+   * @param names names of the tools the node lists, {@code null} for an agent
    * @param registry all registered tools
    * @param inspectorPort reads the chosen outcome
    * @throws WorkflowNodeFailedException if a tool of the node is not registered
    */
-  NodeTools(WorkflowNode node, ToolExecutorPort registry, ToolCallInspectorPort inspectorPort) {
+  NodeTools(WorkflowNode node, @Nullable List<String> names, ToolExecutorPort registry,
+      ToolCallInspectorPort inspectorPort) {
     this.registry = registry;
     this.inspectorPort = inspectorPort;
     this.outcomes = List.copyOf(node.outcomes().keySet());
-    this.tools = select(node.tools(), registry.available());
+    this.tools = names == null ? forAgent(registry.available())
+        : select(names, registry.available());
     if (outcomes.size() > 1) {
       tools.add(outcomeTool());
     } else {
       outcome = outcomes.getFirst();
     }
+  }
+
+  private static List<ToolSpec> forAgent(List<ToolSpec> registered) {
+    return new ArrayList<>(registered.stream()
+        .filter(tool -> !WorkflowValidator.CHAT_TOOLS.contains(tool.name())).toList());
   }
 
   private static List<ToolSpec> select(List<String> names, List<ToolSpec> registered) {

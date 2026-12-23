@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException;
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Reason;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -39,10 +40,11 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * {@link ToolLoop}, or {@link AgentEngineTurn} for a provider that drives the loop itself.
  *
  * <p>Every visit gets its own history in memory, tools and guard. It runs in the mode
- * {@code auto}; a call that would need the consent of the user is refused without a question.
- * An agent with several outcomes chooses one with {@code workflow_outcome} and is reminded once
- * if it did not. An agent that ends its turn with an empty answer is reminded once to finish the
- * task: an empty result would pass on as success and send the run round its loop for nothing.
+ * {@code auto}, or in the stricter one of its agent; a call that would need the consent of the
+ * user is refused without a question. An agent with several outcomes chooses one with
+ * {@code workflow_outcome} and is reminded once if it did not. An agent that ends
+ * its turn with an empty answer is reminded once to finish the task: an empty result would pass
+ * on as success and send the run round its loop for nothing.
  */
 public class NodeExecutor {
 
@@ -62,6 +64,7 @@ public class NodeExecutor {
   private final Clock clock;
   private final TurnApplicationMapper turnMapper;
   private final WorkflowApplicationMapper workflowMapper;
+  private final AgentApplicationMapper agentMapper;
 
   /**
    * Creates the executor.
@@ -78,6 +81,7 @@ public class NodeExecutor {
    * @param clock source of the time
    * @param turnMapper converts the outcome of a turn
    * @param workflowMapper builds the turns of a node
+   * @param agentMapper builds the profile of a node
    */
   public NodeExecutor(
       ToolExecutorPort toolExecutorPort,
@@ -91,7 +95,8 @@ public class NodeExecutor {
       AgentPolicy policy,
       Clock clock,
       TurnApplicationMapper turnMapper,
-      WorkflowApplicationMapper workflowMapper) {
+      WorkflowApplicationMapper workflowMapper,
+      AgentApplicationMapper agentMapper) {
     this.toolExecutorPort = toolExecutorPort;
     this.inspectorPort = inspectorPort;
     this.settingsPort = settingsPort;
@@ -104,6 +109,7 @@ public class NodeExecutor {
     this.clock = clock;
     this.turnMapper = turnMapper;
     this.workflowMapper = workflowMapper;
+    this.agentMapper = agentMapper;
   }
 
   /**
@@ -117,8 +123,9 @@ public class NodeExecutor {
    */
   public NodeResult execute(NodeVisit visit, TurnOutputPort output,
       TurnCancellation cancellation) {
-    NodeTools tools = new NodeTools(visit.node(), toolExecutorPort, inspectorPort);
-    AgentProfile profile = workflowMapper.toProfile(visit.node());
+    AgentProfile profile = agentMapper.toProfile(visit.node(), visit.agent());
+    NodeTools tools =
+        new NodeTools(visit.node(), profile.tools(), toolExecutorPort, inspectorPort);
     ToolTurn turn = workflowMapper.toToolTurn(visit, profile, prompt(visit, tools.choices()));
     List<ToolSpec> specs = tools.available();
     requireFits(turn, specs);

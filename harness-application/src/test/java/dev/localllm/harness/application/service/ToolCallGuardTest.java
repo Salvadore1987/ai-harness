@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
@@ -296,6 +297,16 @@ class ToolCallGuardTest {
     assertThat(agent.error()).isTrue();
     assertThat(agent.output()).contains("plan mode").doesNotContain("present_plan");
     assertThat(chat.output()).contains("present_plan");
+  }
+
+  @ParameterizedTest
+  @EnumSource(PermissionMode.class)
+  void execute_OutcomeOfANode_RunsInEveryModeWithoutAQuestion(PermissionMode mode) {
+    // Act
+    ToolResult result = execute(turn(mode), NodeTools.OUTCOME_TOOL, "{}");
+
+    // Assert
+    assertThat(result.error()).isFalse();
   }
 
   @Test

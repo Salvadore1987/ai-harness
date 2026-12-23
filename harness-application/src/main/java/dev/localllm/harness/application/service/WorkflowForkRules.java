@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowProblem;
@@ -23,22 +25,26 @@ final class WorkflowForkRules {
 
   private final WorkflowGraph graph;
   private final @Nullable String start;
+  private final Map<String, StoredAgent> agents;
   private final List<WorkflowProblem> problems = new ArrayList<>();
   private final Set<String> forkedJoins = new HashSet<>();
 
-  private WorkflowForkRules(WorkflowDefinition definition) {
+  private WorkflowForkRules(WorkflowDefinition definition, Map<String, StoredAgent> agents) {
     this.graph = new WorkflowGraph(definition.nodes());
     this.start = definition.start();
+    this.agents = agents;
   }
 
   /**
    * Checks every fork and join of a workflow.
    *
    * @param definition the workflow
+   * @param agents the agents its nodes name, by name
    * @return broken rules
    */
-  static List<WorkflowProblem> check(WorkflowDefinition definition) {
-    WorkflowForkRules rules = new WorkflowForkRules(definition);
+  static List<WorkflowProblem> check(WorkflowDefinition definition,
+      Map<String, StoredAgent> agents) {
+    WorkflowForkRules rules = new WorkflowForkRules(definition, agents);
     definition.nodes().forEach((id, node) -> node.outcomes().forEach((outcome, targets) -> {
       Set<String> existing = rules.graph.targets(targets);
       if (existing.size() > 1) {
@@ -131,7 +137,12 @@ final class WorkflowForkRules {
   private boolean changesFiles(Branch branch) {
     Map<String, WorkflowNode> nodes = graph.nodes();
     return branch.nodes().stream().map(nodes::get)
-        .anyMatch(node -> node != null && !node.changingTools().isEmpty());
+        .anyMatch(node -> node != null && node.changesFiles(agent(node)));
+  }
+
+  private @Nullable AgentDefinition agent(WorkflowNode node) {
+    StoredAgent agent = node.agent() == null ? null : agents.get(node.agent());
+    return agent == null ? null : agent.definition();
   }
 
   private void report(Kind kind, String node, @Nullable String detail) {
