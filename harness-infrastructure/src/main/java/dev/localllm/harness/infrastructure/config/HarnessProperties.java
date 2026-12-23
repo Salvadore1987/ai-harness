@@ -116,6 +116,15 @@ public record HarnessProperties(
   }
 
   /**
+   * Directory of the global agents, one markdown file per agent.
+   *
+   * @return agents directory
+   */
+  public Path agentsDirectory() {
+    return home.resolve("agents");
+  }
+
+  /**
    * Directory of the workflow runs, one folder per run.
    *
    * @return runs directory

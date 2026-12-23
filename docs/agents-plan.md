@@ -10,7 +10,7 @@ Requirements. Ветка `feature/agents`. Один этап за раз: ком
 | Этап | Результат | Зависит от | Статус |
 |---|---|---|---|
 | A0 | ADR-016, проверка рисков, уточнения спецификации | — | ✅ |
-| A1 | Файл агента: модель, разбор, запись, каталог | A0 | ⬜ |
+| A1 | Файл агента: модель, разбор, запись, каталог | A0 | ✅ |
 | A2 | Use case'ы каталога и проверка агента | A1 | ⬜ |
 | A3 | CLI: `harness agents list/add/edit/remove/validate`, `/agents` | A2 | ⬜ |
 | A4 | Профиль агента: промпт и режим разрешений | A2 | ⬜ |
@@ -98,26 +98,34 @@ Requirements. Ветка `feature/agents`. Один этап за раз: ком
 файл сама. Вложенный `claude` и файл агента с полями harness проверены по одному прогону. Отмена
 вложенных процессов не проверялась, она зависит от кода harness (A6.2).
 
-## A1. Файл агента и каталог
+## ✅ A1. Файл агента и каталог
 
-- ⬜ Модели `AgentName` (`[a-z0-9-]{1,64}`), `AgentDefinition`, `AgentDescriptor`, `StoredAgent`
+- ✅ Модели `AgentName` (`[a-z0-9-]{1,64}`), `AgentDefinition`, `AgentDescriptor`, `StoredAgent`
   (определение или причина, по которой файл не читается, `revision`, область) по образцу `StoredWorkflow`.
-- ⬜ `FrontmatterFile`: разделение на YAML и тело вынести из `SkillFileParser`, скиллы перевести на
+- ✅ `FrontmatterFile`: разделение на YAML и тело вынести из `SkillFileParser`, скиллы перевести на
   него; тесты скиллов проходят без изменений.
-- ⬜ `AgentFileParser`: поля стандарта и harness; незнакомые поля — в `extra` в исходном порядке;
+- ✅ `AgentFileParser`: поля стандарта и harness; незнакомые поля — в `extra` в исходном порядке;
   `tools` не теряется при сохранении (п. 3).
-- ⬜ Перевод `permissionMode` файла в `PermissionMode` и `memory` в `MemoryScope`. Недопустимое значение
+- ✅ Перевод `permissionMode` файла в `PermissionMode` и `memory` в `MemoryScope`. Недопустимое значение
   не делает файл нечитаемым: оно доходит до проверки и становится `invalid_value` (п. 18, 19).
-- ⬜ `AgentFileWriter`: порядок полей как в примере спецификации, затем `extra`; тело без изменений.
-- ⬜ `AgentCatalogPort` и `FileAgentCatalogAdapter`: `<HARNESS_HOME>/agents` и
+- ✅ `AgentFileWriter`: порядок полей как в примере спецификации, затем `extra`; тело без изменений.
+- ✅ `AgentCatalogPort` и `FileAgentCatalogAdapter`: `<HARNESS_HOME>/agents` и
   `<project>/.harness/agents`, имя файла равно `name`, `revision` — SHA-256, конфликт при сохранении,
   запись через `PrivateFiles`. Список отдаёт и перекрытых глобальных агентов.
-- ⬜ `HarnessProperties.agentsDirectory()` рядом с `workflowsDirectory()`.
-- ⬜ Тесты: чтение → запись → чтение без потерь; битый frontmatter; чужое имя файла; обе области;
+- ✅ `HarnessProperties.agentsDirectory()` рядом с `workflowsDirectory()`.
+- ✅ Тесты: чтение → запись → чтение без потерь; битый frontmatter; чужое имя файла; обе области;
   конфликт `revision`.
 
-**Готово:** оба примера из раздела «Формат файла» читаются и сохраняются без потерь, файл субагента
+✅ **Готово:** оба примера из раздела «Формат файла» читаются и сохраняются без потерь, файл субагента
 Claude Code с `color` и `maxTurns` тоже.
+
+*Итог:* недопустимые `permissionMode` и `memory`, как и `tools`, остаются в `extra` под своим именем:
+там их находит проверка A2, и сохранение их не теряет. Отсутствующие `description`, `provider` и `model`
+читаются как пустая строка. Файл без верного `name`, с повторённым полем, ссылкой YAML или полем
+другого типа не читается, причина — в `StoredAgent.error`. `skills` можно записать и строкой через
+запятую. При сохранении комментарии YAML теряются, а кавычки могут измениться. Здесь же
+добавлены `InvalidAgentNameException` (`200022`), `AgentConflictException` (`200023`) и
+`InMemoryAgentCatalogPort`.
 
 ## A2. Use case'ы каталога
 

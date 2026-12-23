@@ -1,5 +1,5 @@
 /**
- * Adapter writing saved answers to the file system.
+ * Adapter writing saved answers to the file system, and helpers for other file adapters.
  */
 @NullMarked
 package dev.localllm.harness.infrastructure.out.file;

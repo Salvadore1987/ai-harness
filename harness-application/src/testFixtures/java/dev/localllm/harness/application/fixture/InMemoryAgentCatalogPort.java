@@ -1,0 +1,80 @@
+package dev.localllm.harness.application.fixture;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.TreeMap;
+
+import org.jspecify.annotations.Nullable;
+
+import dev.localllm.harness.application.exception.AgentConflictException;
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentName;
+import dev.localllm.harness.application.model.StoredAgent;
+import dev.localllm.harness.application.model.WorkflowScope;
+import dev.localllm.harness.application.port.out.AgentCatalogPort;
+
+/**
+ * Agents kept in memory; a revision is a counter.
+ */
+public final class InMemoryAgentCatalogPort implements AgentCatalogPort {
+
+  private final Map<String, StoredAgent> agents = new TreeMap<>();
+  private int revisions;
+
+  /**
+   * Adds a global agent file that cannot be read.
+   *
+   * @param name its name
+   * @param error the reason
+   */
+  public void addBroken(String name, String error) {
+    agents.put(key(name, null),
+        new StoredAgent(name, WorkflowScope.GLOBAL, null, error, "broken"));
+  }
+
+  @Override
+  public List<StoredAgent> list(@Nullable Path project) {
+    List<StoredAgent> visible = new ArrayList<>();
+    agents.forEach((key, agent) -> {
+      if (key.equals(key(agent.name(), null)) || key.equals(key(agent.name(), project))) {
+        visible.add(agent);
+      }
+    });
+    visible.sort(Comparator.comparing(StoredAgent::name)
+        .thenComparing(StoredAgent::scope, Comparator.reverseOrder()));
+    return List.copyOf(visible);
+  }
+
+  @Override
+  public Optional<StoredAgent> find(AgentName name, @Nullable Path project) {
+    return Optional.ofNullable(agents.get(key(name.value(), project)));
+  }
+
+  @Override
+  public String save(AgentDefinition definition, @Nullable Path project,
+      @Nullable String revision) {
+    AgentName name = definition.name();
+    String current = find(name, project).map(StoredAgent::revision).orElse(null);
+    if (!Objects.equals(current, revision)) {
+      throw new AgentConflictException(name.value());
+    }
+    String next = "r" + ++revisions;
+    agents.put(key(name.value(), project), new StoredAgent(name.value(),
+        project == null ? WorkflowScope.GLOBAL : WorkflowScope.PROJECT, definition, null, next));
+    return next;
+  }
+
+  @Override
+  public boolean delete(AgentName name, @Nullable Path project) {
+    return agents.remove(key(name.value(), project)) != null;
+  }
+
+  private static String key(String name, @Nullable Path project) {
+    return project + "/" + name;
+  }
+}

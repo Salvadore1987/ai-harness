@@ -1,7 +1,7 @@
 package dev.localllm.harness.application.model;
 
 /**
- * Where a workflow file lives.
+ * Where a workflow or agent file lives.
  */
 public enum WorkflowScope {
   /** The harness home: every project sees it. */

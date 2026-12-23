@@ -1,0 +1,42 @@
+package dev.localllm.harness.application.model;
+
+import java.util.regex.Pattern;
+
+import dev.localllm.harness.application.exception.InvalidAgentNameException;
+
+/**
+ * Name of an agent that is safe to use as a file name.
+ *
+ * @param value lower-case letters, digits and hyphens, at most 64 characters
+ */
+public record AgentName(String value) {
+
+  private static final Pattern SLUG = Pattern.compile("[a-z0-9-]{1,64}");
+
+  /**
+   * Checks the name.
+   *
+   * @param value the name
+   * @throws InvalidAgentNameException if it has other characters or a wrong length
+   */
+  public AgentName {
+    if (!isValid(value)) {
+      throw new InvalidAgentNameException(value);
+    }
+  }
+
+  /**
+   * Tells whether a text can be a name.
+   *
+   * @param text the text
+   * @return whether it can
+   */
+  public static boolean isValid(String text) {
+    return SLUG.matcher(text).matches();
+  }
+
+  @Override
+  public String toString() {
+    return value;
+  }
+}
