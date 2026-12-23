@@ -34,7 +34,7 @@ public final class InMemoryAgentCatalogPort implements AgentCatalogPort {
    */
   public void addBroken(String name, String error) {
     agents.put(key(name, null),
-        new StoredAgent(name, WorkflowScope.GLOBAL, null, error, "broken"));
+        new StoredAgent(name, WorkflowScope.GLOBAL, file(name, null), null, error, "broken"));
   }
 
   @Override
@@ -65,13 +65,26 @@ public final class InMemoryAgentCatalogPort implements AgentCatalogPort {
     }
     String next = "r" + ++revisions;
     agents.put(key(name.value(), project), new StoredAgent(name.value(),
-        project == null ? WorkflowScope.GLOBAL : WorkflowScope.PROJECT, definition, null, next));
+        project == null ? WorkflowScope.GLOBAL : WorkflowScope.PROJECT,
+        file(name.value(), project), definition, null, next));
     return next;
   }
 
   @Override
   public boolean delete(AgentName name, @Nullable Path project) {
     return agents.remove(key(name.value(), project)) != null;
+  }
+
+  /**
+   * Path an agent of this port has.
+   *
+   * @param name agent name
+   * @param project project directory, {@code null} for a global agent
+   * @return path of its file
+   */
+  public static Path file(String name, @Nullable Path project) {
+    return (project == null ? Path.of("/harness") : project.resolve(".harness"))
+        .resolve("agents").resolve(name + ".md");
   }
 
   private static String key(String name, @Nullable Path project) {

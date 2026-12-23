@@ -599,6 +599,9 @@ harness agents doc [<file>] [--force]                # без <file> — ./harne
 завершается ошибкой с подсказкой про опции. Запись идёт через тот же use case, что
 `agent.save`.
 
+Папку проекта задаёт `harness agents --cwd <папка> <подкоманда>`, как у `harness workflow`; по
+умолчанию — текущая.
+
 Подкоманды названы как у `harness providers` (`list`, `add`, `edit`, `remove`). Без
 `--description` и `--provider/--model` команда `add` спрашивает значения в терминале, как
 `providers add`. `edit` меняет агента опциями, как `providers edit`: пропущенные опции

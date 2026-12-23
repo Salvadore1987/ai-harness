@@ -197,6 +197,35 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void agentsCommands_AddEditValidateListRemove_WorkOnTheFile() throws IOException {
+    // Arrange
+    String folder = cwd.toString();
+    Path file = cwd.resolve(".harness/agents/reviewer.md");
+
+    // Act
+    Result added = run(List.of("agents", "--cwd", folder, "add", "reviewer", "--description",
+        "Ревьюер", "--provider", "ollama", "--model", MODEL, "--permission-mode", "plan"), "");
+    Result edited = run(List.of("agents", "--cwd", folder, "edit", "reviewer", "--thinking",
+        "--memory", "user"), "");
+    String content = Files.readString(file, StandardCharsets.UTF_8);
+    Result validated = run(List.of("agents", "--cwd", folder, "validate"), "");
+    Result listed = run(List.of("agents", "--cwd", folder, "list"), "");
+    Result repl = run(List.of(), "/agents\n/exit\n");
+    Result removed = run(List.of("agents", "--cwd", folder, "remove", "reviewer"), "");
+
+    // Assert
+    assertThat(added.exitCode()).as(added.stderr()).isZero();
+    assertThat(edited.exitCode()).as(edited.stderr()).isZero();
+    assertThat(content).contains("name: reviewer\n", "description: Ревьюер\n",
+        "permissionMode: plan\n", "memory: user\n", "provider: ollama\n", "thinking: true\n");
+    assertThat(validated.exitCode()).as(validated.stdout()).isZero();
+    assertThat(listed.stdout()).containsPattern("reviewer +проекта +0 +Ревьюер +" + file);
+    assertThat(repl.stdout()).containsPattern("reviewer +проекта +0 +Ревьюер");
+    assertThat(removed.exitCode()).as(removed.stderr()).isZero();
+    assertThat(file).doesNotExist();
+  }
+
+  @Test
   void printMode_ChatTurnWithMemorySave_StoresTheFactAndReportsIt() throws IOException {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("memory")

@@ -93,7 +93,7 @@ class FileAgentCatalogAdapterTest {
         .replace("меняет.\n", "меняет.\"\n"));
     assertThat(Files.readString(writer)).isEqualTo(WRITER_FILE);
     assertThat(adapter.find(REVIEWER, null)).contains(new StoredAgent("java-reviewer",
-        WorkflowScope.GLOBAL, first.definition(), null, revision));
+        WorkflowScope.GLOBAL, reviewer, first.definition(), null, revision));
     assertThat(first.definition()).isEqualTo(new AgentDefinition("java-reviewer",
         "Ревьюер Java/Spring-кода. Проверяет корректность, стиль и тесты, файлы не меняет.",
         "claude-code", "fable", true, List.of("java-spring-reviewer"),

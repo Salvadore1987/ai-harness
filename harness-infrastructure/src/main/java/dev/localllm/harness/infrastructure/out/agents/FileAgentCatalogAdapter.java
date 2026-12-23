@@ -121,7 +121,8 @@ public class FileAgentCatalogAdapter implements AgentCatalogPort {
     }
   }
 
-  private StoredAgent read(Path file, @Nullable Path project) {
+  private StoredAgent read(Path path, @Nullable Path project) {
+    Path file = path.toAbsolutePath();
     String fileName = file.getFileName().toString();
     String name = fileName.substring(0, fileName.length() - EXTENSION.length());
     WorkflowScope scope = project == null ? WorkflowScope.GLOBAL : WorkflowScope.PROJECT;
@@ -136,11 +137,12 @@ public class FileAgentCatalogAdapter implements AgentCatalogPort {
       if (!name.equals(definition.name())) {
         throw new IllegalArgumentException("name должен совпадать с именем файла: " + name);
       }
-      return new StoredAgent(name, scope, definition, null, revision);
+      return new StoredAgent(name, scope, file, definition, null, revision);
     } catch (IOException e) {
-      return new StoredAgent(name, scope, null, "файл не прочитан: " + e.getMessage(), revision);
+      return new StoredAgent(name, scope, file, null,
+          "файл не прочитан: " + e.getMessage(), revision);
     } catch (IllegalArgumentException e) {
-      return new StoredAgent(name, scope, null, String.valueOf(e.getMessage()), revision);
+      return new StoredAgent(name, scope, file, null, String.valueOf(e.getMessage()), revision);
     }
   }
 }

@@ -23,7 +23,7 @@ public class SlashCommandDispatcher {
       "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/providers",
       "/model",
       "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init", "/memory", "/remember",
-      "/forget", "/kb", "/skills", "/skill");
+      "/forget", "/kb", "/agents", "/skills", "/skill");
 
   private static final String HELP = """
       /help                 список команд
@@ -67,6 +67,7 @@ public class SlashCommandDispatcher {
                             выгрузить коллекцию для другой системы
       /kb import <файл>     загрузить выгруженный архив
       /kb remove <имя>      удалить коллекцию; сами документы остаются
+      /agents               агенты: общие и этого проекта
       /skills               skills: общие и этого проекта
       /<skill> [аргументы]  вызвать skill; /skill <имя> [аргументы] — если имя занято командой
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
@@ -89,6 +90,7 @@ public class SlashCommandDispatcher {
    * @param projectCommands commands about the project rules
    * @param memoryCommands commands of the long-term memory
    * @param knowledgeCommands commands of the knowledge base
+   * @param agentCatalogCommands commands of the described agents
    * @param skillCommands commands of the skills
    * @param errorReporter prints failures
    * @param terminal terminal to print to
@@ -101,6 +103,7 @@ public class SlashCommandDispatcher {
       ProjectSlashCommands projectCommands,
       MemorySlashCommands memoryCommands,
       KnowledgeSlashCommands knowledgeCommands,
+      AgentCatalogSlashCommands agentCatalogCommands,
       SkillSlashCommands skillCommands,
       CliErrorReporter errorReporter,
       Terminal terminal) {
@@ -131,6 +134,7 @@ public class SlashCommandDispatcher {
         Map.entry("/remember", memoryCommands::remember),
         Map.entry("/forget", memoryCommands::forget),
         Map.entry("/kb", knowledgeCommands::kb),
+        Map.entry("/agents", (session, argument) -> agentCatalogCommands.agents(session)),
         Map.entry("/skills", (session, argument) -> skillCommands.skills(session)),
         Map.entry("/skill", skillCommands::skill));
     this.skillCommands = skillCommands;

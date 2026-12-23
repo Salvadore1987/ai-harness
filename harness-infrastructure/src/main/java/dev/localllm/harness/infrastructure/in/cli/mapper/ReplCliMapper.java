@@ -26,6 +26,7 @@ import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
 import dev.localllm.harness.application.dto.query.ExpandSkillCriteria;
 import dev.localllm.harness.application.dto.query.ListInstructionsCriteria;
+import dev.localllm.harness.application.dto.query.ListAgentsCriteria;
 import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
@@ -126,6 +127,14 @@ public interface ReplCliMapper {
    * @return criteria
    */
   ListMemoryCriteria toListMemoryCriteria(SessionState session);
+
+  /**
+   * Asks for the agents the session sees.
+   *
+   * @param session CLI state with the working directory
+   * @return criteria
+   */
+  ListAgentsCriteria toListAgentsCriteria(SessionState session);
 
   /**
    * Asks for the skills the session sees.

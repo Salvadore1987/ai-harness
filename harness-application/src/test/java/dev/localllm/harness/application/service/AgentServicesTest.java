@@ -131,12 +131,16 @@ class AgentServicesTest {
 
     // Assert
     AgentSummaryResult broken =
-        new AgentSummaryResult("bad", null, WorkflowScope.GLOBAL, false, 0, "not YAML");
+        new AgentSummaryResult("bad", null, WorkflowScope.GLOBAL,
+        InMemoryAgentCatalogPort.file("bad", null), false, 0, "not YAML");
     assertThat(inProject).containsExactly(broken,
-        new AgentSummaryResult("flow", "Project", WorkflowScope.PROJECT, false, 1, null),
-        new AgentSummaryResult("flow", "Global", WorkflowScope.GLOBAL, true, 0, null));
+        new AgentSummaryResult("flow", "Project", WorkflowScope.PROJECT,
+            InMemoryAgentCatalogPort.file("flow", APP), false, 1, null),
+        new AgentSummaryResult("flow", "Global", WorkflowScope.GLOBAL,
+            InMemoryAgentCatalogPort.file("flow", null), true, 0, null));
     assertThat(elsewhere).containsExactly(broken,
-        new AgentSummaryResult("flow", "Global", WorkflowScope.GLOBAL, false, 0, null));
+        new AgentSummaryResult("flow", "Global", WorkflowScope.GLOBAL,
+            InMemoryAgentCatalogPort.file("flow", null), false, 0, null));
   }
 
   @Test
@@ -168,6 +172,19 @@ class AgentServicesTest {
     // Act & Assert
     assertThatThrownBy(() -> catalog.resolve(FLOW, APP))
         .isInstanceOf(AgentNotFoundException.class);
+  }
+
+  @Test
+  void get_WithoutAScope_ReadsTheAgentTheSessionUses() {
+    // Arrange
+    save(agent("flow", "Global", "ollama"), WorkflowScope.GLOBAL, APP, null);
+    save(agent("flow", "Project", "ollama"), WorkflowScope.PROJECT, APP, null);
+
+    // Act & Assert
+    assertThat(get.execute(new GetAgentCriteria("flow", null, APP)).scope())
+        .isEqualTo(WorkflowScope.PROJECT);
+    assertThat(get.execute(new GetAgentCriteria("flow", null, OTHER)).scope())
+        .isEqualTo(WorkflowScope.GLOBAL);
   }
 
   @Test

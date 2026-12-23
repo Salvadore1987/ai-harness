@@ -28,6 +28,7 @@ public interface AgentApplicationMapper {
   @Mapping(target = "name", source = "descriptor.agent.name")
   @Mapping(target = "description", source = "descriptor.agent.definition.description")
   @Mapping(target = "scope", source = "descriptor.agent.scope")
+  @Mapping(target = "file", source = "descriptor.agent.file")
   @Mapping(target = "error", source = "descriptor.agent.error")
   AgentSummaryResult toSummaryResult(AgentDescriptor descriptor, int problems);
 

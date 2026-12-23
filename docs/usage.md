@@ -455,7 +455,48 @@ id и типом, иначе продолжение отклоняется и к
 остальные доходят до `join`, и только затем запуск останавливается; `resume` повторяет лишь
 упавшую ветку. Ctrl+C отменяет все ветки сразу.
 
-## 10. Если что-то не работает
+## 10. Агенты
+
+Агент — именованная роль со своими моделью, скиллами и правами. Файл `<имя>.md` лежит в
+`~/.harness/agents/` (общий) или в `.harness/agents/` проекта; проектный перекрывает общего с тем же
+именем. Формат — [субагенты Claude Code](https://code.claude.com/docs/en/sub-agents) с полями harness
+`provider` и `thinking`, все поля — в [спецификации](agents.md#формат-файла).
+
+Сейчас агентов можно описывать и проверять. Вызывать их из чата и узлов workflow пока нельзя: это
+следующие этапы [плана](agents-plan.md).
+
+```markdown
+---
+name: java-reviewer
+description: Ревьюер Java-кода. Файлы не меняет.
+model: qwen3.5:27b
+skills:
+- java-style
+permissionMode: plan
+provider: ollama
+---
+Ты ревьюер Java-кода. Отвечай списком замечаний, от блокирующих к мелким.
+```
+
+```bash
+harness agents list                                    # агенты этой папки и общие, путь к файлу
+harness agents add java-reviewer                       # спросит описание, провайдера и модель
+harness agents add java-reviewer --scope global --description "Ревьюер Java-кода" \
+  --provider ollama --model qwen3.5:27b --skills java-style --prompt-file role.md
+harness agents edit java-reviewer --thinking --permission-mode plan
+harness agents edit java-reviewer --permission-mode inherit --memory none   # убрать поля
+harness agents validate                                # проверить всех; с именем — одного
+harness agents remove java-reviewer                    # спросит подтверждение; -y — без него
+harness agents --cwd ~/work/app list                   # агенты другой папки
+```
+
+`edit` меняет только указанные поля; `--skills ""` убирает скиллы. Файл можно править и в редакторе.
+Команда `edit` записывает его заново: незнакомые поля сохраняются, комментарии YAML — нет. Без
+`--scope` новый агент создаётся в проекте, а остальные команды берут проектного агента, если его
+нет — общего. `validate` завершается с кодом 1, если каким-то агентом нельзя пользоваться; строка с
+`⚠` — предупреждение. В REPL список показывает `/agents`.
+
+## 11. Если что-то не работает
 
 | Симптом | Что проверить |
 |---|---|

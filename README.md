@@ -74,6 +74,7 @@ harness providers                                    # настроенные п
 harness providers add                                # добавить провайдера по шаблону
 harness kb                                           # коллекции базы знаний
 harness workflow run feature -p "задача"             # workflow из нескольких агентов
+harness agents                                       # описанные агенты: общие и этого проекта
 ```
 
 ### Опции
@@ -131,6 +132,7 @@ harness workflow run feature -p "задача"             # workflow из не�
 | `/kb` | База знаний: включена ли она и какие коллекции видит сессия |
 | `/kb on\|off` | База знаний в этой сессии: включить или выключить |
 | `/kb add\|index\|search\|export\|import\|remove …` | Те же подкоманды, что у `harness kb` ([ниже](#база-знаний)) |
+| `/agents` | Агенты: общие и этого проекта |
 | `/skills` | Skills: общие и этого проекта |
 | `/<skill> [аргументы]` | Вызвать skill; `/skill <имя> [аргументы]` — если имя занято командой |
 

@@ -1105,6 +1105,21 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
+  void dispatch_Agents_ListsTheAgentsOfTheSession() {
+    // Arrange
+    dispatcher.dispatch("/agents", session);
+    context.agents.addBroken("reviewer", "not YAML");
+
+    // Act
+    dispatcher.dispatch("/agents", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Агентов нет", "harness agents add")
+        .containsPattern("reviewer +общий +— +файл не читается: not YAML +/harness/agents/");
+    assertThat(dispatcher.completions(session)).contains("/agents");
+  }
+
+  @Test
   void dispatch_Skills_ListsSkillsWithSource() {
     // Arrange
     context.skills.global("review", "Review a change", "Шаги")

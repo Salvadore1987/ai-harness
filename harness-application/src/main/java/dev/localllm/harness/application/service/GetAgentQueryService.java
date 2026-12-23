@@ -10,6 +10,7 @@ import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.StoredAgent;
+import dev.localllm.harness.application.model.WorkflowScope;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
 
@@ -45,11 +46,14 @@ public class GetAgentQueryService implements GetAgentQuery {
   @Override
   public AgentResult execute(GetAgentCriteria criteria) {
     AgentName name = new AgentName(criteria.name());
-    Path project = agentCatalog.project(criteria.scope(), criteria.workingDirectory());
-    StoredAgent agent = catalogPort.find(name, project)
-        .orElseThrow(() -> new AgentNotFoundException(criteria.name()));
+    Path workingDirectory = criteria.workingDirectory();
+    WorkflowScope scope = criteria.scope();
+    StoredAgent agent = scope == null
+        ? agentCatalog.resolve(name, workingDirectory)
+        : catalogPort.find(name, agentCatalog.project(scope, workingDirectory))
+            .orElseThrow(() -> new AgentNotFoundException(criteria.name()));
     AgentDefinition definition = agent.definition();
     return mapper.toAgentResult(agent, definition == null
-        ? List.of() : validator.validate(definition, criteria.workingDirectory()));
+        ? List.of() : validator.validate(definition, workingDirectory));
   }
 }

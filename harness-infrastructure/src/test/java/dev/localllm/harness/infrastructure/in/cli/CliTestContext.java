@@ -18,12 +18,14 @@ import dev.localllm.harness.application.fixture.FakeDocumentSourcePort;
 import dev.localllm.harness.application.fixture.FakeEmbeddingPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
@@ -35,6 +37,7 @@ import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -44,8 +47,10 @@ import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderInfo;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.service.AddMemoryService;
+import dev.localllm.harness.application.service.AgentCatalog;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
@@ -64,6 +69,7 @@ import dev.localllm.harness.application.service.IndexCollectionService;
 import dev.localllm.harness.application.service.InitProjectService;
 import dev.localllm.harness.application.service.KnowledgeCatalog;
 import dev.localllm.harness.application.service.KnowledgeIndexer;
+import dev.localllm.harness.application.service.ListAgentsQueryService;
 import dev.localllm.harness.application.service.ListCollectionsQueryService;
 import dev.localllm.harness.application.service.ListInstructionsQueryService;
 import dev.localllm.harness.application.service.ListMemoryQueryService;
@@ -183,6 +189,7 @@ final class CliTestContext {
   private final ConversationCompactor compactor =
       new ConversationCompactor(conversation, chatModel, meter);
   final FakeInstructionsPort instructions = new FakeInstructionsPort();
+  final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
   private final SystemPromptBuilder promptBuilder =
       new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
@@ -208,9 +215,17 @@ final class CliTestContext {
 
   SlashCommandDispatcher dispatcher() {
     return new SlashCommandDispatcher(sessionCommands(), modelCommands(), providerCommands(),
-        agentCommands(), projectCommands(), memoryCommands(), knowledgeCommands(), skillCommands(),
-        reporter,
+        agentCommands(), projectCommands(), memoryCommands(), knowledgeCommands(),
+        agentCatalogCommands(), skillCommands(), reporter,
         terminal.terminal());
+  }
+
+  AgentCatalogSlashCommands agentCatalogCommands() {
+    return new AgentCatalogSlashCommands(
+        new ListAgentsQueryService(new AgentCatalog(agents, new FakeProjectDirectoryPort()),
+            new AgentValidator(providers, skills.catalog()),
+            Mappers.getMapper(AgentApplicationMapper.class)),
+        mapper, new AgentPrinter(terminal.terminal()));
   }
 
   SkillSlashCommands skillCommands() {
