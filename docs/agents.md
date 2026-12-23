@@ -6,6 +6,7 @@
 [ADR-013](adr/ADR-013-claude-code-agent-engine.md) (Claude Code),
 [ADR-014](adr/ADR-014-multi-agent-workflows.md) (workflow),
 [ADR-015](adr/ADR-015-permission-modes.md) (режимы разрешений),
+[ADR-016](adr/ADR-016-agents.md) (агенты),
 [спека workflow](multi-agent-workflows/spec.md).
 
 ## Overview
