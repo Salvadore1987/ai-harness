@@ -58,7 +58,7 @@ public final class InMemoryAgentCatalogPort implements AgentCatalogPort {
   @Override
   public String save(AgentDefinition definition, @Nullable Path project,
       @Nullable String revision) {
-    AgentName name = definition.name();
+    AgentName name = new AgentName(definition.name());
     String current = find(name, project).map(StoredAgent::revision).orElse(null);
     if (!Objects.equals(current, revision)) {
       throw new AgentConflictException(name.value());

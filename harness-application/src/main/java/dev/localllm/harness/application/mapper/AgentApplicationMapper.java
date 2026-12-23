@@ -1,0 +1,51 @@
+package dev.localllm.harness.application.mapper;
+
+import java.util.List;
+
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+
+import dev.localllm.harness.application.dto.result.AgentResult;
+import dev.localllm.harness.application.dto.result.AgentSummaryResult;
+import dev.localllm.harness.application.dto.result.SavedAgentResult;
+import dev.localllm.harness.application.model.AgentDescriptor;
+import dev.localllm.harness.application.model.AgentProblem;
+import dev.localllm.harness.application.model.StoredAgent;
+
+/**
+ * Converts agent files into use case results.
+ */
+@Mapper
+public interface AgentApplicationMapper {
+
+  /**
+   * Describes an agent in a list.
+   *
+   * @param descriptor the agent as the session sees it
+   * @param problems number of broken rules
+   * @return the result
+   */
+  @Mapping(target = "name", source = "descriptor.agent.name")
+  @Mapping(target = "description", source = "descriptor.agent.definition.description")
+  @Mapping(target = "scope", source = "descriptor.agent.scope")
+  @Mapping(target = "error", source = "descriptor.agent.error")
+  AgentSummaryResult toSummaryResult(AgentDescriptor descriptor, int problems);
+
+  /**
+   * Describes an agent file.
+   *
+   * @param agent the agent file
+   * @param problems broken rules and warnings
+   * @return the result
+   */
+  AgentResult toAgentResult(StoredAgent agent, List<AgentProblem> problems);
+
+  /**
+   * Describes a written file.
+   *
+   * @param revision its new revision
+   * @param problems broken rules and warnings
+   * @return the result
+   */
+  SavedAgentResult toSavedResult(String revision, List<AgentProblem> problems);
+}

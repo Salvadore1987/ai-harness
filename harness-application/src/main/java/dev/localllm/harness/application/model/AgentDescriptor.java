@@ -1,15 +1,10 @@
 package dev.localllm.harness.application.model;
 
-import java.nio.file.Path;
-
 /**
- * An agent as listed for the user and the model.
+ * An agent file as a session sees it.
  *
- * @param name its name
- * @param description when to use the agent
- * @param scope global or project
- * @param file absolute path of its file
+ * @param agent the file
+ * @param overridden whether a project agent of the same name is used instead of this global one
  */
-public record AgentDescriptor(AgentName name, String description, WorkflowScope scope,
-    Path file) {
+public record AgentDescriptor(StoredAgent agent, boolean overridden) {
 }

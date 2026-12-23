@@ -46,7 +46,7 @@ public class AgentFileWriter {
    */
   public String write(AgentDefinition agent) {
     Map<String, @Nullable Object> fields = new LinkedHashMap<>();
-    fields.put("name", agent.name().value());
+    fields.put("name", agent.name());
     putText(fields, "description", agent.description());
     putText(fields, "model", agent.model());
     if (!agent.skills().isEmpty()) {

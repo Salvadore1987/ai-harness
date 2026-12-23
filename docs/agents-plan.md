@@ -11,7 +11,7 @@ Requirements. Ветка `feature/agents`. Один этап за раз: ком
 |---|---|---|---|
 | A0 | ADR-016, проверка рисков, уточнения спецификации | — | ✅ |
 | A1 | Файл агента: модель, разбор, запись, каталог | A0 | ✅ |
-| A2 | Use case'ы каталога и проверка агента | A1 | ⬜ |
+| A2 | Use case'ы каталога и проверка агента | A1 | ✅ |
 | A3 | CLI: `harness agents list/add/edit/remove/validate`, `/agents` | A2 | ⬜ |
 | A4 | Профиль агента: промпт и режим разрешений | A2 | ⬜ |
 | A5 | Узел workflow с агентом | A4 | ⬜ |
@@ -127,20 +127,28 @@ Claude Code с `color` и `maxTurns` тоже.
 добавлены `InvalidAgentNameException` (`200022`), `AgentConflictException` (`200023`) и
 `InMemoryAgentCatalogPort`.
 
-## A2. Use case'ы каталога
+## ✅ A2. Use case'ы каталога
 
-- ⬜ `AgentProblem` с видами `unknown_skill`, `unknown_provider`, `invalid_name`, `field_required`,
+- ✅ `AgentProblem` с видами `unknown_skill`, `unknown_provider`, `invalid_name`, `field_required`,
   `invalid_value` и предупреждением `ignored_field`; тексты — `AgentProblemTexts` в `in/shared`.
-- ⬜ `AgentCatalog`: `visible(cwd)` с пометкой перекрытых, `resolve(name, cwd)` с проектным агентом
+- ✅ `AgentCatalog`: `visible(cwd)` с пометкой перекрытых, `resolve(name, cwd)` с проектным агентом
   впереди глобального, чтение с диска при каждом вызове.
-- ⬜ `AgentValidator`: все проверки п. 15; `ignored_field` не мешает использовать агента.
-- ⬜ `ListAgentsQuery`, `GetAgentQuery`, `ValidateAgentQuery`, `SaveAgentUseCase`, `DeleteAgentUseCase`,
+- ✅ `AgentValidator`: все проверки п. 15; `ignored_field` не мешает использовать агента.
+- ✅ `ListAgentsQuery`, `GetAgentQuery`, `ValidateAgentQuery`, `SaveAgentUseCase`, `DeleteAgentUseCase`,
   их Command/Criteria/Result и `AgentApplicationMapper`.
-- ⬜ Исключения: агент не найден, конфликт, недопустимое имя, проектная область без проекта.
-- ⬜ `AgentBeanConfig`.
-- ⬜ Тесты: перекрытие областей, `resolve`, по тесту на каждый вид проблемы, сохранение и удаление.
+- ✅ Исключения: агент не найден, конфликт, недопустимое имя, проектная область без проекта.
+- ✅ `AgentBeanConfig`.
+- ✅ Тесты: перекрытие областей, `resolve`, по тесту на каждый вид проблемы, сохранение и удаление.
 
-**Готово:** агент проходит путь создание → чтение → правка → удаление в обеих областях на фейках.
+✅ **Готово:** агент проходит путь создание → чтение → правка → удаление в обеих областях на фейках.
+
+*Итог:* `AgentDefinition.name` — строка, как у `WorkflowDefinition`: иначе черновик с недопустимым именем
+нельзя было бы проверить и получить `invalid_name`; при записи имя проверяет `AgentName`.
+`AgentDescriptor` — файл агента и пометка «перекрыт». Предупреждение `ignored_field` в число проблем
+списка не входит. Провайдер должен быть настроен, а доступен ли он, проверяется при запуске агента.
+Битый проектный файл тоже перекрывает глобального агента. Workflow, которые ссылаются на агента,
+`GetAgentQuery` пока не отдаёт: у узла ещё нет поля `agent` (A5). Коды ошибок: `300017` — агент не
+найден, `200024` — проектная область без проекта.
 
 ## A3. CLI
 

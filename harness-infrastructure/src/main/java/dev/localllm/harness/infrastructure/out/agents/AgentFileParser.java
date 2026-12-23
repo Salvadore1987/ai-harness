@@ -77,7 +77,7 @@ public class AgentFileParser {
     List<String> skills = skills(fields.remove("skills"));
     PermissionMode permissionMode = known(fields, "permissionMode", mapper::toPermissionMode);
     MemoryScope memory = known(fields, "memory", mapper::toMemoryScope);
-    return new AgentDefinition(new AgentName(name), description, provider, model, thinking,
+    return new AgentDefinition(name, description, provider, model, thinking,
         skills, file.body(), permissionMode, memory, fields);
   }
 

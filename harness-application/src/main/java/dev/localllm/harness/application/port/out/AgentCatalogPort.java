@@ -41,6 +41,8 @@ public interface AgentCatalogPort {
    * @param project project directory, {@code null} for a global agent
    * @param revision revision the change is based on, {@code null} for a new file
    * @return the new revision
+   * @throws dev.localllm.harness.application.exception.InvalidAgentNameException if its name
+   *     cannot be a file name
    * @throws dev.localllm.harness.application.exception.AgentConflictException if the file has
    *     another revision
    */

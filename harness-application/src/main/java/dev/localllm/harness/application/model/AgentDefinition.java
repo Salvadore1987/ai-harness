@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * An agent: a named role with its model, skills and rights.
  *
- * @param name its name, also the name of its file
+ * @param name its name, also the name of its file; a draft may have an invalid one
  * @param description when to use the agent, empty if the file has none
  * @param provider provider id, empty if the file has none
  * @param model model of the provider, empty if the file has none
@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  *     {@code permissionMode} or {@code memory} with a value it does not know
  */
 public record AgentDefinition(
-    AgentName name,
+    String name,
     String description,
     String provider,
     String model,

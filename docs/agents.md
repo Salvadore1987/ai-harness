@@ -505,7 +505,7 @@ role, имя агента, режим разрешений, память); у а
 
 ```java
 public record AgentDefinition(
-    AgentName name,
+    String name,
     String description,
     String provider,
     String model,
@@ -516,7 +516,8 @@ public record AgentDefinition(
     @Nullable MemoryScope memory,
     Map<String, Object> extra) {}
 
-public record AgentDescriptor(AgentName name, String description, WorkflowScope scope, Path file) {}
+/** Файл агента, как его видит сессия; overridden — глобальный, перекрытый проектным. */
+public record AgentDescriptor(StoredAgent agent, boolean overridden) {}
 
 /** То, с чем работают узел и саб-агент. У узла без агента role, agent, permissionMode и memory == null; tools == null — все инструменты. */
 public record AgentProfile(
@@ -546,7 +547,7 @@ enum не нужен. `revision` = SHA-256 файла для
 
 | Метод | Параметры | Результат |
 |---|---|---|
-| `agent.list` | `cwd` | имя, описание, область, перекрыт ли, число проблем |
+| `agent.list` | `cwd` | имя, описание, область, перекрыт ли, число проблем (без предупреждений), причина, если файл не читается |
 | `agent.get` | `cwd`, `name`, `scope` | определение, `revision`, проблемы, workflow, которые на него ссылаются |
 | `agent.validate` | `cwd`, `definition` | проблемы |
 | `agent.save` | `cwd`, `scope`, `definition`, `revision` | новая `revision`, проблемы |

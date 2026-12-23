@@ -94,7 +94,7 @@ class FileAgentCatalogAdapterTest {
     assertThat(Files.readString(writer)).isEqualTo(WRITER_FILE);
     assertThat(adapter.find(REVIEWER, null)).contains(new StoredAgent("java-reviewer",
         WorkflowScope.GLOBAL, first.definition(), null, revision));
-    assertThat(first.definition()).isEqualTo(new AgentDefinition(REVIEWER,
+    assertThat(first.definition()).isEqualTo(new AgentDefinition("java-reviewer",
         "Ревьюер Java/Spring-кода. Проверяет корректность, стиль и тесты, файлы не меняет.",
         "claude-code", "fable", true, List.of("java-spring-reviewer"),
         "Ты ревьюер Java-кода. Отвечай списком замечаний, от блокирующих к мелким.\n"
@@ -181,7 +181,7 @@ class FileAgentCatalogAdapterTest {
       "  two\nlines", "a\n---\nb", "---", "a\r\nb", "😀 ё", "\u0007", "<<", "="})
   void save_TextYamlCouldMisread_ComesBackUnchanged(String text) {
     // Arrange
-    AgentDefinition agent = new AgentDefinition(FLOW, text, text, text, false, List.of(text),
+    AgentDefinition agent = new AgentDefinition("flow", text, text, text, false, List.of(text),
         text, null, MemoryScope.GLOBAL, Map.of("x", text, "nested", List.of(Map.of("y", text))));
 
     // Act

@@ -77,7 +77,7 @@ public class FileAgentCatalogAdapter implements AgentCatalogPort {
   public synchronized String save(AgentDefinition definition, @Nullable Path project,
       @Nullable String revision) {
     // shortcut: two harness processes may still write at once, lock the file if it matters.
-    AgentName name = definition.name();
+    AgentName name = new AgentName(definition.name());
     String current = find(name, project).map(StoredAgent::revision).orElse(null);
     if (!Objects.equals(current, revision)) {
       throw new AgentConflictException(name.value());
@@ -133,7 +133,7 @@ public class FileAgentCatalogAdapter implements AgentCatalogPort {
       String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(content))
           .toString();
       AgentDefinition definition = parser.parse(text);
-      if (!name.equals(definition.name().value())) {
+      if (!name.equals(definition.name())) {
         throw new IllegalArgumentException("name должен совпадать с именем файла: " + name);
       }
       return new StoredAgent(name, scope, definition, null, revision);
