@@ -93,6 +93,14 @@ function usePaletteEntries(): PaletteEntry[] {
         keywords: 'панель результаты контекст',
         run: () => actions.toggleRightPanel(),
       },
+      {
+        id: 'toggle-sidebar',
+        group: 'Команды',
+        label: prefs.layout.leftVisible ? 'Скрыть боковую панель' : 'Показать боковую панель',
+        hint: isMac ? '⌘\\' : 'Ctrl+\\',
+        keywords: 'панель чаты проекты боковая',
+        run: () => actions.toggleLeftPanel(),
+      },
     );
     entries.push({
       id: 'restart',

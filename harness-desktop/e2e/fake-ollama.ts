@@ -29,6 +29,7 @@ interface ChatMessage {
 }
 
 interface ChatRequest {
+  model?: string;
   messages?: ChatMessage[];
   stream?: boolean;
   think?: boolean;

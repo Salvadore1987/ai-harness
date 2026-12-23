@@ -130,6 +130,7 @@ describe('normalizePrefs', () => {
       leftWidth: LEFT_WIDTH.min,
       rightWidth: RIGHT_WIDTH.max,
       rightVisible: false,
+      leftVisible: true,
     });
   });
 });
@@ -165,11 +166,12 @@ describe('projectName', () => {
 });
 
 describe('normalizeSettings', () => {
-  it('keeps an absolute binary, a known provider and the thinking switch', () => {
+  it('keeps an absolute binary, a known provider, its model and the thinking switch', () => {
     // Arrange
     const raw = {
       harnessBinary: ' /opt/harness/bin/harness ',
       startupProvider: 'anthropic',
+      defaultModel: ' claude-sonnet ',
       showThinking: false,
       theme: 'light',
     };
@@ -181,14 +183,20 @@ describe('normalizeSettings', () => {
     expect(settings).toEqual({
       harnessBinary: '/opt/harness/bin/harness',
       startupProvider: 'anthropic',
+      defaultModel: 'claude-sonnet',
       showThinking: false,
       theme: 'dark',
     });
   });
 
-  it('drops a relative binary path and a provider id the harness would refuse', () => {
+  it('drops a relative binary path, a provider id the harness would refuse and its model', () => {
     // Arrange
-    const raw = { harnessBinary: 'bin/harness', startupProvider: 'Open AI!', showThinking: 'no' };
+    const raw = {
+      harnessBinary: 'bin/harness',
+      startupProvider: 'Open AI!',
+      defaultModel: 'llama3',
+      showThinking: 'no',
+    };
 
     // Act
     const settings = normalizeSettings(raw);

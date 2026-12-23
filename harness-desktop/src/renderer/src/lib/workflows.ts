@@ -4,6 +4,7 @@ import type {
   WorkflowRun,
   WorkflowRunEvent,
   WorkflowRunStatus,
+  WorkflowSummary,
 } from '@shared/protocol';
 import { appendText, appendToolCall, applyToolResult, type AssistantBlock } from './chat';
 import { changesFiles } from './tools';
@@ -375,4 +376,44 @@ export function nodeStatus(state: WorkflowNodeState | undefined): { text: string
     case 'cancelled':
       return { text: 'отменён', tone: 'muted' };
   }
+}
+
+/** Workflows the sidebar lists before «Ещё N». */
+export const SIDEBAR_WORKFLOWS = 6;
+
+export interface SidebarWorkflow<R> {
+  workflow: WorkflowSummary;
+  /** Working runs of this workflow in the context folder. */
+  runs: R[];
+}
+
+/**
+ * The sidebar's list: workflows with working runs first, each with its runs, then the others in
+ * the order of `workflow.list`. Runs of other folders or of workflows left out stay in `others`.
+ */
+export function sidebarWorkflows<R extends { cwd: string; workflowName: string }>(
+  workflows: WorkflowSummary[],
+  live: R[],
+  folder: string | null,
+  limit = SIDEBAR_WORKFLOWS,
+): { shown: SidebarWorkflow<R>[]; hidden: number; others: R[] } {
+  const claimed = new Set<R>();
+  const rows = workflows.map((workflow) => {
+    const runs = live.filter(
+      (run) => !claimed.has(run) && run.cwd === folder && run.workflowName === workflow.name,
+    );
+    runs.forEach((run) => claimed.add(run));
+    return { workflow, runs };
+  });
+  const sorted = [
+    ...rows.filter((row) => row.runs.length > 0),
+    ...rows.filter((row) => row.runs.length === 0),
+  ];
+  const shown = sorted.slice(0, limit);
+  const listed = new Set(shown.flatMap((row) => row.runs));
+  return {
+    shown,
+    hidden: sorted.length - shown.length,
+    others: live.filter((run) => !listed.has(run)),
+  };
 }

@@ -39,7 +39,7 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
   const { definition, selected, problems } = editor;
   const isNew = editor.revision === null;
   const nameError = workflowNameError(definition.name);
-  const [view, setView] = useState<'graph' | 'yaml'>('graph');
+  const { view } = editor;
   const dirty = unsaved(editor);
   const launchHint =
     isNew || dirty
@@ -193,7 +193,7 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
                 type="button"
                 role="tab"
                 aria-selected={view === value}
-                onClick={() => setView(value)}
+                onClick={() => actions.setView(value)}
                 className={`rounded-md px-3 py-1 ${
                   view === value ? 'bg-active text-fg' : 'text-muted hover:text-fg'
                 }`}

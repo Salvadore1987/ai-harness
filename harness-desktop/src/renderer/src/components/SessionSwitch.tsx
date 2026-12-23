@@ -1,7 +1,7 @@
 import { chat, useChat, useWorkspace, workspace } from '../store';
 import { Switch } from './Switch';
 
-/** Memory switch of the open session (`memory.toggle`), in the header and the «Контекст» tab. */
+/** Memory switch of the open session (`memory.toggle`), in the «Контекст» tab. */
 export function MemorySwitch() {
   return (
     <SessionSwitch

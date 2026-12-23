@@ -45,7 +45,13 @@ function SettingsForm() {
   const [binary, setBinary] = useState<BinaryInfo | null>(null);
   const [path, setPath] = useState(settings.harnessBinary ?? '');
   const [pathError, setPathError] = useState<string | null>(null);
-  const ids = { title: useId(), binary: useId(), provider: useId(), theme: useId() };
+  const ids = {
+    title: useId(),
+    binary: useId(),
+    provider: useId(),
+    model: useId(),
+    theme: useId(),
+  };
   const close = () => workspace.getState().setSettingsOpen(false);
 
   // Esc closes the settings wherever the focus is: a tab that replaces its content (a saved
@@ -213,7 +219,7 @@ function SettingsForm() {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor={ids.provider} className="text-xs text-subtle">
-                Провайдер при запуске
+                Провайдер по умолчанию
               </label>
               <SelectBox
                 id={ids.provider}
@@ -221,6 +227,7 @@ function SettingsForm() {
                 onChange={(event) =>
                   void workspace.getState().updateSettings({
                     startupProvider: event.target.value === '' ? null : event.target.value,
+                    defaultModel: null,
                   })
                 }
                 className="py-2 text-fg"
@@ -239,10 +246,14 @@ function SettingsForm() {
                     </option>
                   )}
               </SelectBox>
-              <span className="text-[12px] text-muted">
-                Первая сессия после запуска приложения начинается с этим провайдером.
-              </span>
             </div>
+
+            <DefaultModel
+              key={settings.startupProvider ?? ''}
+              id={ids.model}
+              provider={settings.startupProvider}
+              model={settings.defaultModel}
+            />
 
             <label className="flex items-center gap-2.5">
               <input
@@ -271,6 +282,72 @@ function SettingsForm() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+interface DefaultModelProps {
+  id: string;
+  provider: string | null;
+  model: string | null;
+}
+
+/** The model new sessions start with: one of the models of the default provider. Keyed by it. */
+function DefaultModel({ id, provider, model }: DefaultModelProps) {
+  const [models, setModels] = useState<readonly string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    if (provider !== null) {
+      workspace
+        .getState()
+        .providerModels(provider)
+        .then(
+          (names) => current && setModels(names),
+          () => current && setFailed(true),
+        );
+    }
+    return () => {
+      current = false;
+    };
+  }, [provider]);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-xs text-subtle">
+        Модель по умолчанию
+      </label>
+      <SelectBox
+        id={id}
+        value={model ?? ''}
+        disabled={provider === null}
+        onChange={(event) =>
+          void workspace
+            .getState()
+            .updateSettings({ defaultModel: event.target.value === '' ? null : event.target.value })
+        }
+        className="py-2 text-fg"
+      >
+        <option value="">по умолчанию у провайдера</option>
+        {models?.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+        {model !== null && models !== null && !models.includes(model) && (
+          <option value={model}>{model} (не найдена)</option>
+        )}
+      </SelectBox>
+      <span className="text-[12px] text-muted">
+        {provider === null
+          ? 'Сначала выберите провайдера по умолчанию.'
+          : failed
+            ? 'Не удалось получить список моделей провайдера.'
+            : models === null
+              ? 'Загрузка моделей…'
+              : 'Новые чаты и сессии начинаются с этим провайдером и моделью.'}
+      </span>
     </div>
   );
 }

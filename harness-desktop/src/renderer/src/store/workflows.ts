@@ -33,7 +33,11 @@ export interface WorkflowEditor {
   selected: string | null;
   /** Tools a node may get, MCP ones included. */
   tools: ToolSummary[];
+  /** The canvas or the YAML text of the file. */
+  view: EditorView;
 }
+
+export type EditorView = 'graph' | 'yaml';
 
 /** Wait after an edit before the graph is checked again. */
 const VALIDATE_DELAY_MS = 250;
@@ -98,7 +102,17 @@ export interface WorkflowsState {
   requestDeleteRun(run: WorkflowRunSummary): void;
   /** Opens the editor on a new workflow of the project, or a global one in the chats. */
   createWorkflow(): Promise<void>;
-  editWorkflow(workflow: WorkflowSummary): Promise<void>;
+  editWorkflow(workflow: WorkflowSummary, view?: EditorView): Promise<void>;
+  setView(view: EditorView): void;
+  /** Reads the workflows of the context for the sidebar; a failure keeps the last list. */
+  loadWorkflows(): Promise<void>;
+  /**
+   * From the sidebar: shows the screen and opens the workflow in the editor, starts it or
+   * creates one. Unsaved changes of another workflow ask first.
+   */
+  openWorkflow(workflow: WorkflowSummary, view?: EditorView): void;
+  startWorkflow(workflow: WorkflowSummary): void;
+  newWorkflow(): void;
   /** Puts a changed definition in the editor and checks it again shortly after. */
   changeWorkflow(definition: WorkflowDefinition): void;
   /** Where a new workflow is saved. */
@@ -162,9 +176,44 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       }, VALIDATE_DELAY_MS);
     }
 
-    async function openEditor(editor: Omit<WorkflowEditor, 'tools'>): Promise<void> {
+    async function openEditor(
+      editor: Omit<WorkflowEditor, 'tools' | 'view'>,
+      view: EditorView = 'graph',
+    ): Promise<void> {
       const { tools } = await api.tools.list({});
-      set({ editor: { ...editor, tools }, run: null, events: [], selected: null });
+      set({ editor: { ...editor, tools, view }, run: null, events: [], selected: null });
+    }
+
+    /** Shows the screen, then acts; unsaved changes of the editor are dropped only if agreed. */
+    function leaveEditor(action: () => Promise<void>): void {
+      const go = async (): Promise<void> => {
+        set({ open: true });
+        await action();
+      };
+      if (!unsaved(get().editor)) {
+        void go();
+        return;
+      }
+      workspace.getState().requestConfirm({
+        title: 'Закрыть без сохранения?',
+        message: 'Изменения workflow не сохранены и будут потеряны.',
+        confirmLabel: 'Не сохранять',
+        danger: true,
+        onConfirm: go,
+      });
+    }
+
+    async function loadWorkflows(): Promise<void> {
+      const folder = contextCwd(workspace.getState());
+      if (folder === null) {
+        return;
+      }
+      try {
+        const { workflows } = await api.workflow.list({ cwd: folder });
+        set({ workflows });
+      } catch {
+        // The sidebar keeps the last known workflows.
+      }
     }
 
     /** Finds the working runs of the chats and of every project; a failure keeps the last list. */
@@ -466,24 +515,59 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         });
       },
 
-      async editWorkflow({ name, scope }) {
+      async editWorkflow({ name, scope }, view = 'graph') {
         await attempt(async () => {
           const folder = cwd();
           const workflow = await api.workflow.get({ cwd: folder, name, scope });
           if (workflow.definition === undefined) {
             throw new Error(`Файл ${name} не прочитан: ${workflow.error ?? ''}`);
           }
-          await openEditor({
-            cwd: folder,
-            scope,
-            revision: workflow.revision,
-            comments: workflow.comments,
-            definition: workflow.definition,
-            saved: workflow.definition,
-            problems: workflow.problems,
-            selected: workflow.definition.start ?? null,
-          });
+          await openEditor(
+            {
+              cwd: folder,
+              scope,
+              revision: workflow.revision,
+              comments: workflow.comments,
+              definition: workflow.definition,
+              saved: workflow.definition,
+              problems: workflow.problems,
+              selected: workflow.definition.start ?? null,
+            },
+            view,
+          );
         });
+      },
+
+      setView(view) {
+        const editor = get().editor;
+        if (editor !== null) {
+          set({ editor: { ...editor, view } });
+        }
+      },
+
+      loadWorkflows,
+
+      openWorkflow(workflow, view = 'graph') {
+        const editor = get().editor;
+        if (
+          editor !== null &&
+          editor.revision !== null &&
+          editor.saved.name === workflow.name &&
+          editor.scope === workflow.scope
+        ) {
+          // The open file keeps its unsaved changes; only the run over it gives way.
+          set({ open: true, run: null, events: [], editor: { ...editor, view } });
+          return;
+        }
+        leaveEditor(() => get().editWorkflow(workflow, view));
+      },
+
+      startWorkflow(workflow) {
+        leaveEditor(() => get().prepareLaunch(workflow));
+      },
+
+      newWorkflow() {
+        leaveEditor(() => get().createWorkflow());
       },
 
       changeWorkflow(definition) {
@@ -638,7 +722,13 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
     if (state.session !== previous.session && store.getState().open) {
       store.getState().hide();
     } else if (state.connected && !previous.connected) {
-      void (store.getState().open ? store.getState().refresh() : store.getState().loadLive());
+      void (store.getState().open
+        ? store.getState().refresh()
+        : Promise.all([store.getState().loadLive(), store.getState().loadWorkflows()]));
+      return;
+    }
+    if (state.connected && contextCwd(state) !== contextCwd(previous)) {
+      void store.getState().loadWorkflows();
     }
   });
 

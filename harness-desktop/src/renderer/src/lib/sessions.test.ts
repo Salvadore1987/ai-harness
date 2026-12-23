@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { defaultPrefs, type Prefs } from '@shared/prefs';
 import type { SessionSummary } from '@shared/protocol';
-import { draftPlacement, listedDirectories, prunePins, sidebarSessions } from './sessions';
+import {
+  draftPlacement,
+  listedDirectories,
+  prunePins,
+  recentSessions,
+  sidebarSessions,
+} from './sessions';
 
 function summary(
   sessionId: string,
@@ -166,5 +172,32 @@ describe('draftPlacement', () => {
 
     // Assert
     expect(drafts).toEqual([null, null, null]);
+  });
+});
+
+describe('recentSessions', () => {
+  const item = (sessionId: string, createdAt: string) => ({
+    sessionId,
+    title: sessionId,
+    provider: 'ollama' as const,
+    createdAt,
+    pinned: false,
+    cwd: '/x',
+    project: null,
+  });
+
+  it('takes the newest sessions of the pinned, the chats and every project', () => {
+    // Arrange
+    const groups = {
+      pinned: [item('pin', '2026-12-20T10:00:00Z')],
+      chats: [item('chat', '2026-12-22T10:00:00Z'), item('old', '2026-12-01T10:00:00Z')],
+      projects: { '/app': [item('app', '2026-12-21T10:00:00Z')] },
+    };
+
+    // Act
+    const recent = recentSessions(groups);
+
+    // Assert
+    expect(recent.map((session) => session.sessionId)).toEqual(['chat', 'app', 'pin']);
   });
 });

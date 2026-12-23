@@ -239,23 +239,28 @@ test('opens another chat when the model is asked to, and with /fork', async ({
   }
 });
 
-test('shows the «Новый чат» row only after «Новый чат», not for the chat opened at startup', async ({
+test('starts on the welcome screen without a session, and «Новый чат» opens a chat', async ({
   launch,
 }) => {
   // Arrange
-  const { page } = await launch({ withProject: false });
-  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+  const { page } = await launch({ withProject: false, start: null });
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible({
     timeout: 30_000,
   });
   const draft = page.getByRole('region', { name: 'Чаты' }).getByText('Новый чат', { exact: true });
+  const composers = await page.getByRole('combobox', { name: 'Сообщение' }).count();
   const before = await draft.count();
 
   // Act
-  await page.getByRole('button', { name: 'Новый чат' }).click();
+  await page
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: /^Новый чат/ })
+    .click();
 
   // Assert
-  expect(before).toBe(0);
+  expect([composers, before]).toEqual([0, 0]);
   await expect(draft).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled();
 });
 
 test('lists chats and project sessions in their sections and keeps them after a restart', async ({
@@ -294,7 +299,9 @@ test('lists chats and project sessions in their sections and keeps them after a 
   await expect(
     projectSessions.getByRole('button', { name: 'Вопрос в чате', exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled();
+  // A restart opens no session: the welcome offers the latest ones.
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Продолжить' })).toContainText('Вопрос в чате');
 });
 
 test('keeps memory facts in the settings and switches memory off for the session', async ({
@@ -305,7 +312,7 @@ test('keeps memory facts in the settings and switches memory off for the session
   const { page } = await launch();
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
-  const header = page.getByRole('main');
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
 
   // Act
   await message.fill('/remember Тесты пишем по AAA');
@@ -319,11 +326,12 @@ test('keeps memory facts in the settings and switches memory off for the session
   await project.getByRole('button', { name: 'Добавить: project' }).click();
   await expect(project.getByText('Порт 8080')).toBeVisible();
   await page.keyboard.press('Escape');
-  await header.getByRole('switch', { name: 'Память' }).click();
+  await panel.getByRole('switch', { name: 'Память' }).click();
 
   // Assert
   await expect(dialog).toHaveCount(0);
-  await expect(header.getByRole('switch', { name: 'Память' })).toHaveAttribute(
+  await expect(page.getByRole('main').getByRole('switch', { name: 'Память' })).toHaveCount(0);
+  await expect(panel.getByRole('switch', { name: 'Память' })).toHaveAttribute(
     'aria-checked',
     'false',
   );
@@ -448,7 +456,9 @@ test('keeps the memory switch of a session after a restart and resume', async ({
   await send(first.page, 'Первый вопрос');
   await expect(first.page.getByText(ANSWER)).toBeVisible();
   const memorySwitch = (page: Page) =>
-    page.getByRole('main').getByRole('switch', { name: 'Память' });
+    page
+      .getByRole('complementary', { name: 'Панель сессии' })
+      .getByRole('switch', { name: 'Память' });
   await memorySwitch(first.page).click();
   await expect(memorySwitch(first.page)).toHaveAttribute('aria-checked', 'false');
   await first.app.close();
@@ -549,7 +559,7 @@ test('adds an OpenAI-compatible provider in the settings and talks to it', async
 
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {
   // Arrange
-  const { page } = await launch({ binary: '/nonexistent/harness' });
+  const { page } = await launch({ binary: '/nonexistent/harness', start: null });
 
   // Act
   const alert = page.getByRole('alert').filter({ hasText: 'Harness остановился' });
@@ -638,7 +648,10 @@ test('without a project, a workflow starts only after «Новый проект�
 
   // Act
   await page.getByRole('button', { name: 'Workflows' }).click();
-  await page.getByRole('button', { name: /^solo/ }).click();
+  await page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^solo/ })
+    .click();
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить solo' });
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Задача');
@@ -694,7 +707,10 @@ test('explains a node that ran out of visits and names the node that sent it bac
 
   // Act
   await page.getByRole('button', { name: 'Workflows' }).click();
-  await page.getByRole('button', { name: /^loop/ }).click();
+  await page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^loop/ })
+    .click();
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить loop' });
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка');
@@ -775,7 +791,10 @@ test('runs a workflow file, takes a decision and continues the run after a resta
     timeout: 30_000,
   });
   await first.page.getByRole('button', { name: 'Workflows' }).click();
-  await first.page.getByRole('button', { name: /^feature/ }).click();
+  await first.page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^feature/ })
+    .click();
   await first.page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = first.page.getByRole('dialog', { name: 'Запустить feature' });
   await expect(dialog.getByText('ollama: plan, code')).toBeVisible();
@@ -784,12 +803,12 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   const screen = first.page.getByRole('main', { name: 'Workflows' });
   await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
   // The sidebar shows the working run on any screen and opens it again.
-  const liveRuns = first.page.getByRole('list', { name: 'Идущие запуски' });
-  await expect(liveRuns).toContainText('feature');
+  const liveRuns = first.page.getByRole('list', { name: 'Идущие запуски feature' });
+  await expect(liveRuns).toContainText('Кнопка выхода');
   await expect(liveRuns).toContainText('ждёт решения');
   await first.page.getByRole('button', { name: 'Workflows' }).click();
   await expect(screen).toHaveCount(0);
-  await liveRuns.getByRole('button', { name: /^feature/ }).click();
+  await liveRuns.getByRole('button', { name: /^Кнопка выхода/ }).click();
   // The header shows the stage and the progress, not the task.
   await expect(screen.getByRole('heading', { level: 1 })).toHaveText('feature');
   await expect(screen.getByText('Этап:')).toBeVisible();
@@ -806,11 +825,17 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   // Act
   await first.app.close();
   const { page } = await launch();
-  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  await page.getByRole('button', { name: /^Кнопка выхода/ }).click();
+  await page
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: 'Workflows' })
+    .click();
+  await page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^Кнопка выхода/ })
+    .click();
   const run = page.getByRole('main', { name: 'Workflows' });
   await expect(run.getByRole('status')).toHaveText('ждёт вашего решения');
   await run.getByRole('button', { name: 'approved' }).click();
@@ -950,4 +975,30 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   await dialog.getByRole('button', { name: 'Запустить' }).click();
   await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
   await expect(screen.getByRole('button', { name: 'plan: готово' })).toBeVisible();
+});
+
+test('starts a new chat with the default provider and model of the settings', async ({
+  launch,
+  ollama,
+}) => {
+  // Arrange
+  const { page } = await launch({ start: null });
+  await page.getByRole('button', { name: 'Настройки' }).click({ timeout: 30_000 });
+  const dialog = page.getByRole('dialog', { name: 'Настройки' });
+  await dialog.getByLabel('Провайдер по умолчанию').selectOption('ollama');
+  const model = dialog.getByLabel('Модель по умолчанию');
+  await expect(model.getByRole('option', { name: FAKE_MODEL })).toBeAttached();
+  await model.selectOption(FAKE_MODEL);
+  await page.keyboard.press('Escape');
+
+  // Act
+  await page
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: /^Новый чат/ })
+    .click();
+  await send(page, 'Вопрос');
+
+  // Assert
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  expect(ollama.chats.at(-1)?.model).toBe(FAKE_MODEL);
 });

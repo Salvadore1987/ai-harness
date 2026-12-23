@@ -371,6 +371,16 @@ describe('workflows store', () => {
     expect(store.getState().open).toBe(false);
   });
 
+  it('reads the workflows of another project for the sidebar when the context changes', () => {
+    // Act
+    fixture.workspace.setState({
+      prefs: { ...fixture.workspace.getState().prefs, activeProject: '/work/other' },
+    });
+
+    // Assert
+    expect(fixture.calls).toContainEqual(['list', { cwd: '/work/other' }]);
+  });
+
   describe('editor', () => {
     afterEach(() => {
       vi.useRealTimers();
@@ -436,6 +446,42 @@ describe('workflows store', () => {
       expect(fixture.confirm?.title).toBe('Закрыть без сохранения?');
       await fixture.confirm?.onConfirm();
       expect(store.getState().editor).toBeNull();
+    });
+
+    it('opens another workflow from the sidebar only after unsaved changes are let go', async () => {
+      // Arrange
+      await store.getState().editWorkflow({ name: 'feature', scope: 'project', problems: 0 });
+      store.getState().changeWorkflow({ ...DEFINITION, description: 'новое' });
+      fixture.workflow = {
+        ...FEATURE,
+        name: 'other',
+        definition: { ...DEFINITION, name: 'other' },
+      };
+
+      // Act
+      store.getState().openWorkflow({ name: 'other', scope: 'project', problems: 0 }, 'yaml');
+
+      // Assert
+      expect(store.getState().editor?.definition.description).toBe('новое');
+      await fixture.confirm?.onConfirm();
+      expect(store.getState().open).toBe(true);
+      expect(store.getState().editor?.saved.name).toBe('other');
+      expect(store.getState().editor?.view).toBe('yaml');
+    });
+
+    it('shows the open workflow again from the sidebar without asking or reloading it', async () => {
+      // Arrange
+      await store.getState().editWorkflow({ name: 'feature', scope: 'project', problems: 0 });
+      store.getState().changeWorkflow({ ...DEFINITION, description: 'новое' });
+      store.getState().hide();
+
+      // Act
+      store.getState().openWorkflow({ name: 'feature', scope: 'project', problems: 0 });
+
+      // Assert
+      expect(fixture.confirm).toBeNull();
+      expect(store.getState().open).toBe(true);
+      expect(store.getState().editor?.definition.description).toBe('новое');
     });
 
     it('asks before a save drops the comments of the file, then saves over its revision', async () => {

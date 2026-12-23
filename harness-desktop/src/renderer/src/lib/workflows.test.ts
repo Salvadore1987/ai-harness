@@ -9,6 +9,7 @@ import {
   nodeFeed,
   runFailures,
   runProgress,
+  sidebarWorkflows,
   times,
 } from './workflows';
 
@@ -300,5 +301,40 @@ describe('runFailures', () => {
 
     // Assert
     expect(failures).toEqual([{ nodeId: 'spec', visit: 3, ...limit, current: true }]);
+  });
+});
+
+describe('sidebarWorkflows', () => {
+  const summary = (name: string) => ({ name, scope: 'project' as const, problems: 0 });
+  const run = (workflowName: string, cwd = '/app') => ({ workflowName, cwd });
+
+  it('puts workflows with working runs first and keeps runs of other folders apart', () => {
+    // Arrange
+    const workflows = ['a', 'b', 'c'].map(summary);
+    const own = run('c');
+    const elsewhere = run('a', '/other');
+
+    // Act
+    const list = sidebarWorkflows(workflows, [elsewhere, own], '/app');
+
+    // Assert
+    expect(list.shown.map((row) => row.workflow.name)).toEqual(['c', 'a', 'b']);
+    expect(list.shown[0]?.runs).toEqual([own]);
+    expect(list.others).toEqual([elsewhere]);
+    expect(list.hidden).toBe(0);
+  });
+
+  it('counts the workflows past the limit and hands their runs to the others', () => {
+    // Arrange
+    const workflows = ['a', 'b', 'c'].map(summary);
+    const runs = [run('a'), run('b')];
+
+    // Act
+    const list = sidebarWorkflows(workflows, runs, '/app', 1);
+
+    // Assert
+    expect(list.shown.map((row) => row.workflow.name)).toEqual(['a']);
+    expect(list.hidden).toBe(2);
+    expect(list.others).toEqual([runs[1]]);
   });
 });

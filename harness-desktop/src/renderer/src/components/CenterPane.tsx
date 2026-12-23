@@ -1,11 +1,11 @@
 import { FileDown, PanelRightOpen, X } from 'lucide-react';
 import { useConnection } from '../store/connection';
 import { exporter, useWorkspace, workspace } from '../store';
-import { KnowledgeSwitch, MemorySwitch } from './SessionSwitch';
 import { shortModelName } from '../lib/models';
 import { ChatView } from './chat/ChatView';
 import { Composer } from './chat/Composer';
 import { ConnectionStatus } from './ConnectionStatus';
+import { Welcome } from './Welcome';
 
 const isMac = navigator.userAgent.includes('Macintosh');
 
@@ -48,8 +48,6 @@ export function CenterPane() {
             загрузка…
           </span>
         )}
-        <MemorySwitch />
-        <KnowledgeSwitch />
         {session?.sessionId != null && (
           <button
             type="button"
@@ -61,7 +59,7 @@ export function CenterPane() {
             <FileDown size={16} aria-hidden="true" />
           </button>
         )}
-        {!panelVisible && (
+        {!panelVisible && session !== null && (
           <button
             type="button"
             aria-label="Показать панель"
@@ -95,26 +93,26 @@ export function CenterPane() {
         <div className="flex min-h-0 flex-1 items-center justify-center p-6">
           <ConnectionStatus status={status} />
         </div>
+      ) : session === null ? (
+        <Welcome info={status.info} />
       ) : (
         <>
           <ChatView
             intro={
-              session === null ? null : (
-                <>
-                  {project === undefined ? (
-                    'Чат без проекта'
-                  ) : (
-                    <>
-                      Проект <span className="font-mono text-fg-soft">{project.name}</span>
-                    </>
-                  )}
-                  , модель{' '}
-                  <span className="font-mono text-fg-soft" title={session.model}>
-                    {shortModelName(session.model)}
-                  </span>{' '}
-                  через {session.provider}, режим {session.mode}.
-                </>
-              )
+              <>
+                {project === undefined ? (
+                  'Чат без проекта'
+                ) : (
+                  <>
+                    Проект <span className="font-mono text-fg-soft">{project.name}</span>
+                  </>
+                )}
+                , модель{' '}
+                <span className="font-mono text-fg-soft" title={session.model}>
+                  {shortModelName(session.model)}
+                </span>{' '}
+                через {session.provider}, режим {session.mode}.
+              </>
             }
           />
           <Composer />

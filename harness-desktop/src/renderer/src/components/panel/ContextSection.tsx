@@ -68,18 +68,9 @@ export function ContextSection() {
         Сжать историю
       </button>
       {usage !== null && <RulesList files={usage.instructions} />}
-      <div className="mx-1 flex flex-col gap-1 pt-1">
+      <div className="mx-1 flex flex-col gap-2.5 pt-1">
         <MemorySwitch />
-        <span className="text-[12px] text-muted">
-          Факты из памяти в промпте, инструменты memory_save и memory_forget. Записи — в настройках.
-        </span>
-      </div>
-      <div className="mx-1 flex flex-col gap-1 pt-1">
         <KnowledgeSwitch />
-        <span className="text-[12px] text-muted">
-          Поиск по проиндексированным документам, инструмент knowledge_search. Коллекции — в
-          настройках.
-        </span>
       </div>
     </section>
   );

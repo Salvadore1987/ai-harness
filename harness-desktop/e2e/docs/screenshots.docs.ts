@@ -113,9 +113,17 @@ test('manual screenshots', async () => {
   const { app, page, port, close } = await start(base);
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
-  await expect(message).toBeEnabled({ timeout: 30_000 });
+  // The app opens on the welcome screen; a session starts from its card.
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible({
+    timeout: 30_000,
+  });
   await page.waitForTimeout(1500);
   await shot(page, '01-start');
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Сессия в проекте/ })
+    .click();
+  await expect(message).toBeEnabled({ timeout: 30_000 });
 
   // Chat without a project
   await page.getByRole('button', { name: 'Новый чат' }).click();

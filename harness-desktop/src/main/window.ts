@@ -37,6 +37,8 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     show: false,
     backgroundColor: '#1f1f1f',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // The window buttons on the middle line of the 48px headers, level with their buttons.
+    trafficLightPosition: { x: 18, y: 17 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
