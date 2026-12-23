@@ -8,8 +8,11 @@ import org.mapstruct.Mapping;
 import dev.localllm.harness.application.dto.result.AgentResult;
 import dev.localllm.harness.application.dto.result.AgentSummaryResult;
 import dev.localllm.harness.application.dto.result.SavedAgentResult;
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentDescriptor;
+import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.AgentProblem;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.StoredAgent;
 
 /**
@@ -49,4 +52,25 @@ public interface AgentApplicationMapper {
    * @return the result
    */
   SavedAgentResult toSavedResult(String revision, List<AgentProblem> problems);
+
+  /**
+   * Builds the profile of an agent, which gets all the tools.
+   *
+   * @param agent a valid agent
+   * @return the profile
+   */
+  @Mapping(target = "tools", ignore = true)
+  @Mapping(target = "role", source = "systemPrompt")
+  @Mapping(target = "agent", source = "name")
+  AgentProfile toProfile(AgentDefinition agent);
+
+  /**
+   * Converts the name of an agent file.
+   *
+   * @param name the name
+   * @return the checked name
+   */
+  default AgentName toAgentName(String name) {
+    return new AgentName(name);
+  }
 }

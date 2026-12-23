@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ToolSpec;
@@ -121,7 +122,8 @@ public class TurnTools {
     return new PromptContext(turn.mode(), turn.workingDirectory(), turn.memoryEnabled(),
         hasMemoryTools(tools), hasSkillTool(tools), hasKnowledgeTool(tools), hasPlanTool(tools),
         tools.stream().anyMatch(tool -> SaveAnswerUseCase.TOOL_NAME.equals(tool.name())),
-        null, memoryQuery);
+        null, memoryQuery, turn.profile(),
+        turn.profile() != null && turn.permissionMode() == PermissionMode.PLAN);
   }
 
   /**

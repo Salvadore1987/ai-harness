@@ -32,6 +32,7 @@ import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.AgentProblem;
 import dev.localllm.harness.application.model.AgentProblem.Kind;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.WorkflowScope;
@@ -259,6 +260,20 @@ class AgentServicesTest {
     // Assert
     assertThat(problems).containsExactly(new AgentProblem(Kind.IGNORED_FIELD, "tools"));
     assertThat(problems).noneMatch(AgentProblem::blocking);
+  }
+
+  @Test
+  void toProfile_Agent_GetsAllToolsAndItsRole() {
+    // Arrange
+    AgentDefinition agent = new AgentDefinition("flow", "x", "ollama", "m", true,
+        List.of("review"), "role", PermissionMode.PLAN, MemoryScope.PROJECT, Map.of());
+
+    // Act
+    AgentProfile profile = Mappers.getMapper(AgentApplicationMapper.class).toProfile(agent);
+
+    // Assert
+    assertThat(profile).isEqualTo(new AgentProfile("ollama", "m", true, null, List.of("review"),
+        "role", new AgentName("flow"), PermissionMode.PLAN, MemoryScope.PROJECT));
   }
 
   private List<AgentProblem> validate(AgentDefinition agent, Path workingDirectory) {

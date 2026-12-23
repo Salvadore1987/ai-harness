@@ -264,6 +264,7 @@ public interface TurnApplicationMapper {
   @Mapping(target = "knowledgeEnabled", source = "command.knowledgeEnabled")
   @Mapping(target = "mode", source = "mode")
   @Mapping(target = "permissionMode", source = "command.permissionMode")
+  @Mapping(target = "profile", ignore = true)
   ToolTurn toToolTurn(RunAgentTurnCommand command, PromptMode mode);
 
   /**
@@ -284,6 +285,7 @@ public interface TurnApplicationMapper {
   @Mapping(target = "mode", source = "mode")
   // Chat turns get the context tools only, which no mode asks about.
   @Mapping(target = "permissionMode", constant = "MANUAL")
+  @Mapping(target = "profile", ignore = true)
   ToolTurn toToolTurn(SendMessageCommand command, PromptMode mode);
 
   /**

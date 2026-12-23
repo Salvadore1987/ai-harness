@@ -248,6 +248,8 @@ public class SessionSlashCommands {
   private static String sectionName(PromptSectionKind kind) {
     return switch (kind) {
       case BASE -> "системный промпт";
+      case AGENT -> "роль агента";
+      case AGENT_SKILLS -> "skills агента";
       case INSTRUCTIONS -> "правила INIT.md";
       case SKILLS -> "skills";
       case MEMORY -> "память";

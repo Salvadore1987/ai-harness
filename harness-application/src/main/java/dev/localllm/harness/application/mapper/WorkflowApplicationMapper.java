@@ -9,10 +9,12 @@ import dev.localllm.harness.application.dto.result.SavedWorkflowResult;
 import dev.localllm.harness.application.dto.result.WorkflowResult;
 import dev.localllm.harness.application.dto.result.WorkflowRunSummaryResult;
 import dev.localllm.harness.application.dto.result.WorkflowSummaryResult;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.NodeVisit;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.ToolTurn;
+import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowProblem;
 import dev.localllm.harness.application.model.WorkflowRun;
 
@@ -62,20 +64,35 @@ public interface WorkflowApplicationMapper {
   WorkflowRunSummaryResult toRunSummary(WorkflowRun run);
 
   /**
+   * Builds the profile of a node that names its model itself.
+   *
+   * @param node the agent node of a valid workflow
+   * @return the profile, without a role and skills
+   */
+  @Mapping(target = "skills", expression = "java(List.of())")
+  @Mapping(target = "role", ignore = true)
+  @Mapping(target = "agent", ignore = true)
+  @Mapping(target = "permissionMode", ignore = true)
+  @Mapping(target = "memory", ignore = true)
+  AgentProfile toProfile(WorkflowNode node);
+
+  /**
    * Builds a turn of an agent node: an agent turn in the mode {@code auto} without the memory.
    *
    * @param visit the visit of the node
+   * @param profile what the node works with
    * @param text message to the agent
    * @return the turn
    */
-  @Mapping(target = "provider", source = "visit.node.provider")
-  @Mapping(target = "model", source = "visit.node.model")
-  @Mapping(target = "thinkingEnabled", source = "visit.node.thinking")
+  @Mapping(target = "provider", source = "profile.provider")
+  @Mapping(target = "model", source = "profile.model")
+  @Mapping(target = "thinkingEnabled", source = "profile.thinking")
   @Mapping(target = "memoryEnabled", constant = "false")
   @Mapping(target = "knowledgeEnabled", constant = "false")
   @Mapping(target = "mode", constant = "AGENT")
   @Mapping(target = "permissionMode", constant = "AUTO")
-  ToolTurn toToolTurn(NodeVisit visit, String text);
+  @Mapping(target = "profile", source = "profile")
+  ToolTurn toToolTurn(NodeVisit visit, AgentProfile profile, String text);
 
   /**
    * Converts the provider name of a workflow file.

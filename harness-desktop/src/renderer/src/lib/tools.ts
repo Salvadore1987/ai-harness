@@ -49,7 +49,7 @@ const LABELS: Readonly<Record<string, string>> = {
   workflow_outcome: 'Выбор исхода',
 };
 
-/** Tools that only read; as `WorkflowNode.READ_TOOLS` on the server. */
+/** Tools that only read; as `ReadingTools` on the server. */
 const READ_TOOLS = new Set([
   'read_file',
   'list_dir',

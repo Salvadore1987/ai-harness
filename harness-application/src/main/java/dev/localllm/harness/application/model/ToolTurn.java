@@ -2,6 +2,8 @@ package dev.localllm.harness.application.model;
 
 import java.nio.file.Path;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * A turn the model may answer with tool calls.
  *
@@ -15,6 +17,7 @@ import java.nio.file.Path;
  * @param knowledgeEnabled whether the session searches the knowledge base
  * @param mode mode of the system prompt
  * @param permissionMode what the tools may do without asking the user
+ * @param profile what a workflow node or an agent works with, {@code null} for a turn of the user
  */
 public record ToolTurn(
     SessionId sessionId,
@@ -26,5 +29,6 @@ public record ToolTurn(
     boolean memoryEnabled,
     boolean knowledgeEnabled,
     PromptMode mode,
-    PermissionMode permissionMode) {
+    PermissionMode permissionMode,
+    @Nullable AgentProfile profile) {
 }

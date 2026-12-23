@@ -13,14 +13,13 @@ import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PermissionRule;
 import dev.localllm.harness.application.model.PermissionRules;
+import dev.localllm.harness.application.model.ReadingTools;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
-import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
-import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.PermissionSettingsPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
@@ -38,15 +37,15 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  */
 public class ToolCallGuard {
 
-  private static final Set<String> READ_TOOLS = Set.of("read_file", "list_dir", "glob", "grep",
-      LoadSkillQuery.TOOL_NAME, SearchKnowledgeQuery.TOOL_NAME, TurnOutputPort.CREATE_CHAT_TOOL);
   private static final Set<String> EDIT_TOOLS =
       Set.of("write_file", "edit_file", SaveAnswerUseCase.TOOL_NAME);
-  private static final String FETCH_TOOL = "http_fetch";
 
   private static final String PLAN_REFUSAL = "Not executed: the session is in plan mode, which "
       + "only reads the project. Finish the plan without changing anything and call "
       + ApprovalPort.PRESENT_PLAN_TOOL + ".";
+  private static final String AGENT_PLAN_REFUSAL = "Not executed: you work in plan mode, which "
+      + "only reads the project. Finish the task without changing anything and write the result "
+      + "as your answer.";
   private static final String PLAN_REJECTED = "The user did not approve the plan and wants it "
       + "changed. Stay in plan mode, revise the plan and call "
       + ApprovalPort.PRESENT_PLAN_TOOL + " again.";
@@ -101,7 +100,12 @@ public class ToolCallGuard {
       return refusal == null ? run(turn, call) : ToolResult.rejected(call, refusal);
     }
     return verdict.outcome() == Outcome.RUN
-        ? run(turn, call) : ToolResult.rejected(call, PLAN_REFUSAL);
+        ? run(turn, call) : ToolResult.rejected(call, planRefusal(turn));
+  }
+
+  /** An agent and a workflow node have no {@code present_plan} to finish the plan with. */
+  private static String planRefusal(ToolTurn turn) {
+    return turn.profile() == null ? PLAN_REFUSAL : AGENT_PLAN_REFUSAL;
   }
 
   private ToolResult run(ToolTurn turn, ToolCall call) {
@@ -111,13 +115,14 @@ public class ToolCallGuard {
   private Verdict verdict(ToolTurn turn, ToolSpec tool, ToolCall call) {
     // A tool of an MCP server may have any name, so only the built-in ones are known by it.
     String known = tool.source() == ToolSource.BUILTIN ? tool.name() : "";
-    if (READ_TOOLS.contains(known) || TurnTools.MEMORY_TOOLS.contains(known)) {
+    boolean fetch = ReadingTools.FETCH.equals(known);
+    if (!fetch && runsInEveryMode(known)) {
       return Verdict.RUN;
     }
     if (ApprovalPort.PRESENT_PLAN_TOOL.equals(known)) {
       return planVerdict(turn, call);
     }
-    if (mode(turn) == PermissionMode.PLAN && !FETCH_TOOL.equals(known)) {
+    if (mode(turn) == PermissionMode.PLAN && !fetch) {
       return Verdict.REFUSE;
     }
     if (EDIT_TOOLS.contains(known)) {
@@ -127,6 +132,11 @@ public class ToolCallGuard {
       return commandVerdict(turn, call);
     }
     return modeVerdict(turn, tool.name(), null);
+  }
+
+  private static boolean runsInEveryMode(String tool) {
+    return ReadingTools.NAMES.contains(tool) || TurnTools.MEMORY_TOOLS.contains(tool)
+        || TurnOutputPort.CREATE_CHAT_TOOL.equals(tool);
   }
 
   private Verdict planVerdict(ToolTurn turn, ToolCall call) {

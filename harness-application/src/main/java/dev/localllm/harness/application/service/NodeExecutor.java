@@ -15,6 +15,7 @@ import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Re
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextUsage;
 import dev.localllm.harness.application.model.NodeResult;
@@ -117,7 +118,8 @@ public class NodeExecutor {
   public NodeResult execute(NodeVisit visit, TurnOutputPort output,
       TurnCancellation cancellation) {
     NodeTools tools = new NodeTools(visit.node(), toolExecutorPort, inspectorPort);
-    ToolTurn turn = workflowMapper.toToolTurn(visit, prompt(visit, tools.choices()));
+    AgentProfile profile = workflowMapper.toProfile(visit.node());
+    ToolTurn turn = workflowMapper.toToolTurn(visit, profile, prompt(visit, tools.choices()));
     List<ToolSpec> specs = tools.available();
     requireFits(turn, specs);
 
@@ -129,7 +131,7 @@ public class NodeExecutor {
         session, registrar, guard, output, systemPromptBuilder, cancellation, turnMapper);
     if (engineTurn.drives(turn.provider())) {
       try {
-        return run(visit, turn, tools, next -> engineTurn.run(next, specs));
+        return run(visit, profile, turn, tools, next -> engineTurn.run(next, specs));
       } finally {
         agentEnginePort.close(visit.sessionId());
       }
@@ -137,7 +139,7 @@ public class NodeExecutor {
     ToolLoop loop = new ToolLoop(session, registrar, chatModelPort, guard, output,
         new ConversationCompactor(session, chatModelPort, contextMeter), systemPromptBuilder,
         cancellation, policy, turnMapper);
-    return run(visit, turn, tools, next -> loop.run(next, specs));
+    return run(visit, profile, turn, tools, next -> loop.run(next, specs));
   }
 
   private static String prompt(NodeVisit visit, String choices) {
@@ -176,14 +178,14 @@ public class NodeExecutor {
     }
   }
 
-  private NodeResult run(NodeVisit visit, ToolTurn turn, NodeTools tools,
-      Function<ToolTurn, TurnResult> turns) {
+  private NodeResult run(NodeVisit visit, AgentProfile profile, ToolTurn turn,
+      NodeTools tools, Function<ToolTurn, TurnResult> turns) {
     long startedAt = System.nanoTime();
     TurnResult last = turns.apply(turn);
     String answer = last.content();
     int completionTokens = last.completionTokens();
     if (last.status() == TurnStatus.COMPLETED && answer.isBlank()) {
-      last = turns.apply(workflowMapper.toToolTurn(visit, EMPTY_REMINDER));
+      last = turns.apply(workflowMapper.toToolTurn(visit, profile, EMPTY_REMINDER));
       completionTokens += last.completionTokens();
       answer = last.content();
       if (last.status() == TurnStatus.COMPLETED && answer.isBlank()) {
@@ -192,7 +194,7 @@ public class NodeExecutor {
       }
     }
     if (last.status() == TurnStatus.COMPLETED && tools.outcome() == null) {
-      last = turns.apply(workflowMapper.toToolTurn(visit, reminder(tools.choices())));
+      last = turns.apply(workflowMapper.toToolTurn(visit, profile, reminder(tools.choices())));
       completionTokens += last.completionTokens();
       answer = last.content().isBlank() ? answer : last.content();
     }

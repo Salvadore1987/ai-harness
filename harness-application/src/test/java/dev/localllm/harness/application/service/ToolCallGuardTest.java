@@ -2,6 +2,7 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -14,6 +15,7 @@ import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
@@ -268,7 +270,7 @@ class ToolCallGuardTest {
     // Arrange
     ToolTurn turn = turn(PermissionMode.PLAN);
     ToolTurn same = new ToolTurn(turn.sessionId(), CWD, turn.provider(), turn.model(),
-        turn.text(), false, false, false, turn.mode(), PermissionMode.PLAN);
+        turn.text(), false, false, false, turn.mode(), PermissionMode.PLAN, null);
     execute(turn, "present_plan", "1. Write a file");
 
     // Act
@@ -276,6 +278,24 @@ class ToolCallGuardTest {
 
     // Assert
     assertThat(result.error()).isTrue();
+  }
+
+  @Test
+  void execute_AgentInPlanMode_IsRefusedWithoutPresentPlan() {
+    // Arrange
+    AgentProfile profile = new AgentProfile("ollama", "m", false, null, List.of(), "Role", null,
+        PermissionMode.PLAN, null);
+    ToolTurn turn = new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "m", "Hi", false,
+        false, false, PromptMode.AGENT, PermissionMode.PLAN, profile);
+
+    // Act
+    ToolResult agent = execute(turn, "write_file", "{}");
+    ToolResult chat = execute(turn(PermissionMode.PLAN), "write_file", "{}");
+
+    // Assert
+    assertThat(agent.error()).isTrue();
+    assertThat(agent.output()).contains("plan mode").doesNotContain("present_plan");
+    assertThat(chat.output()).contains("present_plan");
   }
 
   @Test
@@ -357,6 +377,6 @@ class ToolCallGuardTest {
 
   private static ToolTurn turn(PermissionMode mode) {
     return new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi",
-        false, false, false, PromptMode.AGENT, mode);
+        false, false, false, PromptMode.AGENT, mode, null);
   }
 }

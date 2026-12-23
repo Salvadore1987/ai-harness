@@ -20,11 +20,15 @@ import org.jspecify.annotations.Nullable;
  *     that cannot call tools; {@code null} for no search
  * @param memoryQuery question that picks the memory entries when they do not all fit;
  *     {@code null} to keep the newest
+ * @param profile what a workflow node or an agent works with, {@code null} for a turn of the user
+ * @param agentPlanning whether the turn belongs to an agent in plan mode, which has no
+ *     {@code present_plan}
  */
 public record PromptContext(PromptMode mode, Path workingDirectory, boolean memoryEnabled,
     boolean memoryTools, boolean skillTool, boolean knowledgeTool, boolean planTool,
     boolean saveAnswerTool,
-    @Nullable String knowledgeQuery, @Nullable String memoryQuery) {
+    @Nullable String knowledgeQuery, @Nullable String memoryQuery,
+    @Nullable AgentProfile profile, boolean agentPlanning) {
 
   /**
    * A context of the chat, whose agent turns always get {@code save_answer}.
@@ -43,7 +47,7 @@ public record PromptContext(PromptMode mode, Path workingDirectory, boolean memo
       boolean memoryTools, boolean skillTool, boolean knowledgeTool, boolean planTool,
       @Nullable String knowledgeQuery, @Nullable String memoryQuery) {
     this(mode, workingDirectory, memoryEnabled, memoryTools, skillTool, knowledgeTool, planTool,
-        true, knowledgeQuery, memoryQuery);
+        true, knowledgeQuery, memoryQuery, null, false);
   }
 
   /**
