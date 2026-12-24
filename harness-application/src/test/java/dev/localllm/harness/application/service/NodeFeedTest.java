@@ -45,4 +45,21 @@ class NodeFeedTest {
         new NodeEvent("a", 1, Kind.TOOL_RESULT, null, null, failed, null, null),
         new NodeEvent("a", 1, Kind.CONTENT, "Two parts", null, null, null, second)));
   }
+
+  @Test
+  void onAgentWaiting_CalledAgent_IsShownAndNotStored() {
+    // Arrange
+    SubAgentCall call = new SubAgentCall("s1", null, "coder");
+    RecordingWorkflowOutputPort output = new RecordingWorkflowOutputPort();
+
+    // Act
+    try (NodeFeed feed = new NodeFeed(id, "a", 1, runs, output)) {
+      feed.subAgent(call).orElseThrow().onAgentWaiting("tester");
+    }
+
+    // Assert
+    assertThat(output.events()).containsExactly(
+        new NodeEvent("a", 1, Kind.AGENT_WAITING, "tester", null, null, null, call));
+    assertThat(runs.events(id)).isEmpty();
+  }
 }

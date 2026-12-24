@@ -17,13 +17,21 @@ import org.jspecify.annotations.Nullable;
  *     answer is not offered
  * @param diff unified diff of the change of a file, absent for other tools; that of a new agent
  *     starts with a line {@code +++ <path>}
+ * @param subagentId id of the {@code agent_run} call whose agent asks, absent for the chat
+ * @param parentSubagentId id of the call that started the calling agent, absent for the first
+ *     level
+ * @param agent name of the agent, absent with {@code subagentId}
  */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record ApprovalRequestedParams(
     String turnId,
     String approvalId,
     String name,
     String arguments,
     String reason,
-    @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String alwaysRule,
-    @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String diff) {
+    @Nullable String alwaysRule,
+    @Nullable String diff,
+    @Nullable String subagentId,
+    @Nullable String parentSubagentId,
+    @Nullable String agent) {
 }

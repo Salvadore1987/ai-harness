@@ -319,7 +319,8 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       const waiting = run.active.find((id) => run.nodes[id]?.status === 'waiting');
       set({
         run,
-        events,
+        // shortcut: the work of called agents is not shown, see docs/agents-plan.md, A14.1.
+        events: events.filter((event) => event.subagentId === undefined),
         selected: waiting ?? failedNode(run) ?? get().selected ?? run.active[0] ?? null,
         errorsOpen: runFailures(run, events).length > 0,
       });
@@ -391,6 +392,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
               runId,
               workflowName: launch.name,
               definition,
+              agents: {},
               cwd: folder,
               input,
               status: 'running',
@@ -709,6 +711,9 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
   });
 
   api.on('workflow.run.event', function onEvent(event) {
+    if (event.subagentId !== undefined) {
+      return;
+    }
     if (!held(event.runId, () => onEvent(event))) {
       store.setState({
         events: [...store.getState().events, event],

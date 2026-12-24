@@ -563,11 +563,13 @@ enum не нужен. `revision` = SHA-256 файла для
 | `session.start` | + `agentAutostart` (необязательно) | состояние сессии + `agentAutostart` |
 | `session.resume` | как раньше | состояние сессии + `agentAutostart` |
 | `workflow.validate` | + `cwd` (необязательно) | как раньше |
+| `workflow.run.get` | как раньше | снимок запуска + `agents`: `revision` копий агентов по имени |
 
 Уведомления `turn.thinking`, `turn.content`, `turn.toolCall`, `turn.toolResult` и
 `approval.requested` получают необязательные поля `subagentId` (id вызова `agent_run`),
 `parentSubagentId` (id вызова агента уровнем выше; нет у уровня 1) и `agent` (имя агента). У
-событий самого чата этих полей нет, поэтому старый клиент их просто не увидит.
+событий самого чата этих полей нет. Клиенту с протоколом старше `4.2` события саб-агентов и записи
+памяти агентов не отправляются: он принял бы их за работу чата и общую память.
 Новое уведомление `turn.agentWaiting` (`turnId`, `subagentId`, `agent`, `writer`) говорит, что агент
 ждёт права записи; `writer` — имя пишущего, без него ожидание закончилось. В ленте узла workflow
 это событие `workflow.run.event` вида `agentWaiting`.

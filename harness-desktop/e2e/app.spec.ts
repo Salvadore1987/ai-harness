@@ -178,7 +178,7 @@ test('exports the session to Markdown and to PDF', async ({ launch, project }) =
   expect(app.windows()).toHaveLength(1);
 });
 
-test('starts a chat without a project: an answer in chat mode, only the chat and memory tools', async ({
+test('starts a chat without a project: an answer in chat mode, only the chat, agent and memory tools', async ({
   launch,
   ollama,
   harnessHome,
@@ -196,7 +196,7 @@ test('starts a chat without a project: an answer in chat mode, only the chat and
 
   // Assert
   const tools = (ollama.chats.at(-1)?.tools ?? []).map((tool) => tool.function.name).sort();
-  expect(tools).toEqual(['chat_create', 'memory_forget', 'memory_save']);
+  expect(tools).toEqual(['agent_create', 'chat_create', 'memory_forget', 'memory_save']);
   expect((await stat(join(harnessHome, 'chats'))).isDirectory()).toBe(true);
   await expect(page.getByRole('listbox', { name: 'Файлы проекта' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);

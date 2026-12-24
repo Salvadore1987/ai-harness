@@ -481,22 +481,36 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
   }
 
   subscriptions.push(
-    api.on('turn.thinking', ({ turnId, text }) => {
+    // shortcut: what a called agent does is not shown, its answer is the result of the call;
+    // show it in the card of the call (docs/agents-plan.md, A14).
+    api.on('turn.thinking', ({ turnId, text, subagentId }) => {
+      if (subagentId !== undefined) {
+        return;
+      }
       updateTurn(turnId, (entry) => ({
         ...entry,
         blocks: appendText(entry.blocks, 'thinking', text),
       }));
     }),
-    api.on('turn.content', ({ turnId, text }) => {
+    api.on('turn.content', ({ turnId, text, subagentId }) => {
+      if (subagentId !== undefined) {
+        return;
+      }
       updateTurn(turnId, (entry) => ({ ...entry, blocks: appendText(entry.blocks, 'text', text) }));
     }),
-    api.on('turn.toolCall', ({ turnId, callId, name, arguments: args }) => {
+    api.on('turn.toolCall', ({ turnId, callId, name, arguments: args, subagentId }) => {
+      if (subagentId !== undefined) {
+        return;
+      }
       updateTurn(turnId, (entry) => ({
         ...entry,
         blocks: appendToolCall(entry.blocks, { callId, name, arguments: args }),
       }));
     }),
     api.on('turn.toolResult', (result) => {
+      if (result.subagentId !== undefined) {
+        return;
+      }
       updateTurn(result.turnId, (entry) => ({
         ...entry,
         blocks: applyToolResult(entry.blocks, result.callId, result.name, outcomeOf(result)),

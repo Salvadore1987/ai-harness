@@ -1,5 +1,7 @@
 package dev.localllm.harness.infrastructure.in.rpc;
 
+import java.util.Optional;
+
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,6 +11,7 @@ import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -29,6 +32,7 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
 
   private static final Logger log = LoggerFactory.getLogger(RpcTurnOutputAdapter.class);
 
+  private final RpcConnection connection;
   private final RpcNotifier notifier;
   private final RpcNotificationMapper mapper;
   private volatile @Nullable String turnId;
@@ -37,10 +41,13 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   /**
    * Creates the adapter.
    *
+   * @param connection tells whether the client can show the work of agents
    * @param notifier sends the notifications
    * @param mapper builds their params
    */
-  public RpcTurnOutputAdapter(RpcNotifier notifier, RpcNotificationMapper mapper) {
+  public RpcTurnOutputAdapter(RpcConnection connection, RpcNotifier notifier,
+      RpcNotificationMapper mapper) {
+    this.connection = connection;
     this.notifier = notifier;
     this.mapper = mapper;
   }
@@ -70,7 +77,7 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   public void onThinking(String text) {
     String id = turnId;
     if (id != null) {
-      notifier.notify("turn.thinking", mapper.toTurnText(id, text));
+      notifier.notify("turn.thinking", mapper.toTurnText(id, text, null));
     }
   }
 
@@ -78,7 +85,7 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   public void onContent(String text) {
     String id = turnId;
     if (id != null) {
-      notifier.notify("turn.content", mapper.toTurnText(id, text));
+      notifier.notify("turn.content", mapper.toTurnText(id, text, null));
     }
   }
 
@@ -86,7 +93,7 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   public void onToolCall(ToolCall call) {
     String id = turnId;
     if (id != null) {
-      notifier.notify("turn.toolCall", mapper.toTurnToolCall(id, call));
+      notifier.notify("turn.toolCall", mapper.toTurnToolCall(id, call, null));
     }
   }
 
@@ -94,8 +101,15 @@ public class RpcTurnOutputAdapter implements TurnOutputPort {
   public void onToolResult(ToolResult result) {
     String id = turnId;
     if (id != null) {
-      notifier.notify("turn.toolResult", mapper.toTurnToolResult(id, result));
+      notifier.notify("turn.toolResult", mapper.toTurnToolResult(id, result, null));
     }
+  }
+
+  @Override
+  public Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
+    String id = turnId;
+    return id == null || !connection.isAgentsShown() ? Optional.empty()
+        : Optional.of(new RpcAgentOutput(notifier, mapper, id, agent));
   }
 
   @Override

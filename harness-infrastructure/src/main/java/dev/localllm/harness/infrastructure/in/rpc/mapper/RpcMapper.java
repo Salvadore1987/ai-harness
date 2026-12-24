@@ -44,6 +44,7 @@ import dev.localllm.harness.application.dto.query.ListSkillsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
 import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.query.SessionHistoryCriteria;
+import dev.localllm.harness.application.dto.query.SubAgentHistoryCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
@@ -177,6 +178,17 @@ public interface RpcMapper {
    */
   @Mapping(target = "sessionId", source = "sessionId")
   SessionHistoryCriteria toSessionHistoryCriteria(SessionId sessionId);
+
+  /**
+   * Builds the query for the work of an agent.
+   *
+   * @param sessionId stored chat that ran the agent
+   * @param callId id of the {@code agent_run} call
+   * @return criteria
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  @Mapping(target = "callId", source = "callId")
+  SubAgentHistoryCriteria toSubAgentHistoryCriteria(SessionId sessionId, String callId);
 
   /**
    * Builds the command that deletes one stored session.
@@ -373,7 +385,8 @@ public interface RpcMapper {
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
   @Mapping(target = "includeMemory",
       expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
-  @Mapping(target = "includeAgents", constant = "false")
+  @Mapping(target = "includeAgents",
+      expression = "java(Boolean.TRUE.equals(params.includeAgents()))")
   ExportSessionCommand toExportSessionCommand(SessionId sessionId, SessionExportParams params);
 
   /**
@@ -391,7 +404,8 @@ public interface RpcMapper {
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
   @Mapping(target = "includeMemory",
       expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
-  @Mapping(target = "includeAgents", constant = "false")
+  @Mapping(target = "includeAgents",
+      expression = "java(Boolean.TRUE.equals(params.includeAgents()))")
   ExportSessionCommand toExportSessionCommand(SessionState state, SessionExportParams params);
 
   /**
@@ -820,16 +834,16 @@ public interface RpcMapper {
   MemoryEntryDto toMemoryEntryDto(MemoryEntryResult entry);
 
   /**
-   * Converts the listed memory. The entries of agents are left out.
+   * Converts the listed memory.
    *
    * @param entries entries
+   * @param agentsShown whether the client can show the memory of agents apart from the shared one
    * @return protocol record
    */
-  default MemoryListResult toMemoryListResult(List<MemoryEntryResult> entries) {
-    // shortcut: the protocol has no agent of an entry, so a client would show its memory as the
-    // shared one; list them when protocol 4.2 brings the field.
+  default MemoryListResult toMemoryListResult(
+      List<MemoryEntryResult> entries, boolean agentsShown) {
     return new MemoryListResult(toMemoryEntryDtos(
-        entries.stream().filter(entry -> entry.agent() == null).toList()));
+        entries.stream().filter(entry -> agentsShown || entry.agent() == null).toList()));
   }
 
   /**

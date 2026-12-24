@@ -86,7 +86,8 @@ export function createMemoryStore(api: HarnessApi, workspace: WorkspaceStore): M
 
     async function load(): Promise<void> {
       const { entries } = await api.memory.list({});
-      set({ entries, loaded: true });
+      // shortcut: the memory of agents has no group here yet, see docs/agents-plan.md, A14.1.
+      set({ entries: entries.filter((entry) => entry.agent === undefined), loaded: true });
     }
 
     return {

@@ -8,7 +8,9 @@ import org.jspecify.annotations.Nullable;
  * @param node id of the node
  * @param visit number of the visit, from 1
  * @param kind what happened
- * @param text reasoning or answer: a fragment while it is streamed, the whole text in the feed
+ * @param text reasoning or answer: a fragment while it is streamed, the whole text in the feed;
+ *     for {@code AGENT_WAITING} the name of the agent that changes files, {@code null} when the
+ *     wait is over
  * @param call the tool call of {@code TOOL_CALL}
  * @param result the outcome of {@code TOOL_RESULT}
  * @param failure why the visit failed, for {@code FAILURE}
@@ -36,6 +38,8 @@ public record NodeEvent(
     /** The call ended. */
     TOOL_RESULT,
     /** The visit failed: the feed keeps every failure, the state of the node only the last. */
-    FAILURE
+    FAILURE,
+    /** A called agent waits for the right to change files; shown, not kept in the feed. */
+    AGENT_WAITING
   }
 }

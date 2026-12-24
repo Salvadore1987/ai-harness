@@ -120,7 +120,7 @@ class ServeWorkflowIT {
   @Test
   void serve_StartCancelResumeDecide_AnswersBeforeEveryNotificationOfTheRun() throws Exception {
     // Arrange
-    request("initialize", "{\"protocolVersion\":\"4.1\",\"client\":\"it\"}");
+    request("initialize", "{\"protocolVersion\":\"4.2\",\"client\":\"it\"}");
     String cwd = JSON.writeValueAsString(project.toString());
 
     // Act

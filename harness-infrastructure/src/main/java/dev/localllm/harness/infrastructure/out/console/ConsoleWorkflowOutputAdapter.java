@@ -101,29 +101,34 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
     switch (event.kind()) {
       case THINKING -> lines.thinking(label);
       case CONTENT -> lines.write(label, String.valueOf(event.text()));
-      case TOOL_CALL -> {
-        if (event.call() != null) {
-          call(label, event.call());
-        }
-      }
-      case TOOL_RESULT -> {
-        if (event.result() != null) {
-          result(label, event.result());
-        }
-      }
+      case TOOL_CALL -> call(label, event.call());
+      case TOOL_RESULT -> result(label, event.result());
       // onRunChanged prints the failure with its explanation.
       case FAILURE -> lines.endLine(label);
+      case AGENT_WAITING -> waiting(label, event.text());
     }
   }
 
-  private void call(String label, ToolCall call) {
+  private void waiting(String label, @Nullable String writer) {
+    if (writer != null) {
+      lines.waiting(label, writer);
+    }
+  }
+
+  private void call(String label, @Nullable ToolCall call) {
+    if (call == null) {
+      return;
+    }
     if (RunSubAgentUseCase.TOOL_NAME.equals(call.name())) {
       inspector.agentTask(call).ifPresent(task -> agents.add(call.id(), label, task.agent()));
     }
     lines.call(label, call);
   }
 
-  private void result(String label, ToolResult result) {
+  private void result(String label, @Nullable ToolResult result) {
+    if (result == null) {
+      return;
+    }
     String agent = agents.remove(result.callId());
     if (agent != null) {
       lines.end(agent);

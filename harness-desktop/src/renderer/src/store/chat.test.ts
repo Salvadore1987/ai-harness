@@ -130,6 +130,7 @@ function sessionState(sessionId: string): SessionState {
     toolsSupported: true,
     memoryEnabled: true,
     knowledgeEnabled: true,
+    agentAutostart: false,
   };
 }
 
@@ -222,6 +223,30 @@ describe('chat store', () => {
     expect(entry.blocks.map((block) => block.type)).toEqual(['thinking', 'text', 'tool', 'text']);
     expect(chat.getState().activeKey).toBeNull();
     expect(workspace.refreshes()).toBe(1);
+  });
+
+  it('leaves the work of a called agent out of the answer of the chat', async () => {
+    // Arrange
+    await chat.getState().send('Проверь');
+    const mark = { turnId: 't1', subagentId: 'a1', agent: 'reviewer' };
+
+    // Act
+    harness.emit('turn.content', { turnId: 't1', text: 'Ответ' });
+    harness.emit('turn.thinking', { ...mark, text: 'хм' });
+    harness.emit('turn.content', { ...mark, text: 'чужое' });
+    harness.emit('turn.toolCall', { ...mark, callId: 'c1', name: 'read_file', arguments: '{}' });
+    harness.emit('turn.toolResult', {
+      ...mark,
+      callId: 'c1',
+      name: 'read_file',
+      ok: true,
+      output: '',
+      truncated: false,
+      durationMs: 1,
+    });
+
+    // Assert
+    expect(assistant(chat).blocks).toEqual([{ type: 'text', text: 'Ответ' }]);
   });
 
   it('shows a memory change of the model inside the running turn, or as a note after it', async () => {

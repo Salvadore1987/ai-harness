@@ -179,6 +179,37 @@ import dev.localllm.harness.infrastructure.out.export.MarkdownMemoryAdapter;
 import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
 import dev.localllm.harness.infrastructure.out.mcp.McpStartupReporter;
 
+import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentValidator;
+import dev.localllm.harness.application.service.DeleteAgentService;
+import dev.localllm.harness.application.service.DescribeAgentsQueryService;
+import dev.localllm.harness.application.service.ExportAgentService;
+import dev.localllm.harness.application.service.GetAgentQueryService;
+import dev.localllm.harness.application.service.GetSubAgentHistoryQueryService;
+import dev.localllm.harness.application.service.ListAgentsQueryService;
+import dev.localllm.harness.application.service.PreviewAgentImportQueryService;
+import dev.localllm.harness.application.service.SaveAgentService;
+import dev.localllm.harness.application.service.SetAgentParallelService;
+import dev.localllm.harness.application.service.ToggleAgentAutostartService;
+import dev.localllm.harness.application.service.ValidateAgentQueryService;
+import dev.localllm.harness.infrastructure.in.rpc.handlers.RpcAgentCatalogErrorHandler;
+import dev.localllm.harness.infrastructure.in.rpc.mapper.RpcAgentMapper;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentAutostartToggleMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentDeleteMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentDocMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentExportMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentGetMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentImportPreviewMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentListMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentParallelSetMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentSaveMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.AgentValidateMethod;
+import dev.localllm.harness.infrastructure.in.rpc.method.SessionAgentHistoryMethod;
+import dev.localllm.harness.infrastructure.out.agents.AgentFileAdapter;
+import dev.localllm.harness.infrastructure.out.agents.AgentFileParser;
+import dev.localllm.harness.infrastructure.out.agents.mapper.AgentFileMapper;
+import dev.localllm.harness.infrastructure.out.export.MarkdownAgentsAdapter;
+import dev.localllm.harness.infrastructure.out.file.AnswerFileAdapter;
 import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowRunPort;
@@ -225,7 +256,7 @@ final class RpcTestContext {
 
   static final String INITIALIZE =
       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
-          + "\"params\":{\"protocolVersion\":\"4.1\",\"client\":\"test\"}}";
+          + "\"params\":{\"protocolVersion\":\"4.2\",\"client\":\"test\"}}";
   static final String SHUTDOWN = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"shutdown\"}";
   static final ContextPolicy POLICY = new ContextPolicy(0.8, 0.25, 4.0);
   static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-29T16:30:51Z"), ZoneOffset.UTC);
@@ -240,7 +271,8 @@ final class RpcTestContext {
           new RpcSessionErrorHandler(), new RpcAgentErrorHandler(), new RpcProviderErrorHandler(),
           new RpcProjectErrorHandler(), new RpcMemoryErrorHandler(), new RpcSkillErrorHandler(),
           new RpcAgentEngineErrorHandler(), new RpcKnowledgeErrorHandler(),
-          new RpcWorkflowErrorHandler(), new RpcFallbackErrorHandler()),
+          new RpcWorkflowErrorHandler(), new RpcAgentCatalogErrorHandler(),
+          new RpcFallbackErrorHandler()),
       envelopes);
   final FakeProviderCatalogPort providers;
   final FakeModelCatalogPort models =
@@ -266,7 +298,8 @@ final class RpcTestContext {
   final RpcNotificationMapper notificationMapper =
       Mappers.getMapper(RpcNotificationMapper.class);
   final RpcNotifier notifier = new RpcNotifier(writer, envelopes, notificationMapper);
-  final RpcTurnOutputAdapter turnOutput = new RpcTurnOutputAdapter(notifier, notificationMapper);
+  final RpcTurnOutputAdapter turnOutput =
+      new RpcTurnOutputAdapter(connection, notifier, notificationMapper);
 
   private final TurnApplicationMapper applicationMapper =
       Mappers.getMapper(TurnApplicationMapper.class);
@@ -292,9 +325,11 @@ final class RpcTestContext {
       new RpcApprovalAdapter(connection, notifier, notificationMapper, mapper);
   final FakeSubAgents subAgents = new FakeSubAgents();
   final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
+  final InMemorySubAgentRecordPort agentRecords = new InMemorySubAgentRecordPort();
+  final AgentParallelLimit agentLimit = new AgentParallelLimit(4);
   private final ToolCallGuard guard = new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
       new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents,
-      agents.creator(), new AgentParallelLimit(4));
+      agents.creator(), agentLimit);
   private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel,
       guard,
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
@@ -319,7 +354,7 @@ final class RpcTestContext {
   private final WorkflowApplicationMapper workflowMapper =
       Mappers.getMapper(WorkflowApplicationMapper.class);
   private final RpcWorkflowMapper rpcWorkflowMapper = Mappers.getMapper(RpcWorkflowMapper.class);
-  final RpcWorkflowOutputAdapter workflowOutput = new RpcWorkflowOutputAdapter(notifier,
+  final RpcWorkflowOutputAdapter workflowOutput = new RpcWorkflowOutputAdapter(connection, notifier,
       rpcWorkflowMapper, new LogWorkflowOutputAdapter());
   private final WorkflowRunSlot workflowSlot = new WorkflowRunSlot(workflowRuns, chatModel,
       new FakeAgentEnginePort(), cancellation);
@@ -403,6 +438,7 @@ final class RpcTestContext {
         new ListProvidersQueryService(providers, applicationMapper);
     List<RpcMethod> methods = new ArrayList<>(knowledgeMethods());
     methods.addAll(workflowMethods());
+    methods.addAll(agentMethods());
     methods.addAll(List.of(
         new InitializeMethod(listProviders, connection, mapper, properties, mcpReporter,
             new RpcMcpStatusListener(notifier, notificationMapper)),
@@ -450,10 +486,11 @@ final class RpcTestContext {
             connection, mapper),
         new SessionExportMethod(
             new ExportSessionService(catalog, new InMemorySessionTranscriptPort(conversation),
-                new InMemorySubAgentRecordPort(), new MarkdownTranscriptAdapter(), answerFiles,
+                agentRecords, new MarkdownTranscriptAdapter(), answerFiles,
                 memoryCatalog, CLOCK, applicationMapper),
             connection, mapper),
-        new MemoryListMethod(new ListMemoryQueryService(memoryCatalog, applicationMapper), mapper),
+        new MemoryListMethod(new ListMemoryQueryService(memoryCatalog, applicationMapper),
+            connection, mapper),
         new SkillsListMethod(new ListSkillsQueryService(skills.catalog(), applicationMapper),
             mapper),
         new MemoryAddMethod(
@@ -505,9 +542,38 @@ final class RpcTestContext {
             rpcKnowledge, connection, mapper, wire));
   }
 
+  private List<RpcMethod> agentMethods() {
+    RpcAgentMapper wire = Mappers.getMapper(RpcAgentMapper.class);
+    AgentApplicationMapper results = Mappers.getMapper(AgentApplicationMapper.class);
+    AgentCatalog agentCatalog = new AgentCatalog(agents, new FakeProjectDirectoryPort());
+    AgentValidator validator = new AgentValidator(providers, skills.catalog());
+    AgentFileMapper fileMapper = Mappers.getMapper(AgentFileMapper.class);
+    AgentFileAdapter files = new AgentFileAdapter(new AgentFileParser(fileMapper));
+    return List.of(
+        new AgentListMethod(new ListAgentsQueryService(agentCatalog, validator, results), wire),
+        new AgentGetMethod(new GetAgentQueryService(agentCatalog, agents, validator,
+            new WorkflowCatalog(new FakeProjectDirectoryPort()), workflowFiles, results), wire),
+        new AgentValidateMethod(new ValidateAgentQueryService(validator), wire),
+        new AgentSaveMethod(
+            new SaveAgentService(agentCatalog, agents, validator, results), wire),
+        new AgentDeleteMethod(new DeleteAgentService(agentCatalog, agents), wire),
+        new AgentExportMethod(new ExportAgentService(agentCatalog, agents, files, providers,
+            new AnswerFileAdapter(), results), wire),
+        new AgentDocMethod(new DescribeAgentsQueryService(agentCatalog, validator,
+            new FakeProjectDirectoryPort(), new MarkdownAgentsAdapter(fileMapper),
+            new AnswerFileAdapter(), CLOCK, results), wire),
+        new AgentImportPreviewMethod(new PreviewAgentImportQueryService(files, agentCatalog,
+            validator, providers, results), wire),
+        new AgentParallelSetMethod(new SetAgentParallelService(agentLimit), wire),
+        new AgentAutostartToggleMethod(
+            new ToggleAgentAutostartService(catalog, sessionSettings, results), connection, wire),
+        new SessionAgentHistoryMethod(
+            new GetSubAgentHistoryQueryService(agentRecords, applicationMapper), mapper));
+  }
+
   private List<RpcMethod> workflowMethods() {
     WorkflowCatalog workflows = new WorkflowCatalog(new FakeProjectDirectoryPort());
-    WorkflowValidator validator = WorkflowFixtures.validator(new InMemoryAgentCatalogPort());
+    WorkflowValidator validator = WorkflowFixtures.validator(agents);
     WorkflowPreflight preflight = new WorkflowPreflight(validator, providers, models, tools,
         knowledge.catalog(), Mappers.getMapper(AgentApplicationMapper.class));
     return List.of(
@@ -530,7 +596,8 @@ final class RpcTestContext {
         new WorkflowRunCancelMethod(workflowRuns(), rpcWorkflowMapper),
         new WorkflowRunListMethod(new ListWorkflowRunsQueryService(workflowRuns, workflowMapper),
             rpcWorkflowMapper),
-        new WorkflowRunGetMethod(new GetWorkflowRunQueryService(workflowRuns), rpcWorkflowMapper),
+        new WorkflowRunGetMethod(new GetWorkflowRunQueryService(workflowRuns), connection,
+            rpcWorkflowMapper),
         new WorkflowRunDeleteMethod(new DeleteWorkflowRunService(workflowRuns),
             rpcWorkflowMapper));
   }

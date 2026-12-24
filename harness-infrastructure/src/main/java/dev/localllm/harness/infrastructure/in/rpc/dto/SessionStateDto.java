@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param toolsSupported whether the model can call tools
  * @param memoryEnabled whether the session uses the long-term memory
  * @param knowledgeEnabled whether the session searches the knowledge base
+ * @param agentAutostart whether agents the model chose start without a question
  */
 public record SessionStateDto(
     @Nullable String sessionId,
@@ -28,5 +29,6 @@ public record SessionStateDto(
     boolean thinkingSupported,
     boolean toolsSupported,
     boolean memoryEnabled,
-    boolean knowledgeEnabled) {
+    boolean knowledgeEnabled,
+    boolean agentAutostart) {
 }

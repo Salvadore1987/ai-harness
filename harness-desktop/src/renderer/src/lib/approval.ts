@@ -6,6 +6,8 @@ const WARNINGS: Readonly<Record<ApprovalReason, string>> = {
   outside_project: 'Файл вне папки проекта',
   permission_settings: 'Это настройки разрешений проекта',
   dangerous_command: 'Опасная команда',
+  agent_run: '',
+  agent_create: '',
   plan: '',
 };
 

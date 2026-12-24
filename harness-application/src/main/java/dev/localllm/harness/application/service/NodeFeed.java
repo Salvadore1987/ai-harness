@@ -94,6 +94,11 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
     return Optional.of(feed);
   }
 
+  @Override
+  public void onAgentWaiting(@Nullable String writer) {
+    outputPort.onNodeEvent(runId, event(Kind.AGENT_WAITING, writer, null, null));
+  }
+
   /** Ends a turn; a reminder of the outcome makes a second one. The runner takes the result. */
   @Override
   public synchronized void onComplete(TurnResult result) {

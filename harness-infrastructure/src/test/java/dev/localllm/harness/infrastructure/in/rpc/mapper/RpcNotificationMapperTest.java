@@ -1,5 +1,6 @@
 package dev.localllm.harness.infrastructure.in.rpc.mapper;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -11,11 +12,17 @@ import tools.jackson.databind.json.JsonMapper;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.ApprovalReason;
+import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.SubAgentCall;
+import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.infrastructure.config.RpcConfig;
+import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRequestedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.McpStatusParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
@@ -45,7 +52,7 @@ class RpcNotificationMapperTest {
         "Edited src/A.java\n@@ -1 +1 @@\n-old\n+new", false, false, Duration.ofMillis(42));
 
     // Act
-    TurnToolResultParams params = mapper.toTurnToolResult(TURN, result);
+    TurnToolResultParams params = mapper.toTurnToolResult(TURN, result, null);
 
     // Assert
     assertThat(params.turnId()).isEqualTo(TURN);
@@ -63,13 +70,31 @@ class RpcNotificationMapperTest {
         true, true, Duration.ZERO);
 
     // Act
-    JsonNode wire = json.valueToTree(mapper.toTurnToolResult(TURN, result));
+    JsonNode wire = json.valueToTree(mapper.toTurnToolResult(TURN, result, null));
 
     // Assert
     assertThat(wire.path("ok").asBoolean()).isFalse();
     assertThat(wire.path("truncated").asBoolean()).isTrue();
     assertThat(wire.path("output").asString()).isEqualTo("old_string not found");
     assertThat(wire.has("diff")).isFalse();
+  }
+
+  @Test
+  void toApprovalRequested_CallOfAnAgent_NamesTheAgent() {
+    // Arrange
+    ApprovalRequest request = new ApprovalRequest(SessionId.newId(), Path.of("/work"),
+        new ToolCall("c1", "write_file", "{}"), ApprovalReason.MODE, null,
+        new SubAgentCall("b1", "a1", "coder"));
+
+    // Act
+    ApprovalRequestedParams params =
+        mapper.toApprovalRequested(TURN, "q1", request, null);
+
+    // Assert
+    assertThat(params.name()).isEqualTo("write_file");
+    assertThat(params.subagentId()).isEqualTo("b1");
+    assertThat(params.parentSubagentId()).isEqualTo("a1");
+    assertThat(params.agent()).isEqualTo("coder");
   }
 
   @Test

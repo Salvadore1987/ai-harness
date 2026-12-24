@@ -24,7 +24,7 @@ Requirements. Ветка `feature/agents`. Один этап за раз: ком
 | A9 | Память агента | A5, A6 | ✅ |
 | A10 | `agent_create` | A2, A6.2 | ✅ |
 | A11 | Выгрузка, импорт и сводный документ (ядро и CLI) | A3 | ✅ |
-| A12 | Протокол `4.2` | A6.3, A8–A11 | ⬜ |
+| A12 | Протокол `4.2` | A6.3, A8–A11 | ✅ |
 | A13 | Desktop: экран Agents | A12 | ⬜ |
 | A14 | Desktop: агенты в чате | A12 | ⬜ |
 | A14.1 | Desktop: узел workflow и настройки | A12 | ⬜ |
@@ -488,28 +488,38 @@ Code память агента не проверялась.
 `overwrite`: так нужно A12, где о замене спрашивает системный диалог. Чтение выгруженного файла самим Claude Code
 проверяется в A15.
 
-## A12. Протокол `4.2`
+## ✅ A12. Протокол `4.2`
 
-- ⬜ `agent.list`, `agent.get`, `agent.validate`, `agent.save`, `agent.delete`, `agent.export`, `agent.doc`,
+- ✅ `agent.list`, `agent.get`, `agent.validate`, `agent.save`, `agent.delete`, `agent.export`, `agent.doc`,
   `agent.import.preview`: методы, DTO, `RpcAgentMapper`.
-- ⬜ Обработчик ошибок каталога агентов в `in/rpc/handlers`; имя `RpcAgentErrorHandler` уже занято циклом агента.
-- ⬜ `subagentId`, `parentSubagentId` и `agent` в `turn.thinking`, `turn.content`, `turn.toolCall`,
+- ✅ Обработчик ошибок каталога агентов в `in/rpc/handlers`; имя `RpcAgentErrorHandler` уже занято циклом агента.
+- ✅ `subagentId`, `parentSubagentId` и `agent` в `turn.thinking`, `turn.content`, `turn.toolCall`,
   `turn.toolResult`, `approval.requested` и `workflow.run.event`; у событий чата полей нет.
-- ⬜ `turn.agentWaiting` и событие `agentWaiting` в ленте узла (Т8).
-- ⬜ `agent` в узле workflow и в `MemoryEntry`; `cwd` в `workflow.validate` (Т2).
-- ⬜ Запуск workflow сообщает `revision` копий агентов: desktop сравнивает их с файлами, как сейчас
+- ✅ `turn.agentWaiting` и событие `agentWaiting` в ленте узла (Т8).
+- ✅ `agent` в узле workflow и в `MemoryEntry`; `cwd` в `workflow.validate` (Т2).
+- ✅ Запуск workflow сообщает `revision` копий агентов: desktop сравнивает их с файлами, как сейчас
   сравнивает `revision` графа.
-- ⬜ `agent.parallel.set` (Р3); значение вне 1–16 отклоняется.
-- ⬜ `agent.autostart.toggle`, `agentAutostart` в `session.start` и в состоянии сессии (Р2).
-- ⬜ `session.agentHistory` (Р4); `includeAgents` в `session.export` (Р7).
-- ⬜ Причины `agent_run` и `agent_create` в `approval.requested`.
-- ⬜ Версия `4.2` в `RpcProtocol`, `protocol.ts` и трёх тестах, которые её проверяют.
-- ⬜ Типы, `CLIENT_METHODS` и коды ошибок в `protocol.ts`.
-- ⬜ Тесты методов через `RpcDispatcher`; `serve --stdio`: два параллельных саб-агента, вопрос от
+- ✅ `agent.parallel.set` (Р3); значение вне 1–16 отклоняется.
+- ✅ `agent.autostart.toggle`, `agentAutostart` в `session.start` и в состоянии сессии (Р2).
+- ✅ `session.agentHistory` (Р4); `includeAgents` в `session.export` (Р7).
+- ✅ Причины `agent_run` и `agent_create` в `approval.requested`.
+- ✅ Версия `4.2` в `RpcProtocol`, `protocol.ts` и трёх тестах, которые её проверяют.
+- ✅ Типы, `CLIENT_METHODS` и коды ошибок в `protocol.ts`.
+- ✅ Тесты методов через `RpcDispatcher`; `serve --stdio`: два параллельных саб-агента, вопрос от
   саб-агента, отмена.
 
-**Готово:** весь сценарий чата с агентами проходит через stdio в native-образе, прежний desktop
+✅ **Готово:** весь сценарий чата с агентами проходит через stdio в native-образе, прежний desktop
 работает с новым harness.
+
+*Итог:* агент на проводе имеет форму своего файла: `permissionMode` — `plan`, `default`, `acceptEdits`, `auto`,
+`memory` — `user`, `project`, незнакомые поля — в `extra`; неизвестное значение отклоняется как неверный
+параметр. `agent.get` и `agent.export` принимают запрос без `scope`: тогда берётся агент, которого видит папка.
+`agent.export` и `agent.doc` с `path` заменяют файл. Ревизии копий агентов — в снимке `workflow.run.get`, поле
+`agents` (имя → `revision`). `agentWaiting` в сохранённую ленту узла не пишется, а `harness workflow run`
+теперь печатает ожидание так же, как чат. Клиенту с протоколом старше `4.2` работа агентов и записи их памяти не
+отправляются: он показал бы их как свои. Desktop до A14 и A14.1 сам пропускает события с `subagentId` и записи
+памяти с `agent` (пометки `shortcut:` в сторах). Методы `api.agent.*` для renderer добавляет A13. Сценарий чата
+проверяет `ServeAgentsIT`, в native-образе — `NativeServeAgentsIT` (`-PincludeTags=native`).
 
 ## A13. Desktop: экран Agents
 

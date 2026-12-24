@@ -17,6 +17,7 @@ import dev.localllm.harness.application.port.in.GetSubAgentHistoryQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
 import dev.localllm.harness.application.port.in.PreviewAgentImportQuery;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
+import dev.localllm.harness.application.port.in.SetAgentParallelUseCase;
 import dev.localllm.harness.application.port.in.ToggleAgentAutostartUseCase;
 import dev.localllm.harness.application.port.in.ValidateAgentQuery;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
@@ -56,6 +57,7 @@ import dev.localllm.harness.application.service.SaveAgentService;
 import dev.localllm.harness.application.service.SkillCatalog;
 import dev.localllm.harness.application.service.SubAgentTool;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.SetAgentParallelService;
 import dev.localllm.harness.application.service.ToggleAgentAutostartService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.ValidateAgentQueryService;
@@ -290,6 +292,17 @@ public class AgentBeanConfig {
   @Bean
   public AgentParallelLimit agentParallelLimit(HarnessProperties properties) {
     return new AgentParallelLimit(properties.agent().maxParallel());
+  }
+
+  /**
+   * Changes the limit while the harness runs.
+   *
+   * @param limit limit of the process
+   * @return the use case
+   */
+  @Bean
+  public SetAgentParallelUseCase setAgentParallelUseCase(AgentParallelLimit limit) {
+    return new SetAgentParallelService(limit);
   }
 
   /**

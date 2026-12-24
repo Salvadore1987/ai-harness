@@ -69,6 +69,7 @@ class FakeHarness {
       toolsSupported: this.tools,
       memoryEnabled: true,
       knowledgeEnabled: true,
+      agentAutostart: false,
     };
   }
 
@@ -110,6 +111,7 @@ class FakeHarness {
           ...this.state(cwd, `new-${String(this.nextId++)}`, null, this.mode(cwd)),
           memoryEnabled: memory ?? true,
           knowledgeEnabled: knowledge ?? true,
+          agentAutostart: false,
         };
         return Promise.resolve(this.current);
       },
@@ -236,6 +238,7 @@ const INFO: InitializeResult = {
     toolsSupported: true,
     memoryEnabled: true,
     knowledgeEnabled: true,
+    agentAutostart: false,
   },
 };
 

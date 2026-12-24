@@ -36,6 +36,7 @@ import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.NodeStatus;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.WorkflowDefinition;
@@ -100,15 +101,16 @@ public interface RpcWorkflowMapper {
   GetWorkflowCriteria toGetCriteria(String name, WorkflowScope scope, Path workingDirectory);
 
   /**
-   * Criteria of {@code workflow.validate}. The client does not send its directory yet, so only
-   * the global agents are visible.
+   * Criteria of {@code workflow.validate}.
    *
    * @param definition the workflow
+   * @param workingDirectory project directory, {@code null} for the global agents only
    * @return criteria
    */
   @Mapping(target = "definition", source = "definition")
-  @Mapping(target = "workingDirectory", ignore = true)
-  ValidateWorkflowCriteria toValidateCriteria(WorkflowDefinition definition);
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  ValidateWorkflowCriteria toValidateCriteria(
+      WorkflowDefinition definition, @Nullable Path workingDirectory);
 
   /**
    * Command of {@code workflow.save}.
@@ -348,13 +350,13 @@ public interface RpcWorkflowMapper {
    * Result of {@code workflow.run.get}.
    *
    * @param result the snapshot and the feed
+   * @param agentsShown whether the client can show the work of called agents
    * @return result
    */
-  default WorkflowRunGetResult toRunGetResult(WorkflowRunResult result) {
+  default WorkflowRunGetResult toRunGetResult(WorkflowRunResult result, boolean agentsShown) {
     WorkflowRunId id = result.run().id();
     return new WorkflowRunGetResult(toRunDto(result.run()),
-        // Until protocol 4.2, like RpcWorkflowOutputAdapter.
-        result.events().stream().filter(event -> event.subAgent() == null)
+        result.events().stream().filter(event -> agentsShown || event.subAgent() == null)
             .map(event -> toRunEvent(id, event)).toList());
   }
 
@@ -371,6 +373,16 @@ public interface RpcWorkflowMapper {
   @Mapping(target = "scope",
       expression = "java(run.scope() == null ? null : toWireName(run.scope()))")
   WorkflowRunDto toRunDto(WorkflowRun run);
+
+  /**
+   * Revision of the copy of an agent.
+   *
+   * @param agent the copy
+   * @return its revision
+   */
+  default String toRevision(StoredAgent agent) {
+    return agent.revision();
+  }
 
   /**
    * Params of {@code workflow.run.changed}.
@@ -421,21 +433,45 @@ public interface RpcWorkflowMapper {
    * @param event what the agent did
    * @return params
    */
-  default WorkflowRunEventParams toRunEvent(WorkflowRunId runId, NodeEvent event) {
-    ToolCall call = event.call();
-    ToolResult result = event.result();
-    String kind = switch (event.kind()) {
+  @Mapping(target = "runId", source = "runId")
+  @Mapping(target = "nodeId", source = "event.node")
+  @Mapping(target = "visit", source = "event.visit")
+  @Mapping(target = "kind", source = "event.kind")
+  @Mapping(target = "text", expression = "java(isWaiting(event) ? null : event.text())")
+  @Mapping(target = "toolCall", source = "event.call")
+  @Mapping(target = "toolResult", source = "event.result")
+  @Mapping(target = "failure", source = "event.failure")
+  @Mapping(target = "writer", expression = "java(isWaiting(event) ? event.text() : null)")
+  @Mapping(target = "subagentId", source = "event.subAgent.id")
+  @Mapping(target = "parentSubagentId", source = "event.subAgent.parentId")
+  @Mapping(target = "agent", source = "event.subAgent.agent")
+  WorkflowRunEventParams toRunEvent(WorkflowRunId runId, NodeEvent event);
+
+  /**
+   * Tells whether the text of an event is the name of the agent another one waits for.
+   *
+   * @param event what the agent did
+   * @return whether it is
+   */
+  default boolean isWaiting(NodeEvent event) {
+    return event.kind() == NodeEvent.Kind.AGENT_WAITING;
+  }
+
+  /**
+   * Wire name of a kind of event.
+   *
+   * @param kind what happened
+   * @return name in camel case
+   */
+  default String toWireName(NodeEvent.Kind kind) {
+    return switch (kind) {
       case THINKING -> "thinking";
       case CONTENT -> "content";
       case TOOL_CALL -> "toolCall";
       case TOOL_RESULT -> "toolResult";
       case FAILURE -> "failure";
+      case AGENT_WAITING -> "agentWaiting";
     };
-    NodeFailure failure = event.failure();
-    return new WorkflowRunEventParams(runId.toString(), event.node(), event.visit(), kind,
-        event.text(), call == null ? null : toToolCallDto(call),
-        result == null ? null : toToolResultDto(result),
-        failure == null ? null : toFailureDto(failure));
   }
 
   /**

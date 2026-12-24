@@ -117,7 +117,7 @@ public class InitializeMethod implements RpcMethod {
             .map(mapper::toProviderResult)
             .ifPresent(state::applyProvider);
       }
-      connection.markInitialized();
+      connection.markInitialized(clientVersion);
       log.info("RPC client {} initialized with protocol {}", request.client(), clientVersion);
       return mapper.toInitializeResult(
           RpcProtocol.VERSION, HarnessVersion.VALUE, providers, state);

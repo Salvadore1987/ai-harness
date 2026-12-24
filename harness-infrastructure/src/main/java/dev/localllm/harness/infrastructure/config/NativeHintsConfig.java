@@ -8,6 +8,25 @@ import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentAutostartDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDefinitionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDeletedResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDocParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentExportParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentExportResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentImportPreviewParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentImportPreviewResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentParallelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentProblemDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentProblemsResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentReferenceParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentSaveParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentSavedResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentTakenDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentValidateParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.AnswerSaveParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRequestedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRespondParams;
@@ -90,6 +109,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SavedAnswerDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionAgentHistoryParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDirectoryParams;
@@ -113,6 +133,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingToggleParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolCallDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnAgentWaitingParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCancelParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCancelResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
@@ -283,6 +304,13 @@ public class NativeHintsConfig {
         WorkflowNodeFailureDto.class, WorkflowNodeStateDto.class, WorkflowRunDto.class,
         WorkflowRunGetResult.class, WorkflowRunChangedParams.class, WorkflowRunEventParams.class,
         WorkflowToolResultDto.class, NewAgentArguments.class,
+        AgentDefinitionDto.class, AgentProblemDto.class, AgentSummaryDto.class,
+        AgentListResult.class, AgentDto.class, AgentReferenceParams.class,
+        AgentValidateParams.class, AgentProblemsResult.class, AgentSaveParams.class,
+        AgentSavedResult.class, AgentDeletedResult.class, AgentExportParams.class,
+        AgentDocParams.class, AgentExportResult.class, AgentImportPreviewParams.class,
+        AgentImportPreviewResult.class, AgentTakenDto.class, AgentParallelDto.class,
+        AgentAutostartDto.class, SessionAgentHistoryParams.class, TurnAgentWaitingParams.class,
     };
 
     @Override

@@ -21,6 +21,7 @@ const SESSION: SessionState = {
   toolsSupported: true,
   memoryEnabled: true,
   knowledgeEnabled: true,
+  agentAutostart: false,
 };
 
 /** Records the export requests; `saveAs` is what the save dialog of main returns. */

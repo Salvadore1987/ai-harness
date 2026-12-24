@@ -47,6 +47,7 @@ class Fixture {
   stored: WorkflowRun = {
     ...SUMMARY,
     definition: DEFINITION,
+    agents: {},
     cwd: '/work/app',
     active: ['approve'],
     nodes: {
@@ -141,6 +142,15 @@ describe('workflows store', () => {
       visit: 1,
       kind: 'content',
       text: 'План',
+    });
+    fixture.emit('workflow.run.event', {
+      runId: 'run-1',
+      nodeId: 'plan',
+      visit: 1,
+      kind: 'content',
+      text: 'работа вызванного агента',
+      subagentId: 'a1',
+      agent: 'coder',
     });
     fixture.emit('workflow.run.event', {
       runId: 'other',
