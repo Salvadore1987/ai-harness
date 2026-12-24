@@ -368,7 +368,7 @@ final class CliTestContext {
     ToolCallGuard guard = prompt.interactive()
         ? new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
             new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents,
-            new AgentParallelLimit(4))
+            agents.creator(), new AgentParallelLimit(4))
         : FakeApprovalPort.consentingGuard(tools, cancellation);
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, guard,
         output, compactor,

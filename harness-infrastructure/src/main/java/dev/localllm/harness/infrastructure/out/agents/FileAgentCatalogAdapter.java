@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.exception.AgentConflictException;
 import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentFile;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowScope;
@@ -71,6 +72,12 @@ public class FileAgentCatalogAdapter implements AgentCatalogPort {
   public Optional<StoredAgent> find(AgentName name, @Nullable Path project) {
     Path file = file(name, project);
     return Files.isRegularFile(file) ? Optional.of(read(file, project)) : Optional.empty();
+  }
+
+  @Override
+  public AgentFile preview(AgentDefinition definition, @Nullable Path project) {
+    return new AgentFile(file(new AgentName(definition.name()), project),
+        writer.write(definition));
   }
 
   @Override

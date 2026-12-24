@@ -120,19 +120,14 @@ public class CliApprovalAdapter implements ApprovalPort {
 
   private void show(ApprovalRequest request) {
     ToolCall call = request.call();
-    String allow = asker(request) + "Разрешить " + call.name() + "?";
-    println(switch (request.reason()) {
-      case MODE -> allow;
-      case OUTSIDE_PROJECT -> allow + " Файл вне папки проекта";
-      case PERMISSION_SETTINGS -> allow + " Это настройки разрешений проекта";
-      case DANGEROUS_COMMAND -> allow + " Опасная команда";
-      case AGENT_RUN -> asker(request) + "Модель выбрала агента. Запустить?";
-      case PLAN -> asker(request) + "Выполнить план?";
-    }, TITLE_STYLE);
-    Optional<String> diff = EditPreview.diff(call, request.workingDirectory());
+    println(title(request), TITLE_STYLE);
+    Optional<String> diff = EditPreview.diff(request);
     if (diff.isPresent()) {
-      println(INDENT + path(call, request.workingDirectory()), AttributedStyle.DEFAULT);
-      showDiff(diff.get());
+      boolean newAgent = request.agentFile() != null;
+      if (!newAgent) {
+        println(INDENT + path(call, request.workingDirectory()), AttributedStyle.DEFAULT);
+      }
+      showDiff(diff.get(), newAgent || displayOptions.isVerbose());
     } else {
       // Never shortened: the user must see everything they consent to.
       arguments(call).lines()
@@ -141,16 +136,29 @@ public class CliApprovalAdapter implements ApprovalPort {
     println(choices(request), AttributedStyle.DEFAULT);
   }
 
+  private String title(ApprovalRequest request) {
+    String allow = asker(request) + "Разрешить " + request.call().name() + "?";
+    return switch (request.reason()) {
+      case MODE -> allow;
+      case OUTSIDE_PROJECT -> allow + " Файл вне папки проекта";
+      case PERMISSION_SETTINGS -> allow + " Это настройки разрешений проекта";
+      case DANGEROUS_COMMAND -> allow + " Опасная команда";
+      case AGENT_RUN -> asker(request) + "Модель выбрала агента. Запустить?";
+      case AGENT_CREATE -> asker(request) + "Модель хочет создать агента. Записать файл?";
+      case PLAN -> asker(request) + "Выполнить план?";
+    };
+  }
+
   private String asker(ApprovalRequest request) {
     return request.agent() == null ? "? " : "? [" + output.labelOf(request.agent()) + "] ";
   }
 
-  private void showDiff(String diff) {
+  private void showDiff(String diff, boolean complete) {
     List<String> lines = diff.lines().toList();
     if (lines.isEmpty()) {
       println(INDENT + "(строки не меняются)", AttributedStyle.DEFAULT);
     }
-    int shown = displayOptions.isVerbose() ? lines.size() : Math.min(DIFF_LINES, lines.size());
+    int shown = complete ? lines.size() : Math.min(DIFF_LINES, lines.size());
     lines.subList(0, shown).forEach(
         line -> println(INDENT + line, ConsoleTurnOutputAdapter.diffStyle(line)));
     if (shown < lines.size()) {

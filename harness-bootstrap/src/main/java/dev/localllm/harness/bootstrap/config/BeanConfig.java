@@ -15,6 +15,7 @@ import dev.localllm.harness.application.port.in.AddSessionToKnowledgeUseCase;
 import dev.localllm.harness.application.port.in.CancelIndexingUseCase;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.CreateCollectionUseCase;
 import dev.localllm.harness.application.port.in.DeleteCollectionUseCase;
 import dev.localllm.harness.application.port.in.DeleteMemoryUseCase;
@@ -388,6 +389,7 @@ public class BeanConfig {
    * @param approvalPort asks the user
    * @param cancellation cancellation request of the turn
    * @param subAgents runs the agents the model calls
+   * @param createAgent checks the agents the model describes
    * @param limit how many of them work at a time
    * @return the guard
    */
@@ -395,10 +397,10 @@ public class BeanConfig {
   public ToolCallGuard toolCallGuard(ToolExecutorPort toolExecutorPort,
       ToolCallInspectorPort inspectorPort, PermissionSettingsPort settingsPort,
       ApprovalPort approvalPort, TurnCancellation cancellation, RunSubAgentUseCase subAgents,
-      AgentParallelLimit limit) {
+      CreateAgentUseCase createAgent, AgentParallelLimit limit) {
     return new ToolCallGuard(
         toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents,
-        limit);
+        createAgent, limit);
   }
 
   /**

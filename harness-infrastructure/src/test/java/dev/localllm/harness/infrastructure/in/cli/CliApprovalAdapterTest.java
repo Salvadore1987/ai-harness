@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import dev.localllm.harness.application.model.AgentFile;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
@@ -244,5 +245,24 @@ class CliApprovalAdapterTest {
       @Nullable PermissionRule rule) {
     return new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(), console).request(
         new ApprovalRequest(SessionId.newId(), project, call, ApprovalReason.MODE, rule, null));
+  }
+
+  @Test
+  void request_NewAgent_ShowsThePathAndTheWholeFileWithoutALastingConsent() {
+    // Arrange
+    String role = "line\n".repeat(CliApprovalAdapter.DIFF_LINES) + "last line";
+    Path file = project.resolve(".harness/agents/tester.md");
+    ApprovalRequest request = new ApprovalRequest(SessionId.newId(), project,
+        new ToolCall("c", "agent_create", "{}"), ApprovalReason.AGENT_CREATE, null, null,
+        new AgentFile(file, role));
+
+    // Act
+    ApprovalDecision decision = new CliApprovalAdapter(FakeConsolePrompt.answering("1"),
+        displayOptions, terminal.terminal(), console).request(request).join();
+
+    // Assert
+    assertThat(decision).isEqualTo(ApprovalDecision.allow());
+    assertThat(terminal.plainText()).contains("Модель хочет создать агента. Записать файл?",
+        "+++ " + file, "+last line", "1 — разрешить · 3 [причина] — отклонить");
   }
 }

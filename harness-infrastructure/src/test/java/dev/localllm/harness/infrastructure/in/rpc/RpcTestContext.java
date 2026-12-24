@@ -294,7 +294,7 @@ final class RpcTestContext {
   final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final ToolCallGuard guard = new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
       new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents,
-      new AgentParallelLimit(4));
+      agents.creator(), new AgentParallelLimit(4));
   private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel,
       guard,
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),

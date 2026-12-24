@@ -151,6 +151,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowSavedResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowToolResultDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowValidateParams;
+import dev.localllm.harness.infrastructure.out.agents.dto.NewAgentArguments;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlChunkLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlFileLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.KnowledgeBundleLine;
@@ -166,6 +167,7 @@ import dev.localllm.harness.infrastructure.out.provider.dto.StoredProvider;
 import dev.localllm.harness.infrastructure.out.provider.dto.StoredProviderModel;
 import dev.localllm.harness.infrastructure.out.secret.dto.VaultEntry;
 import dev.localllm.harness.infrastructure.out.secret.dto.VaultFile;
+import dev.localllm.harness.infrastructure.out.tools.AgentTools;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.ChatTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
@@ -214,7 +216,7 @@ public class NativeHintsConfig {
     private static final Class<?>[] TOOLS = {
         FileTools.class, ShellTools.class, HttpTools.class, AnswerTools.class,
         MemoryTools.class, SkillTools.class, KnowledgeTools.class, ChatTools.class,
-        PlanTools.class, PlainTextResultConverter.class,
+        PlanTools.class, AgentTools.class, PlainTextResultConverter.class,
     };
 
     /** Read and written by Jackson. */
@@ -280,7 +282,7 @@ public class NativeHintsConfig {
         WorkflowRunListResult.class,
         WorkflowNodeFailureDto.class, WorkflowNodeStateDto.class, WorkflowRunDto.class,
         WorkflowRunGetResult.class, WorkflowRunChangedParams.class, WorkflowRunEventParams.class,
-        WorkflowToolResultDto.class,
+        WorkflowToolResultDto.class, NewAgentArguments.class,
     };
 
     @Override
@@ -293,6 +295,9 @@ public class NativeHintsConfig {
         hints.reflection().registerType(type,
             MemberCategory.INVOKE_DECLARED_METHODS, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
       }
+      // The schema of the tool is built from the fields and their annotations.
+      hints.reflection().registerType(NewAgentArguments.class,
+          MemberCategory.ACCESS_DECLARED_FIELDS);
       // README of an exported knowledge collection.
       hints.resources().registerPattern("knowledge/knowledge-export.md");
       new BindingReflectionHintsRegistrar().registerReflectionHints(hints.reflection(), JSON_TYPES);

@@ -17,7 +17,9 @@ import dev.localllm.harness.application.fixture.FakeApprovalPort;
 import dev.localllm.harness.application.fixture.FakeSubAgents;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
@@ -48,9 +50,10 @@ class ToolCallGuardTest {
   private final FakeApprovalPort user = new FakeApprovalPort();
   private final TurnCancellation cancellation = new TurnCancellation();
   private final FakeSubAgents subAgents = new FakeSubAgents();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final ToolCallGuard guard =
       new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents,
-          new AgentParallelLimit(4));
+          agents.creator(), new AgentParallelLimit(4));
 
   /** The table of ADR-015, one line per row. */
   @ParameterizedTest
@@ -492,5 +495,88 @@ class ToolCallGuardTest {
     return new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "qwen3.5:27b",
         "The attached file names reviewer", false, false, false, userText, autostart,
         PromptMode.AGENT, mode, null);
+  }
+
+  @ParameterizedTest
+  @EnumSource(PermissionMode.class)
+  void execute_NewAgent_AsksInEveryModeAndShowsTheFile(PermissionMode mode) {
+    // Arrange
+    settings.allow(CWD, PermissionRules.exactRule("agent_create", null));
+
+    // Act
+    String outcome = outcome(mode, "agent_create", ToolSource.BUILTIN, "tester ollama");
+
+    // Assert
+    assertThat(outcome).isEqualTo("ASK");
+    assertThat(tools.executed()).hasSize(1);
+    assertThat(user.requests()).singleElement().satisfies(request -> {
+      assertThat(request.reason()).isEqualTo(ApprovalReason.AGENT_CREATE);
+      assertThat(request.alwaysRule()).isNull();
+      assertThat(request.agentFile()).isNotNull();
+      assertThat(request.agentFile().file()).isEqualTo(CWD.resolve(".harness/agents/tester.md"));
+      assertThat(request.agentFile().text()).contains("Role");
+    });
+  }
+
+  @Test
+  void execute_NewAgentRejectedOrNobodyToAsk_IsNotWrittenAndTheModelIsTold() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.AUTO);
+    user.answer(ApprovalDecision.reject("another name"))
+        .answer(CompletableFuture.failedFuture(new IllegalStateException("no terminal")));
+
+    // Act
+    ToolResult rejected = execute(turn, "agent_create", "tester ollama");
+    ToolResult notAsked = execute(turn, "agent_create", "tester ollama");
+
+    // Assert
+    assertThat(rejected.error()).isTrue();
+    assertThat(rejected.output()).contains("rejected").endsWith("another name");
+    assertThat(notAsked.error()).isTrue();
+    assertThat(notAsked.output()).contains("could not be asked");
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', textBlock = """
+      tester nowhere | unknown_provider nowhere
+      tester nowhere | claude-code (
+      Tester ollama  | invalid_name Tester
+      taken ollama   | already exists
+      tester         | definition must be an object
+      """)
+  void execute_NewAgentThatCannotBeCreated_IsRefusedWithoutAQuestion(String arguments,
+      String reason) {
+    // Arrange
+    agents.save(WorkflowFixtures.agentDefinition("taken", null), CWD, null);
+
+    // Act
+    ToolResult result = execute(turn(PermissionMode.AUTO), "agent_create", arguments);
+
+    // Assert
+    assertThat(result.error()).isTrue();
+    assertThat(result.output()).contains(reason);
+    assertThat(user.requests()).isEmpty();
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @Test
+  void execute_NewAgentWhoseNameIsTakenWhileTheUserIsAsked_IsNotAskedAboutAgain() {
+    // Arrange
+    CompletableFuture<ApprovalDecision> first = new CompletableFuture<>();
+    user.answer(first);
+    CompletableFuture<ToolResult> command = executeInBackground("npm test");
+    awaitQuestions(1);
+    CompletableFuture<ToolResult> create = CompletableFuture.supplyAsync(
+        () -> execute(turn(PermissionMode.AUTO), "agent_create", "tester ollama"));
+
+    // Act
+    agents.save(WorkflowFixtures.agentDefinition("tester", null), CWD, null);
+    first.complete(ApprovalDecision.allow());
+
+    // Assert
+    assertThat(command.join().error()).isFalse();
+    assertThat(create.join().output()).contains("already exists");
+    assertThat(user.requests()).hasSize(1);
   }
 }

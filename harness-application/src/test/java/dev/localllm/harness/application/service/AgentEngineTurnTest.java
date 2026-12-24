@@ -113,6 +113,7 @@ class AgentEngineTurnTest {
         conversation, registrar,
         new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
             new InMemoryPermissionSettingsPort(), user, cancellation, subAgents,
+            new InMemoryAgentCatalogPort().creator(),
             new AgentParallelLimit(4)),
         output, prompt, cancellation, mapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),

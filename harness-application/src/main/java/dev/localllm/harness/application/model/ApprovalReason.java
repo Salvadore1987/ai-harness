@@ -14,6 +14,8 @@ public enum ApprovalReason {
   DANGEROUS_COMMAND,
   /** The model chose an agent the user has not named, and the session does not start it itself. */
   AGENT_RUN,
+  /** The model wants to create an agent, see {@link ApprovalRequest#agentFile()}. */
+  AGENT_CREATE,
   /** The call presents a plan, see {@link ApprovalDecision#planMode()}. */
   PLAN
 }

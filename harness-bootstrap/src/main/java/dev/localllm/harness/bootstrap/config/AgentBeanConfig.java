@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.DeleteAgentUseCase;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.in.GetSubAgentHistoryQuery;
@@ -16,6 +17,7 @@ import dev.localllm.harness.application.port.in.SaveAgentUseCase;
 import dev.localllm.harness.application.port.in.ToggleAgentAutostartUseCase;
 import dev.localllm.harness.application.port.in.ValidateAgentQuery;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
+import dev.localllm.harness.application.port.out.AgentDraftPort;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
@@ -35,6 +37,7 @@ import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.ContextMeter;
+import dev.localllm.harness.application.service.CreateAgentService;
 import dev.localllm.harness.application.service.DeleteAgentService;
 import dev.localllm.harness.application.service.GetAgentQueryService;
 import dev.localllm.harness.application.service.GetSubAgentHistoryQueryService;
@@ -139,6 +142,24 @@ public class AgentBeanConfig {
   public SaveAgentUseCase saveAgentUseCase(AgentCatalog agentCatalog,
       AgentCatalogPort catalogPort, AgentValidator validator, AgentApplicationMapper mapper) {
     return new SaveAgentService(agentCatalog, catalogPort, validator, mapper);
+  }
+
+  /**
+   * Creates an agent the model describes.
+   *
+   * @param draftPort reads the agent from the call
+   * @param agentCatalog tells where the files live
+   * @param catalogPort agent files
+   * @param validator finds the mistakes
+   * @param providerCatalogPort configured providers
+   * @return the bean
+   */
+  @Bean
+  public CreateAgentUseCase createAgentUseCase(AgentDraftPort draftPort,
+      AgentCatalog agentCatalog, AgentCatalogPort catalogPort, AgentValidator validator,
+      ProviderCatalogPort providerCatalogPort) {
+    return new CreateAgentService(
+        draftPort, agentCatalog, catalogPort, validator, providerCatalogPort);
   }
 
   /**

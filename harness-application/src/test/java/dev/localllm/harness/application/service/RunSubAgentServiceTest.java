@@ -118,7 +118,7 @@ class RunSubAgentServiceTest {
         .thenAnswer(new ChatChunk.Content("The reviewer found nothing"));
     ToolCallGuard guard =
         new ToolCallGuard(tools, inspector, settings, user, cancellation, service,
-            new AgentParallelLimit(4));
+            agents.creator(), new AgentParallelLimit(4));
     InMemorySessionSettingsPort switches = new InMemorySessionSettingsPort();
     ToolLoop chat = new ToolLoop(conversation,
         new SessionRegistrar(sessions, switches, switches, Clock.systemUTC()), chatModel, guard,

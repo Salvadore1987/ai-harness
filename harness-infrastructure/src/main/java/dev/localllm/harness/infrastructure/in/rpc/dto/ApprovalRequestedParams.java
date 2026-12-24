@@ -12,10 +12,11 @@ import org.jspecify.annotations.Nullable;
  * @param name tool name
  * @param arguments arguments as the model sent them, JSON text
  * @param reason {@code mode}, {@code outside_project}, {@code permission_settings},
- *     {@code dangerous_command}, {@code agent_run} or {@code plan}
+ *     {@code dangerous_command}, {@code agent_run}, {@code agent_create} or {@code plan}
  * @param alwaysRule rule that {@code always_allow} adds to the project settings, absent if that
  *     answer is not offered
- * @param diff unified diff of the change of a file, absent for other tools
+ * @param diff unified diff of the change of a file, absent for other tools; that of a new agent
+ *     starts with a line {@code +++ <path>}
  */
 public record ApprovalRequestedParams(
     String turnId,

@@ -112,7 +112,8 @@ class ParallelAgentsTest {
               new AgentPolicy(5, 2), Clock.systemUTC(), turnMapper),
           new FakeModelCatalogPort(FakeModelCatalogPort.QWEN), tools, inspector, user,
           new FakeAgentEnginePort(), output, cancellation, new InMemorySubAgentRecordPort(),
-          Mappers.getMapper(AgentApplicationMapper.class), 3), limit);
+          Mappers.getMapper(AgentApplicationMapper.class), 3),
+      agents.creator(), limit);
 
   @BeforeEach
   void setUp() {

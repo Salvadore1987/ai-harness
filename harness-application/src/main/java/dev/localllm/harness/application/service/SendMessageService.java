@@ -32,7 +32,8 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * and the fragments go into the system prompt.
  *
  * <p>A provider that drives the agent loop itself gets the chat turn through
- * {@link AgentEngineTurn}, with {@code agent_run} as its only tool.
+ * {@link AgentEngineTurn}, with {@code agent_create} and {@code agent_run} as its only
+ * tools.
  */
 public class SendMessageService implements SendMessageUseCase {
 

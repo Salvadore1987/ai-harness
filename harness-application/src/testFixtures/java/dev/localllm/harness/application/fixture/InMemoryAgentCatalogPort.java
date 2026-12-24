@@ -11,14 +11,18 @@ import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.application.dto.command.CreateAgentCommand;
 import dev.localllm.harness.application.exception.AgentConflictException;
 import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentFile;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowScope;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
 import dev.localllm.harness.application.service.AgentCatalog;
 import dev.localllm.harness.application.service.AgentValidator;
+import dev.localllm.harness.application.service.CreateAgentService;
 import dev.localllm.harness.application.service.SubAgentTool;
 
 /**
@@ -39,6 +43,24 @@ public final class InMemoryAgentCatalogPort implements AgentCatalogPort {
         new AgentValidator(new FakeProviderCatalogPort(
             FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE),
             new InMemorySkillCatalogPort().catalog()));
+  }
+
+  /**
+   * Creates project agents from calls whose arguments text is {@code name provider}.
+   *
+   * @return the use case
+   */
+  public CreateAgentUseCase creator() {
+    FakeProviderCatalogPort providers = new FakeProviderCatalogPort(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE);
+    return new CreateAgentService((call, directory) -> {
+      String[] parts = call.argumentsJson().split(" ", -1);
+      return parts.length != 2 ? Optional.empty()
+          : Optional.of(new CreateAgentCommand(new AgentDefinition(parts[0], "When to use",
+              parts[1], "qwen3.5:27b", false, List.of(), "Role", null, null, Map.of()),
+              WorkflowScope.PROJECT, directory));
+    }, new AgentCatalog(this, new FakeProjectDirectoryPort()), this,
+        new AgentValidator(providers, new InMemorySkillCatalogPort().catalog()), providers);
   }
 
   /**
@@ -68,6 +90,11 @@ public final class InMemoryAgentCatalogPort implements AgentCatalogPort {
   @Override
   public Optional<StoredAgent> find(AgentName name, @Nullable Path project) {
     return Optional.ofNullable(agents.get(key(name.value(), project)));
+  }
+
+  @Override
+  public AgentFile preview(AgentDefinition definition, @Nullable Path project) {
+    return new AgentFile(file(definition.name(), project), definition.toString());
   }
 
   @Override

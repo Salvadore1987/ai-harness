@@ -10,8 +10,10 @@ import org.jspecify.annotations.Nullable;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
+import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
@@ -28,9 +30,9 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * on, {@code skill} only when the session sees a skill, {@code knowledge_search} only while the
  * knowledge base of the session is on and it sees an enabled collection, {@code chat_create}
  * only when the client opens chats, {@code present_plan} only in plan mode, and {@code agent_run}
- * only when the session has an agent it can use. {@code chat} gets only the context tools and
- * {@code agent_run}, and only when the model can call tools. Without any of them the
- * chat turn is streamed without tools. A chat turn of an agent engine gets {@code agent_run} alone.
+ * only when the session has an agent it can use. {@code chat} gets only the context tools,
+ * {@code agent_create} and {@code agent_run}, and only when the model can call tools; without
+ * tools the turn is streamed. A chat turn of an agent engine gets the last two alone.
  */
 public class TurnTools {
 
@@ -156,23 +158,32 @@ public class TurnTools {
     boolean knowledge =
         knowledgeEnabled && !knowledgeCatalog.searchable(workingDirectory).isEmpty();
     boolean chats = turnOutputPort.opensChats();
-    Stream<ToolSpec> registered = mode == PromptMode.CHAT && !memory && !skills && !knowledge
-        && !chats ? Stream.empty() : toolExecutorPort.available().stream();
-    return Stream.concat(registered
+    return Stream.concat(toolExecutorPort.available().stream()
         .filter(tool -> planning || !ApprovalPort.PRESENT_PLAN_TOOL.equals(tool.name()))
-        .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge, chats)),
+        .filter(tool -> createsAgent(tool)
+            || offers(tool.name(), mode, memory, skills, knowledge, chats)),
         subAgentTool.spec(workingDirectory).stream()).toList();
   }
 
   /**
-   * Selects the tools of a chat turn that an agent engine runs: {@code agent_run} and nothing else.
+   * Selects the tools of a chat turn that an agent engine runs: {@code agent_create} and
+   * {@code agent_run}.
    *
    * @param workingDirectory directory of the session, tells which agents it sees
    * @param toolsSupported whether the model can call tools
-   * @return the tool; empty if the session has no agent to run
+   * @return the tools, {@code agent_run} only if the session has an agent to run
    */
   public List<ToolSpec> selectForEngineChat(Path workingDirectory, boolean toolsSupported) {
-    return toolsSupported ? subAgentTool.spec(workingDirectory).stream().toList() : List.of();
+    return toolsSupported
+        ? Stream.concat(toolExecutorPort.available().stream().filter(TurnTools::createsAgent),
+            subAgentTool.spec(workingDirectory).stream()).toList()
+        : List.of();
+  }
+
+  /** A tool of an MCP server may have any name. */
+  static boolean createsAgent(ToolSpec tool) {
+    return tool.source() == ToolSource.BUILTIN
+        && CreateAgentUseCase.TOOL_NAME.equals(tool.name());
   }
 
   private static boolean offers(String name, PromptMode mode, boolean memory, boolean skills,

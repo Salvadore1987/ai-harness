@@ -241,6 +241,29 @@ class NativeImageSmokeIT {
   }
 
   @Test
+  void agentCreate_WithoutTerminal_IsOfferedWithItsFieldsAndNotWritten() {
+    // Arrange
+    ollama.stubFor(post("/api/chat").inScenario("agent")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("called")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"agent_create\",\"arguments\":{\"scope\":\"global\","
+            + "\"definition\":{\"name\":\"tester\",\"description\":\"Tests\","
+            + "\"provider\":\"ollama\",\"model\":\"" + MODEL + "\",\"systemPrompt\":\"Test\"}}"
+            + "}}]", "\"done\":false")
+            + String.format(CHUNK, "\"content\":\"\"", DONE))));
+
+    // Act
+    Result result = run(List.of("-p", "создай агента tester"), "");
+
+    // Assert
+    assertThat(result.exitCode()).as(result.stderr()).isZero();
+    ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
+        .withRequestBody(containing("acceptEdits"))
+        .withRequestBody(containing("who could not be asked")));
+    assertThat(home.resolve("agents/tester.md")).doesNotExist();
+  }
+
+  @Test
   void printMode_ChatTurnWithMemorySave_StoresTheFactAndReportsIt() throws IOException {
     // Arrange
     ollama.stubFor(post("/api/chat").inScenario("memory")

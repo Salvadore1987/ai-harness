@@ -101,4 +101,28 @@ class TurnToolsTest {
         new InMemoryKnowledgeCatalogPort().catalog(), output,
             new InMemoryAgentCatalogPort().tool());
   }
+
+  @Test
+  void select_AgentCreate_IsOfferedInEveryTurnOfTheChatAndNotToAgents() {
+    // Arrange
+    FakeToolExecutorPort registry = new FakeToolExecutorPort("agent_create", "write_file");
+    TurnTools tools = new TurnTools(registry, new InMemorySkillCatalogPort().catalog(),
+        new InMemoryKnowledgeCatalogPort().catalog(), new RecordingTurnOutputPort(),
+        new InMemoryAgentCatalogPort().tool());
+    Path work = Path.of("/work");
+
+    // Act
+    List<ToolSpec> chat = tools.select(PromptMode.CHAT, work, false, false, true, false);
+    List<ToolSpec> agent = tools.select(PromptMode.AGENT, work, false, false, true, false);
+    List<ToolSpec> engineChat = tools.selectForEngineChat(work, true);
+    List<ToolSpec> unsupported = tools.selectForEngineChat(work, false);
+
+    // Assert
+    assertThat(chat).extracting(ToolSpec::name).containsExactly("agent_create");
+    assertThat(agent).extracting(ToolSpec::name).containsExactly("agent_create", "write_file");
+    assertThat(engineChat).extracting(ToolSpec::name).containsExactly("agent_create");
+    assertThat(unsupported).isEmpty();
+    assertThat(NodeTools.forAgent(registry.available())).extracting(ToolSpec::name)
+        .containsExactly("write_file");
+  }
 }

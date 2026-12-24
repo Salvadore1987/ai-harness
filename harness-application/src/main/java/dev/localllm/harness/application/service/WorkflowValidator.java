@@ -22,6 +22,7 @@ import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowNodeType;
 import dev.localllm.harness.application.model.WorkflowProblem;
 import dev.localllm.harness.application.model.WorkflowProblem.Kind;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
@@ -44,7 +45,7 @@ public class WorkflowValidator {
   static final Set<String> CHAT_TOOLS = Set.of(SaveAnswerUseCase.TOOL_NAME,
       SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME,
       TurnOutputPort.CREATE_CHAT_TOOL, ApprovalPort.PRESENT_PLAN_TOOL,
-      RunSubAgentUseCase.TOOL_NAME, "agent_create");
+      RunSubAgentUseCase.TOOL_NAME, CreateAgentUseCase.TOOL_NAME);
 
   private final AgentCatalog agentCatalog;
   private final AgentValidator agentValidator;

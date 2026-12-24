@@ -61,7 +61,7 @@ public class RpcApprovalAdapter implements ApprovalPort {
     open.set(question);
     notifier.notify("approval.requested", notifications.toApprovalRequested(
         turnId, question.id(), request,
-        EditPreview.diff(request.call(), request.workingDirectory()).orElse(null)));
+        EditPreview.diff(request).orElse(null)));
     return question.answer();
   }
 

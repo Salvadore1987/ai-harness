@@ -5,6 +5,7 @@ import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import dev.localllm.harness.infrastructure.out.tools.AgentTools;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.ChatTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
@@ -33,16 +34,17 @@ public class ToolsConfig {
    * @param knowledgeTools {@code knowledge_search}
    * @param chatTools {@code chat_create}
    * @param planTools {@code present_plan}
+   * @param agentTools {@code agent_create}
    * @return provider of the built-in tool callbacks
    */
   @Bean
   public ToolCallbackProvider builtinToolCallbacks(
       FileTools fileTools, ShellTools shellTools, HttpTools httpTools, AnswerTools answerTools,
       MemoryTools memoryTools, SkillTools skillTools, KnowledgeTools knowledgeTools,
-      ChatTools chatTools, PlanTools planTools) {
+      ChatTools chatTools, PlanTools planTools, AgentTools agentTools) {
     return MethodToolCallbackProvider.builder()
         .toolObjects(fileTools, shellTools, httpTools, answerTools, memoryTools,
-            skillTools, knowledgeTools, chatTools, planTools)
+            skillTools, knowledgeTools, chatTools, planTools, agentTools)
         .build();
   }
 }

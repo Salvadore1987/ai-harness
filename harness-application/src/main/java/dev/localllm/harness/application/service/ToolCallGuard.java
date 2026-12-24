@@ -13,6 +13,9 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
+import dev.localllm.harness.application.dto.query.NewAgentCriteria;
+import dev.localllm.harness.application.exception.HarnessException;
+import dev.localllm.harness.application.model.AgentFile;
 import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.AgentSeat;
 import dev.localllm.harness.application.model.AgentTree;
@@ -28,6 +31,7 @@ import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.out.ApprovalPort;
@@ -67,6 +71,7 @@ public class ToolCallGuard {
       + "Write the plan as your answer and change nothing.";
   private static final String REJECTED = "Not executed: the user rejected this call.";
   private static final String CANCELLED = "Cancelled by the user before execution";
+  private static final String NO_NEW_AGENTS = "Not executed: agents cannot be created here.";
   private static final String NOT_ASKED =
       "Not executed: the call needs the consent of the user, who could not be asked.";
 
@@ -76,6 +81,7 @@ public class ToolCallGuard {
   private final ApprovalPort approvalPort;
   private final TurnCancellation cancellation;
   private final @Nullable RunSubAgentUseCase subAgents;
+  private final @Nullable CreateAgentUseCase createAgent;
   private final AgentParallelLimit limit;
   private final @Nullable AgentPlace place;
   private volatile @Nullable ApprovedPlan approvedPlan;
@@ -94,7 +100,7 @@ public class ToolCallGuard {
       PermissionSettingsPort settingsPort, ApprovalPort approvalPort,
       TurnCancellation cancellation) {
     this(toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, null,
-        new AgentParallelLimit(1), null);
+        null, new AgentParallelLimit(1), null);
   }
 
   /**
@@ -106,13 +112,15 @@ public class ToolCallGuard {
    * @param approvalPort asks the user
    * @param cancellation cancellation request of the turn, which also ends a question
    * @param subAgents runs the agents of {@code agent_run}
+   * @param createAgent checks the agents of {@code agent_create}
    * @param limit how many of them work at a time
    */
   public ToolCallGuard(ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
       PermissionSettingsPort settingsPort, ApprovalPort approvalPort,
-      TurnCancellation cancellation, RunSubAgentUseCase subAgents, AgentParallelLimit limit) {
+      TurnCancellation cancellation, RunSubAgentUseCase subAgents,
+      CreateAgentUseCase createAgent, AgentParallelLimit limit) {
     this(toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents,
-        limit, null);
+        createAgent, limit, null);
   }
 
   /**
@@ -131,19 +139,21 @@ public class ToolCallGuard {
       TurnCancellation cancellation, RunSubAgentUseCase subAgents, AgentPlace place) {
     // The tree of the agent has its limit already.
     this(toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents,
-        new AgentParallelLimit(1), place);
+        null, new AgentParallelLimit(1), place);
   }
 
   private ToolCallGuard(ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
       PermissionSettingsPort settingsPort, ApprovalPort approvalPort,
       TurnCancellation cancellation, @Nullable RunSubAgentUseCase subAgents,
-      AgentParallelLimit limit, @Nullable AgentPlace place) {
+      @Nullable CreateAgentUseCase createAgent, AgentParallelLimit limit,
+      @Nullable AgentPlace place) {
     this.toolExecutorPort = toolExecutorPort;
     this.inspectorPort = inspectorPort;
     this.settingsPort = settingsPort;
     this.approvalPort = approvalPort;
     this.cancellation = cancellation;
     this.subAgents = subAgents;
+    this.createAgent = createAgent;
     this.limit = limit;
     this.place = place;
   }
@@ -172,9 +182,8 @@ public class ToolCallGuard {
   Supplier<ToolResult> prepare(ToolTurn turn, ToolSpec tool, ToolCall call) {
     Verdict verdict = verdict(turn, tool, call);
     String refusal = switch (verdict.outcome()) {
-      case RUN -> null;
+      case RUN, REFUSE -> verdict.refusal();
       case ASK -> ask(turn, tool, call);
-      case REFUSE -> planRefusal(turn);
     };
     if (refusal != null) {
       return () -> ToolResult.rejected(call, refusal);
@@ -280,11 +289,14 @@ public class ToolCallGuard {
     if (RunSubAgentUseCase.TOOL_NAME.equals(known)) {
       return agentVerdict(turn, call);
     }
+    if (CreateAgentUseCase.TOOL_NAME.equals(known)) {
+      return newAgentVerdict(turn, call);
+    }
     if (ApprovalPort.PRESENT_PLAN_TOOL.equals(known)) {
       return planVerdict(turn, call);
     }
     if (mode(turn) == PermissionMode.PLAN && !fetch) {
-      return Verdict.REFUSE;
+      return Verdict.refuse(planRefusal(turn));
     }
     return changeVerdict(turn, tool, known, call);
   }
@@ -312,6 +324,22 @@ public class ToolCallGuard {
         && inspectorPort.agentTask(call)
             .filter(task -> names(turn.userText(), task.agent())).isEmpty();
     return ask ? Verdict.ask(ApprovalReason.AGENT_RUN, null) : Verdict.RUN;
+  }
+
+  /**
+   * Neither the permission mode nor a rule of the project replaces this consent. An agent that
+   * cannot be created never reaches the tool: it could become valid before the tool runs.
+   */
+  private Verdict newAgentVerdict(ToolTurn turn, ToolCall call) {
+    if (createAgent == null) {
+      return Verdict.refuse(NO_NEW_AGENTS);
+    }
+    try {
+      return Verdict.ask(createAgent.preview(
+          new NewAgentCriteria(call, turn.workingDirectory())));
+    } catch (HarnessException e) {
+      return Verdict.refuse(String.valueOf(e.getMessage()));
+    }
   }
 
   /** Whether the text has the name as a word of its own, not as a part of a word or of a path. */
@@ -370,14 +398,14 @@ public class ToolCallGuard {
         // The answer to the previous question may have allowed this call as well.
         Verdict verdict = verdict(turn, tool, call);
         if (verdict.reason() == null) {
-          return null;
+          return verdict.refusal();
         }
         if (cancellation.isRequested()) {
           return CANCELLED;
         }
         ApprovalDecision decision = cancellation.await(approvalPort.request(new ApprovalRequest(
             turn.sessionId(), turn.workingDirectory(), call, verdict.reason(), verdict.rule(),
-            null)));
+            null, verdict.agentFile())));
         return apply(turn, verdict, decision);
       } finally {
         questions.unlock();
@@ -425,15 +453,25 @@ public class ToolCallGuard {
 
   private enum Outcome { RUN, ASK, REFUSE }
 
-  /** Outcome of the check; a question has a reason and maybe a rule that stops the next ones. */
+  /**
+   * Outcome of the check; a question has a reason and maybe a rule that stops the next ones or
+   * the file of a new agent, a refusal tells the model why.
+   */
   private record Verdict(Outcome outcome, @Nullable ApprovalReason reason,
-      @Nullable PermissionRule rule) {
+      @Nullable PermissionRule rule, @Nullable AgentFile agentFile, @Nullable String refusal) {
 
-    private static final Verdict RUN = new Verdict(Outcome.RUN, null, null);
-    private static final Verdict REFUSE = new Verdict(Outcome.REFUSE, null, null);
+    private static final Verdict RUN = new Verdict(Outcome.RUN, null, null, null, null);
+
+    private static Verdict refuse(String refusal) {
+      return new Verdict(Outcome.REFUSE, null, null, null, refusal);
+    }
+
+    private static Verdict ask(AgentFile agentFile) {
+      return new Verdict(Outcome.ASK, ApprovalReason.AGENT_CREATE, null, agentFile, null);
+    }
 
     private static Verdict ask(ApprovalReason reason, @Nullable PermissionRule rule) {
-      return new Verdict(Outcome.ASK, reason, rule);
+      return new Verdict(Outcome.ASK, reason, rule, null, null);
     }
   }
 }

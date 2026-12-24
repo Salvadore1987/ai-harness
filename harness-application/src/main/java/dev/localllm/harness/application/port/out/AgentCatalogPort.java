@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentFile;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.StoredAgent;
 
@@ -33,6 +34,17 @@ public interface AgentCatalogPort {
    * @return the agent, empty if there is no such file
    */
   Optional<StoredAgent> find(AgentName name, @Nullable Path project);
+
+  /**
+   * Builds the file that {@link #save} would write.
+   *
+   * @param definition the agent
+   * @param project project directory, {@code null} for a global agent
+   * @return path and text of the file, not written
+   * @throws dev.localllm.harness.application.exception.InvalidAgentNameException if its name
+   *     cannot be a file name
+   */
+  AgentFile preview(AgentDefinition definition, @Nullable Path project);
 
   /**
    * Writes an agent to the file of its name.

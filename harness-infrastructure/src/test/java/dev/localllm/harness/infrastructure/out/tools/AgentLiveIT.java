@@ -332,7 +332,7 @@ class AgentLiveIT {
         new InMemorySubAgentRecordPort(), Mappers.getMapper(AgentApplicationMapper.class), 3);
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
         new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents,
-            new AgentParallelLimit(4)),
+            agents.creator(), new AgentParallelLimit(4)),
         output,
         new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
         new AgentPolicy(10, 2), mapper);

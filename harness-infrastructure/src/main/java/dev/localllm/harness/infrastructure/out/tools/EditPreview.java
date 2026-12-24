@@ -9,11 +9,13 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.model.AgentFile;
+import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.ToolCall;
 
 /**
- * Shows what {@code write_file} and {@code edit_file} are going to change, for the question
- * before the call.
+ * Shows what {@code write_file}, {@code edit_file} and {@code agent_create} are going to change,
+ * for the question before the call.
  */
 public final class EditPreview {
 
@@ -26,12 +28,18 @@ public final class EditPreview {
   /**
    * Builds the diff of a call that has not run yet.
    *
-   * @param call the call
-   * @param workingDirectory directory that relative paths start from
+   * @param request the question about the call
    * @return unified diff, empty text if no line changes; nothing for other tools and for a call
-   *     that cannot succeed
+   *     that cannot succeed. The diff of a new agent starts with the path of its file, which the
+   *     arguments of the call do not have
    */
-  public static Optional<String> diff(ToolCall call, Path workingDirectory) {
+  public static Optional<String> diff(ApprovalRequest request) {
+    AgentFile agent = request.agentFile();
+    return agent == null ? diff(request.call(), request.workingDirectory())
+        : Optional.of("+++ " + agent.file() + "\n" + TextDiff.unified("", agent.text()));
+  }
+
+  private static Optional<String> diff(ToolCall call, Path workingDirectory) {
     boolean write = WRITE_TOOL.equals(call.name());
     if (!write && !EditDiff.TOOL_NAME.equals(call.name())) {
       return Optional.empty();

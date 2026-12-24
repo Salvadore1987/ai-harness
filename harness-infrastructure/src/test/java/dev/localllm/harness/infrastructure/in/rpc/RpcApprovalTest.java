@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
 import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.model.AgentFile;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.ChatChunk;
@@ -250,5 +251,24 @@ class RpcApprovalTest {
     return context.result("approval.respond",
         "{\"approvalId\":\"" + question.path("approvalId").asString() + "\",\"answer\":\""
             + answer + "\"" + (comment == null ? "" : ",\"comment\":\"" + comment + "\"") + "}");
+  }
+
+  @Test
+  void request_NewAgent_SendsThePathAndTheTextOfTheFile() {
+    // Arrange
+    Path file = project.resolve(".harness/agents/tester.md");
+    context.connection.beginTurn("turn-1");
+
+    // Act
+    context.approvals.request(new ApprovalRequest(SessionId.newId(), project,
+        new ToolCall("call-1", "agent_create", "{}"), ApprovalReason.AGENT_CREATE, null, null,
+        new AgentFile(file, "name: tester\nRole")));
+
+    // Assert
+    JsonNode question = context.await("approval.requested");
+    assertThat(question.path("reason").asString()).isEqualTo("agent_create");
+    assertThat(question.has("alwaysRule")).isFalse();
+    assertThat(question.path("diff").asString())
+        .startsWith("+++ " + file + "\n@@ ").endsWith("+name: tester\n+Role\n");
   }
 }
