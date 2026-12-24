@@ -38,6 +38,8 @@ export interface Settings {
   showThinking: boolean;
   /** New sessions start agents the model chose without a question (`session.start`). */
   agentAutostart: boolean;
+  /** Agents that work at the same time, for the whole harness (`agent.parallel.set`). */
+  agentParallel: number;
   /** Only the dark theme so far: the light one is out of scope. */
   theme: 'dark';
 }
@@ -68,6 +70,9 @@ export interface Prefs {
 export const LEFT_WIDTH = { min: 200, max: 420, initial: 264 } as const;
 export const RIGHT_WIDTH = { min: 260, max: 560, initial: 340 } as const;
 
+/** Limits the harness accepts, and its default. */
+export const AGENT_PARALLEL = { min: 1, max: 16, initial: 4 } as const;
+
 export function defaultPrefs(): Prefs {
   return {
     version: 1,
@@ -96,6 +101,7 @@ export function defaultSettings(): Settings {
     defaultModel: null,
     showThinking: true,
     agentAutostart: false,
+    agentParallel: AGENT_PARALLEL.initial,
     theme: 'dark',
   };
 }
@@ -223,6 +229,15 @@ export function normalizeSettings(raw: unknown): Settings {
     settings.showThinking = raw['showThinking'];
   }
   settings.agentAutostart = raw['agentAutostart'] === true;
+  const parallel = raw['agentParallel'];
+  if (
+    typeof parallel === 'number' &&
+    Number.isInteger(parallel) &&
+    parallel >= AGENT_PARALLEL.min &&
+    parallel <= AGENT_PARALLEL.max
+  ) {
+    settings.agentParallel = parallel;
+  }
   return settings;
 }
 

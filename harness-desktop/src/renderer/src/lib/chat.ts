@@ -4,6 +4,7 @@ import type {
   MemoryEntry,
   NotificationMap,
   TurnStatus,
+  WorkflowToolResult,
 } from '@shared/protocol';
 
 /** Where an assistant turn is: still streaming or how it ended. */
@@ -122,7 +123,9 @@ export function appendToolCall(
   return [...blocks, { type: 'tool', ...call, result: null }];
 }
 
-export function outcomeOf(result: NotificationMap['turn.toolResult']): ToolOutcome {
+export function outcomeOf(
+  result: NotificationMap['turn.toolResult'] | WorkflowToolResult,
+): ToolOutcome {
   return {
     ok: result.ok,
     output: result.output,

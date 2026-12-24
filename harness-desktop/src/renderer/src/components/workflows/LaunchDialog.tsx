@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Workflow } from '@shared/protocol';
 import { toolLabel } from '../../lib/tools';
-import { launchSummary } from '../../lib/workflows';
+import { launchSummary, type FolderAgents } from '../../lib/workflows';
 import { useWorkflows, useWorkspace, workflows, workspace } from '../../store';
 import { SelectBox } from '../SelectBox';
 
@@ -17,11 +17,35 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
   const [project, setProject] = useState(
     () => choices.find((item) => item.path === active)?.path ?? choices[0]?.path ?? '',
   );
+  // A global workflow gets the agents of the project it runs in.
+  const [read, setRead] = useState<{ project: string; agents: FolderAgents }>();
+  useEffect(() => {
+    if (project === '') {
+      return;
+    }
+    let current = true;
+    void workflows
+      .getState()
+      .agentsOf(project)
+      .then((agents) => {
+        if (current) {
+          setRead({ project, agents });
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [project]);
   const actions = workflows.getState();
   if (workflow.definition === undefined) {
     return null;
   }
-  const summary = launchSummary(workflow.definition);
+  const usesAgents = Object.values(workflow.definition.nodes).some(
+    (node) => node.agent !== undefined,
+  );
+  // Nothing starts before the user can see where the agents send the data.
+  const reading = usesAgents && project !== '' && read?.project !== project;
+  const summary = launchSummary(workflow.definition, read?.project === project ? read.agents : {});
   const warnings = workflow.problems;
 
   return (
@@ -38,7 +62,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          if (project !== '') {
+          if (project !== '' && !reading) {
             void actions.launchRun(input.trim(), project);
           }
         }}
@@ -116,6 +140,11 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
               <span className="text-accent">{provider}</span>: {nodes.join(', ')}
             </p>
           ))}
+          {usesAgents && (
+            <p className="text-xs text-muted">
+              Агент узла может вызвать других агентов, и данные уйдут их провайдерам.
+            </p>
+          )}
         </section>
         <section className="rounded-[10px] border border-border p-3" aria-labelledby="launch-write">
           <h3 id="launch-write" className="mb-1 text-[13px] font-semibold">
@@ -126,7 +155,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
           ) : (
             summary.writers.map(({ node, tools }) => (
               <p key={node} className="text-[13px] text-accent">
-                {node}:{' '}
+                {node}: {tools.length === 0 && 'все инструменты'}
                 {tools.map((tool, index) => (
                   <span key={tool} title={tool}>
                     {index === 0 ? '' : ', '}
@@ -157,7 +186,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
           </button>
           <button
             type="submit"
-            disabled={busy || input.trim() === '' || project === ''}
+            disabled={busy || reading || input.trim() === '' || project === ''}
             className="h-9 rounded-[9px] bg-accent px-3.5 font-semibold text-surface hover:bg-[#ebb574] disabled:opacity-40"
           >
             Запустить

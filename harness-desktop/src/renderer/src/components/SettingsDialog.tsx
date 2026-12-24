@@ -1,6 +1,7 @@
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { BinaryInfo, BinarySource } from '@shared/api';
+import { AGENT_PARALLEL } from '@shared/prefs';
 import { useWorkspace, workspace } from '../store';
 import type { SettingsTab } from '../store/workspace';
 import { KnowledgeSettings } from './settings/KnowledgeSettings';
@@ -27,7 +28,7 @@ const TABS: readonly { id: SettingsTab; label: string }[] = [
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
 
 /**
- * Settings window (⌘,): «Общие» (binary, startup provider, thinking, agent autostart, theme), «Провайдеры»,
+ * Settings window (⌘,): «Общие» (binary, startup provider, thinking, agents, theme), «Провайдеры»,
  * «Память», «База знаний» and «Skills».
  */
 export function SettingsDialog() {
@@ -50,6 +51,7 @@ function SettingsForm() {
     binary: useId(),
     provider: useId(),
     model: useId(),
+    parallel: useId(),
     theme: useId(),
   };
   const close = () => workspace.getState().setSettingsOpen(false);
@@ -283,6 +285,31 @@ function SettingsForm() {
                 </span>
               </span>
             </label>
+
+            <div className="flex items-center justify-between gap-4">
+              <label htmlFor={ids.parallel}>
+                Агентов одновременно
+                <span className="block text-[12px] text-muted">
+                  Для локальной Ollama нет смысла ставить больше её OLLAMA_NUM_PARALLEL.
+                </span>
+              </label>
+              <SelectBox
+                id={ids.parallel}
+                value={settings.agentParallel}
+                onChange={(event) =>
+                  void workspace
+                    .getState()
+                    .updateSettings({ agentParallel: Number(event.target.value) })
+                }
+                className="py-1.5"
+              >
+                {Array.from({ length: AGENT_PARALLEL.max }, (_, index) => (
+                  <option key={index} value={index + AGENT_PARALLEL.min}>
+                    {index + AGENT_PARALLEL.min}
+                  </option>
+                ))}
+              </SelectBox>
+            </div>
 
             <div className="flex items-center justify-between">
               <label htmlFor={ids.theme}>Тема</label>

@@ -110,6 +110,7 @@ const api: HarnessApi = {
     doc: method('agent.doc'),
     importPreview: method('agent.import.preview'),
     autostart: method('agent.autostart.toggle'),
+    parallel: method('agent.parallel.set'),
   },
   workflow: {
     list: method('workflow.list'),

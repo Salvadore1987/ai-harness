@@ -96,6 +96,24 @@ class Fixture {
         this.call('save', params, { revision: (this.revision += '+'), problems: [] }),
       delete: (params: unknown) => this.call('delete-workflow', params, { deleted: true }),
     },
+    agent: {
+      list: (params: unknown) =>
+        this.call('agents', params, {
+          agents: [
+            { name: 'coder', scope: 'project', overridden: false, problems: 0 },
+            { name: 'coder', scope: 'global', overridden: true, problems: 0 },
+            { name: 'broken', scope: 'global', overridden: false, problems: 1, error: 'YAML' },
+          ],
+        }),
+      get: (params: { name: string }) =>
+        params.name === 'deleted'
+          ? Promise.reject(new Error('Агента нет'))
+          : this.call('agent', params, {
+              name: params.name,
+              revision: 'a1',
+              definition: { name: params.name },
+            }),
+    },
     tools: { list: () => Promise.resolve({ tools: [] }) },
     workflowRun: {
       list: (params: unknown) => this.call('runs', params, { runs: [SUMMARY] }),
@@ -177,7 +195,10 @@ describe('workflows store', () => {
       selected: 'approve',
       run: { runId: 'run-1', status: 'waiting', active: ['approve'], input: 'Кнопка' },
     });
-    expect(store.getState().events.map((event) => event.text)).toEqual(['План']);
+    expect(store.getState().events.map((event) => event.text)).toEqual([
+      'План',
+      'работа вызванного агента',
+    ]);
   });
 
   it('starts a global workflow in the project chosen in the dialog, not in the context folder', async () => {
@@ -357,6 +378,28 @@ describe('workflows store', () => {
     ]);
   });
 
+  it('offers the new version when an agent of the run changed, whoever started the run', async () => {
+    // Arrange: the run is started here, so only the harness knows the revisions
+    await store.getState().prepareLaunch({ name: 'feature', scope: 'project', problems: 0 });
+    await store.getState().launchRun('Кнопка', '/work/app');
+    fixture.stored = {
+      ...fixture.stored,
+      status: 'failed',
+      scope: 'project',
+      revision: 'r',
+      agents: { coder: 'old', reader: 'a1', deleted: 'x' },
+    };
+
+    // Act
+    await store.getState().resume();
+    await fixture.confirm?.onConfirm();
+
+    // Assert
+    expect(fixture.confirm?.title).toBe('Агент изменён после старта');
+    expect(fixture.confirm?.message).toContain('правили: агент coder.');
+    expect(fixture.calls).toContainEqual(['resume', { runId: 'run-1', reload: true }]);
+  });
+
   it('deletes a run after confirmation and goes back to the list', async () => {
     // Arrange
     await store.getState().openRun('run-1');
@@ -411,7 +454,7 @@ describe('workflows store', () => {
 
       // Assert
       expect(fixture.calls.filter(([name]) => name === 'validate')).toEqual([
-        ['validate', { definition: draft }],
+        ['validate', { definition: draft, cwd: '/work/app' }],
       ]);
       expect(problems).toEqual([{ kind: 'no_start', message: 'нет start' }]);
       expect(fixture.calls.find(([name]) => name === 'save')).toEqual([
@@ -420,6 +463,23 @@ describe('workflows store', () => {
       ]);
       expect(store.getState().editor?.revision).toBe('r+');
       expect(unsaved(store.getState().editor)).toBe(false);
+    });
+
+    it('reads the agents of its folder and checks the graph with them', async () => {
+      // Arrange
+      vi.useFakeTimers();
+      await store.getState().editWorkflow({ name: 'feature', scope: 'project', problems: 0 });
+
+      // Act
+      await store.getState().refreshAgents();
+      await vi.runAllTimersAsync();
+
+      // Assert
+      expect(store.getState().agents).toEqual({ coder: { name: 'coder' } });
+      expect(fixture.calls).toContainEqual([
+        'validate',
+        { definition: DEFINITION, cwd: '/work/app' },
+      ]);
     });
 
     it('saves a renamed workflow as a new file, then deletes the old one', async () => {

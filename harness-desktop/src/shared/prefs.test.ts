@@ -174,6 +174,7 @@ describe('normalizeSettings', () => {
       defaultModel: ' claude-sonnet ',
       showThinking: false,
       agentAutostart: true,
+      agentParallel: 16,
       theme: 'light',
     };
 
@@ -187,6 +188,7 @@ describe('normalizeSettings', () => {
       defaultModel: 'claude-sonnet',
       showThinking: false,
       agentAutostart: true,
+      agentParallel: 16,
       theme: 'dark',
     });
   });
@@ -199,6 +201,7 @@ describe('normalizeSettings', () => {
       defaultModel: 'llama3',
       showThinking: 'no',
       agentAutostart: 'yes',
+      agentParallel: 17,
     };
 
     // Act

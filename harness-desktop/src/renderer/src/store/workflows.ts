@@ -13,7 +13,7 @@ import type {
   WorkflowSummary,
 } from '@shared/protocol';
 import { emptyWorkflow, freeWorkflowName } from '../lib/workflowEditor';
-import { failedNode, runFailures } from '../lib/workflows';
+import { failedNode, runFailures, type FolderAgents } from '../lib/workflows';
 import { contextCwd, type WorkspaceStore } from './workspace';
 
 /** A workflow open in the editor. */
@@ -72,6 +72,8 @@ export interface WorkflowsState {
   errorsOpen: boolean;
   /** The workflow being edited; kept while the screen is hidden, so no change is lost. */
   editor: WorkflowEditor | null;
+  /** Agents the folder of the editor sees. */
+  agents: FolderAgents;
   busy: boolean;
   error: string | null;
 
@@ -81,6 +83,10 @@ export interface WorkflowsState {
   /** Loads the workflow and opens the start dialog with its summary. */
   prepareLaunch(workflow: WorkflowSummary): Promise<void>;
   closeLaunch(): void;
+  /** Agents a folder sees, those with a readable file; none, with `error`, if refused. */
+  agentsOf(cwd: string): Promise<FolderAgents>;
+  /** Reads the agents for the editor and checks the graph with them: both may have changed. */
+  refreshAgents(): Promise<void>;
   /**
    * Starts the workflow of the dialog with the task in the project folder and shows the run. A
    * run always works in a project, never in the chats folder.
@@ -159,12 +165,13 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
     function scheduleValidation(): void {
       clearTimeout(validation);
       validation = setTimeout(() => {
-        const definition = get().editor?.definition;
-        if (definition === undefined) {
+        const draft = get().editor;
+        if (draft === null) {
           return;
         }
+        const { definition, cwd } = draft;
         api.workflow
-          .validate({ definition })
+          .validate({ definition, cwd })
           .then(({ problems }) => {
             const editor = get().editor;
             // A result for an older draft would put problems on nodes that changed since.
@@ -297,6 +304,20 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       });
     }
 
+    /** The agents among those of the run whose files have another revision now. */
+    async function changedAgents({ cwd, agents }: WorkflowRun): Promise<string[]> {
+      const changed = await Promise.all(
+        Object.entries(agents).map(([name, revision]) =>
+          api.agent.get({ cwd, name }).then(
+            (agent) => agent.revision !== revision,
+            // A deleted agent has no new version to go on with.
+            () => false,
+          ),
+        ),
+      );
+      return Object.keys(agents).filter((_, index) => changed[index]);
+    }
+
     /** The file of the run has another revision now; an old run or a lost file tells no. */
     async function fileChanged(run: WorkflowRun): Promise<boolean> {
       if (run.scope === undefined || run.revision === undefined) {
@@ -319,8 +340,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       const waiting = run.active.find((id) => run.nodes[id]?.status === 'waiting');
       set({
         run,
-        // shortcut: the work of called agents is not shown, see docs/agents-plan.md, A14.1.
-        events: events.filter((event) => event.subagentId === undefined),
+        events,
         selected: waiting ?? failedNode(run) ?? get().selected ?? run.active[0] ?? null,
         errorsOpen: runFailures(run, events).length > 0,
       });
@@ -337,6 +357,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       selected: null,
       errorsOpen: false,
       editor: null,
+      agents: {},
       busy: false,
       error: null,
 
@@ -369,6 +390,37 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
 
       closeLaunch() {
         set({ launch: null });
+      },
+
+      async agentsOf(folder) {
+        try {
+          const { agents } = await api.agent.list({ cwd: folder });
+          const read = await Promise.all(
+            agents
+              .filter((agent) => !agent.overridden && agent.error === undefined)
+              .map(({ name, scope }) => api.agent.get({ cwd: folder, name, scope })),
+          );
+          return Object.fromEntries(
+            read.flatMap(({ name, definition }) =>
+              definition === undefined ? [] : [[name, definition]],
+            ),
+          );
+        } catch (error) {
+          set({ error: describe(error) });
+          return {};
+        }
+      },
+
+      async refreshAgents() {
+        const folder = get().editor?.cwd;
+        if (folder === undefined) {
+          return;
+        }
+        const agents = await get().agentsOf(folder);
+        if (get().editor?.cwd === folder) {
+          set({ agents });
+          scheduleValidation();
+        }
       },
 
       async launchRun(input, project) {
@@ -465,14 +517,24 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         if (run === null) {
           return;
         }
-        if (!(await fileChanged(run))) {
+        // A run started here does not know the revisions: the harness does.
+        const stored = await api.workflowRun.get({ runId: run.runId }).then(
+          (read) => read.run,
+          () => run,
+        );
+        const [file, agents] = await Promise.all([fileChanged(stored), changedAgents(stored)]);
+        if (!file && agents.length === 0) {
           await resumeRun(run, false);
           return;
         }
+        const changed = [
+          ...(file ? [`workflow ${run.workflowName}`] : []),
+          ...agents.map((name) => `агент ${name}`),
+        ].join(', ');
         workspace.getState().requestConfirm({
-          title: 'Workflow изменён после старта',
+          title: file ? 'Workflow изменён после старта' : 'Агент изменён после старта',
           message:
-            `Файл ${run.workflowName} правили после старта запуска. Продолжить по новой версии? ` +
+            `После старта запуска правили: ${changed}. Продолжить по новой версии? ` +
             'Узлы, которые запуск уже прошёл, должны в ней остаться.',
           confirmLabel: 'По новой версии',
           danger: false,
@@ -711,9 +773,6 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
   });
 
   api.on('workflow.run.event', function onEvent(event) {
-    if (event.subagentId !== undefined) {
-      return;
-    }
     if (!held(event.runId, () => onEvent(event))) {
       store.setState({
         events: [...store.getState().events, event],

@@ -106,6 +106,7 @@ export interface HarnessApi {
     doc: Call<'agent.doc'>;
     importPreview: Call<'agent.import.preview'>;
     autostart: Call<'agent.autostart.toggle'>;
+    parallel: Call<'agent.parallel.set'>;
   };
   workflow: {
     list: Call<'workflow.list'>;

@@ -83,6 +83,9 @@ class FakeHarness {
     { provider: 'ollama', available: true, active: true, defaultModel: 'q' },
   ];
 
+  /** Values of `agent.parallel.set`. */
+  readonly parallel: number[] = [];
+
   readonly api = {
     session: {
       start: ({
@@ -195,6 +198,10 @@ class FakeHarness {
       },
     },
     agent: {
+      parallel: ({ maxParallel }: { maxParallel: number }) => {
+        this.parallel.push(maxParallel);
+        return Promise.resolve({ maxParallel });
+      },
       autostart: ({ enabled }: { enabled: boolean }) => {
         this.current = { ...this.requireCurrent(), agentAutostart: enabled };
         return Promise.resolve({ enabled });
@@ -842,6 +849,19 @@ describe('workspace store', () => {
 
       // Assert
       expect(starts()).toEqual([`start ${CHATS}`]);
+    });
+
+    it('sends the limit of agents on every connection and on a change', async () => {
+      // Act
+      await store.getState().updateSettings({ agentParallel: 2 });
+      await store.getState().onConnected(INFO);
+      await store.getState().updateSettings({ agentParallel: 8 });
+      await store.getState().updateSettings({ showThinking: false });
+      store.getState().onDisconnected();
+      await store.getState().onConnected(INFO);
+
+      // Assert
+      expect(harness.parallel).toEqual([2, 8, 8]);
     });
 
     it('saves a settings change', async () => {

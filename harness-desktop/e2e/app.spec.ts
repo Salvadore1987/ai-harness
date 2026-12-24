@@ -984,6 +984,98 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   await expect(screen.getByRole('button', { name: 'plan: готово' })).toBeVisible();
 });
 
+test('runs a workflow with an agent in a node, from the editor to the end', async ({
+  launch,
+  project,
+  harnessHome,
+}) => {
+  // Arrange
+  const agents = join(project, '.harness', 'agents');
+  await mkdir(agents, { recursive: true });
+  for (const name of ['lead', 'reader'] as const) {
+    await writeFile(
+      join(agents, `${name}.md`),
+      `---\nname: ${name}\ndescription: Когда нужен ${name}\nprovider: ollama\nmodel: ${FAKE_MODEL}\n---\n\n${AGENT_ROLES[name].role}\n`,
+    );
+  }
+  await mkdir(harnessHome, { recursive: true });
+  const at = '2026-12-24T10:00:00Z';
+  await writeFile(
+    join(harnessHome, 'memory.jsonl'),
+    `${JSON.stringify({ id: '0193cccc-0000-7000-8000-000000000001', scope: 'GLOBAL', agent: 'lead', text: 'Факт ведущего', createdAt: at, updatedAt: at })}\n`,
+  );
+  const first = await launch();
+  const { page } = first;
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+
+  // Act: the limit of agents and the memory of an agent in the settings
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const settings = page.getByRole('dialog', { name: 'Настройки' });
+  const limit = settings.getByRole('combobox', { name: /^Агентов одновременно/ });
+  await expect(limit).toHaveValue('4');
+  await limit.selectOption('2');
+  await settings.getByRole('tab', { name: 'Память' }).click();
+  const own = settings.getByRole('region', { name: 'Память: Агент lead' });
+  await expect(own.getByText('Факт ведущего')).toBeVisible();
+  await expect(own.getByRole('textbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Act: a node that starts with a model and gets an agent instead
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  const screen = page.getByRole('main', { name: 'Workflows' });
+  const properties = screen.getByRole('complementary', { name: 'Свойства' });
+  const form = properties.getByRole('form');
+  await screen.getByRole('button', { name: 'Создать workflow' }).click();
+  await screen.getByRole('textbox', { name: 'Имя', exact: true }).fill('check');
+  await screen.getByRole('button', { name: 'Агент', exact: true }).click();
+  await form.getByRole('combobox', { name: 'Провайдер' }).selectOption('ollama');
+  await form.getByText('Агент', { exact: true }).nth(1).click();
+  await expect(form.getByRole('combobox', { name: 'Провайдер' })).toHaveCount(0);
+  await form.getByRole('combobox', { name: 'Агент' }).selectOption('lead');
+  await expect(form.getByRole('note', { name: 'Агент lead' })).toContainText('меняет файлы');
+  await form.getByRole('textbox', { name: 'Промпт' }).fill('Проверь: {{input}}');
+  await form.getByRole('combobox', { name: 'Добавить цель исхода done' }).selectOption('end');
+  await expect(properties.getByText('Проблем нет, можно запускать')).toBeVisible();
+  await screen.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(screen.getByRole('status')).toHaveText('сохранено');
+  const file = await readFile(join(project, '.harness', 'workflows', 'check.yml'), 'utf-8');
+  await screen.getByRole('button', { name: 'Запустить', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Запустить check' });
+  await expect(dialog.getByText('ollama: agent-1 (агент lead)')).toBeVisible();
+  await expect(dialog.getByText('agent-1 (агент lead): все инструменты')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Задача' }).fill('проект');
+  await dialog.getByRole('button', { name: 'Запустить' }).click();
+
+  // Assert: the feed of the node has the card of the agent its agent called
+  // The first status is that of the run: a working agent has one of its own.
+  await expect(screen.getByRole('status').first()).toHaveText('готово', { timeout: 30_000 });
+  const panel = screen.getByRole('region', { name: 'Узел', exact: true });
+  await expect(panel.getByText('агент lead')).toBeVisible();
+  await panel.getByRole('button', { name: /^Агент reader/ }).click();
+  await expect(panel.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+  expect(file).toContain('agent: lead');
+  expect(file).not.toContain('provider');
+
+  // Assert: a stored run shows the same, and the limit is kept
+  await first.app.close();
+  const again = (await launch()).page;
+  await again
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: 'Workflows' })
+    .click({ timeout: 30_000 });
+  await again
+    .getByRole('list', { name: 'Запуски' })
+    .getByRole('button', { name: /^проект/ })
+    .click();
+  await again.getByRole('button', { name: 'agent-1: готово' }).click();
+  await again.getByRole('button', { name: /^Агент reader/ }).click();
+  await expect(again.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+  await again.getByRole('button', { name: 'Настройки' }).click();
+  await expect(again.getByRole('combobox', { name: /^Агентов одновременно/ })).toHaveValue('2');
+});
+
 test('leads an agent from the form to a file, the CLI, an import and a deletion', async ({
   launch,
   project,

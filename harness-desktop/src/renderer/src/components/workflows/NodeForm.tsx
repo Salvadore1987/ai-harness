@@ -4,6 +4,7 @@ import type { WorkflowDefinition, WorkflowNode } from '@shared/protocol';
 import { changesFiles, toolLabel } from '../../lib/tools';
 import {
   addOutcome,
+  assignAgent,
   connect,
   disconnect,
   nodeIdError,
@@ -15,7 +16,7 @@ import {
   targetChoices,
   updateNode,
 } from '../../lib/workflowEditor';
-import { END } from '../../lib/workflows';
+import { END, nodeWrites } from '../../lib/workflows';
 import { useWorkflows, workflows } from '../../store';
 import { ProviderModelFields } from '../ProviderModelFields';
 import { SelectBox } from '../SelectBox';
@@ -153,19 +154,11 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
       )}
 
       {node.type === 'agent' && (
-        <>
-          <ProviderModelFields
-            provider={node.provider ?? ''}
-            model={node.model ?? ''}
-            onProvider={(value) => edit({ provider: value === '' ? undefined : value })}
-            onModel={(value) => edit({ model: value === '' ? undefined : value })}
-          />
-          <Switch
-            label="Рассуждения (thinking)"
-            checked={node.thinking === true}
-            onChange={(checked) => edit({ thinking: checked ? true : undefined })}
-          />
-        </>
+        <Worker
+          node={node}
+          onAgent={(agent) => change(assignAgent(definition, id, agent))}
+          onEdit={edit}
+        />
       )}
 
       {node.type !== 'join' ? (
@@ -185,7 +178,7 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
         <p className="text-[13px] text-muted">Узел ждёт, пока закончат все параллельные ветки.</p>
       )}
 
-      {node.type === 'agent' && (
+      {node.type === 'agent' && node.agent === undefined && (
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-xs text-muted">
             Инструменты{' '}
@@ -259,6 +252,117 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
         </label>
       )}
     </form>
+  );
+}
+
+/** Who does the work of an agent node: a model with tools chosen here, or an agent of a file. */
+function Worker({
+  node,
+  onAgent,
+  onEdit,
+}: {
+  node: WorkflowNode;
+  onAgent: (agent: string | undefined) => void;
+  onEdit: (fields: Parameters<typeof updateNode>[2]) => void;
+}) {
+  const agents = useWorkflows((state) => state.agents);
+  // «Агент» is pressed and no agent is chosen yet: the file has nothing to say so with.
+  const [choosing, setChoosing] = useState(false);
+  const byAgent = node.agent !== undefined || choosing;
+  const agent = node.agent === undefined ? undefined : agents[node.agent];
+  return (
+    <>
+      <div
+        role="radiogroup"
+        aria-label="Кто выполняет узел"
+        className="flex self-start rounded-lg border border-border-strong bg-raised p-0.5 text-xs"
+      >
+        {[
+          { text: 'Модель', value: false },
+          { text: 'Агент', value: true },
+        ].map(({ text, value }) => (
+          <label
+            key={text}
+            className={`cursor-pointer rounded-md px-3 py-1 has-focus-visible:outline-2 has-focus-visible:outline-accent ${
+              byAgent === value ? 'bg-active text-fg' : 'text-muted hover:text-fg'
+            }`}
+          >
+            <input
+              type="radio"
+              name="worker"
+              checked={byAgent === value}
+              onChange={() => {
+                setChoosing(value);
+                onAgent(undefined);
+              }}
+              className="sr-only"
+            />
+            {text}
+          </label>
+        ))}
+      </div>
+      {byAgent ? (
+        <div className="flex flex-col gap-1.5">
+          <label className={label}>
+            Агент
+            <SelectBox
+              value={node.agent ?? ''}
+              onChange={(event) =>
+                onAgent(event.target.value === '' ? undefined : event.target.value)
+              }
+              className="h-8 text-[13px]"
+            >
+              <option value="">не выбран</option>
+              {node.agent !== undefined && agent === undefined && (
+                <option value={node.agent}>{node.agent} (не найден)</option>
+              )}
+              {Object.keys(agents).map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </SelectBox>
+          </label>
+          {agent !== undefined && (
+            <div
+              role="note"
+              aria-label={`Агент ${agent.name}`}
+              className="flex flex-col gap-1 rounded-[10px] border border-border px-3 py-2 text-xs text-muted"
+            >
+              <span className="text-[13px] text-fg-soft">{agent.description}</span>
+              <span className="font-mono break-all">
+                {agent.provider} / {agent.model}
+              </span>
+              {agent.skills.length > 0 && <span>Скиллы: {agent.skills.join(', ')}</span>}
+              {nodeWrites(node, agents) ? (
+                <span className="text-accent">меняет файлы</span>
+              ) : (
+                <span>только читает</span>
+              )}
+            </div>
+          )}
+          {Object.keys(agents).length === 0 && (
+            <span className="text-xs text-muted">
+              Агентов пока нет: их создают на экране Agents.
+            </span>
+          )}
+        </div>
+      ) : (
+        <>
+          <ProviderModelFields
+            provider={node.provider ?? ''}
+            model={node.model ?? ''}
+            onProvider={(value) => onEdit({ provider: value === '' ? undefined : value })}
+            onModel={(value) => onEdit({ model: value === '' ? undefined : value })}
+          />
+          <Switch
+            label="Рассуждения (thinking)"
+            checked={node.thinking === true}
+            onChange={(checked) => onEdit({ thinking: checked ? true : undefined })}
+          />
+        </>
+      )}
+    </>
   );
 }
 

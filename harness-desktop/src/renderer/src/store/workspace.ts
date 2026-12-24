@@ -290,6 +290,15 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         .catch(() => api.session.start({ ...switches, provider }));
     }
 
+    /** The harness forgets the limit with its process: the settings of the app keep it. */
+    async function sendAgentParallel(): Promise<void> {
+      try {
+        await api.agent.parallel({ maxParallel: get().prefs.settings.agentParallel });
+      } catch (error) {
+        set({ error: describe(error) });
+      }
+    }
+
     async function startIn(cwd: string): Promise<void> {
       await openSession(await startSession(cwd));
     }
@@ -335,6 +344,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       async onConnected(info) {
         const previous = get().session;
         set({ connected: true, providers: info.providers, session: null });
+        void sendAgentParallel();
         const cwd = contextCwd(get());
         if (cwd === null) {
           set({ error: NO_CHATS });
@@ -721,11 +731,15 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         return models.map((model) => model.name);
       },
 
-      updateSettings(patch) {
-        return changePrefs(
+      async updateSettings(patch) {
+        await changePrefs(
           (prefs) => ({ ...prefs, settings: { ...prefs.settings, ...patch } }),
           true,
         );
+        // Without a connection the next one sends it.
+        if (patch.agentParallel !== undefined && get().connected) {
+          await sendAgentParallel();
+        }
       },
 
       async resolveConfirm(confirmed) {

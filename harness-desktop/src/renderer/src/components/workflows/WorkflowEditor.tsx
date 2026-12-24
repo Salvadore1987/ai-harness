@@ -35,6 +35,7 @@ const ADD: { type: WorkflowNodeType; text: string }[] = [
 export function WorkflowEditor({ editor }: { editor: Editor }) {
   const busy = useWorkflows((state) => state.busy);
   const hasProject = useWorkspace((state) => state.prefs.activeProject !== null);
+  const agents = useWorkflows((state) => state.agents);
   const actions = workflows.getState();
   const { definition, selected, problems } = editor;
   const isNew = editor.revision === null;
@@ -51,11 +52,16 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
   useEffect(() => {
     void providers.getState().refresh();
   }, []);
+  // Agents are edited on another screen: every return to the editor reads them again.
+  useEffect(() => {
+    void workflows.getState().refreshAgents();
+  }, [editor.cwd]);
 
   // Moves and links go through the store, which reads the latest definition.
   const editing = useMemo<GraphEditing>(() => {
     const current = (): WorkflowDefinition => workflows.getState().editor?.definition ?? definition;
     return {
+      agents,
       problems,
       onMove: (id, position) => actions.changeWorkflow(updateNode(current(), id, { position })),
       onConnect: (source, outcome, target) =>
@@ -63,7 +69,7 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
       onDisconnect: (source, outcome, target) =>
         actions.changeWorkflow(disconnect(current(), source, outcome, target)),
     };
-  }, [problems, actions, definition]);
+  }, [agents, problems, actions, definition]);
 
   function add(type: WorkflowNodeType): void {
     const added = addNode(definition, type);
