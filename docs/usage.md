@@ -486,6 +486,10 @@ harness agents edit java-reviewer --thinking --permission-mode plan
 harness agents edit java-reviewer --permission-mode inherit --memory none   # убрать поля
 harness agents validate                                # проверить всех; с именем — одного
 harness agents remove java-reviewer                    # спросит подтверждение; -y — без него
+harness agents export java-reviewer                    # ./java-reviewer.md; можно указать файл или папку
+harness agents export java-reviewer --model-inherit    # файл и для Claude Code
+harness agents import .claude/agents/tester.md         # создать агента из файла
+harness agents doc                                     # все агенты одним документом ./harness-agents.md
 harness agents --cwd ~/work/app list                   # агенты другой папки
 ```
 
@@ -495,6 +499,14 @@ harness agents --cwd ~/work/app list                   # агенты друго
 нет — общего. `validate` завершается с кодом 1, если каким-то агентом нельзя пользоваться; строка с
 `⚠` — предупреждение. В REPL список показывает `/agents`. `remove` сначала называет workflow,
 которые используют агента.
+
+`export` копирует файл как есть. Модели Ollama и других провайдеров Claude Code не знает, поэтому для
+него добавьте `--model-inherit`: в файл попадёт `model: inherit`, а настоящая модель останется в поле
+`harness-model`, и `import` её вернёт. `import` берёт провайдера и модель из файла; файл Claude Code с моделью
+Claude (`opus`, `claude-…`) получает провайдера `claude-code`. Чего в файле нет, спросит в терминале; без
+терминала укажите `--provider` и `--model`. Проблемы агента видны до записи, но не мешают ей. Агент
+создаётся в проекте, с `--scope global` — общий. `doc` пишет таблицу и роли всех агентов, которых видит папка;
+этот документ только для чтения. Существующий файл или агента команды заменяют только с `--force`.
 
 В чате назовите агента по имени: «пусть java-reviewer проверит Calc.java». Модель вызовет инструмент
 `agent_run`; она может сделать это и сама, если задача подходит под `description`. Модель видит только

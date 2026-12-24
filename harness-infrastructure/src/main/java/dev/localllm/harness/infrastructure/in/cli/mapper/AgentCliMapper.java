@@ -13,9 +13,13 @@ import org.mapstruct.Named;
 import org.mapstruct.ValueMapping;
 
 import dev.localllm.harness.application.dto.command.DeleteAgentCommand;
+import dev.localllm.harness.application.dto.command.ExportAgentCommand;
 import dev.localllm.harness.application.dto.command.SaveAgentCommand;
+import dev.localllm.harness.application.dto.query.DescribeAgentsCriteria;
 import dev.localllm.harness.application.dto.query.GetAgentCriteria;
 import dev.localllm.harness.application.dto.query.ListAgentsCriteria;
+import dev.localllm.harness.application.dto.query.PreviewAgentImportCriteria;
+import dev.localllm.harness.application.dto.query.ValidateAgentCriteria;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PermissionMode;
@@ -68,6 +72,60 @@ public interface AgentCliMapper {
   @Mapping(target = "revision", source = "revision")
   SaveAgentCommand toSaveCommand(AgentDefinition definition, WorkflowScope scope,
       Path workingDirectory, @Nullable String revision);
+
+  /**
+   * Builds the command that exports an agent.
+   *
+   * @param name agent name
+   * @param scope where the agent lives, {@code null} for the one the directory uses
+   * @param workingDirectory working directory
+   * @param modelInherit whether to write {@code model: inherit}
+   * @param baseDirectory directory a relative path starts from
+   * @param path file to write
+   * @param overwrite whether an existing file is replaced
+   * @return export command
+   */
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "baseDirectory", source = "baseDirectory")
+  ExportAgentCommand toExportCommand(String name, @Nullable WorkflowScope scope,
+      Path workingDirectory, boolean modelInherit, Path baseDirectory, String path,
+      boolean overwrite);
+
+  /**
+   * Asks for the document about the agents.
+   *
+   * @param workingDirectory working directory
+   * @param baseDirectory directory a relative path starts from
+   * @param path file to write
+   * @param overwrite whether an existing file is replaced
+   * @return criteria
+   */
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  @Mapping(target = "baseDirectory", source = "baseDirectory")
+  DescribeAgentsCriteria toDescribeCriteria(Path workingDirectory, Path baseDirectory,
+      String path, boolean overwrite);
+
+  /**
+   * Asks for the agent of a file.
+   *
+   * @param file the file
+   * @param workingDirectory working directory
+   * @return criteria
+   */
+  @Mapping(target = "file", source = "file")
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  PreviewAgentImportCriteria toImportCriteria(Path file, Path workingDirectory);
+
+  /**
+   * Asks for the mistakes of an agent.
+   *
+   * @param definition the agent
+   * @param workingDirectory working directory
+   * @return criteria
+   */
+  @Mapping(target = "definition", source = "definition")
+  @Mapping(target = "workingDirectory", source = "workingDirectory")
+  ValidateAgentCriteria toValidateCriteria(AgentDefinition definition, Path workingDirectory);
 
   /**
    * Builds the command that deletes an agent.

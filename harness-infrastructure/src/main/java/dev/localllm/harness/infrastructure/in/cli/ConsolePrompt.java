@@ -23,6 +23,21 @@ public interface ConsolePrompt {
   String ask(String prompt);
 
   /**
+   * Asks for a line of text that a command cannot work without.
+   *
+   * @param prompt question shown before the input
+   * @return the answer without surrounding blanks, never empty
+   * @throws InputCancelledException if there is no answer or the person pressed Ctrl+C
+   */
+  default String require(String prompt) {
+    String answer = ask(prompt);
+    if (answer.isEmpty()) {
+      throw new InputCancelledException();
+    }
+    return answer;
+  }
+
+  /**
    * Asks for a secret without showing what is typed.
    *
    * @param prompt question shown before the input

@@ -226,6 +226,13 @@ class NativeImageSmokeIT {
     Result validated = run(List.of("agents", "--cwd", folder, "validate"), "");
     Result listed = run(List.of("agents", "--cwd", folder, "list"), "");
     Result repl = run(List.of(), "/agents\n/exit\n");
+    Path exportedFile = cwd.resolve("exported.md");
+    Result exported = run(List.of("agents", "--cwd", folder, "export", "reviewer",
+        exportedFile.toString(), "--model-inherit"), "");
+    Result imported = run(List.of("agents", "--cwd", folder, "import", exportedFile.toString(),
+        "--force"), "");
+    Result document = run(List.of("agents", "--cwd", folder, "doc", folder), "");
+    String importedContent = Files.readString(file, StandardCharsets.UTF_8);
     Result removed = run(List.of("agents", "--cwd", folder, "remove", "reviewer"), "");
 
     // Assert
@@ -236,6 +243,11 @@ class NativeImageSmokeIT {
     assertThat(validated.exitCode()).as(validated.stdout()).isZero();
     assertThat(listed.stdout()).containsPattern("reviewer +проекта +0 +Ревьюер +" + file);
     assertThat(repl.stdout()).containsPattern("reviewer +проекта +0 +Ревьюер");
+    assertThat(exported.exitCode()).as(exported.stderr()).isZero();
+    assertThat(imported.exitCode()).as(imported.stderr()).isZero();
+    assertThat(importedContent).isEqualTo(content);
+    assertThat(document.exitCode()).as(document.stderr()).isZero();
+    assertThat(cwd.resolve("harness-agents.md")).content().contains("## reviewer");
     assertThat(removed.exitCode()).as(removed.stderr()).isZero();
     assertThat(file).doesNotExist();
   }

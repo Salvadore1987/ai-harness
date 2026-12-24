@@ -18,7 +18,8 @@ import dev.localllm.harness.infrastructure.in.shared.HarnessSubcommand;
 @Command(
     name = "agents",
     mixinStandardHelpOptions = true,
-    description = "Agents for the chat and workflows: list, add, edit, remove, validate.")
+    description = "Agents for the chat and workflows: list, add, edit, remove, validate, "
+        + "export, import, doc.")
 public class AgentsCommand implements Callable<Integer>, HarnessSubcommand {
 
   /** Holds {@code --cwd}: picocli sets it here, the subcommands read it. */
@@ -31,6 +32,9 @@ public class AgentsCommand implements Callable<Integer>, HarnessSubcommand {
   private final AgentsEditCommand edit;
   private final AgentsRemoveCommand remove;
   private final AgentsValidateCommand validate;
+  private final AgentsExportCommand export;
+  private final AgentsImportCommand importCommand;
+  private final AgentsDocCommand doc;
 
   /**
    * Creates the command.
@@ -41,20 +45,27 @@ public class AgentsCommand implements Callable<Integer>, HarnessSubcommand {
    * @param edit changes an agent
    * @param remove deletes an agent
    * @param validate checks the agents
+   * @param export writes an agent to a file
+   * @param importCommand creates an agent from a file
+   * @param doc describes the agents in one document
    */
   public AgentsCommand(AgentsDirectory directory, AgentsListCommand list, AgentsAddCommand add,
-      AgentsEditCommand edit, AgentsRemoveCommand remove, AgentsValidateCommand validate) {
+      AgentsEditCommand edit, AgentsRemoveCommand remove, AgentsValidateCommand validate,
+      AgentsExportCommand export, AgentsImportCommand importCommand, AgentsDocCommand doc) {
     this.directory = directory;
     this.list = list;
     this.add = add;
     this.edit = edit;
     this.remove = remove;
     this.validate = validate;
+    this.export = export;
+    this.importCommand = importCommand;
+    this.doc = doc;
   }
 
   @Override
   public List<Object> subcommands() {
-    return List.of(list, add, edit, remove, validate);
+    return List.of(list, add, edit, remove, validate, export, importCommand, doc);
   }
 
   @Override

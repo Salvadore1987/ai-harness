@@ -87,23 +87,15 @@ public class AgentsAddCommand implements Callable<Integer> {
 
   private boolean complete() {
     if (options.getDescription() == null && prompt.interactive()) {
-      options.setDescription(ask("Описание (когда звать агента): "));
+      options.setDescription(prompt.require("Описание (когда звать агента): "));
     }
     if (options.getProvider() == null && prompt.interactive()) {
-      options.setProvider(ask("Провайдер (список: harness providers): "));
+      options.setProvider(prompt.require("Провайдер (список: harness providers): "));
     }
     if (options.getModel() == null && prompt.interactive()) {
-      options.setModel(ask("Модель: "));
+      options.setModel(prompt.require("Модель: "));
     }
     return options.getDescription() != null && options.getProvider() != null
         && options.getModel() != null;
-  }
-
-  private String ask(String question) {
-    String answer = prompt.ask(question);
-    if (answer.isEmpty()) {
-      throw new InputCancelledException();
-    }
-    return answer;
   }
 }

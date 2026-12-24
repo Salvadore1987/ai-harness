@@ -3,6 +3,7 @@ package dev.localllm.harness.infrastructure.out.file;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
 import org.springframework.stereotype.Component;
@@ -18,6 +19,11 @@ public class AnswerFileAdapter implements AnswerFilePort {
   @Override
   public boolean isDirectory(Path path) {
     return Files.isDirectory(path);
+  }
+
+  @Override
+  public boolean exists(Path path) {
+    return Files.exists(path, LinkOption.NOFOLLOW_LINKS);
   }
 
   @Override

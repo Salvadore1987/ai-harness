@@ -1,6 +1,8 @@
 package dev.localllm.harness.application.mapper;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
@@ -9,8 +11,11 @@ import org.mapstruct.Mapping;
 import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
 import dev.localllm.harness.application.dto.command.ToggleAgentAutostartCommand;
 import dev.localllm.harness.application.dto.result.AgentAutostartResult;
+import dev.localllm.harness.application.dto.result.AgentImportResult;
 import dev.localllm.harness.application.dto.result.AgentResult;
 import dev.localllm.harness.application.dto.result.AgentSummaryResult;
+import dev.localllm.harness.application.dto.result.AgentsDocumentResult;
+import dev.localllm.harness.application.dto.result.ExportedAgentResult;
 import dev.localllm.harness.application.dto.result.SavedAgentResult;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentDescriptor;
@@ -62,6 +67,55 @@ public interface AgentApplicationMapper {
    * @return the result
    */
   SavedAgentResult toSavedResult(String revision, List<AgentProblem> problems);
+
+  /**
+   * Changes where the model of an agent comes from.
+   *
+   * @param agent the agent
+   * @param provider its provider, empty for none
+   * @param model its model
+   * @param extra its extra fields
+   * @return the changed agent
+   */
+  @Mapping(target = "provider", source = "provider")
+  @Mapping(target = "model", source = "model")
+  @Mapping(target = "extra", source = "extra")
+  AgentDefinition withModel(AgentDefinition agent, String provider, String model,
+      Map<String, @Nullable Object> extra);
+
+  /**
+   * Describes an exported agent.
+   *
+   * @param markdown the agent file
+   * @param file the written file, {@code null} for none
+   * @param foreignModel whether Claude Code does not know its model
+   * @return the result
+   */
+  @Mapping(target = "file", source = "file")
+  ExportedAgentResult toExportedResult(String markdown, @Nullable Path file,
+      boolean foreignModel);
+
+  /**
+   * Describes the document about the agents.
+   *
+   * @param markdown the document
+   * @param file the written file, {@code null} for none
+   * @return the result
+   */
+  @Mapping(target = "file", source = "file")
+  AgentsDocumentResult toDocumentResult(String markdown, @Nullable Path file);
+
+  /**
+   * Describes an agent to import.
+   *
+   * @param definition the agent
+   * @param problems broken rules and warnings
+   * @param taken agents of the same name
+   * @return the result
+   */
+  @Mapping(target = "definition", source = "definition")
+  AgentImportResult toImportResult(AgentDefinition definition, List<AgentProblem> problems,
+      List<StoredAgent> taken);
 
   /**
    * Builds the turn of a called agent: without the switches of the chat, in the mode

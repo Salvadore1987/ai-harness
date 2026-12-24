@@ -16,6 +16,14 @@ public interface AnswerFilePort {
   boolean isDirectory(Path path);
 
   /**
+   * Tells whether a path exists.
+   *
+   * @param path absolute path
+   * @return whether there is a file or a directory
+   */
+  boolean exists(Path path);
+
+  /**
    * Writes a UTF-8 text file, creating missing parent directories and replacing the contents.
    *
    * @param file absolute file path

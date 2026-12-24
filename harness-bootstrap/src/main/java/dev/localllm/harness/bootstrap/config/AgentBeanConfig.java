@@ -10,15 +10,21 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.DeleteAgentUseCase;
+import dev.localllm.harness.application.port.in.DescribeAgentsQuery;
+import dev.localllm.harness.application.port.in.ExportAgentUseCase;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.in.GetSubAgentHistoryQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
+import dev.localllm.harness.application.port.in.PreviewAgentImportQuery;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
 import dev.localllm.harness.application.port.in.ToggleAgentAutostartUseCase;
 import dev.localllm.harness.application.port.in.ValidateAgentQuery;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
 import dev.localllm.harness.application.port.out.AgentDraftPort;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
+import dev.localllm.harness.application.port.out.AgentFilePort;
+import dev.localllm.harness.application.port.out.AgentsRendererPort;
+import dev.localllm.harness.application.port.out.AnswerFilePort;
 import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
@@ -39,9 +45,12 @@ import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.CreateAgentService;
 import dev.localllm.harness.application.service.DeleteAgentService;
+import dev.localllm.harness.application.service.DescribeAgentsQueryService;
+import dev.localllm.harness.application.service.ExportAgentService;
 import dev.localllm.harness.application.service.GetAgentQueryService;
 import dev.localllm.harness.application.service.GetSubAgentHistoryQueryService;
 import dev.localllm.harness.application.service.ListAgentsQueryService;
+import dev.localllm.harness.application.service.PreviewAgentImportQueryService;
 import dev.localllm.harness.application.service.RunSubAgentService;
 import dev.localllm.harness.application.service.SaveAgentService;
 import dev.localllm.harness.application.service.SkillCatalog;
@@ -160,6 +169,65 @@ public class AgentBeanConfig {
       ProviderCatalogPort providerCatalogPort) {
     return new CreateAgentService(
         draftPort, agentCatalog, catalogPort, validator, providerCatalogPort);
+  }
+
+  /**
+   * Exports an agent.
+   *
+   * @param agentCatalog tells where the files live
+   * @param catalogPort agent files
+   * @param agentFilePort reads the text of a file
+   * @param providerCatalogPort configured providers
+   * @param answerFilePort writes the file
+   * @param mapper result mapper
+   * @return the bean
+   */
+  @Bean
+  public ExportAgentUseCase exportAgentUseCase(AgentCatalog agentCatalog,
+      AgentCatalogPort catalogPort, AgentFilePort agentFilePort,
+      ProviderCatalogPort providerCatalogPort, AnswerFilePort answerFilePort,
+      AgentApplicationMapper mapper) {
+    return new ExportAgentService(agentCatalog, catalogPort, agentFilePort, providerCatalogPort,
+        answerFilePort, mapper);
+  }
+
+  /**
+   * Reads an agent to import.
+   *
+   * @param agentFilePort reads the file
+   * @param agentCatalog tells which names are taken
+   * @param validator finds the mistakes
+   * @param providerCatalogPort configured providers
+   * @param mapper result mapper
+   * @return the bean
+   */
+  @Bean
+  public PreviewAgentImportQuery previewAgentImportQuery(AgentFilePort agentFilePort,
+      AgentCatalog agentCatalog, AgentValidator validator,
+      ProviderCatalogPort providerCatalogPort, AgentApplicationMapper mapper) {
+    return new PreviewAgentImportQueryService(
+        agentFilePort, agentCatalog, validator, providerCatalogPort, mapper);
+  }
+
+  /**
+   * Describes the agents in one document.
+   *
+   * @param agentCatalog agents of the directory
+   * @param validator finds the mistakes
+   * @param projectDirectoryPort tells a project from a chat
+   * @param rendererPort formats the document
+   * @param answerFilePort writes the file
+   * @param clock time of the document
+   * @param mapper result mapper
+   * @return the bean
+   */
+  @Bean
+  public DescribeAgentsQuery describeAgentsQuery(AgentCatalog agentCatalog,
+      AgentValidator validator, ProjectDirectoryPort projectDirectoryPort,
+      AgentsRendererPort rendererPort, AnswerFilePort answerFilePort, Clock clock,
+      AgentApplicationMapper mapper) {
+    return new DescribeAgentsQueryService(agentCatalog, validator, projectDirectoryPort,
+        rendererPort, answerFilePort, clock, mapper);
   }
 
   /**

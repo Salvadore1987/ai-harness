@@ -3,6 +3,7 @@ package dev.localllm.harness.infrastructure.in.cli;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 
@@ -29,12 +30,17 @@ import dev.localllm.harness.application.model.WorkflowName;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
+import dev.localllm.harness.application.port.out.AgentFilePort;
 import dev.localllm.harness.application.service.AgentCatalog;
 import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.DeleteAgentService;
+import dev.localllm.harness.application.service.DescribeAgentsQueryService;
+import dev.localllm.harness.application.service.ExportAgentService;
 import dev.localllm.harness.application.service.GetAgentQueryService;
 import dev.localllm.harness.application.service.ListAgentsQueryService;
+import dev.localllm.harness.application.service.PreviewAgentImportQueryService;
 import dev.localllm.harness.application.service.SaveAgentService;
+import dev.localllm.harness.application.service.ValidateAgentQueryService;
 import dev.localllm.harness.application.service.WorkflowCatalog;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.in.cli.handlers.AgentErrorHandler;
@@ -43,6 +49,11 @@ import dev.localllm.harness.infrastructure.in.cli.handlers.FallbackErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.InputErrorHandler;
 import dev.localllm.harness.infrastructure.in.cli.handlers.PicocliExceptionHandler;
 import dev.localllm.harness.infrastructure.in.cli.mapper.AgentCliMapper;
+import dev.localllm.harness.infrastructure.out.agents.AgentFileAdapter;
+import dev.localllm.harness.infrastructure.out.agents.AgentFileParser;
+import dev.localllm.harness.infrastructure.out.agents.mapper.AgentFileMapper;
+import dev.localllm.harness.infrastructure.out.export.MarkdownAgentsAdapter;
+import dev.localllm.harness.infrastructure.out.file.AnswerFileAdapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -283,6 +294,142 @@ class AgentsCommandTest {
         .containsPattern("flow +общий, перекрыт +0 +d +/harness/agents/flow.md");
   }
 
+  @Test
+  void export_AsItIs_CopiesTheFileAndHintsAtModelInherit() throws IOException {
+    // Arrange
+    port.save(FULL, project, null);
+    String text = "---\n# a comment\nname: flow\n---\nrole";
+    Path source = InMemoryAgentCatalogPort.file("flow", project);
+    Files.createDirectories(source.getParent());
+    Files.writeString(source, text);
+
+    // Act
+    int exitCode = run("export", "flow", project.toString());
+
+    // Assert
+    assertThat(exitCode).isZero();
+    assertThat(project.resolve("flow.md")).hasContent(text);
+    assertThat(terminal.plainText())
+        .contains("Агент flow выгружен: " + project.resolve("flow.md"), "--model-inherit");
+  }
+
+  @Test
+  void export_ExistingFile_IsReplacedOnlyWithForce() throws IOException {
+    // Arrange
+    port.save(FULL, project, null);
+    Path file = Files.writeString(project.resolve("out.md"), "mine");
+
+    // Act
+    int refused = run("export", "flow", file.toString(), "--model-inherit");
+    String kept = Files.readString(file);
+    int forced = run("export", "flow", file.toString(), "--model-inherit", "--force");
+
+    // Assert
+    assertThat(refused).isEqualTo(1);
+    assertThat(kept).isEqualTo("mine");
+    assertThat(forced).isZero();
+    assertThat(file).content().contains("inherit", "harness-model=ollama/m");
+    assertThat(terminal.plainText()).contains("Файл уже есть").doesNotContain("⚠");
+  }
+
+  @Test
+  void import_ModelOfClaude_GoesToClaudeCodeAndReportsProblemsBeforeSaving() throws IOException {
+    // Arrange
+    Path file = source("model: sonnet\ntools: Read\nskills: gone\n");
+
+    // Act
+    int exitCode = run("import", file.toString());
+
+    // Assert
+    assertThat(exitCode).isZero();
+    assertThat(agent(project)).isEqualTo(new AgentDefinition("flow", "d", "claude-code",
+        "sonnet", false, List.of("gone"), "role", null, null, Map.of("tools", "Read")));
+    assertThat(terminal.plainText()).containsSubsequence("flow: claude-code, sonnet — d",
+        "нет такого скилла (gone)", "поле не применяется (tools)", "Агент flow импортирован");
+  }
+
+  @Test
+  void import_WithoutAModel_AsksForItOrNeedsTheOptions() throws IOException {
+    // Arrange
+    Path file = source("model: inherit\n");
+
+    // Act
+    int piped = run("import", file.toString());
+    boolean savedPiped = port.find(FLOW, project).isPresent();
+    prompt = FakeConsolePrompt.answering("ollama", "asked");
+    int asked = run("import", file.toString());
+    prompt = FakeConsolePrompt.piped("");
+    int options = run("import", file.toString(), "--scope", "global", "--provider", "ollama",
+        "--model", "given");
+
+    // Assert
+    assertThat(piped).isEqualTo(CommandLine.ExitCode.USAGE);
+    assertThat(savedPiped).isFalse();
+    assertThat(List.of(asked, options)).containsOnly(0);
+    assertThat(agent(project).model()).isEqualTo("asked");
+    assertThat(agent(null).model()).isEqualTo("given");
+    assertThat(terminal.plainText()).contains("Укажите --provider и --model");
+  }
+
+  @Test
+  void import_TakenName_IsReplacedOnlyWithForce() throws IOException {
+    // Arrange
+    port.save(FULL, project, null);
+    Path file = source("model: new\nprovider: ollama\n");
+
+    // Act
+    int refused = run("import", file.toString());
+    AgentDefinition kept = agent(project);
+    int forced = run("import", file.toString(), "--force");
+
+    // Assert
+    assertThat(refused).isEqualTo(1);
+    assertThat(kept).isEqualTo(FULL);
+    assertThat(forced).isZero();
+    assertThat(agent(project).model()).isEqualTo("new");
+    assertThat(file).exists();
+    assertThat(terminal.plainText()).contains("уже есть", "Агент flow заменён");
+  }
+
+  @Test
+  void doc_Agents_WritesADocumentThatImportRejects() {
+    // Arrange
+    port.save(FULL, project, null);
+    port.save(FULL, null, null);
+    Path file = project.resolve("harness-agents.md");
+
+    // Act
+    int written = run("doc", project.toString());
+    int again = run("doc", project.toString());
+    int imported = run("import", file.toString(), "--force");
+
+    // Assert
+    assertThat(List.of(written, again, imported)).containsExactly(0, 1, 1);
+    assertThat(file).content().containsOnlyOnce("## flow").contains("проекта");
+    assertThat(terminal.plainText()).contains("Файл уже есть", "Это не файл агента");
+    assertThat(agent(project)).isEqualTo(FULL);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"no/such.md, нужен текст", "empty.md, description"})
+  void import_UnusableFile_ExplainsWhy(String name, String message) throws IOException {
+    // Arrange
+    Files.writeString(project.resolve("empty.md"), "---\nname: flow\nmodel: opus\n---\n");
+
+    // Act
+    int exitCode = run("import", project.resolve(name).toString());
+
+    // Assert
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(terminal.plainText()).contains("Это не файл агента", message);
+    assertThat(port.list(project)).isEmpty();
+  }
+
+  private Path source(String fields) throws IOException {
+    return Files.writeString(project.resolve("from-claude.md"),
+        "---\nname: flow\ndescription: d\n" + fields + "---\nrole");
+  }
+
   private AgentDefinition agent(Path directory) {
     return port.find(FLOW, directory).orElseThrow().definition();
   }
@@ -299,8 +446,11 @@ class AgentsCommandTest {
   /** Builds the command line as {@link PicocliRunner} does, anew for every run. */
   private int runIn(Path workingDirectory, String... args) {
     AgentCatalog catalog = new AgentCatalog(port, new FakeProjectDirectoryPort());
-    AgentValidator validator = new AgentValidator(
-        new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA),
+    AgentFileMapper fileMapper = Mappers.getMapper(AgentFileMapper.class);
+    AgentFilePort files = new AgentFileAdapter(new AgentFileParser(fileMapper));
+    FakeProviderCatalogPort providers = new FakeProviderCatalogPort(
+        FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE);
+    AgentValidator validator = new AgentValidator(providers,
         new InMemorySkillCatalogPort().global("review", "d", "b").catalog());
     AgentApplicationMapper results = Mappers.getMapper(AgentApplicationMapper.class);
     ListAgentsQuery list = new ListAgentsQueryService(catalog, validator, results);
@@ -316,7 +466,15 @@ class AgentsCommandTest {
         new AgentsEditCommand(get, save, mapper, printer, directory),
         new AgentsRemoveCommand(get, new DeleteAgentService(catalog, port), mapper, prompt,
             printer, directory),
-        new AgentsValidateCommand(list, get, mapper, printer, directory));
+        new AgentsValidateCommand(list, get, mapper, printer, directory),
+        new AgentsExportCommand(new ExportAgentService(catalog, port, files, providers,
+            new AnswerFileAdapter(), results), mapper, printer, directory),
+        new AgentsImportCommand(new PreviewAgentImportQueryService(files, catalog, validator,
+            providers, results), new ValidateAgentQueryService(validator), save, mapper, prompt,
+            printer, directory),
+        new AgentsDocCommand(new DescribeAgentsQueryService(catalog, validator,
+            new FakeProjectDirectoryPort(), new MarkdownAgentsAdapter(fileMapper),
+            new AnswerFileAdapter(), Clock.systemUTC(), results), mapper, printer, directory));
     CommandLine commandLine = new CommandLine(agents);
     agents.subcommands().forEach(commandLine::addSubcommand);
     CliErrorReporter reporter = new CliErrorReporter(List.of(new InputErrorHandler(),

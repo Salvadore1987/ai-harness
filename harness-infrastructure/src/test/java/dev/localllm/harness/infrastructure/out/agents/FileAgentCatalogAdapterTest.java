@@ -16,15 +16,28 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 
+import dev.localllm.harness.application.dto.command.ExportAgentCommand;
+import dev.localllm.harness.application.dto.query.PreviewAgentImportCriteria;
+import dev.localllm.harness.application.dto.result.AgentImportResult;
+import dev.localllm.harness.application.dto.result.ExportedAgentResult;
 import dev.localllm.harness.application.exception.AgentConflictException;
+import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
+import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
+import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentName;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowScope;
+import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentValidator;
+import dev.localllm.harness.application.service.ExportAgentService;
+import dev.localllm.harness.application.service.PreviewAgentImportQueryService;
 import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.out.agents.mapper.AgentFileMapper;
+import dev.localllm.harness.infrastructure.out.file.AnswerFileAdapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -102,6 +115,40 @@ class FileAgentCatalogAdapterTest {
         PermissionMode.PLAN, null, Map.of()));
     assertThat(second.definition().provider()).isEmpty();
     assertThat(second.definition().extra()).containsEntry("harness-model", "ollama/qwen3:14b");
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void exportAndImport_EveryField_GivesTheSameAgent(boolean modelInherit) throws IOException {
+    // Arrange
+    AgentFileMapper fileMapper = Mappers.getMapper(AgentFileMapper.class);
+    AgentFileAdapter files = new AgentFileAdapter(new AgentFileParser(fileMapper));
+    AgentCatalog catalog = new AgentCatalog(adapter, new FakeProjectDirectoryPort());
+    FakeProviderCatalogPort providers =
+        new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA);
+    AgentApplicationMapper mapper = Mappers.getMapper(AgentApplicationMapper.class);
+    AgentDefinition agent = new AgentDefinition("flow", "d", "ollama", "hf.co/a/b:Q4", true,
+        List.of("one"), "role\n", PermissionMode.PLAN, MemoryScope.GLOBAL,
+        Map.of("color", "blue"));
+    adapter.save(agent, project, null);
+
+    // Act
+    ExportedAgentResult exported = new ExportAgentService(catalog, adapter, files, providers,
+        new AnswerFileAdapter(), mapper).execute(new ExportAgentCommand(
+            "flow", null, project, modelInherit, root, "", false));
+    AgentImportResult imported = new PreviewAgentImportQueryService(files, catalog,
+        new AgentValidator(providers, new InMemorySkillCatalogPort().catalog()), providers,
+        mapper).execute(new PreviewAgentImportCriteria(root.resolve("flow.md"), project));
+
+    // Assert
+    assertThat(exported.file()).isEqualTo(root.resolve("flow.md")).hasContent(exported.markdown());
+    assertThat(exported.markdown().contains("model: inherit\n")).isEqualTo(modelInherit);
+    assertThat(exported.markdown().contains("harness-model: ollama/hf.co/a/b:Q4\n"))
+        .isEqualTo(modelInherit);
+    assertThat(exported.foreignModel()).isEqualTo(!modelInherit);
+    assertThat(imported.definition()).isEqualTo(agent);
+    assertThat(imported.taken()).extracting(AgentImportResult.Taken::scope)
+        .containsExactly(WorkflowScope.PROJECT);
   }
 
   @Test
