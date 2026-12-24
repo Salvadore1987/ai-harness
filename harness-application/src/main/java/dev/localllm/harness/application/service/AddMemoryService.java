@@ -48,8 +48,8 @@ public class AddMemoryService implements AddMemoryUseCase {
               command.workingDirectory().toString()));
     }
     Instant now = clock.instant();
-    MemoryEntry entry =
-        new MemoryEntry(MemoryId.newId(), command.scope(), project, text, now, now);
+    MemoryEntry entry = new MemoryEntry(
+        MemoryId.newId(), command.scope(), project, text, now, now, command.agent());
     memoryCatalog.save(entry);
     return mapper.toMemoryEntryResult(entry);
   }

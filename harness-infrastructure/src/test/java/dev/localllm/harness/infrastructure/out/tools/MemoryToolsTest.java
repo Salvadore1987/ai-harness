@@ -13,6 +13,7 @@ import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryScope;
@@ -53,7 +54,7 @@ class MemoryToolsTest {
         new SaveModelMemoryService(
             new AddMemoryService(catalog, Clock.systemUTC(), mapper), output, mapper),
         new ForgetModelMemoryService(
-            new DeleteMemoryService(catalog, memory, mapper), output, mapper),
+            catalog, new DeleteMemoryService(catalog, memory, mapper), output, mapper),
         Mappers.getMapper(MemoryToolMapper.class));
     executor = new SpringAiToolExecutorAdapter(
         List.of(MethodToolCallbackProvider.builder().toolObjects(tools).build()),
@@ -125,7 +126,33 @@ class MemoryToolsTest {
     assertThat(result.error()).isTrue();
   }
 
+  @Test
+  void memoryTools_OfAgent_UseTheScopeOfItsFileAndReachOnlyItsEntries() {
+    // Arrange
+    AgentMemory lead = new AgentMemory("lead", MemoryScope.PROJECT);
+    call("memory_save", "{\"text\":\"общий факт\"}");
+    MemoryEntry shared = memory.findAll().getFirst();
+
+    // Act
+    ToolResult saved = call("memory_save", "{\"text\":\"свой\",\"scope\":\"global\"}", lead);
+    ToolResult foreign = call("memory_forget", "{\"id\":\"" + shared.id() + "\"}", lead);
+
+    // Assert
+    assertThat(saved.output()).startsWith("Saved to project memory");
+    assertThat(foreign.error()).isTrue();
+    MemoryEntry own = memory.findAll().stream()
+        .filter(entry -> "lead".equals(entry.agent())).findFirst().orElseThrow();
+    assertThat(own.project()).isEqualTo(project);
+    assertThat(call("memory_forget", "{\"id\":\"" + own.id().shortId() + "\"}", lead).error())
+        .isFalse();
+    assertThat(memory.findAll()).containsExactly(shared);
+  }
+
   private ToolResult call(String name, String argumentsJson) {
-    return executor.execute(new ToolCall("c1", name, argumentsJson), sessionId, project);
+    return call(name, argumentsJson, null);
+  }
+
+  private ToolResult call(String name, String argumentsJson, AgentMemory agent) {
+    return executor.execute(new ToolCall("c1", name, argumentsJson), sessionId, project, agent);
   }
 }

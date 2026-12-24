@@ -47,8 +47,14 @@ code {
 
 .app-drag button,
 .app-drag input,
-.app-drag a {
+.app-drag a,
+.app-no-drag {
   -webkit-app-region: no-drag;
+}
+
+/* Without the sidebar the window buttons and «Показать панель» sit over the headers. */
+.sidebar-hidden header.app-drag {
+  padding-left: 124px;
 }
 
 .thin-scroll::-webkit-scrollbar {

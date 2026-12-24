@@ -21,6 +21,7 @@ import dev.localllm.harness.application.fixture.InMemoryAnswerFilePort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
+import dev.localllm.harness.application.fixture.InMemorySubAgentRecordPort;
 import dev.localllm.harness.application.fixture.RecordingTranscriptRendererPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ChatMessage;
@@ -55,11 +56,12 @@ class ExportSessionServiceTest {
   private final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   private final InMemorySessionTranscriptPort transcripts =
       new InMemorySessionTranscriptPort(conversation);
+  private final InMemorySubAgentRecordPort records = new InMemorySubAgentRecordPort();
   private final RecordingTranscriptRendererPort renderer = new RecordingTranscriptRendererPort();
   private final InMemoryAnswerFilePort files = new InMemoryAnswerFilePort();
   private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final ExportSessionService service = new ExportSessionService(catalog, transcripts,
-      renderer, files, memory.catalog(),
+      records, renderer, files, memory.catalog(),
       Clock.fixed(NOW, ZoneOffset.UTC),
       Mappers.getMapper(TurnApplicationMapper.class));
   private final SessionId sessionId = SessionId.newId();
@@ -72,14 +74,14 @@ class ExportSessionServiceTest {
     catalog.register(session);
     conversation.append(sessionId, QUESTION);
     MemoryEntry global = new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null,
-        "Пишу на Java", NOW, NOW);
+        "Пишу на Java", NOW, NOW, null);
     MemoryEntry other = new MemoryEntry(MemoryId.newId(), MemoryScope.PROJECT,
-        Path.of("/work/other"), "Чужой проект", NOW, NOW);
+        Path.of("/work/other"), "Чужой проект", NOW, NOW, null);
     memory.save(global);
     memory.save(other);
 
     // Act
-    service.execute(new ExportSessionCommand(sessionId, null, false, true, true));
+    service.execute(new ExportSessionCommand(sessionId, null, false, true, true, false));
 
     // Assert
     assertThat(renderer.rendered().getFirst().memory()).containsExactly(global);
@@ -90,7 +92,8 @@ class ExportSessionServiceTest {
     // Arrange
     catalog.register(session);
     conversation.append(sessionId, QUESTION);
-    memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, "Факт", NOW, NOW));
+    memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, "Факт", NOW, NOW,
+        null));
 
     // Act
     service.execute(command(null, false, true));
@@ -229,6 +232,45 @@ class ExportSessionServiceTest {
   }
 
   @Test
+  void execute_IncludeAgents_AddsTheirWorkWithNestedAgentsAndWithoutThinking() {
+    // Arrange
+    catalog.register(session);
+    TranscriptEntry outer = agentCall("a1");
+    TranscriptEntry nested = agentCall("a2");
+    TranscriptEntry answer = new TranscriptEntry.Message(ANSWER);
+    transcripts.add(sessionId, new TranscriptEntry.Message(QUESTION));
+    transcripts.add(sessionId, outer);
+    records.add(sessionId, "a1", nested, new TranscriptEntry.Thinking("думаю"));
+    records.add(sessionId, "a2", answer);
+
+    // Act
+    service.execute(new ExportSessionCommand(sessionId, null, false, true, false, true));
+
+    // Assert
+    assertThat(renderer.rendered().getFirst().agents())
+        .containsOnly(Map.entry("a1", List.of(nested)), Map.entry("a2", List.of(answer)));
+  }
+
+  @Test
+  void execute_WithoutIncludeAgents_LeavesTheirWorkOut() {
+    // Arrange
+    catalog.register(session);
+    transcripts.add(sessionId, agentCall("a1"));
+    records.add(sessionId, "a1", new TranscriptEntry.Message(ANSWER));
+
+    // Act
+    service.execute(command(null, true, true));
+
+    // Assert
+    assertThat(renderer.rendered().getFirst().agents()).isEmpty();
+  }
+
+  private static TranscriptEntry agentCall(String id) {
+    return new TranscriptEntry.Message(ChatMessage.assistant("", List.of(
+        new ToolCall(id, "agent_run", "{\"agent\":\"reviewer\",\"task\":\"x\"}"))));
+  }
+
+  @Test
   void execute_UnknownSession_ThrowsNothingToExport() {
     // Act & Assert
     assertThatThrownBy(() -> service.execute(command(null, false, true)))
@@ -250,6 +292,6 @@ class ExportSessionServiceTest {
   }
 
   private ExportSessionCommand command(String path, boolean thinking, boolean tools) {
-    return new ExportSessionCommand(sessionId, path, thinking, tools, false);
+    return new ExportSessionCommand(sessionId, path, thinking, tools, false, false);
   }
 }

@@ -41,6 +41,7 @@ public class WorkflowValidateMethod implements RpcMethod {
     WorkflowValidateParams request = params.read(WorkflowValidateParams.class);
     return new WorkflowProblemsResult(mapper.toProblemDtos(validateWorkflowQuery.execute(
         mapper.toValidateCriteria(mapper.toDefinition(
-            RpcParams.required(request.definition(), "definition"))))));
+            RpcParams.required(request.definition(), "definition")),
+            request.cwd() == null ? null : RpcParams.directory(request.cwd())))));
   }
 }

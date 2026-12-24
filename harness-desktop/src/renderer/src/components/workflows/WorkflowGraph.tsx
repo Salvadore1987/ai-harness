@@ -14,7 +14,7 @@ import {
 } from '@xyflow/react';
 import { useMemo } from 'react';
 import type { WorkflowDefinition, WorkflowNodeState, WorkflowProblem } from '@shared/protocol';
-import { changesFiles, formatDuration } from '../../lib/tools';
+import { formatDuration } from '../../lib/tools';
 import {
   END,
   NODE_HEIGHT,
@@ -23,6 +23,8 @@ import {
   graphNodes,
   layout,
   nodeStatus,
+  nodeWrites,
+  type FolderAgents,
   type Point,
 } from '../../lib/workflows';
 
@@ -38,7 +40,7 @@ interface StepData extends Record<string, unknown> {
   /** Editor: outcomes to link from, and the problems of the node. */
   outcomes: string[] | null;
   problems: number;
-  /** Editor: an agent with a tool that writes files or runs commands. */
+  /** Editor: a node that may change files or run commands. */
   writes: boolean;
   selected: boolean;
   onSelect: (id: string) => void;
@@ -126,7 +128,8 @@ function Step({ data }: NodeProps<StepNode>) {
           marginLeft: side,
           marginRight: side,
         }}
-        className={`flex flex-col border bg-raised text-left ${FRAME[tone]} ${
+        // React Flow takes the mouse away from the nodes of a read-only graph.
+        className={`pointer-events-auto flex flex-col border bg-raised text-left ${FRAME[tone]} ${
           waiting ? 'border-dashed text-muted' : 'text-fg'
         } ${pill ? 'items-center justify-center rounded-full text-[13px]' : 'justify-center rounded-[10px] px-3'} ${
           data.selected ? 'ring-2 ring-fg' : ''
@@ -209,6 +212,8 @@ const EDGE_TYPES = { back: BackEdge };
 
 /** What the editor does with the canvas; the same changes are made in the node form. */
 export interface GraphEditing {
+  /** Agents the nodes may name. */
+  agents: FolderAgents;
   problems: readonly WorkflowProblem[];
   onMove: (id: string, position: Point) => void;
   onConnect: (source: string, outcome: string, target: string) => void;
@@ -271,13 +276,18 @@ export function WorkflowGraph({
       data: {
         id,
         kind,
-        caption: kind === 'agent' ? node?.model || 'модель не выбрана' : KIND[kind],
+        caption:
+          kind !== 'agent'
+            ? KIND[kind]
+            : node?.agent !== undefined
+              ? `агент ${node.agent}`
+              : node?.model || 'модель не выбрана',
         run: states !== undefined,
         state: states?.[id],
         outcomes:
           editing === undefined || node === undefined ? null : Object.keys(node.outcomes ?? {}),
         problems: editing?.problems.filter((problem) => problem.node === id).length ?? 0,
-        writes: (node?.tools ?? []).some((tool) => changesFiles(tool)),
+        writes: editing !== undefined && node !== undefined && nodeWrites(node, editing.agents),
         selected: id === selected,
         onSelect,
       },

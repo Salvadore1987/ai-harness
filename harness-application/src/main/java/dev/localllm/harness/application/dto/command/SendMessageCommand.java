@@ -17,6 +17,9 @@ import dev.localllm.harness.application.model.SessionId;
  * @param memoryEnabled whether the long-term memory is in the system prompt
  * @param knowledgeEnabled whether the session searches the knowledge base
  * @param toolsSupported whether the model can call tools: then the context tools are offered
+ * @param userText what the user typed, without attached files and skill instructions: an agent
+ *     named there starts without a question
+ * @param agentAutostart whether agents the model chose start without a question
  */
 public record SendMessageCommand(
     SessionId sessionId,
@@ -27,5 +30,7 @@ public record SendMessageCommand(
     boolean thinkingEnabled,
     boolean memoryEnabled,
     boolean knowledgeEnabled,
-    boolean toolsSupported) {
+    boolean toolsSupported,
+    String userText,
+    boolean agentAutostart) {
 }

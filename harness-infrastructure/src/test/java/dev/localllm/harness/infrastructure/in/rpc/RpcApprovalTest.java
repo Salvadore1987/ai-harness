@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.model.AgentFile;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.ChatChunk;
@@ -52,6 +54,42 @@ class RpcApprovalTest {
     assertThat(answer.path("accepted").asBoolean()).isTrue();
     assertThat(context.tools.executed()).hasSize(1);
     assertThat(context.notifications("session.modeChanged")).isEmpty();
+  }
+
+  @Test
+  void agentRun_AgentTheModelChose_StartsAfterConsent() {
+    // Arrange
+    callsReviewer("Проверь");
+    JsonNode question = context.await("approval.requested");
+    int startedBefore = context.subAgents.started().size();
+
+    // Act
+    respond(question, "allow", null);
+    context.await("turn.complete");
+
+    // Assert
+    assertThat(question.path("reason").asString()).isEqualTo("agent_run");
+    assertThat(question.has("alwaysRule")).isFalse();
+    assertThat(startedBefore).isZero();
+    assertThat(context.subAgents.started()).hasSize(1);
+  }
+
+  @Test
+  void agentRun_AgentNamedByTheUser_StartsWithoutAQuestion() {
+    // Act
+    callsReviewer("Пусть reviewer проверит");
+    context.await("turn.complete");
+
+    // Assert
+    assertThat(context.notifications("approval.requested")).isEmpty();
+    assertThat(context.subAgents.started()).hasSize(1);
+  }
+
+  private void callsReviewer(String text) {
+    context.agents.save(WorkflowFixtures.agentDefinition("reviewer", null), null, null);
+    context.chatModel.thenCall(new ToolCall("a1", "agent_run", "reviewer: check"))
+        .thenAnswer(new ChatChunk.Content("ok"));
+    context.result("turn.send", "{\"text\":\"" + text + "\"}");
   }
 
   @Test
@@ -187,7 +225,7 @@ class RpcApprovalTest {
     context.approvals.request(new ApprovalRequest(
         SessionId.newId(), project,
         new ToolCall("call-1", "write_file", "{\"path\":\"a.txt\",\"content\":\"new\\n\"}"),
-        ApprovalReason.MODE, null));
+        ApprovalReason.MODE, null, null));
 
     // Assert
     assertThat(context.await("approval.requested").path("diff").asString())
@@ -199,7 +237,7 @@ class RpcApprovalTest {
     // Act & Assert
     assertThat(context.approvals.request(new ApprovalRequest(
         SessionId.newId(), project, new ToolCall("call-1", MCP_TOOL, "{}"),
-        ApprovalReason.MODE, null))).isCompletedExceptionally();
+        ApprovalReason.MODE, null, null))).isCompletedExceptionally();
     assertThat(context.notifications()).isEmpty();
   }
 
@@ -213,5 +251,24 @@ class RpcApprovalTest {
     return context.result("approval.respond",
         "{\"approvalId\":\"" + question.path("approvalId").asString() + "\",\"answer\":\""
             + answer + "\"" + (comment == null ? "" : ",\"comment\":\"" + comment + "\"") + "}");
+  }
+
+  @Test
+  void request_NewAgent_SendsThePathAndTheTextOfTheFile() {
+    // Arrange
+    Path file = project.resolve(".harness/agents/tester.md");
+    context.connection.beginTurn("turn-1");
+
+    // Act
+    context.approvals.request(new ApprovalRequest(SessionId.newId(), project,
+        new ToolCall("call-1", "agent_create", "{}"), ApprovalReason.AGENT_CREATE, null, null,
+        new AgentFile(file, "name: tester\nRole")));
+
+    // Assert
+    JsonNode question = context.await("approval.requested");
+    assertThat(question.path("reason").asString()).isEqualTo("agent_create");
+    assertThat(question.has("alwaysRule")).isFalse();
+    assertThat(question.path("diff").asString())
+        .startsWith("+++ " + file + "\n@@ ").endsWith("+name: tester\n+Role\n");
   }
 }

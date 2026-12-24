@@ -6,6 +6,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
@@ -22,14 +24,17 @@ import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisplay;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.out.tools.EditDiff;
+import dev.localllm.harness.infrastructure.out.tools.JsonToolCallInspectorAdapter;
 import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
 
 /**
@@ -41,7 +46,9 @@ import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
  * Tool calls are shown as {@code ⏺ name(arguments)} followed by the first lines of the result,
  * or the whole result with {@code --verbose}; on a non-interactive terminal they go to stderr.
  * The diff of {@code edit_file} is shown in full up to 40 lines, added lines green and removed
- * lines red.
+ * lines red. The work of an agent the model called is printed in whole lines after its name,
+ * {@code [name#2]} for the second call of the same agent in one answer and {@code [name>other]}
+ * for an agent it called.
  */
 @Component
 public class ConsoleTurnOutputAdapter implements TurnOutputPort {
@@ -68,10 +75,15 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   private static final String RESULT_INDENT = "    ";
 
   private final Terminal terminal;
+  private final HoldableWriter holdable;
+  private final PrintWriter writer;
   private final ThinkingDisplay display;
   private final PrintStream diagnostics;
   private final DisplayOptions displayOptions;
   private final ToolCallFormatter formatter = new ToolCallFormatter();
+  private final LabelledLines agentLines;
+  private final JsonToolCallInspectorAdapter inspector = new JsonToolCallInspectorAdapter();
+  private final AgentLabels agents = new AgentLabels();
 
   private Phase phase = Phase.IDLE;
   private long thinkingStartedAt;
@@ -97,6 +109,9 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     this.display = display;
     this.diagnostics = diagnostics;
     this.displayOptions = displayOptions;
+    this.holdable = new HoldableWriter(terminal.writer());
+    this.writer = new PrintWriter(holdable);
+    this.agentLines = new LabelledLines(terminal, writer, diagnostics);
   }
 
   @Override
@@ -129,6 +144,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     if (phase == Phase.THINKING) {
       finishThinking();
     }
+    nameAgent(call, "");
     String formatted = formatter.call(call);
     if (isInteractive()) {
       endLine();
@@ -145,7 +161,58 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   }
 
   @Override
+  public synchronized Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
+    return Optional.of(new ConsoleAgentOutput(this, agentLines, labelOf(agent)));
+  }
+
+  /** Names the agents in the order of their calls, which start in any order. */
+  synchronized void nameAgent(ToolCall call, String caller) {
+    if (RunSubAgentUseCase.TOOL_NAME.equals(call.name())) {
+      inspector.agentTask(call).ifPresent(task -> agents.add(call.id(), caller, task.agent()));
+    }
+  }
+
+  /**
+   * Tells how the lines of an agent are marked.
+   *
+   * @param agent call of the agent
+   * @return its name after those of its callers, with a number if one answer called it more than
+   *     once
+   */
+  public synchronized String labelOf(SubAgentCall agent) {
+    return agents.of(agent, "");
+  }
+
+  /**
+   * Asks the user something while the output of everything else is kept back.
+   *
+   * @param question writes to the terminal itself and reads the answer
+   * @param <T> type of the answer
+   * @return the answer
+   */
+  public <T> T holdingOutput(Supplier<T> question) {
+    holdable.hold();
+    try {
+      return question.get();
+    } finally {
+      holdable.release();
+    }
+  }
+
+  /** Tells whose result comes if the answer called several agents; empty otherwise. */
+  synchronized String endAgent(String callId) {
+    String agent = agents.remove(callId);
+    if (agent == null) {
+      return "";
+    }
+    // An agent that failed has not ended its last line.
+    agentLines.end(agent);
+    return agents.callsOfTheChat() > 1 ? "[" + agent + "] " : "";
+  }
+
+  @Override
   public synchronized void onToolResult(ToolResult result) {
+    String agent = endAgent(result.callId());
     boolean verbose = displayOptions.isVerbose();
     boolean isKnowledge =
         SearchKnowledgeQuery.TOOL_NAME.equals(result.toolName()) && !result.error();
@@ -157,6 +224,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
       return;
     }
     List<String> lines = new ArrayList<>(formatter.outputLines(result, verbose));
+    lines.set(0, agent + lines.getFirst());
     if (verbose) {
       lines.add(String.format(Locale.ROOT, "%.1f с%s", result.duration().toMillis() / 1000.0,
           result.truncated() ? " · вывод обрезан" : ""));
@@ -300,7 +368,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   }
 
   private PrintWriter writer() {
-    return terminal.writer();
+    return writer;
   }
 
   private enum Phase {

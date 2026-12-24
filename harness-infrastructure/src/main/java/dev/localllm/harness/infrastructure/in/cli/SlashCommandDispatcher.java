@@ -23,7 +23,7 @@ public class SlashCommandDispatcher {
       "/purge", "/resume", "/compact", "/context", "/save", "/export", "/provider", "/providers",
       "/model",
       "/list", "/ps", "/stop", "/think", "/mode", "/tools", "/init", "/memory", "/remember",
-      "/forget", "/kb", "/skills", "/skill");
+      "/forget", "/kb", "/agents", "/skills", "/skill");
 
   private static final String HELP = """
       /help                 список команд
@@ -36,7 +36,8 @@ public class SlashCommandDispatcher {
       /context              сколько контекста занято
       /save [файл]          сохранить последний ответ в файл дословно, без перегенерации
       /export [файл]        вся сессия в markdown; --thinking — с размышлениями,
-                            --no-tools — без вызовов инструментов, --memory — с памятью
+                            --no-tools — без вызовов инструментов, --memory — с памятью,
+                            --agents — с работой агентов
       /provider [id]        сменить провайдера, в новой сессии; без id — список (Tab — id)
       /providers            настроенные провайдеры: вид, модель, ключ, источник, статус
       /model [имя]          сменить модель провайдера; без имени — список установленных
@@ -67,6 +68,8 @@ public class SlashCommandDispatcher {
                             выгрузить коллекцию для другой системы
       /kb import <файл>     загрузить выгруженный архив
       /kb remove <имя>      удалить коллекцию; сами документы остаются
+      /agents               агенты: общие и этого проекта
+      /agents auto on|off   запуск агентов, выбранных моделью, без вопроса
       /skills               skills: общие и этого проекта
       /<skill> [аргументы]  вызвать skill; /skill <имя> [аргументы] — если имя занято командой
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
@@ -89,6 +92,7 @@ public class SlashCommandDispatcher {
    * @param projectCommands commands about the project rules
    * @param memoryCommands commands of the long-term memory
    * @param knowledgeCommands commands of the knowledge base
+   * @param agentCatalogCommands commands of the described agents
    * @param skillCommands commands of the skills
    * @param errorReporter prints failures
    * @param terminal terminal to print to
@@ -101,6 +105,7 @@ public class SlashCommandDispatcher {
       ProjectSlashCommands projectCommands,
       MemorySlashCommands memoryCommands,
       KnowledgeSlashCommands knowledgeCommands,
+      AgentCatalogSlashCommands agentCatalogCommands,
       SkillSlashCommands skillCommands,
       CliErrorReporter errorReporter,
       Terminal terminal) {
@@ -131,6 +136,7 @@ public class SlashCommandDispatcher {
         Map.entry("/remember", memoryCommands::remember),
         Map.entry("/forget", memoryCommands::forget),
         Map.entry("/kb", knowledgeCommands::kb),
+        Map.entry("/agents", agentCatalogCommands::agents),
         Map.entry("/skills", (session, argument) -> skillCommands.skills(session)),
         Map.entry("/skill", skillCommands::skill));
     this.skillCommands = skillCommands;
@@ -185,7 +191,7 @@ public class SlashCommandDispatcher {
 
   /**
    * Completions of the next argument of a command: the provider ids for {@code /provider}, the
-   * subcommands of {@code /kb} and the collection names after them.
+   * switch of {@code /agents}, the subcommands of {@code /kb} and the collection names after them.
    *
    * @param session CLI state
    * @param command the words before the argument, such as {@code /provider} or
@@ -198,7 +204,8 @@ public class SlashCommandDispatcher {
       case "/kb" -> KnowledgeSlashCommands.SUBCOMMANDS;
       case "/kb add", "/kb add --project", "/kb index", "/kb export", "/kb remove" ->
           knowledgeCommands.completions(session);
-      default -> List.of();
+      default -> AgentCatalogSlashCommands.ARGUMENTS.getOrDefault(
+          command.toLowerCase(Locale.ROOT), List.of());
     };
   }
 

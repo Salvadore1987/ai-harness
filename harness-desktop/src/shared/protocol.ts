@@ -1,11 +1,11 @@
 /**
  * Harness stdio JSON-RPC protocol, version 4 (docs/desktop-plan.md#протокол, ADR-007,
- * docs/assistant-context-plan.md#изменения-протокола, ADR-012, ADR-015).
+ * docs/assistant-context-plan.md#изменения-протокола, ADR-012, ADR-015, ADR-016).
  * Shared by main, preload and renderer. The Java side mirrors these types as records in
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '4.1';
+export const PROTOCOL_VERSION = '4.2';
 
 /** Major part of a protocol version: the client and the harness must agree on it. */
 export function protocolMajor(version: string): string {
@@ -21,13 +21,29 @@ export type Mode = 'chat' | 'plan' | 'manual' | 'accept-edits' | 'auto';
 
 /** Why a tool call needs the consent of the user. */
 export type ApprovalReason =
-  'mode' | 'outside_project' | 'permission_settings' | 'dangerous_command' | 'plan';
+  | 'mode'
+  | 'outside_project'
+  | 'permission_settings'
+  | 'dangerous_command'
+  | 'agent_run'
+  | 'agent_create'
+  | 'plan';
 
 /** For a plan: carry it out in `manual`, carry it out in `accept-edits`, or revise it. */
 export type ApprovalAnswer = 'allow' | 'always_allow' | 'reject';
 
+/** Whose work an event or a question is. */
+export interface AgentMark {
+  /** Id of the `agent_run` call whose agent it is; absent for the chat or the node itself. */
+  subagentId?: string;
+  /** Call that started the calling agent; absent for the first level. */
+  parentSubagentId?: string;
+  /** Name of the agent, present with `subagentId`. */
+  agent?: string;
+}
+
 /** A question of the harness: the call waits until it is answered or the turn ends. */
-export interface ApprovalRequest {
+export interface ApprovalRequest extends AgentMark {
   turnId: string;
   approvalId: string;
   /** Tool name. */
@@ -37,7 +53,7 @@ export interface ApprovalRequest {
   reason: ApprovalReason;
   /** Rule `always_allow` adds to the project settings; absent when it is not offered. */
   alwaysRule?: string;
-  /** Unified diff of the change of a file. */
+  /** Unified diff of the change of a file; that of a new agent starts with `+++ <path>`. */
   diff?: string;
 }
 
@@ -55,6 +71,8 @@ export interface SessionState {
   memoryEnabled: boolean;
   /** The session searches the knowledge base. */
   knowledgeEnabled: boolean;
+  /** Agents the model chose start without a question. */
+  agentAutostart: boolean;
 }
 
 export type KnowledgeScope = 'global' | 'project';
@@ -128,6 +146,8 @@ export interface MemoryEntry {
   text: string;
   createdAt: string;
   updatedAt: string;
+  /** Agent whose own memory it belongs to; absent for the shared one. */
+  agent?: string;
 }
 
 export interface MemoryExport {
@@ -324,6 +344,8 @@ export interface SessionExportParams {
   includeTools?: boolean;
   /** Memory the session sees; off by default. */
   includeMemory?: boolean;
+  /** Work of the agents under their calls; off by default. */
+  includeAgents?: boolean;
 }
 
 export interface SessionExport {
@@ -394,6 +416,75 @@ export interface SkillSummary {
   path: string;
 }
 
+export type AgentScope = 'global' | 'project';
+
+/** An agent, in the shape of its Markdown file. */
+export interface AgentDefinition {
+  name: string;
+  description: string;
+  /** Empty if the file has none; the same for `model`. */
+  provider: string;
+  model: string;
+  thinking: boolean;
+  /** Skills whose text goes into the prompt. */
+  skills: string[];
+  systemPrompt: string;
+  /** Absent — the mode of the caller. */
+  permissionMode?: 'plan' | 'default' | 'acceptEdits' | 'auto';
+  /** Absent — no memory of its own. */
+  memory?: 'user' | 'project';
+  /** Fields of the file the harness does not apply, to be sent back on save. */
+  extra: Record<string, unknown>;
+}
+
+/** A broken rule of an agent, or the warning `ignored_field`. */
+export interface AgentProblem {
+  /** Rule in lower case, such as `unknown_skill`. */
+  kind: string;
+  detail?: string;
+  /** Description for the user. */
+  message: string;
+}
+
+export interface AgentSummary {
+  name: string;
+  description?: string;
+  scope: AgentScope;
+  /** A project agent of the same name is used instead. */
+  overridden: boolean;
+  /** Without warnings. */
+  problems: number;
+  /** Why the file cannot be read. */
+  error?: string;
+}
+
+export interface Agent {
+  name: string;
+  scope: AgentScope;
+  /** Absent if the file cannot be read. */
+  definition?: AgentDefinition;
+  error?: string;
+  /** SHA-256 of the file, to save with. */
+  revision: string;
+  /** Names of the workflows that name the agent. */
+  workflows: string[];
+  problems: AgentProblem[];
+}
+
+export interface AgentExport {
+  markdown: string;
+  /** File the harness wrote, `null` without `path`. */
+  path: string | null;
+}
+
+/** An agent read from a file and not stored; an empty provider or model is to be asked for. */
+export interface AgentImportPreview {
+  definition: AgentDefinition;
+  problems: AgentProblem[];
+  /** Agents that already have the name, with the revision to replace them with. */
+  taken: { scope: AgentScope; revision: string }[];
+}
+
 /** Requests GUI → harness: method name → params and result. */
 export type WorkflowScope = 'global' | 'project';
 export type WorkflowNodeType = 'agent' | 'decision' | 'join';
@@ -401,6 +492,8 @@ export type WorkflowNodeType = 'agent' | 'decision' | 'join';
 /** A node of a workflow, in the shape of its YAML file. */
 export interface WorkflowNode {
   type: WorkflowNodeType;
+  /** Agent that does the work, instead of `provider`, `model`, `thinking` and `tools`. */
+  agent?: string;
   provider?: string;
   model?: string;
   thinking?: boolean;
@@ -490,6 +583,8 @@ export interface WorkflowRun extends WorkflowRunSummary {
   scope?: WorkflowScope;
   /** Revision of the file `definition` was read from; absent as `scope`. */
   revision?: string;
+  /** Revisions of the copies of the agents its nodes name, by agent name. */
+  agents: Record<string, string>;
   cwd: string;
   /** Nodes that work, wait for a decision or are next. */
   active: string[];
@@ -508,16 +603,18 @@ export interface WorkflowToolResult {
 }
 
 /** What an agent node did; texts come in fragments, `workflow.run.get` stores them whole. */
-export interface WorkflowRunEvent {
+export interface WorkflowRunEvent extends AgentMark {
   runId: string;
   nodeId: string;
   visit: number;
-  kind: 'thinking' | 'content' | 'toolCall' | 'toolResult' | 'failure';
+  kind: 'thinking' | 'content' | 'toolCall' | 'toolResult' | 'failure' | 'agentWaiting';
   text?: string;
   toolCall?: ToolCall;
   toolResult?: WorkflowToolResult;
   /** Why the visit failed, for `failure`: the feed keeps every failure, the node only the last. */
   failure?: { reason: string; message: string };
+  /** For `agentWaiting`: the agent that changes files now; absent when the wait is over. */
+  writer?: string;
 }
 
 export interface RequestMap {
@@ -531,12 +628,18 @@ export interface RequestMap {
       mode?: Mode;
       memory?: boolean;
       knowledge?: boolean;
+      agentAutostart?: boolean;
     };
     result: SessionState;
   };
   'session.resume': { params: { cwd: string; reference?: string }; result: SessionState };
   'session.list': { params: { cwd?: string }; result: { sessions: SessionSummary[] } };
   'session.history': { params: { sessionId: string }; result: { messages: HistoryMessage[] } };
+  /** What an agent did for a stored chat; `subagentId` is the id of its call. */
+  'session.agentHistory': {
+    params: { sessionId: string; subagentId: string };
+    result: { messages: HistoryMessage[] };
+  };
   'session.purge': { params: { cwd: string }; result: { deletedCount: number } };
   'session.delete': { params: { sessionId: string }; result: { sessionId: string } };
   'session.compact': { params: undefined; result: Compaction };
@@ -639,10 +742,51 @@ export interface RequestMap {
     params: { path: string; skipCurrentTurn?: boolean };
     result: { file: string; characters: number };
   };
+  'agent.list': { params: { cwd: string }; result: { agents: AgentSummary[] } };
+  /** Without `scope` — the agent the folder uses. */
+  'agent.get': { params: { cwd: string; name: string; scope?: AgentScope }; result: Agent };
+  'agent.validate': {
+    params: { cwd: string; definition: AgentDefinition };
+    result: { problems: AgentProblem[] };
+  };
+  /** `revision` is `null` for a new file; a file changed since then is refused. */
+  'agent.save': {
+    params: {
+      cwd: string;
+      scope: AgentScope;
+      definition: AgentDefinition;
+      revision: string | null;
+    };
+    result: { revision: string; problems: AgentProblem[] };
+  };
+  'agent.delete': {
+    params: { cwd: string; name: string; scope: AgentScope };
+    result: { deleted: boolean };
+  };
+  /** With `path` the harness writes the file and replaces an existing one. */
+  'agent.export': {
+    params: {
+      cwd: string;
+      name: string;
+      scope?: AgentScope;
+      path?: string;
+      /** `model: inherit` for Claude Code; the model is kept in a field of its own. */
+      modelInherit?: boolean;
+    };
+    result: AgentExport;
+  };
+  /** One document about all agents of the folder. */
+  'agent.doc': { params: { cwd: string; path?: string }; result: AgentExport };
+  'agent.import.preview': { params: { cwd: string; path: string }; result: AgentImportPreview };
+  /** From 1 to 16, for the whole harness from the next turn on. */
+  'agent.parallel.set': { params: { maxParallel: number }; result: { maxParallel: number } };
+  /** Switch of the open session, stored in its JSONL; refused during a turn. */
+  'agent.autostart.toggle': { params: { enabled: boolean }; result: { enabled: boolean } };
   'workflow.list': { params: { cwd: string }; result: { workflows: WorkflowSummary[] } };
   'workflow.get': { params: { cwd: string; name: string; scope: WorkflowScope }; result: Workflow };
   'workflow.validate': {
-    params: { definition: WorkflowDefinition };
+    /** Without `cwd` only the global agents are known. */
+    params: { definition: WorkflowDefinition; cwd?: string };
     result: { problems: WorkflowProblem[] };
   };
   /** `revision` is `null` for a new file; a file changed since then is refused. */
@@ -693,6 +837,7 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'session.resume',
   'session.list',
   'session.history',
+  'session.agentHistory',
   'session.purge',
   'session.delete',
   'session.compact',
@@ -735,6 +880,16 @@ export const CLIENT_METHODS: readonly ClientMethod[] = [
   'project.init',
   'skills.list',
   'answer.save',
+  'agent.list',
+  'agent.get',
+  'agent.validate',
+  'agent.save',
+  'agent.delete',
+  'agent.export',
+  'agent.doc',
+  'agent.import.preview',
+  'agent.parallel.set',
+  'agent.autostart.toggle',
   'workflow.list',
   'workflow.get',
   'workflow.validate',
@@ -757,10 +912,10 @@ export type TurnStatus = 'completed' | 'cancelled' | 'interrupted';
 
 /** Notifications harness → GUI: method name → params. */
 export interface NotificationMap {
-  'turn.thinking': { turnId: string; text: string };
-  'turn.content': { turnId: string; text: string };
-  'turn.toolCall': { turnId: string } & ToolCall;
-  'turn.toolResult': {
+  'turn.thinking': { turnId: string; text: string } & AgentMark;
+  'turn.content': { turnId: string; text: string } & AgentMark;
+  'turn.toolCall': { turnId: string } & ToolCall & AgentMark;
+  'turn.toolResult': AgentMark & {
     turnId: string;
     callId: string;
     name: string;
@@ -771,6 +926,8 @@ export interface NotificationMap {
     /** Unified diff of edit_file; output is then `Edited <path>`. */
     diff?: string;
   };
+  /** An agent waits until `writer` has changed its files; without `writer` the wait is over. */
+  'turn.agentWaiting': { turnId: string; subagentId: string; agent: string; writer?: string };
   'turn.complete': {
     turnId: string;
     status: TurnStatus;
@@ -865,6 +1022,11 @@ export const RpcErrorCode = {
   WORKFLOW_RUN_BUSY: 200019,
   WORKFLOW_RUN_STATE: 200020,
   WORKFLOW_NOT_RUNNABLE: 200021,
+  AGENT_NAME_INVALID: 200022,
+  AGENT_CONFLICT: 200023,
+  AGENT_REQUIRES_PROJECT: 200024,
+  AGENT_FILE_INVALID: 200027,
+  AGENT_NOT_FOUND: 300017,
   WORKFLOW_NOT_FOUND: 300015,
   WORKFLOW_RUN_NOT_FOUND: 300016,
   PROVIDER_UNREACHABLE: 500001,

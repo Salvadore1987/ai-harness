@@ -15,6 +15,7 @@ public class InMemorySessionSettingsPort implements SessionSettingsPort, Knowled
 
   private final Map<SessionId, Boolean> memory = new HashMap<>();
   private final Map<SessionId, Boolean> knowledge = new HashMap<>();
+  private final Map<SessionId, Boolean> autostart = new HashMap<>();
   private int writes;
 
   @Override
@@ -26,6 +27,16 @@ public class InMemorySessionSettingsPort implements SessionSettingsPort, Knowled
   public void saveMemoryEnabled(SessionId sessionId, boolean enabled) {
     memory.put(sessionId, enabled);
     writes++;
+  }
+
+  @Override
+  public Optional<Boolean> agentAutostart(SessionId sessionId) {
+    return Optional.ofNullable(autostart.get(sessionId));
+  }
+
+  @Override
+  public void saveAgentAutostart(SessionId sessionId, boolean enabled) {
+    autostart.put(sessionId, enabled);
   }
 
   @Override

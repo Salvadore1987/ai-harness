@@ -50,6 +50,7 @@ lines.on('line', (line) => {
             toolsSupported: true,
             memoryEnabled: true,
             knowledgeEnabled: true,
+            agentAutostart: false,
           },
           args: process.argv.slice(2),
         },

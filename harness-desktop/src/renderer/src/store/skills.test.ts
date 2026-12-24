@@ -18,6 +18,7 @@ function session(cwd: string): SessionState {
     toolsSupported: true,
     memoryEnabled: true,
     knowledgeEnabled: true,
+    agentAutostart: false,
   };
 }
 

@@ -1,5 +1,6 @@
 package dev.localllm.harness.application.service;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -43,11 +44,12 @@ public class ListWorkflowsQueryService implements ListWorkflowsQuery {
   @Override
   public List<WorkflowSummaryResult> execute(ListWorkflowsCriteria criteria) {
     return catalogPort.list(workflowCatalog.project(criteria.workingDirectory())).stream()
-        .map(workflow -> mapper.toSummaryResult(workflow, problems(workflow.definition())))
+        .map(workflow -> mapper.toSummaryResult(workflow,
+            problems(workflow.definition(), criteria.workingDirectory())))
         .toList();
   }
 
-  private int problems(@Nullable WorkflowDefinition definition) {
-    return definition == null ? 0 : validator.validate(definition).size();
+  private int problems(@Nullable WorkflowDefinition definition, Path workingDirectory) {
+    return definition == null ? 0 : validator.validate(definition, workingDirectory).size();
   }
 }

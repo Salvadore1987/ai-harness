@@ -2,13 +2,18 @@ package dev.localllm.harness.infrastructure.in.rpc;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.locks.LockSupport;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.model.ChatChunk;
+import dev.localllm.harness.application.model.NodeEvent;
+import dev.localllm.harness.application.model.SubAgentCall;
+import dev.localllm.harness.application.model.WorkflowRunId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -70,6 +75,23 @@ class RpcWorkflowMethodsTest {
   }
 
   @Test
+  void saveAndGet_NodeWithAnAgent_KeepsTheAgent() {
+    // Act
+    context.result("workflow.save", "{\"cwd\":" + context.json(project)
+        + ",\"scope\":\"project\",\"definition\":{\"name\":\"feature\",\"start\":\"a\","
+        + "\"nodes\":{\"a\":{\"type\":\"agent\",\"agent\":\"reviewer\",\"prompt\":\"x\","
+        + "\"outcomes\":{\"done\":[\"end\"]}}}}}");
+    JsonNode got = context.result("workflow.get", "{\"cwd\":" + context.json(project)
+        + ",\"name\":\"feature\",\"scope\":\"project\"}");
+
+    // Assert
+    assertThat(got.path("definition").path("nodes").path("a").path("agent").asString())
+        .isEqualTo("reviewer");
+    assertThat(got.path("problems")).singleElement().satisfies(problem ->
+        assertThat(problem.path("kind").asString()).isEqualTo("unknown_agent"));
+  }
+
+  @Test
   void run_StartDecideAndChatWhileWaiting_ReportsTheRunAndFreesTheChat() {
     // Arrange
     save();
@@ -122,6 +144,47 @@ class RpcWorkflowMethodsTest {
     assertThat(listed.path("runs")).singleElement().satisfies(summary ->
         assertThat(summary.path("status").asString()).isEqualTo("completed"));
     assertThat(deleted.path("deleted").asBoolean()).isTrue();
+  }
+
+  @Test
+  void runEvents_OfACalledAgent_AreMarkedAndHiddenFromAnOlderClient() {
+    // Arrange
+    context.agents.save(WorkflowFixtures.agentDefinition("reviewer", null), project, null);
+    context.result("workflow.save", "{\"cwd\":" + context.json(project)
+        + ",\"scope\":\"project\",\"definition\":{\"name\":\"feature\",\"start\":\"a\","
+        + "\"nodes\":{\"a\":{\"type\":\"agent\",\"agent\":\"reviewer\","
+        + "\"prompt\":\"{{input}}\",\"outcomes\":{\"done\":[\"end\"]}}}}}");
+    context.chatModel.respondWith(new ChatChunk.Content("ok"));
+    String runId = context.result("workflow.run.start", "{\"cwd\":" + context.json(project)
+        + ",\"name\":\"feature\",\"input\":\"x\"}").path("runId").asString();
+    awaitStatus("completed");
+    WorkflowRunId id = new WorkflowRunId(UUID.fromString(runId));
+    SubAgentCall call = new SubAgentCall("s1", null, "coder");
+    NodeEvent content =
+        new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "код", null, null, null, call);
+    context.workflowRuns.append(id, content);
+
+    // Act
+    context.workflowOutput.onNodeEvent(id,
+        new NodeEvent("a", 1, NodeEvent.Kind.AGENT_WAITING, "tester", null, null, null, call));
+    JsonNode got = context.result("workflow.run.get", "{\"runId\":\"" + runId + "\"}");
+    int sent = context.notifications("workflow.run.event").size();
+    context.connection.markInitialized("4.1");
+    context.workflowOutput.onNodeEvent(id, content);
+    JsonNode older = context.result("workflow.run.get", "{\"runId\":\"" + runId + "\"}");
+
+    // Assert
+    assertThat(got.path("run").path("agents").path("reviewer").asString()).isEqualTo("r1");
+    assertThat(context.notifications("workflow.run.event")).hasSize(sent);
+    JsonNode waiting = context.notifications("workflow.run.event").getLast();
+    assertThat(waiting.path("kind").asString()).isEqualTo("agentWaiting");
+    assertThat(waiting.path("writer").asString()).isEqualTo("tester");
+    assertThat(waiting.has("text")).isFalse();
+    assertThat(waiting.path("subagentId").asString()).isEqualTo("s1");
+    assertThat(waiting.path("agent").asString()).isEqualTo("coder");
+    assertThat(got.path("events")).hasSize(2);
+    assertThat(got.path("events").get(1).path("subagentId").asString()).isEqualTo("s1");
+    assertThat(older.path("events")).hasSize(1);
   }
 
   @Test

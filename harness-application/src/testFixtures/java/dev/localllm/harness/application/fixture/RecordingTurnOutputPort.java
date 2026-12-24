@@ -1,12 +1,18 @@
 package dev.localllm.harness.application.fixture;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -16,16 +22,18 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  */
 public final class RecordingTurnOutputPort implements TurnOutputPort {
 
-  private final List<String> warnings = new ArrayList<>();
+  private final List<String> warnings = new CopyOnWriteArrayList<>();
   private boolean opensChats;
-  private final List<String> thinking = new ArrayList<>();
-  private final List<String> content = new ArrayList<>();
-  private final List<TurnResult> results = new ArrayList<>();
-  private final List<CompactionResult> compactions = new ArrayList<>();
-  private final List<ToolCall> toolCalls = new ArrayList<>();
-  private final List<ToolResult> toolResults = new ArrayList<>();
-  private final List<MemoryChangeResult> memoryChanges = new ArrayList<>();
-  private final List<KnowledgeProgressResult> knowledgeProgress = new ArrayList<>();
+  private final Map<SubAgentCall, RecordingTurnOutputPort> subAgents = new ConcurrentHashMap<>();
+  private final List<String> waits = new CopyOnWriteArrayList<>();
+  private final List<String> thinking = new CopyOnWriteArrayList<>();
+  private final List<String> content = new CopyOnWriteArrayList<>();
+  private final List<TurnResult> results = new CopyOnWriteArrayList<>();
+  private final List<CompactionResult> compactions = new CopyOnWriteArrayList<>();
+  private final List<ToolCall> toolCalls = new CopyOnWriteArrayList<>();
+  private final List<ToolResult> toolResults = new CopyOnWriteArrayList<>();
+  private final List<MemoryChangeResult> memoryChanges = new CopyOnWriteArrayList<>();
+  private final List<KnowledgeProgressResult> knowledgeProgress = new CopyOnWriteArrayList<>();
 
   @Override
   public void onThinking(String text) {
@@ -60,6 +68,35 @@ public final class RecordingTurnOutputPort implements TurnOutputPort {
   @Override
   public void onMemoryChanged(MemoryChangeResult change) {
     memoryChanges.add(change);
+  }
+
+  @Override
+  public Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
+    return Optional.of(
+        subAgents.computeIfAbsent(agent, call -> new RecordingTurnOutputPort()));
+  }
+
+  @Override
+  public void onAgentWaiting(@Nullable String writer) {
+    waits.add(writer == null ? "" : writer);
+  }
+
+  /**
+   * Waits for the right to change files, oldest first.
+   *
+   * @return name of the writer when a wait started, an empty text when it ended
+   */
+  public List<String> waits() {
+    return List.copyOf(waits);
+  }
+
+  /**
+   * Presentations of the agents the model called.
+   *
+   * @return what each of them did
+   */
+  public Map<SubAgentCall, RecordingTurnOutputPort> subAgents() {
+    return Map.copyOf(subAgents);
   }
 
   /**

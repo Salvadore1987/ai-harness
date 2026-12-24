@@ -49,8 +49,33 @@ public interface JsonlLineMapper {
   @Mapping(target = "providerState", ignore = true)
   @Mapping(target = "memoryEnabled", ignore = true)
   @Mapping(target = "knowledgeEnabled", ignore = true)
+  @Mapping(target = "agentAutostart", ignore = true)
   @Mapping(target = "toolError", ignore = true)
   JsonlLine toMetaLine(SessionInfo info);
+
+  /**
+   * Builds the first line of the record of an agent.
+   *
+   * @param info session of the agent
+   * @param callId id of the {@code agent_run} call
+   * @return meta line
+   */
+  @Mapping(target = "type", constant = JsonlLine.META)
+  @Mapping(target = "cwd", source = "info.workingDirectory")
+  @Mapping(target = "sessionId", source = "info.sessionId")
+  @Mapping(target = "callId", source = "callId")
+  @Mapping(target = "role", ignore = true)
+  @Mapping(target = "content", ignore = true)
+  @Mapping(target = "summary", ignore = true)
+  @Mapping(target = "replacedCount", ignore = true)
+  @Mapping(target = "toolCalls", ignore = true)
+  @Mapping(target = "toolName", ignore = true)
+  @Mapping(target = "providerState", ignore = true)
+  @Mapping(target = "memoryEnabled", ignore = true)
+  @Mapping(target = "knowledgeEnabled", ignore = true)
+  @Mapping(target = "agentAutostart", ignore = true)
+  @Mapping(target = "toolError", ignore = true)
+  JsonlLine toAgentMetaLine(SessionInfo info, String callId);
 
   /**
    * Restores session metadata from its meta line. A file written before providers existed has
@@ -83,7 +108,7 @@ public interface JsonlLineMapper {
           tool.getMetadata().get(ChatMessageMemoryMapper.TOOL_ERROR)) ? Boolean.TRUE : null;
       return new JsonlLine(JsonlLine.MESSAGE, null, null, null, null, null,
           JsonlLine.TOOL_RESULT_ROLE, response.responseData(), null, response.id(),
-          response.name(), null, null, null, null, null, toolError, createdAt);
+          response.name(), null, null, null, null, null, null, toolError, createdAt);
     }
     List<JsonlToolCall> toolCalls = message instanceof AssistantMessage assistant
         && assistant.hasToolCalls() ? toJsonlToolCalls(assistant.getToolCalls()) : null;
@@ -94,7 +119,7 @@ public interface JsonlLineMapper {
     }
     return new JsonlLine(JsonlLine.MESSAGE, null, null, null, null, null,
         message.getMessageType().name(), text, toolCalls, null, null, null, null, providerState,
-        null, null, null, createdAt);
+        null, null, null, null, createdAt);
   }
 
   /**
@@ -189,7 +214,7 @@ public interface JsonlLineMapper {
    */
   default JsonlLine toCompactionLine(String summary, int replacedCount, Instant createdAt) {
     return new JsonlLine(JsonlLine.COMPACTION, null, null, null, null, null, null, null, null,
-        null, null, summary, replacedCount, null, null, null, null, createdAt);
+        null, null, summary, replacedCount, null, null, null, null, null, createdAt);
   }
 
   /**
@@ -201,7 +226,7 @@ public interface JsonlLineMapper {
    */
   default JsonlLine toThinkingLine(String thinking, Instant createdAt) {
     return new JsonlLine(JsonlLine.THINKING, null, null, null, null, null, null, thinking, null,
-        null, null, null, null, null, null, null, null, createdAt);
+        null, null, null, null, null, null, null, null, null, createdAt);
   }
 
   /**
@@ -209,14 +234,16 @@ public interface JsonlLineMapper {
    *
    * @param memoryEnabled whether the session uses the long-term memory, if known
    * @param knowledgeEnabled whether the session searches the knowledge base, if known
+   * @param agentAutostart whether agents the model chose start without a question, if known
    * @param createdAt time of writing
    * @return settings line
    */
   default JsonlLine toSettingsLine(@Nullable Boolean memoryEnabled,
-      @Nullable Boolean knowledgeEnabled, Instant createdAt) {
+      @Nullable Boolean knowledgeEnabled, @Nullable Boolean agentAutostart,
+      Instant createdAt) {
     return new JsonlLine(JsonlLine.SETTINGS, null, null, null, null, null, null, null, null,
-        null, null, null, null, null, memoryEnabled, knowledgeEnabled, null,
-        createdAt);
+        null, null, null, null, null, memoryEnabled, knowledgeEnabled,
+        agentAutostart, null, createdAt);
   }
 
   /**

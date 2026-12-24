@@ -121,7 +121,8 @@ public class RpcTurns {
       String turnId = Generators.timeBasedEpochGenerator().generate().toString();
       connection.beginTurn(turnId);
       synchronized (this) {
-        pending = new Turn(turnId, state.copy(), message, expansion.problems(), false);
+        pending = new Turn(
+            turnId, state.copy(), message, text, expansion.problems(), false);
       }
       return turnId;
     });
@@ -140,7 +141,7 @@ public class RpcTurns {
       String turnId = Generators.timeBasedEpochGenerator().generate().toString();
       connection.beginTurn(turnId);
       synchronized (this) {
-        pending = new Turn(turnId, state.copy(), "", List.of(), true);
+        pending = new Turn(turnId, state.copy(), "", "", List.of(), true);
       }
       return turnId;
     });
@@ -211,9 +212,11 @@ public class RpcTurns {
       if (turn.init()) {
         initProjectUseCase.execute(mapper.toInitProjectCommand(turn.state()));
       } else if (turn.state().getMode() != SessionMode.CHAT) {
-        runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(turn.state(), turn.text()));
+        runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(
+            turn.state(), turn.text(), turn.userText()));
       } else {
-        sendMessageUseCase.execute(mapper.toSendMessageCommand(turn.state(), turn.text()));
+        sendMessageUseCase.execute(mapper.toSendMessageCommand(
+            turn.state(), turn.text(), turn.userText()));
       }
     } catch (RuntimeException e) {
       failure = notifications.toTurnError(turn.id(), errorReporter.toError(e));
@@ -238,11 +241,13 @@ public class RpcTurns {
    * @param id turn id
    * @param state conversation as it was when the turn was prepared
    * @param text user message with the mentioned files attached
+   * @param userText what the user typed
    * @param problems mentions that could not be attached
    * @param init whether the turn writes the project rules ({@code project.init})
    */
   private record Turn(
-      String id, SessionState state, String text, List<String> problems, boolean init) {
+      String id, SessionState state, String text, String userText, List<String> problems,
+      boolean init) {
 
     SessionId sessionId() {
       SessionId sessionId = state.getSessionId();

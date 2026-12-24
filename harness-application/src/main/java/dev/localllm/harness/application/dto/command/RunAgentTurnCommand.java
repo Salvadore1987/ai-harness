@@ -18,6 +18,9 @@ import dev.localllm.harness.application.model.SessionId;
  * @param memoryEnabled whether the long-term memory is in the system prompt
  * @param knowledgeEnabled whether the session searches the knowledge base
  * @param permissionMode what the tools may do without asking the user
+ * @param userText what the user typed, without attached files and skill instructions: an agent
+ *     named there starts without a question
+ * @param agentAutostart whether agents the model chose start without a question
  */
 public record RunAgentTurnCommand(
     SessionId sessionId,
@@ -28,5 +31,7 @@ public record RunAgentTurnCommand(
     boolean thinkingEnabled,
     boolean memoryEnabled,
     boolean knowledgeEnabled,
-    PermissionMode permissionMode) {
+    PermissionMode permissionMode,
+    String userText,
+    boolean agentAutostart) {
 }

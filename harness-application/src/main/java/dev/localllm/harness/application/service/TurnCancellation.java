@@ -1,11 +1,11 @@
 package dev.localllm.harness.application.service;
 
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import org.jspecify.annotations.Nullable;
 
 /**
  * Cancellation request shared by {@link CancelTurnService} and the agent loop, which checks it
@@ -20,18 +20,21 @@ public class TurnCancellation {
   private final AtomicBoolean requested = new AtomicBoolean();
   private final AtomicInteger running;
   private final boolean singleTurn;
-  private volatile @Nullable CompletableFuture<?> awaited;
+  private final Runnable onRequest;
+  private final Set<TurnCancellation> subAgents = ConcurrentHashMap.newKeySet();
+  private final Set<CompletableFuture<?>> awaited = ConcurrentHashMap.newKeySet();
 
   /**
    * Creates the cancellation of turns that run one after another.
    */
   public TurnCancellation() {
-    this(new AtomicInteger(), false);
+    this(new AtomicInteger(), false, () -> { });
   }
 
-  private TurnCancellation(AtomicInteger running, boolean singleTurn) {
+  private TurnCancellation(AtomicInteger running, boolean singleTurn, Runnable onRequest) {
     this.running = running;
     this.singleTurn = singleTurn;
+    this.onRequest = onRequest;
   }
 
   /**
@@ -41,7 +44,32 @@ public class TurnCancellation {
    * @return cancellation for a single turn
    */
   public TurnCancellation forSingleTurn() {
-    return new TurnCancellation(running, true);
+    return new TurnCancellation(running, true, () -> { });
+  }
+
+  /**
+   * Creates the cancellation of an agent that works for this turn: a request to this one, made
+   * before or later, is a request to it as well.
+   *
+   * @param onRequest interrupts what the agent waits for
+   * @return cancellation of the agent, to be given back to {@link #release}
+   */
+  TurnCancellation forSubAgent(Runnable onRequest) {
+    TurnCancellation agent = new TurnCancellation(running, true, onRequest);
+    subAgents.add(agent);
+    if (isRequested()) {
+      agent.request();
+    }
+    return agent;
+  }
+
+  /**
+   * Forgets an agent that has finished.
+   *
+   * @param agent its cancellation
+   */
+  void release(TurnCancellation agent) {
+    subAgents.remove(agent);
   }
 
   /**
@@ -79,18 +107,19 @@ public class TurnCancellation {
   }
 
   /**
-   * Requests cancellation of the running turn and ends the wait of {@link #await}.
+   * Requests cancellation of the running turn and of its agents and ends every wait of
+   * {@link #await}.
    */
   public void request() {
     requested.set(true);
-    CompletableFuture<?> answer = awaited;
-    if (answer != null) {
-      answer.cancel(false);
-    }
+    awaited.forEach(answer -> answer.cancel(false));
+    onRequest.run();
+    subAgents.forEach(TurnCancellation::request);
   }
 
   /**
-   * Waits for an answer of the user, one at a time; a cancellation request cancels the answer.
+   * Waits for an answer of the user or for other agents; a cancellation request cancels the
+   * answer. The calls of one turn may wait at the same time.
    *
    * @param answer the expected answer
    * @param <T> type of the answer
@@ -98,9 +127,10 @@ public class TurnCancellation {
    * @throws InterruptedException if the thread of the call is interrupted; the answer is cancelled
    * @throws ExecutionException if the answer failed
    */
+  @SuppressWarnings("UndefinedEquals") // the set holds the very futures that wait
   public <T> T await(CompletableFuture<T> answer)
       throws InterruptedException, ExecutionException {
-    awaited = answer;
+    awaited.add(answer);
     try {
       // The request may have come before the answer was registered.
       if (isRequested()) {
@@ -111,7 +141,7 @@ public class TurnCancellation {
       answer.cancel(false);
       throw e;
     } finally {
-      awaited = null;
+      awaited.remove(answer);
     }
   }
 

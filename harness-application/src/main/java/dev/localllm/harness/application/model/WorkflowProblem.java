@@ -23,8 +23,12 @@ public record WorkflowProblem(Kind kind, @Nullable String node, @Nullable String
     INVALID_NODE_ID,
     /** The type of the node needs the field. */
     FIELD_REQUIRED,
-    /** The type of the node does not use the field. */
+    /** The type of the node, or a node with an agent, does not use the field. */
     FIELD_NOT_ALLOWED,
+    /** The project sees no agent with this name. */
+    UNKNOWN_AGENT,
+    /** The file of the agent cannot be read or has mistakes. */
+    INVALID_AGENT,
     /** The visit limit is out of range. */
     INVALID_MAX_VISITS,
     /** {@code onLimit} names no decision node. */

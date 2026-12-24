@@ -4,6 +4,7 @@ import type {
   MemoryEntry,
   NotificationMap,
   TurnStatus,
+  WorkflowToolResult,
 } from '@shared/protocol';
 
 /** Where an assistant turn is: still streaming or how it ended. */
@@ -27,6 +28,15 @@ export interface ToolBlock {
   arguments: string;
   /** `null` while the tool runs. */
   result: ToolOutcome | null;
+  /** For `agent_run` of a turn seen live; the record of a stored one is loaded when asked for. */
+  agent?: AgentWork;
+}
+
+/** What the agent of an `agent_run` call does. */
+export interface AgentWork {
+  blocks: AssistantBlock[];
+  /** Agent that changes files now, while this one waits to change them. */
+  writer: string | null;
 }
 
 export interface TextBlock {
@@ -108,12 +118,14 @@ export function appendText(
 
 export function appendToolCall(
   blocks: readonly AssistantBlock[],
-  call: Pick<ToolBlock, 'callId' | 'name' | 'arguments'>,
+  call: Omit<ToolBlock, 'type' | 'result'>,
 ): AssistantBlock[] {
   return [...blocks, { type: 'tool', ...call, result: null }];
 }
 
-export function outcomeOf(result: NotificationMap['turn.toolResult']): ToolOutcome {
+export function outcomeOf(
+  result: NotificationMap['turn.toolResult'] | WorkflowToolResult,
+): ToolOutcome {
   return {
     ok: result.ok,
     output: result.output,
@@ -137,20 +149,42 @@ export function applyToolResult(
     return [...blocks, { type: 'tool', callId, name, arguments: '{}', result: outcome }];
   }
   return blocks.map((block, i) =>
-    i === index && block.type === 'tool' ? { ...block, result: outcome } : block,
+    i === index && block.type === 'tool' ? settled(block, outcome) : block,
   );
+}
+
+/** Changes the work of the agent a running `agent_run` call started, at any depth. */
+export function changeAgent(
+  blocks: readonly AssistantBlock[],
+  subagentId: string,
+  change: (work: AgentWork) => AgentWork,
+): AssistantBlock[] {
+  return blocks.map((block) => {
+    if (block.type !== 'tool' || block.agent === undefined || block.result !== null) {
+      return block;
+    }
+    const agent =
+      block.callId === subagentId
+        ? change(block.agent)
+        : { ...block.agent, blocks: changeAgent(block.agent.blocks, subagentId, change) };
+    return { ...block, agent };
+  });
 }
 
 /** Tools still running when the turn ended never get a result: mark them failed. */
 export function settleTools(blocks: readonly AssistantBlock[]): AssistantBlock[] {
   return blocks.map((block) =>
     block.type === 'tool' && block.result === null
-      ? {
-          ...block,
-          result: { ok: false, output: '', truncated: false, durationMs: null, diff: null },
-        }
+      ? settled(block, { ok: false, output: '', truncated: false, durationMs: null, diff: null })
       : block,
   );
+}
+
+/** A call with its result; nothing its agent started runs any more. */
+function settled(block: ToolBlock, result: ToolOutcome): ToolBlock {
+  return block.agent === undefined
+    ? { ...block, result }
+    : { ...block, result, agent: { ...block.agent, blocks: settleTools(block.agent.blocks) } };
 }
 
 /**
@@ -214,6 +248,13 @@ export function historyToEntries(messages: readonly HistoryMessage[]): ChatEntry
   }
   flush();
   return entries;
+}
+
+/** The stored work of an agent as one feed; the task it starts with is shown by the card. */
+export function historyToWork(messages: readonly HistoryMessage[]): AssistantBlock[] {
+  return settleTools(
+    historyToEntries(messages).flatMap((entry) => (entry.kind === 'assistant' ? entry.blocks : [])),
+  );
 }
 
 /**

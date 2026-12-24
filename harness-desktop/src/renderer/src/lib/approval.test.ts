@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApprovalRequest } from '@shared/protocol';
-import { approvalDetails, approvalTitle } from './approval';
+import { approvalDetails, approvalDiff, approvalTitle } from './approval';
 
 function question(patch: Partial<ApprovalRequest>): ApprovalRequest {
   return {
@@ -40,6 +40,33 @@ describe('approval question', () => {
       '"timeout": 5',
     );
     expect(approvalDetails(question({ arguments: 'не JSON' }))).toBe('не JSON');
+  });
+
+  it('names the agent to start and shows its task', () => {
+    // Arrange
+    const run = question({
+      name: 'agent_run',
+      reason: 'agent_run',
+      arguments: '{"agent":"reader","task":"Прочитай README"}',
+    });
+
+    // Act & Assert
+    expect(approvalTitle(run).title).toBe('Запустить агента «reader»?');
+    expect(approvalDetails(run)).toBe('Прочитай README');
+  });
+
+  it('shows the path, the scope and the text of a new agent', () => {
+    // Arrange
+    const create = question({
+      name: 'agent_create',
+      reason: 'agent_create',
+      arguments: '{"scope":"global","definition":{"name":"reader"}}',
+      diff: '+++ /home/agents/reader.md\n@@ -0,0 +1,1 @@\n+Ты читатель.',
+    });
+
+    // Act & Assert
+    expect(approvalDetails(create)).toBe('/home/agents/reader.md\nОбласть: все проекты');
+    expect(approvalDiff(create)).toBe('@@ -0,0 +1,1 @@\n+Ты читатель.');
   });
 
   it('makes characters that could hide a part of the command visible', () => {

@@ -37,6 +37,8 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     show: false,
     backgroundColor: '#1f1f1f',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // The window buttons on the middle line of the 48px headers, level with their buttons.
+    trafficLightPosition: { x: 18, y: 17 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -53,15 +55,15 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     openExternally(url);
     return { action: 'deny' };
   });
-  // The renderer refuses to unload while the workflow editor holds unsaved changes.
+  // The renderer refuses to unload while an editor holds unsaved changes.
   window.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning',
       buttons: ['Закрыть без сохранения', 'Остаться'],
       defaultId: 1,
       cancelId: 1,
-      message: 'Workflow не сохранён',
-      detail: 'Изменения в редакторе workflow будут потеряны.',
+      message: 'Есть несохранённые изменения',
+      detail: 'Изменения в открытом workflow или агенте будут потеряны.',
     });
     if (choice === 0) {
       event.preventDefault();

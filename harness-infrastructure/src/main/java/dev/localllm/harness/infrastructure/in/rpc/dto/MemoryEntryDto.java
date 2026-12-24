@@ -1,5 +1,6 @@
 package dev.localllm.harness.infrastructure.in.rpc.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -12,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * @param text the fact
  * @param createdAt when it was saved, ISO-8601 in UTC
  * @param updatedAt when its text last changed, ISO-8601 in UTC
+ * @param agent agent whose own memory it belongs to, absent for the shared one
  */
 public record MemoryEntryDto(
     String id,
@@ -20,5 +22,6 @@ public record MemoryEntryDto(
     @Nullable String project,
     String text,
     String createdAt,
-    String updatedAt) {
+    String updatedAt,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String agent) {
 }

@@ -21,6 +21,7 @@ const SESSION: SessionState = {
   toolsSupported: true,
   memoryEnabled: true,
   knowledgeEnabled: true,
+  agentAutostart: false,
 };
 
 /** Records the export requests; `saveAs` is what the save dialog of main returns. */
@@ -78,7 +79,13 @@ describe('export store', () => {
 
     // Assert
     expect(fixture.exports).toEqual([
-      { sessionId: 's-1', includeThinking: false, includeTools: true, includeMemory: false },
+      {
+        sessionId: 's-1',
+        includeThinking: false,
+        includeTools: true,
+        includeMemory: false,
+        includeAgents: false,
+      },
     ]);
     expect(fixture.files).toEqual([
       {
@@ -98,14 +105,20 @@ describe('export store', () => {
     const fixture = new Fixture();
     const store = fixture.store();
     store.getState().open({ sessionId: 'c-9', cwd: CHATS, title: 'Чат' });
-    store.getState().setOptions({ format: 'pdf', thinking: true, tools: false });
+    store.getState().setOptions({ format: 'pdf', thinking: true, tools: false, agents: true });
 
     // Act
     await store.getState().run();
 
     // Assert
     expect(fixture.exports).toEqual([
-      { sessionId: 'c-9', includeThinking: true, includeTools: false, includeMemory: false },
+      {
+        sessionId: 'c-9',
+        includeThinking: true,
+        includeTools: false,
+        includeMemory: false,
+        includeAgents: true,
+      },
     ]);
     expect(fixture.files.map((file) => [file.format, file.request.defaultPath])).toEqual([
       ['pdf', 'Чат.pdf'],

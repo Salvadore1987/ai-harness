@@ -70,6 +70,7 @@ export interface WorkspaceState {
   confirm: ConfirmRequest | null;
 
   loadPrefs(): Promise<void>;
+  /** Marks the harness ready: reopens the session of a restarted harness, else the welcome stays. */
   onConnected(info: InitializeResult): Promise<void>;
   onDisconnected(): void;
 
@@ -86,6 +87,8 @@ export interface WorkspaceState {
   removeProject(path: string): Promise<void>;
   /** Opens or closes the project's list of sessions in the sidebar. */
   toggleProject(path: string): Promise<void>;
+  /** Hides or shows the list of workflows under the Workflows button of the sidebar. */
+  toggleWorkflows(): void;
 
   /** Starts a chat: a session in the chats folder, always in `chat` mode (⌘N). */
   newChat(): Promise<void>;
@@ -115,6 +118,8 @@ export interface WorkspaceState {
   /** The same two switches for the knowledge base (`knowledge.toggle`). */
   setKnowledge(enabled: boolean): Promise<void>;
   setKnowledgeDefault(enabled: boolean): Promise<void>;
+  /** Switches the agent autostart of the open session (`agent.autostart.toggle`). */
+  setAgentAutostart(enabled: boolean): Promise<void>;
 
   togglePin(sessionId: string, cwd: string): void;
   renameSession(sessionId: string, title: string): void;
@@ -126,11 +131,15 @@ export interface WorkspaceState {
   setLayout(patch: Partial<Layout>, persist: boolean): void;
   /** Shows or hides the right panel (⌘B). */
   toggleRightPanel(): void;
+  /** Hides or shows the sidebar (⌘\). */
+  toggleLeftPanel(): void;
   setPaletteOpen(open: boolean): void;
   /** Opens the settings (on `tab`, the general section by default) or closes them. */
   setSettingsOpen(open: boolean, tab?: SettingsTab): void;
   /** Saves a change of the settings window; main restarts the harness for a new binary. */
   updateSettings(patch: Partial<Settings>): Promise<void>;
+  /** Names of the models of a provider, for the default model of the settings. */
+  providerModels(provider: Provider): Promise<string[]>;
   resolveConfirm(confirmed: boolean): Promise<void>;
   dismissError(): void;
 }
@@ -179,7 +188,6 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
   // Session changes run one after another, so fast clicks cannot interleave start and resume.
   let queue: Promise<unknown> = Promise.resolve();
   // The first session after the app starts takes the provider of the settings.
-  let startupPending = true;
 
   return createStore<WorkspaceState>()((set, get) => {
     function serial<T>(task: () => Promise<T>): Promise<T | undefined> {
@@ -265,13 +273,30 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
      * Starts a session in the folder without opening it. The harness chooses the mode: `chat` in
      * the chats folder and for a model without tools, `manual` in a project.
      */
-    function startSession(cwd: string): Promise<SessionState> {
-      const provider = startupPending ? startupProvider() : undefined;
-      startupPending = false;
-      const { memoryEnabled: memory, knowledgeEnabled: knowledge } = get().prefs;
-      const switches = { cwd, memory, knowledge };
-      const params = provider === undefined ? switches : { ...switches, provider };
-      return api.session.start(params);
+    async function startSession(cwd: string): Promise<SessionState> {
+      const { memoryEnabled: memory, knowledgeEnabled: knowledge, settings } = get().prefs;
+      const switches = { cwd, memory, knowledge, agentAutostart: settings.agentAutostart };
+      const provider = defaultProvider();
+      if (provider === undefined) {
+        return api.session.start(switches);
+      }
+      const model = settings.defaultModel;
+      if (model === null) {
+        return api.session.start({ ...switches, provider });
+      }
+      // A model gone from the provider must not keep new sessions from starting.
+      return api.session
+        .start({ ...switches, provider, model })
+        .catch(() => api.session.start({ ...switches, provider }));
+    }
+
+    /** The harness forgets the limit with its process: the settings of the app keep it. */
+    async function sendAgentParallel(): Promise<void> {
+      try {
+        await api.agent.parallel({ maxParallel: get().prefs.settings.agentParallel });
+      } catch (error) {
+        set({ error: describe(error) });
+      }
     }
 
     async function startIn(cwd: string): Promise<void> {
@@ -280,15 +305,14 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
 
     /** Continues a stored session in the default mode of its folder. */
     async function resumeIn(cwd: string, sessionId: string): Promise<void> {
-      startupPending = false;
       await openSession(await api.session.resume({ cwd, reference: sessionId }));
     }
 
     /** The provider of the settings, if the harness can use it. */
-    function startupProvider(): Provider | undefined {
+    function defaultProvider(): Provider | undefined {
       const wanted = get().prefs.settings.startupProvider;
       const summary = get().providers.find((item) => item.provider === wanted);
-      return summary?.available === true && !summary.active ? summary.provider : undefined;
+      return summary?.available === true ? summary.provider : undefined;
     }
 
     return {
@@ -320,14 +344,20 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       async onConnected(info) {
         const previous = get().session;
         set({ connected: true, providers: info.providers, session: null });
+        void sendAgentParallel();
         const cwd = contextCwd(get());
         if (cwd === null) {
           set({ error: NO_CHATS });
           return;
         }
+        // The app starts on the welcome screen; only a restarted harness reopens a session.
+        if (previous === null) {
+          await get().refreshSessions();
+          return;
+        }
         await serial(async () => {
           // After a restart, continue the session that was open if it was already stored.
-          if (previous?.sessionId != null && previous.cwd === cwd) {
+          if (previous.sessionId != null && previous.cwd === cwd) {
             try {
               await resumeIn(cwd, previous.sessionId);
               return;
@@ -379,6 +409,10 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         }
         set({ session: null, contextUsage: null });
         await get().newChat();
+      },
+
+      toggleWorkflows() {
+        updatePrefs((prefs) => ({ ...prefs, workflowsCollapsed: !prefs.workflowsCollapsed }));
       },
 
       async toggleProject(path) {
@@ -571,6 +605,17 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         return changePrefs((prefs) => ({ ...prefs, knowledgeEnabled: enabled }), true);
       },
 
+      async setAgentAutostart(enabled) {
+        await changeSession(async () => {
+          const result = await api.agent.autostart({ enabled });
+          const session = get().session;
+          if (session === null) {
+            throw new Error('Нет активной сессии');
+          }
+          return { ...session, agentAutostart: result.enabled };
+        });
+      },
+
       togglePin(sessionId, cwd) {
         updatePrefs((prefs) => ({
           ...prefs,
@@ -669,6 +714,10 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         get().setLayout({ rightVisible: !get().prefs.layout.rightVisible }, true);
       },
 
+      toggleLeftPanel() {
+        get().setLayout({ leftVisible: !get().prefs.layout.leftVisible }, true);
+      },
+
       setPaletteOpen(open) {
         set({ paletteOpen: open });
       },
@@ -677,11 +726,20 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         set(open ? { settingsOpen: true, settingsTab: tab } : { settingsOpen: false });
       },
 
-      updateSettings(patch) {
-        return changePrefs(
+      async providerModels(provider) {
+        const { models } = await api.model.list({ provider });
+        return models.map((model) => model.name);
+      },
+
+      async updateSettings(patch) {
+        await changePrefs(
           (prefs) => ({ ...prefs, settings: { ...prefs.settings, ...patch } }),
           true,
         );
+        // Without a connection the next one sends it.
+        if (patch.agentParallel !== undefined && get().connected) {
+          await sendAgentParallel();
+        }
       },
 
       async resolveConfirm(confirmed) {

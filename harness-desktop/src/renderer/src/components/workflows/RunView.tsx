@@ -11,11 +11,11 @@ import {
   runProgress,
   runStatusText,
 } from '../../lib/workflows';
+import { settleTools } from '../../lib/chat';
 import { formatDuration } from '../../lib/tools';
 import { useWorkflows, workflows } from '../../store';
+import { AssistantBlocks } from '../chat/AssistantBlocks';
 import { Markdown } from '../chat/Markdown';
-import { ThinkingBlock } from '../chat/ThinkingBlock';
-import { ToolCard } from '../chat/ToolCard';
 import { ErrorsPanel } from './ErrorsPanel';
 import { WorkflowGraph } from './WorkflowGraph';
 
@@ -164,7 +164,9 @@ function NodePanel({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
     return <p className="text-muted">Ответ последнего узла становится результатом запуска.</p>;
   }
   const live = state?.status === 'running';
-  const blocks = nodeFeed(events, nodeId);
+  const feed = nodeFeed(events, nodeId);
+  // Nothing runs in a stopped node.
+  const blocks = live ? feed : settleTools(feed);
 
   return (
     <div className="flex flex-col gap-2">
@@ -173,7 +175,9 @@ function NodePanel({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
       </h2>
       {node.type === 'agent' && (
         <p className="font-mono text-xs text-muted">
-          {[node.provider, node.model].filter(Boolean).join(' / ')}
+          {node.agent === undefined
+            ? [node.provider, node.model].filter(Boolean).join(' / ')
+            : `агент ${node.agent}`}
         </p>
       )}
       {state === undefined && <p className="text-muted">Узел ещё не запускался.</p>}
@@ -193,26 +197,9 @@ function NodePanel({ run, nodeId }: { run: WorkflowRun; nodeId: string }) {
           {state.answer === undefined || state.answer === '' ? '' : `: ${state.answer}`}
         </p>
       )}
-      {blocks.map((block, index) => {
-        const last = index === blocks.length - 1;
-        if (block.type === 'thinking') {
-          return (
-            <ThinkingBlock
-              key={`${String(index)}-${live ? 'live' : 'done'}`}
-              text={block.text}
-              live={live}
-              active={live && last}
-            />
-          );
-        }
-        if (block.type === 'tool') {
-          return <ToolCard key={block.callId === '' ? index : block.callId} block={block} />;
-        }
-        if (block.type === 'text') {
-          return <Markdown key={index} text={block.text} live={live && last} />;
-        }
-        return null;
-      })}
+      <div className="flex flex-col">
+        <AssistantBlocks blocks={blocks} live={live} />
+      </div>
       {state?.promptTokens !== undefined && (
         <p className="text-xs text-muted">
           {tokens.format(state.promptTokens)} токенов на входе,{' '}

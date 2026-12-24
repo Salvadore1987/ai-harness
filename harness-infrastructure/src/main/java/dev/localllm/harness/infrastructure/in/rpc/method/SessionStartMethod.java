@@ -96,5 +96,9 @@ public class SessionStartMethod implements RpcMethod {
     if (knowledge != null) {
       next.setKnowledgeDefault(knowledge);
     }
+    Boolean agentAutostart = request.agentAutostart();
+    if (agentAutostart != null) {
+      next.setAgentAutostartDefault(agentAutostart);
+    }
   }
 }

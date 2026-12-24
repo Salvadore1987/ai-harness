@@ -113,9 +113,17 @@ test('manual screenshots', async () => {
   const { app, page, port, close } = await start(base);
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
-  await expect(message).toBeEnabled({ timeout: 30_000 });
+  // The app opens on the welcome screen; a session starts from its card.
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible({
+    timeout: 30_000,
+  });
   await page.waitForTimeout(1500);
   await shot(page, '01-start');
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Сессия в проекте/ })
+    .click();
+  await expect(message).toBeEnabled({ timeout: 30_000 });
 
   // Chat without a project
   await page.getByRole('button', { name: 'Новый чат' }).click();
@@ -323,6 +331,34 @@ test('manual screenshots', async () => {
     .press('Enter');
   await page.waitForTimeout(500);
   await shot(page, '31-workflow-run');
+
+  // Agents: the list, the form, two agents at work and an agent created by the model
+  await page.getByRole('button', { name: 'Agents', exact: true }).click();
+  const agents = page.getByRole('main', { name: 'Agents' });
+  await expect(agents.getByRole('button', { name: /^java-reviewer/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, '32-agents');
+  await agents.getByRole('button', { name: /^java-reviewer/ }).click();
+  await expect(agents.getByRole('form', { name: 'Агент' })).toBeVisible();
+  await page.waitForTimeout(500);
+  await shot(page, '33-agent-form');
+  await agents.getByRole('button', { name: 'Назад' }).click();
+  await page.getByRole('button', { name: 'Новая сессия в calc' }).click();
+  await send(
+    page,
+    'Пусть java-reviewer проверит Calc.java, а researcher найдёт, где он используется',
+    /Итог двух агентов/,
+  );
+  await page.getByRole('button', { name: /^Агент java-reviewer/ }).click();
+  await page.waitForTimeout(400);
+  await shot(page, '34-agent-cards');
+  await message.fill('Создай агента test-writer: он пишет тесты по AAA');
+  await message.press('Enter');
+  await expect(page.getByRole('region', { name: 'Разрешить «Создание агента»?' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await shot(page, '35-agent-create');
+  await allow(page, 1);
+  await expect(page.getByText(/Агент test-writer создан/)).toBeVisible();
   await close();
 
   // Error screen

@@ -45,11 +45,13 @@ const LABELS: Readonly<Record<string, string>> = {
   skill: 'Загрузка skill',
   knowledge_search: 'Поиск по базе знаний',
   chat_create: 'Создание чата',
+  agent_run: 'Запуск агента',
+  agent_create: 'Создание агента',
   present_plan: 'Показ плана',
   workflow_outcome: 'Выбор исхода',
 };
 
-/** Tools that only read; as `WorkflowNode.READ_TOOLS` on the server. */
+/** Tools that only read; as `ReadingTools` on the server. */
 const READ_TOOLS = new Set([
   'read_file',
   'list_dir',
@@ -89,6 +91,39 @@ export const CREATE_CHAT_TOOL = 'chat_create';
 export function chatMessage(argumentsJson: string): string {
   const message = parseArguments(argumentsJson)?.['message'];
   return typeof message === 'string' ? message.trim() : '';
+}
+
+/** Name of the tool that runs an agent (`RunSubAgentUseCase.TOOL_NAME`). */
+export const AGENT_TOOL = 'agent_run';
+
+/** Agent and task of an `agent_run` call; `''` for what cannot be read. */
+export function agentCall(argumentsJson: string): { agent: string; task: string } {
+  const { agent, task } = parseArguments(argumentsJson) ?? {};
+  return {
+    agent: typeof agent === 'string' ? agent : '',
+    task: typeof task === 'string' ? task : '',
+  };
+}
+
+/** The line `RunSubAgentService` ends the answer of an agent with. */
+const AGENT_TOTALS = /\n\n\[[^\n]*: (\d+) prompt tokens, (\d+) completion tokens, (\d+) s\]\s*$/;
+
+/** The answer of an agent apart from its totals; `totals` is `null` for a failed or cut one. */
+export function agentAnswer(output: string): {
+  answer: string;
+  totals: { promptTokens: number; completionTokens: number; durationMs: number } | null;
+} {
+  const match = AGENT_TOTALS.exec(output);
+  return match === null
+    ? { answer: output, totals: null }
+    : {
+        answer: output.slice(0, match.index),
+        totals: {
+          promptTokens: Number(match[1]),
+          completionTokens: Number(match[2]),
+          durationMs: Number(match[3]) * 1000,
+        },
+      };
 }
 
 /** Arguments that say what a call is about, in order of preference. */

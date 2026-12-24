@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param id id of the run
  * @param definition the workflow as it was when the run started, or as a resume reloaded it
+ * @param agents copies of the agents its nodes name, by name, taken together with the definition
  * @param scope where the file of the workflow lives, {@code null} for a run started before it was
  *     kept
  * @param revision revision of the file {@code definition} was read from, {@code null} as for
@@ -32,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 public record WorkflowRun(
     WorkflowRunId id,
     WorkflowDefinition definition,
+    Map<String, StoredAgent> agents,
     @Nullable WorkflowScope scope,
     @Nullable String revision,
     Path workingDirectory,
@@ -47,6 +49,7 @@ public record WorkflowRun(
    * Copies the collections and keeps their order.
    */
   public WorkflowRun {
+    agents = Collections.unmodifiableMap(new LinkedHashMap<>(agents));
     active = List.copyOf(active);
     nodes = Collections.unmodifiableMap(new LinkedHashMap<>(nodes));
   }
@@ -72,6 +75,18 @@ public record WorkflowRun(
   }
 
   /**
+   * Finds the copy of the agent that works in a node.
+   *
+   * @param node a node of the workflow
+   * @return the agent, {@code null} if the node names none
+   */
+  public @Nullable AgentDefinition agentOf(WorkflowNode node) {
+    String name = node.agent();
+    return name == null ? null
+        : Objects.requireNonNull(Objects.requireNonNull(agents.get(name), name).definition(), name);
+  }
+
+  /**
    * Changes the state of a node.
    *
    * @param node id of the node
@@ -81,7 +96,7 @@ public record WorkflowRun(
   public WorkflowRun withNode(String node, NodeState state) {
     Map<String, NodeState> next = new LinkedHashMap<>(nodes);
     next.put(node, state);
-    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input, status,
+    return new WorkflowRun(id, definition, agents, scope, revision, workingDirectory, input, status,
         active, next, result, startedAt, finishedAt);
   }
 
@@ -93,7 +108,7 @@ public record WorkflowRun(
    * @return the next snapshot
    */
   public WorkflowRun withStatus(WorkflowRunStatus next, @Nullable Instant stoppedAt) {
-    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input, next,
+    return new WorkflowRun(id, definition, agents, scope, revision, workingDirectory, input, next,
         active, nodes, result, startedAt, stoppedAt);
   }
 
@@ -111,7 +126,7 @@ public record WorkflowRun(
         definitionOf(node).outcomes().get(state.outcome()), "outcome");
     if (targets.contains(WorkflowDefinition.END)) {
       // The validator keeps the end out of branches, so nothing else is active.
-      return new WorkflowRun(id, definition, scope, revision, workingDirectory, input,
+      return new WorkflowRun(id, definition, agents, scope, revision, workingDirectory, input,
           WorkflowRunStatus.COMPLETED, List.of(), withNode(node, state).nodes(), state.answer(),
           startedAt, now);
     }
@@ -122,7 +137,7 @@ public record WorkflowRun(
         .filter(target -> alone || definitionOf(target).type() != WorkflowNodeType.JOIN)
         .filter(target -> !next.contains(target))
         .forEach(next::add);
-    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input,
+    return new WorkflowRun(id, definition, agents, scope, revision, workingDirectory, input,
         WorkflowRunStatus.RUNNING, next, withNode(node, state).nodes(), null, startedAt, null);
   }
 
@@ -137,7 +152,7 @@ public record WorkflowRun(
   public WorkflowRun redirected(String node, String target) {
     List<String> next = new ArrayList<>(active);
     next.replaceAll(id -> id.equals(node) ? target : id);
-    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input, status,
+    return new WorkflowRun(id, definition, agents, scope, revision, workingDirectory, input, status,
         next.stream().distinct().toList(), resumed().nodes(), result, startedAt, finishedAt);
   }
 
@@ -151,15 +166,16 @@ public record WorkflowRun(
   }
 
   /**
-   * Takes another version of the workflow file; the states of the nodes stay.
+   * Takes another version of the workflow file and of its agents; the states of the nodes stay.
    *
    * @param workflow the file read again
+   * @param copies the agents its nodes name, by name
    * @return the next snapshot
    */
-  public WorkflowRun reloaded(StoredWorkflow workflow) {
+  public WorkflowRun reloaded(StoredWorkflow workflow, Map<String, StoredAgent> copies) {
     return new WorkflowRun(id, Objects.requireNonNull(workflow.definition(), "definition"),
-        workflow.scope(), workflow.revision(), workingDirectory, input, status, active, nodes,
-        result, startedAt, finishedAt);
+        copies, workflow.scope(), workflow.revision(), workingDirectory, input, status, active,
+        nodes, result, startedAt, finishedAt);
   }
 
   /**
@@ -170,7 +186,7 @@ public record WorkflowRun(
   public WorkflowRun resumed() {
     Map<String, NodeState> next = new LinkedHashMap<>();
     nodes.forEach((node, state) -> next.put(node, state.resumed()));
-    return new WorkflowRun(id, definition, scope, revision, workingDirectory, input,
+    return new WorkflowRun(id, definition, agents, scope, revision, workingDirectory, input,
         WorkflowRunStatus.RUNNING, active, next, null, startedAt, null);
   }
 }

@@ -1,5 +1,6 @@
 package dev.localllm.harness.bootstrap;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +8,8 @@ import java.util.Map;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,14 +19,21 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import dev.localllm.harness.application.dto.command.DecideWorkflowNodeCommand;
 import dev.localllm.harness.application.dto.command.ExecuteWorkflowRunCommand;
+import dev.localllm.harness.application.dto.command.ProviderDraft;
+import dev.localllm.harness.application.dto.command.SaveProviderCommand;
 import dev.localllm.harness.application.dto.command.StartWorkflowRunCommand;
 import dev.localllm.harness.application.dto.query.GetWorkflowRunCriteria;
 import dev.localllm.harness.application.dto.result.WorkflowRunResult;
 import dev.localllm.harness.application.dto.result.WorkflowRunSummaryResult;
+import dev.localllm.harness.application.exception.WorkflowNodeFailedException;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeResult;
 import dev.localllm.harness.application.model.NodeVisit;
+import dev.localllm.harness.application.model.PermissionMode;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowName;
@@ -34,7 +44,9 @@ import dev.localllm.harness.application.model.WorkflowRunStatus;
 import dev.localllm.harness.application.port.in.DecideWorkflowNodeUseCase;
 import dev.localllm.harness.application.port.in.ExecuteWorkflowRunUseCase;
 import dev.localllm.harness.application.port.in.GetWorkflowRunQuery;
+import dev.localllm.harness.application.port.in.SaveProviderUseCase;
 import dev.localllm.harness.application.port.in.StartWorkflowRunUseCase;
+import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.WorkflowCatalogPort;
 import dev.localllm.harness.application.service.NodeExecutor;
@@ -53,6 +65,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * An agent node on a cloud provider in the whole application: the outcome is read from the
@@ -63,6 +76,7 @@ import static org.assertj.core.api.Assertions.assertThat;
     properties = {"harness.cli.enabled=false", "harness.home=build/test-workflow-home"})
 class WorkflowNodeIT {
 
+  private static final ProviderId CLAUDE_CODE = new ProviderId("claude-code");
   private static final String CHOSEN = "chosen";
   private static final WorkflowName FLOW = new WorkflowName("flow");
   private static final String MODEL = """
@@ -82,6 +96,12 @@ class WorkflowNodeIT {
 
   @Autowired
   private SessionCatalogPort sessions;
+
+  @Autowired
+  private ProviderCatalogPort providers;
+
+  @Autowired
+  private SaveProviderUseCase saveProvider;
 
   @Autowired
   private WorkflowCatalogPort files;
@@ -120,7 +140,7 @@ class WorkflowNodeIT {
         new WorkflowNode(WorkflowNodeType.AGENT, "anthropic", "claude-opus-5-5", false,
             List.of("read_file"), "Review {{input}}",
             Map.of("approved", List.of("end"), "rework", List.of("end")), null, null, null),
-        Map.of("input", "Calc.java"));
+        null, Map.of("input", "Calc.java"));
 
     // Act
     NodeResult result = executor.execute(
@@ -134,6 +154,45 @@ class WorkflowNodeIT {
         .withRequestBody(matchingJsonPath("$.tools[1].name", equalTo("workflow_outcome")))
         .withRequestBody(matchingJsonPath("$.messages[0].content", containing("Review Calc.java")))
         .withRequestBody(matchingJsonPath("$.messages.length()", equalTo("1"))));
+  }
+
+  @Test
+  @DisabledOnOs(OS.WINDOWS)
+  void execute_AgentOnClaudeCode_GetsItsRoleItsSkillsAndTheSkillTool() throws Exception {
+    // Arrange
+    Path fake = Path.of(getClass().getResource("/fake-claude.sh").toURI());
+    assertThat(fake.toFile().setExecutable(true)).isTrue();
+    if (providers.find(CLAUDE_CODE).isEmpty()) {
+      saveProvider.execute(new SaveProviderCommand(SaveProviderCommand.Mode.CREATE,
+          new ProviderDraft(CLAUDE_CODE, "claude-code", null, null, "haiku", List.of(), Map.of(),
+              null, Map.of("auth", "subscription", "executable", fake.toString()), null)));
+    }
+    Files.writeString(Files.createDirectories(project.resolve(".harness/skills/review"))
+        .resolve("SKILL.md"), """
+        ---
+        name: review
+        description: How to review
+        ---
+        Read the diff first.
+        """);
+    AgentDefinition agent = new AgentDefinition("reviewer", "Reviews", "claude-code", "haiku",
+        false, List.of("review"), "You review code.", PermissionMode.PLAN, null, Map.of());
+    NodeVisit visit = new NodeVisit(SessionId.newId(), project,
+        WorkflowFixtures.agentNode("reviewer",
+            Map.of("approved", List.of("end"), "rework", List.of("end"))), agent, Map.of());
+
+    // Act: the fake never chooses an outcome
+    assertThatThrownBy(() -> executor.execute(
+        visit, new RecordingTurnOutputPort(), new TurnCancellation().forSingleTurn()))
+        .isInstanceOf(WorkflowNodeFailedException.class);
+
+    // Assert
+    assertThat(Files.readString(project.resolve("system-prompt.txt")))
+        .contains("You review code.", "Read the diff first.");
+    assertThat(Files.readString(project.resolve("tools.json")))
+        .contains("\"name\":\"skill\"", "\"name\":\"workflow_outcome\"",
+            "\"name\":\"write_file\"")
+        .doesNotContain("\"name\":\"save_answer\"");
   }
 
   @Test

@@ -14,6 +14,7 @@ import org.mapstruct.factory.Mappers;
 import dev.localllm.harness.application.dto.command.AddMemoryCommand;
 import dev.localllm.harness.application.dto.command.DeleteMemoryCommand;
 import dev.localllm.harness.application.dto.command.ExportMemoryCommand;
+import dev.localllm.harness.application.dto.command.ForgetModelMemoryCommand;
 import dev.localllm.harness.application.dto.command.UpdateMemoryCommand;
 import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
@@ -29,6 +30,7 @@ import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.RecordingMemoryRendererPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryDocument;
 import dev.localllm.harness.application.model.MemoryEntry;
@@ -63,7 +65,8 @@ class MemoryServicesTest {
   void add_ProjectEntry_StoresTrimmedTextWithItsProject() {
     // Act
     MemoryEntryResult result =
-        add.execute(new AddMemoryCommand(MemoryScope.PROJECT, APP, "  Тесты: ./gradlew test \n"));
+        add.execute(new AddMemoryCommand(MemoryScope.PROJECT, APP, "  Тесты: ./gradlew test \n",
+            null));
 
     // Assert
     assertThat(result.text()).isEqualTo("Тесты: ./gradlew test");
@@ -79,7 +82,7 @@ class MemoryServicesTest {
   void add_GlobalEntry_HasNoProject() {
     // Act
     MemoryEntryResult result =
-        add.execute(new AddMemoryCommand(MemoryScope.GLOBAL, APP, "Отвечай по-русски"));
+        add.execute(new AddMemoryCommand(MemoryScope.GLOBAL, APP, "Отвечай по-русски", null));
 
     // Assert
     assertThat(result.project()).isNull();
@@ -89,7 +92,7 @@ class MemoryServicesTest {
   void add_ProjectEntryInChat_ThrowsMemoryRequiresProject() {
     // Act & Assert
     assertThatThrownBy(() -> add.execute(
-        new AddMemoryCommand(MemoryScope.PROJECT, FakeInstructionsPort.CHATS, "факт")))
+        new AddMemoryCommand(MemoryScope.PROJECT, FakeInstructionsPort.CHATS, "факт", null)))
         .isInstanceOf(MemoryRequiresProjectException.class);
     assertThat(memory.findAll()).isEmpty();
   }
@@ -97,10 +100,10 @@ class MemoryServicesTest {
   @Test
   void add_BlankOrTooLongText_ThrowsInvalidMemoryText() {
     // Act & Assert
-    assertThatThrownBy(() -> add.execute(new AddMemoryCommand(MemoryScope.GLOBAL, APP, "  ")))
+    assertThatThrownBy(() -> add.execute(new AddMemoryCommand(MemoryScope.GLOBAL, APP, "  ", null)))
         .isInstanceOf(InvalidMemoryTextException.class);
     assertThatThrownBy(() -> add.execute(new AddMemoryCommand(MemoryScope.GLOBAL, APP,
-        "x".repeat(MemoryCatalog.MAX_TEXT_LENGTH + 1))))
+        "x".repeat(MemoryCatalog.MAX_TEXT_LENGTH + 1), null)))
         .isInstanceOf(InvalidMemoryTextException.class);
     assertThat(memory.findAll()).isEmpty();
   }
@@ -248,14 +251,19 @@ class MemoryServicesTest {
   }
 
   private MemoryEntry stored(MemoryScope scope, Path project, String text) {
-    MemoryEntry entry = new MemoryEntry(MemoryId.newId(), scope, project, text, EARLIER, EARLIER);
+    return stored(scope, project, text, null);
+  }
+
+  private MemoryEntry stored(MemoryScope scope, Path project, String text, String agent) {
+    MemoryEntry entry =
+        new MemoryEntry(MemoryId.newId(), scope, project, text, EARLIER, EARLIER, agent);
     memory.save(entry);
     return entry;
   }
 
   private static MemoryEntry entry(String id, String text) {
     return new MemoryEntry(new MemoryId(UUID.fromString(id)), MemoryScope.GLOBAL, null,
-        text, EARLIER, EARLIER);
+        text, EARLIER, EARLIER, null);
   }
 
   @Test
@@ -266,7 +274,7 @@ class MemoryServicesTest {
 
     // Act
     MemoryEntryResult entry = service.execute(
-        new AddMemoryCommand(MemoryScope.PROJECT, APP, "Тесты: ./gradlew test"));
+        new AddMemoryCommand(MemoryScope.PROJECT, APP, "Тесты: ./gradlew test", null));
 
     // Assert
     assertThat(memory.findAll()).hasSize(1);
@@ -282,7 +290,7 @@ class MemoryServicesTest {
 
     // Act / Assert
     assertThatThrownBy(() -> service.execute(
-        new AddMemoryCommand(MemoryScope.GLOBAL, APP, "  ")))
+        new AddMemoryCommand(MemoryScope.GLOBAL, APP, "  ", null)))
         .isInstanceOf(InvalidMemoryTextException.class);
     assertThat(output.memoryChanges()).isEmpty();
   }
@@ -292,15 +300,77 @@ class MemoryServicesTest {
     // Arrange
     MemoryEntry stored = stored(MemoryScope.GLOBAL, null, "Отвечай кратко");
     RecordingTurnOutputPort output = new RecordingTurnOutputPort();
-    ForgetModelMemoryService service = new ForgetModelMemoryService(delete, output, mapper);
+    ForgetModelMemoryService service =
+        new ForgetModelMemoryService(catalog, delete, output, mapper);
 
     // Act
-    MemoryEntryResult entry = service.execute(new DeleteMemoryCommand(stored.id().shortId()));
+    MemoryEntryResult entry = service.execute(
+        new ForgetModelMemoryCommand(stored.id().shortId(), null));
 
     // Assert
     assertThat(memory.findAll()).isEmpty();
     assertThat(output.memoryChanges()).extracting(MemoryChangeResult::action)
         .containsExactly(MemoryChangeAction.FORGOTTEN);
     assertThat(entry.text()).isEqualTo("Отвечай кратко");
+  }
+
+  @Test
+  void agentMemory_ChatAndAgents_SeeOnlyTheirOwnEntries() {
+    // Arrange
+    MemoryEntry shared = stored(MemoryScope.GLOBAL, null, "shared");
+    MemoryEntry everywhere = stored(MemoryScope.GLOBAL, null, "everywhere", "lead");
+    MemoryEntry inApp = stored(MemoryScope.PROJECT, APP, "in app", "lead");
+    stored(MemoryScope.PROJECT, OTHER, "in other", "lead");
+    MemoryEntry another = stored(MemoryScope.GLOBAL, null, "another", "coder");
+
+    // Act & Assert
+    assertThat(catalog.visible(APP)).containsExactly(shared);
+    assertThat(catalog.ofAgent(new AgentMemory("lead", MemoryScope.GLOBAL), APP))
+        .containsExactly(everywhere);
+    assertThat(catalog.ofAgent(new AgentMemory("lead", MemoryScope.PROJECT), APP))
+        .containsExactly(inApp);
+    assertThat(catalog.ofAgent(
+        new AgentMemory("lead", MemoryScope.PROJECT), FakeInstructionsPort.CHATS)).isEmpty();
+    assertThat(catalog.withAgents(APP)).containsExactly(shared, another, everywhere, inApp);
+  }
+
+  @Test
+  void saveModelMemory_OfAgent_KeepsItsNameAndTellsTheChatNothing() {
+    // Arrange
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    SaveModelMemoryService service = new SaveModelMemoryService(add, output, mapper);
+
+    // Act
+    MemoryEntryResult saved = service.execute(
+        new AddMemoryCommand(MemoryScope.PROJECT, APP, "факт", "lead"));
+    MemoryEntryResult updated = update.execute(new UpdateMemoryCommand(saved.id(), "новый"));
+
+    // Assert
+    assertThat(updated.agent()).isEqualTo("lead");
+    assertThat(memory.findAll()).singleElement().extracting(MemoryEntry::agent)
+        .isEqualTo("lead");
+    assertThat(output.memoryChanges()).isEmpty();
+  }
+
+  @Test
+  void forgetModelMemory_EntryOfAnotherMemory_IsNotFound() {
+    // Arrange
+    MemoryEntry shared = stored(MemoryScope.GLOBAL, null, "shared");
+    MemoryEntry own = stored(MemoryScope.GLOBAL, null, "own", "lead");
+    ForgetModelMemoryService service =
+        new ForgetModelMemoryService(catalog, delete, new RecordingTurnOutputPort(), mapper);
+
+    // Act & Assert
+    assertThatThrownBy(() -> service.execute(
+        new ForgetModelMemoryCommand(shared.id().toString(), "lead")))
+        .isInstanceOf(MemoryEntryNotFoundException.class);
+    assertThatThrownBy(() -> service.execute(
+        new ForgetModelMemoryCommand(own.id().toString(), "coder")))
+        .isInstanceOf(MemoryEntryNotFoundException.class);
+    assertThatThrownBy(() -> service.execute(
+        new ForgetModelMemoryCommand(own.id().toString(), null)))
+        .isInstanceOf(MemoryEntryNotFoundException.class);
+    service.execute(new ForgetModelMemoryCommand(own.id().shortId(), "lead"));
+    assertThat(memory.findAll()).containsExactly(shared);
   }
 }

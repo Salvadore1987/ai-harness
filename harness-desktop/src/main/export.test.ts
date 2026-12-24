@@ -46,7 +46,7 @@ describe('exportFile', () => {
     // Assert
     expect(path).toBe('/out/review.md');
     expect(fixture.dialogs).toEqual([
-      { title: 'Экспорт сессии в Markdown', defaultPath: '/work/app/Ревью.md', format: 'markdown' },
+      { title: 'Экспорт в Markdown', defaultPath: '/work/app/Ревью.md', format: 'markdown' },
     ]);
     expect(fixture.written).toEqual([{ path: '/out/review.md', data: REQUEST.markdown }]);
     expect(fixture.printed).toEqual([]);

@@ -24,6 +24,6 @@ public class ValidateWorkflowQueryService implements ValidateWorkflowQuery {
 
   @Override
   public List<WorkflowProblem> execute(ValidateWorkflowCriteria criteria) {
-    return validator.validate(criteria.definition());
+    return validator.validate(criteria.definition(), criteria.workingDirectory());
   }
 }

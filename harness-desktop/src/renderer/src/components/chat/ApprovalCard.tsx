@@ -1,7 +1,7 @@
 import { ShieldQuestionMark } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ApprovalAnswer, ApprovalRequest } from '@shared/protocol';
-import { approvalDetails, approvalTitle, visible } from '../../lib/approval';
+import { approvalDetails, approvalDiff, approvalTitle, visible } from '../../lib/approval';
 import { chat, useChat } from '../../store';
 import { DiffView } from './DiffView';
 import { Markdown } from './Markdown';
@@ -19,6 +19,7 @@ function Question({ approval }: { approval: ApprovalRequest }) {
   const plan = approval.reason === 'plan';
   const { title, warning } = approvalTitle(approval);
   const details = approvalDetails(approval);
+  const diff = approvalDiff(approval);
   const answer = (choice: ApprovalAnswer, reason?: string) =>
     chat.getState().answerApproval(choice, reason);
   const button = 'h-8 rounded-lg px-3 text-[13px]';
@@ -34,6 +35,11 @@ function Question({ approval }: { approval: ApprovalRequest }) {
         <h2 id={titleId} className="min-w-0 text-[13.5px] font-medium break-words">
           {title}
         </h2>
+        {approval.agent !== undefined && (
+          <span className="min-w-0 text-[12.5px] break-words text-muted">
+            спрашивает агент {visible(approval.agent)}
+          </span>
+        )}
         {warning !== '' && <span className="flex-none text-[12.5px] text-danger">{warning}</span>}
       </div>
 
@@ -46,10 +52,8 @@ function Question({ approval }: { approval: ApprovalRequest }) {
           {details}
         </pre>
       )}
-      {approval.diff === '' && <p className="text-[12.5px] text-muted">Строки файла не меняются</p>}
-      {approval.diff !== undefined && approval.diff !== '' && (
-        <DiffView diff={visible(approval.diff)} />
-      )}
+      {diff === '' && <p className="text-[12.5px] text-muted">Строки файла не меняются</p>}
+      {diff !== undefined && diff !== '' && <DiffView diff={visible(diff)} />}
 
       <form
         className="flex flex-wrap items-center gap-2"

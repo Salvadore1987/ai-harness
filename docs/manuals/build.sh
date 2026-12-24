@@ -70,6 +70,13 @@ step "Запись CLI"
   printf '1\nТест назови по схеме AAA\n' | scene workflow-run "$HARNESS" workflow run feature -y \
     -p 'Проверка делителя в Calc'
   printf '' | scene workflow-runs "$HARNESS" workflow runs
+  printf '' | scene agents-list "$HARNESS" agents list
+  printf '' | scene agents-validate "$HARNESS" agents validate
+  printf 'Пусть java-reviewer проверит Calc.java, а researcher найдёт, где он используется\n' \
+    | scene agents-run "$HARNESS"
+  printf 'Создай агента test-writer: он пишет тесты по AAA\n1\n/agents\n' | scene agents-create "$HARNESS"
+  printf '' | scene agents-export "$HARNESS" agents export java-reviewer --model-inherit
+  printf '' | scene agents-workflow "$HARNESS" workflow run review -y -p 'Calc: ошибки и крайние случаи'
   # Claude Code: the demo claude of the fixture is found in PATH, as an installed one would be.
   export PATH=$WORK/cli-fx/bin:$PATH
   printf '\n\n' | scene claude-code-add "$HARNESS" providers add claude-code --preset claude-code --model sonnet

@@ -1,4 +1,5 @@
 import {
+  Bot,
   ChevronRight,
   FileText,
   FolderMinus,
@@ -6,7 +7,6 @@ import {
   Search,
   Settings,
   SquarePen,
-  Workflow,
 } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import type { Project } from '@shared/prefs';
@@ -16,12 +16,12 @@ import {
   type DraftPlacement,
   type SessionItem,
 } from '../lib/sessions';
-import { commands, exporter, useWorkflows, useWorkspace, workflows, workspace } from '../store';
-import { RUN_TONE } from '../lib/workflows';
+import { agents, commands, exporter, useAgents, useWorkspace, workspace } from '../store';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
 import { SessionRow } from './SessionRow';
+import { SidebarWorkflows } from './SidebarWorkflows';
 
 const isMac = navigator.userAgent.includes('Macintosh');
 const MOD = isMac ? '⌘' : 'Ctrl+';
@@ -33,9 +33,7 @@ export function Sidebar() {
   const current = useWorkspace((state) => state.session);
   const requestedDraft = useWorkspace((state) => state.requestedDraft);
   const connected = useWorkspace((state) => state.connected);
-  const workflowsOpen = useWorkflows((state) => state.open);
-  const liveRuns = useWorkflows((state) => state.live);
-  const shownRun = useWorkflows((state) => (state.open ? state.run?.runId : undefined));
+  const agentsOpen = useAgents((state) => state.open);
   const actions = workspace.getState();
 
   const groups = useMemo(
@@ -88,46 +86,14 @@ export function Sidebar() {
           shortcut={`${MOD}K`}
           onClick={() => actions.setPaletteOpen(true)}
         />
+        <SidebarWorkflows />
         <NavButton
-          icon={<Workflow size={16} />}
-          label="Workflows"
-          current={workflowsOpen}
+          icon={<Bot size={16} />}
+          label="Agents"
           disabled={!connected}
-          onClick={() =>
-            workflowsOpen ? workflows.getState().hide() : void workflows.getState().show()
-          }
+          current={agentsOpen}
+          onClick={() => (agentsOpen ? agents.getState().hide() : void agents.getState().show())}
         />
-        {liveRuns.length > 0 && (
-          <ul aria-label="Идущие запуски" className="flex flex-col gap-0.5">
-            {liveRuns.map((run) => (
-              <li key={run.runId}>
-                <button
-                  type="button"
-                  aria-current={shownRun === run.runId ? 'page' : undefined}
-                  title={`${run.workflowName} · ${run.project}: ${run.input}`}
-                  onClick={() => void workflows.getState().showRun(run.runId)}
-                  className={`flex w-full items-center gap-2 rounded-lg py-1.5 pr-2.5 pl-8 text-left text-[13px] hover:bg-hover ${
-                    shownRun === run.runId ? 'bg-active' : ''
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`size-1.5 flex-none rounded-full ${
-                      run.status === 'waiting' ? 'bg-accent' : 'animate-pulse bg-ok'
-                    }`}
-                  />
-                  <span className="min-w-0 flex-1 truncate">
-                    {run.workflowName}
-                    <span className="text-muted"> · {run.project}</span>
-                  </span>
-                  <span className={`flex-none text-xs ${RUN_TONE[run.status]}`}>
-                    {run.status === 'waiting' ? 'ждёт решения' : 'идёт'}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </nav>
 
       <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-2 pb-3">

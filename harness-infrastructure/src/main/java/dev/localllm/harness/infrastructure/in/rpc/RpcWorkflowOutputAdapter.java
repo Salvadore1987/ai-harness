@@ -22,6 +22,7 @@ import dev.localllm.harness.infrastructure.out.workflow.LogWorkflowOutputAdapter
 @Component
 public class RpcWorkflowOutputAdapter implements WorkflowOutputPort {
 
+  private final RpcConnection connection;
   private final RpcNotifier notifier;
   private final RpcWorkflowMapper mapper;
   private final LogWorkflowOutputAdapter log;
@@ -30,12 +31,14 @@ public class RpcWorkflowOutputAdapter implements WorkflowOutputPort {
   /**
    * Creates the adapter.
    *
+   * @param connection tells whether the client can show the work of called agents
    * @param notifier sends the notifications
    * @param mapper builds their params
    * @param log writes the states to the log
    */
-  public RpcWorkflowOutputAdapter(RpcNotifier notifier, RpcWorkflowMapper mapper,
-      LogWorkflowOutputAdapter log) {
+  public RpcWorkflowOutputAdapter(RpcConnection connection, RpcNotifier notifier,
+      RpcWorkflowMapper mapper, LogWorkflowOutputAdapter log) {
+    this.connection = connection;
     this.notifier = notifier;
     this.mapper = mapper;
     this.log = log;
@@ -55,7 +58,9 @@ public class RpcWorkflowOutputAdapter implements WorkflowOutputPort {
 
   @Override
   public void onNodeEvent(WorkflowRunId id, NodeEvent event) {
-    notifier.notify("workflow.run.event", mapper.toRunEvent(id, event));
+    if (event.subAgent() == null || connection.isAgentsShown()) {
+      notifier.notify("workflow.run.event", mapper.toRunEvent(id, event));
+    }
   }
 
   /**

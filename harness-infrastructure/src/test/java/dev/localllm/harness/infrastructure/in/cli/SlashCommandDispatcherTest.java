@@ -20,11 +20,14 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.TranscriptEntry;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
@@ -119,6 +122,23 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
+  void dispatch_ExportWithAgents_WritesTheirWork() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), ChatMessage.assistant("",
+        List.of(new ToolCall("a1", "agent_run", "{\"agent\":\"reviewer\"}"))));
+    context.subAgentRecords.add(session.getSessionId(), "a1",
+        new TranscriptEntry.Message(new ChatMessage(Role.ASSISTANT, "Работа ревьюера")));
+
+    // Act
+    dispatcher.dispatch("/export out.md --agents", session);
+
+    // Assert
+    assertThat(context.answerFiles.files().values()).singleElement().asString()
+        .contains("Работа ревьюера");
+  }
+
+  @Test
   void dispatch_ExportWithUnknownFlag_PrintsUsageWithoutWriting() {
     // Act
     dispatcher.dispatch("/export --pdf", session);
@@ -126,7 +146,8 @@ class SlashCommandDispatcherTest {
     // Assert
     assertThat(context.answerFiles.files()).isEmpty();
     assertThat(context.terminal.plainText()).contains(
-        "Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools] [--memory]");
+        "Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools] [--memory]"
+            + " [--agents]");
   }
 
   @Test
@@ -311,6 +332,21 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(context.terminal.plainText()).contains("Такой записи в памяти нет");
+  }
+
+  @Test
+  void dispatch_Memory_ShowsTheEntriesOfEveryAgentInItsGroup() {
+    // Arrange
+    Instant now = Instant.parse("2026-12-24T10:00:00Z");
+    context.memory.save(new MemoryEntry(
+        MemoryId.newId(), MemoryScope.GLOBAL, null, "факт агента", now, now, "lead"));
+
+    // Act
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Память пуста")
+        .containsSubsequence("Память агента lead, видит только он:", "факт агента", "/forget <id>");
   }
 
   @Test
@@ -640,7 +676,7 @@ class SlashCommandDispatcherTest {
     SessionInfo current = register("Current work");
     session.resume(new SessionSummaryResult(current.sessionId(), current.title(),
         current.provider(), current.model(), current.createdAt(), current.messageCount(),
-        null, null));
+        null, null, null));
 
     // Act
     dispatcher.dispatch("/purge", session);
@@ -1102,6 +1138,41 @@ class SlashCommandDispatcherTest {
         "qwen3.5:27b", title, Instant.parse("2026-10-29T10:00:00Z"), 4);
     context.catalog.register(info);
     return info;
+  }
+
+  @Test
+  void dispatch_Agents_ListsTheAgentsOfTheSession() {
+    // Arrange
+    dispatcher.dispatch("/agents", session);
+    context.agents.addBroken("reviewer", "not YAML");
+
+    // Act
+    dispatcher.dispatch("/agents", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Агентов нет", "harness agents add")
+        .containsPattern("reviewer +общий +— +файл не читается: not YAML +/harness/agents/");
+    assertThat(dispatcher.completions(session)).contains("/agents");
+  }
+
+  @Test
+  void dispatch_AgentsAuto_SwitchesTheAutostartOfTheSession() {
+    // Act
+    dispatcher.dispatch("/agents auto on", session);
+    boolean on = session.isAgentAutostart();
+    dispatcher.dispatch("/agents", session);
+    dispatcher.dispatch("/agents auto off", session);
+    dispatcher.dispatch("/agents auto", session);
+
+    // Assert
+    assertThat(on).isTrue();
+    assertThat(session.isAgentAutostart()).isFalse();
+    assertThat(context.terminal.plainText()).contains("Автозапуск агентов включён",
+        "Автозапуск включён", "Автозапуск агентов выключен",
+        "Использование: /agents [auto on|off]");
+    assertThat(dispatcher.argumentCompletions(session, "/agents")).containsExactly("auto");
+    assertThat(dispatcher.argumentCompletions(session, "/agents auto"))
+        .containsExactly("on", "off");
   }
 
   @Test

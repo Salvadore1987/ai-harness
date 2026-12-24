@@ -23,6 +23,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
@@ -114,7 +115,8 @@ class SendMessageServiceTest {
             search, new PromptPolicy(8000, 4000, 4000, 4000)),
             new TurnCancellation(), Mappers.getMapper(TurnApplicationMapper.class)),
         new TurnTools(tools, skills.catalog(),
-            knowledge.catalog(), output),
+            knowledge.catalog(), output,
+            new InMemoryAgentCatalogPort().tool()),
         Mappers.getMapper(TurnApplicationMapper.class));
   }
 
@@ -229,7 +231,8 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("ok"));
     SendMessageCommand command = new SendMessageCommand(
-        sessionId, CWD, ProviderId.ANTHROPIC, "claude-opus-5-5", "Hi", true, true, true, false);
+        sessionId, CWD, ProviderId.ANTHROPIC, "claude-opus-5-5", "Hi", true, true, true, false,
+        "", false);
 
     // Act
     service.execute(command);
@@ -332,7 +335,7 @@ class SendMessageServiceTest {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("Ок"));
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, true, false, "", false));
     chatModel.respondWith(new ChatChunk.Content("Ок"));
 
     // Act
@@ -348,14 +351,14 @@ class SendMessageServiceTest {
     // Arrange
     Instant at = Instant.parse("2026-12-18T09:00:00Z");
     memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null,
-        "Пользователь пишет на Java", at, at));
+        "Пользователь пишет на Java", at, at, null));
     chatModel.respondWith(new ChatChunk.Content("Ок"));
     service.execute(command("Hi", false));
     chatModel.respondWith(new ChatChunk.Content("Ок"));
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Again", false, false, true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Again", false, false, true, false, "", false));
 
     // Assert
     assertThat(chatModel.requests().getFirst().messages().getFirst().content())
@@ -366,7 +369,7 @@ class SendMessageServiceTest {
 
   private SendMessageCommand command(String text, boolean thinking) {
     return new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, thinking, true, true, false);
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, thinking, true, true, false, "", false);
   }
 
   @Test
@@ -433,7 +436,7 @@ class SendMessageServiceTest {
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, true, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, true, false, "", false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -486,9 +489,9 @@ class SendMessageServiceTest {
 
     // Act
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false, true));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false, true, "", false));
     service.execute(new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false, false));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", false, false, false, false, "", false));
 
     // Assert
     assertThat(chatModel.requests()).allSatisfy(request -> {
@@ -501,6 +504,7 @@ class SendMessageServiceTest {
 
   private SendMessageCommand toolCommand(String text, boolean memoryEnabled) {
     return new SendMessageCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, false, memoryEnabled, true, true);
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, text, false, memoryEnabled, true, true,
+        "", false);
   }
 }

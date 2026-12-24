@@ -1,6 +1,7 @@
 package dev.localllm.harness.infrastructure.out.workflow.mapper;
 
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 
 import org.mapstruct.InjectionStrategy;
@@ -9,16 +10,19 @@ import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeState;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunEventLine;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFile;
+import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFileAgent;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFileNode;
 
 /**
  * Converts workflow runs to their files and back.
  */
-@Mapper(uses = WorkflowFileMapper.class, injectionStrategy = InjectionStrategy.CONSTRUCTOR)
+@Mapper(imports = Map.class, uses = WorkflowFileMapper.class,
+    injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface WorkflowRunFileMapper {
 
   /**
@@ -37,9 +41,17 @@ public interface WorkflowRunFileMapper {
    * @return the run
    */
   @Mapping(target = "workingDirectory", source = "cwd")
-  // MapStruct takes the methods that return the next snapshot for setters.
-  @Mapping(target = "reloaded", ignore = true)
+  @Mapping(target = "agents", source = "agents", defaultExpression = "java(Map.of())")
   WorkflowRun toRun(WorkflowRunFile file);
+
+  /**
+   * Reads the copy of an agent.
+   *
+   * @param agent its entry
+   * @return the agent
+   */
+  @Mapping(target = "error", ignore = true)
+  StoredAgent toAgent(WorkflowRunFileAgent agent);
 
   /**
    * Reads the state of a node.

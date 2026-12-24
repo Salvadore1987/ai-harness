@@ -22,16 +22,24 @@ export interface Layout {
   leftWidth: number;
   rightWidth: number;
   rightVisible: boolean;
+  /** The sidebar with the chats and projects is shown. */
+  leftVisible: boolean;
 }
 
 /** What the settings window edits. */
 export interface Settings {
   /** Absolute path of the harness binary; `null` — `HARNESS_BIN` or the bundled one. */
   harnessBinary: string | null;
-  /** Provider of the first session after the app starts; `null` — the harness default. */
+  /** Provider of every new session; `null` — the harness default. */
   startupProvider: Provider | null;
+  /** Model of every new session, of `startupProvider`; `null` — the provider's default. */
+  defaultModel: string | null;
   /** Show the model's thinking in the chat. */
   showThinking: boolean;
+  /** New sessions start agents the model chose without a question (`session.start`). */
+  agentAutostart: boolean;
+  /** Agents that work at the same time, for the whole harness (`agent.parallel.set`). */
+  agentParallel: number;
   /** Only the dark theme so far: the light one is out of scope. */
   theme: 'dark';
 }
@@ -55,10 +63,15 @@ export interface Prefs {
   memoryEnabled: boolean;
   /** The same for the knowledge base (`session.start {knowledge}`, `knowledge.toggle`). */
   knowledgeEnabled: boolean;
+  /** The sidebar hides its list of workflows under the Workflows button. */
+  workflowsCollapsed: boolean;
 }
 
 export const LEFT_WIDTH = { min: 200, max: 420, initial: 264 } as const;
 export const RIGHT_WIDTH = { min: 260, max: 560, initial: 340 } as const;
+
+/** Limits the harness accepts, and its default. */
+export const AGENT_PARALLEL = { min: 1, max: 16, initial: 4 } as const;
 
 export function defaultPrefs(): Prefs {
   return {
@@ -72,15 +85,25 @@ export function defaultPrefs(): Prefs {
       leftWidth: LEFT_WIDTH.initial,
       rightWidth: RIGHT_WIDTH.initial,
       rightVisible: true,
+      leftVisible: true,
     },
     settings: defaultSettings(),
     memoryEnabled: true,
     knowledgeEnabled: true,
+    workflowsCollapsed: false,
   };
 }
 
 export function defaultSettings(): Settings {
-  return { harnessBinary: null, startupProvider: null, showThinking: true, theme: 'dark' };
+  return {
+    harnessBinary: null,
+    startupProvider: null,
+    defaultModel: null,
+    showThinking: true,
+    agentAutostart: false,
+    agentParallel: AGENT_PARALLEL.initial,
+    theme: 'dark',
+  };
 }
 
 /** Provider id as the harness accepts it; the harness reports whether it exists. */
@@ -168,6 +191,9 @@ export function normalizePrefs(raw: unknown): Prefs {
     if (typeof layout['rightVisible'] === 'boolean') {
       prefs.layout.rightVisible = layout['rightVisible'];
     }
+    if (typeof layout['leftVisible'] === 'boolean') {
+      prefs.layout.leftVisible = layout['leftVisible'];
+    }
   }
   prefs.settings = normalizeSettings(raw['settings']);
   // Settings written before a switch existed keep it on.
@@ -177,6 +203,7 @@ export function normalizePrefs(raw: unknown): Prefs {
   if (typeof raw['knowledgeEnabled'] === 'boolean') {
     prefs.knowledgeEnabled = raw['knowledgeEnabled'];
   }
+  prefs.workflowsCollapsed = raw['workflowsCollapsed'] === true;
   return prefs;
 }
 
@@ -193,8 +220,23 @@ export function normalizeSettings(raw: unknown): Settings {
   const provider = raw['startupProvider'];
   settings.startupProvider =
     typeof provider === 'string' && PROVIDER_ID.test(provider) ? provider : null;
+  const model = raw['defaultModel'];
+  settings.defaultModel =
+    settings.startupProvider !== null && typeof model === 'string' && model.trim() !== ''
+      ? model.trim()
+      : null;
   if (typeof raw['showThinking'] === 'boolean') {
     settings.showThinking = raw['showThinking'];
+  }
+  settings.agentAutostart = raw['agentAutostart'] === true;
+  const parallel = raw['agentParallel'];
+  if (
+    typeof parallel === 'number' &&
+    Number.isInteger(parallel) &&
+    parallel >= AGENT_PARALLEL.min &&
+    parallel <= AGENT_PARALLEL.max
+  ) {
+    settings.agentParallel = parallel;
   }
   return settings;
 }

@@ -5,6 +5,7 @@ import type {
   InitializeResult,
   Mode,
   Provider,
+  ProviderSummary,
   SessionState,
   SessionSummary,
 } from '@shared/protocol';
@@ -68,6 +69,7 @@ class FakeHarness {
       toolsSupported: this.tools,
       memoryEnabled: true,
       knowledgeEnabled: true,
+      agentAutostart: false,
     };
   }
 
@@ -76,26 +78,45 @@ class FakeHarness {
     return cwd !== CHATS && this.tools ? 'manual' : 'chat';
   }
 
+  /** What `provider.list` answers. */
+  providers: readonly Partial<ProviderSummary>[] = [
+    { provider: 'ollama', available: true, active: true, defaultModel: 'q' },
+  ];
+
+  /** Values of `agent.parallel.set`. */
+  readonly parallel: number[] = [];
+
   readonly api = {
     session: {
       start: ({
         cwd,
         provider,
+        model,
         memory,
         knowledge,
+        agentAutostart,
       }: {
         cwd: string;
         provider?: Provider;
+        model?: string;
         memory?: boolean;
         knowledge?: boolean;
+        agentAutostart?: boolean;
       }) => {
         this.knowledgeFlags.push(knowledge);
         this.memoryFlags.push(memory);
-        this.calls.push([`start ${cwd}`, provider].filter((part) => part !== undefined).join(' '));
+        this.calls.push(
+          [`start ${cwd}`, provider, model].filter((part) => part !== undefined).join(' '),
+        );
+        if (model === 'gone') {
+          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+          return Promise.reject(failure(300001, 'Модель gone не найдена'));
+        }
         this.current = {
           ...this.state(cwd, `new-${String(this.nextId++)}`, null, this.mode(cwd)),
           memoryEnabled: memory ?? true,
           knowledgeEnabled: knowledge ?? true,
+          agentAutostart: agentAutostart ?? false,
         };
         return Promise.resolve(this.current);
       },
@@ -133,12 +154,7 @@ class FakeHarness {
       },
     },
     provider: {
-      list: () =>
-        Promise.resolve({
-          providers: [
-            { provider: 'ollama' as const, available: true, active: true, defaultModel: 'q' },
-          ],
-        }),
+      list: () => Promise.resolve({ providers: this.providers }),
       switch: ({ provider }: { provider: Provider }) => {
         this.calls.push(`provider ${provider}`);
         const cwd = this.current?.cwd ?? '/';
@@ -178,6 +194,16 @@ class FakeHarness {
     knowledge: {
       toggle: ({ enabled }: { enabled: boolean }) => {
         this.current = { ...this.requireCurrent(), knowledgeEnabled: enabled };
+        return Promise.resolve({ enabled });
+      },
+    },
+    agent: {
+      parallel: ({ maxParallel }: { maxParallel: number }) => {
+        this.parallel.push(maxParallel);
+        return Promise.resolve({ maxParallel });
+      },
+      autostart: ({ enabled }: { enabled: boolean }) => {
+        this.current = { ...this.requireCurrent(), agentAutostart: enabled };
         return Promise.resolve({ enabled });
       },
     },
@@ -227,6 +253,7 @@ const INFO: InitializeResult = {
     toolsSupported: true,
     memoryEnabled: true,
     knowledgeEnabled: true,
+    agentAutostart: false,
   },
 };
 
@@ -249,7 +276,7 @@ describe('workspace store', () => {
   const starts = () => harness.calls.filter((call) => call.startsWith('start'));
 
   describe('chats', () => {
-    it('starts a chat in the chats folder when the app connects without a project', async () => {
+    it('lists the chats but starts no session when the app connects: the welcome shows', async () => {
       // Arrange
       harness.store(CHATS, 'c1', 'Вчерашний чат');
 
@@ -260,10 +287,10 @@ describe('workspace store', () => {
       const state = store.getState();
       expect(state.chatsDirectory).toBe(CHATS);
       expect(state.prefs.activeProject).toBeNull();
-      expect(state.session).toMatchObject({ cwd: CHATS, mode: 'chat' });
+      expect(state.session).toBeNull();
       expect(state.sessionsByCwd[CHATS]?.map((s) => s.sessionId)).toEqual(['c1']);
       expect(contextSessions(state).map((s) => s.sessionId)).toEqual(['c1']);
-      expect(harness.calls).toContain(`start ${CHATS}`);
+      expect(starts()).toEqual([]);
     });
 
     it('a new chat leaves the project for the chats, in chat mode', async () => {
@@ -313,6 +340,7 @@ describe('workspace store', () => {
     it('keeps a chat in chat mode and refuses the agent modes there', async () => {
       // Arrange
       await store.getState().onConnected(INFO);
+      await store.getState().newChat();
       const calls = [...harness.calls];
 
       // Act
@@ -347,7 +375,7 @@ describe('workspace store', () => {
       expect(picked).toBe('/work/new');
       expect(store.getState().prefs.projects.map((project) => project.path)).toEqual(['/work/new']);
       expect(store.getState().prefs.activeProject).toBeNull();
-      expect(starts()).toEqual([`start ${CHATS}`]);
+      expect(starts()).toEqual([]);
     });
 
     it('/clear in a chat starts another chat, in a project another project session', async () => {
@@ -361,12 +389,7 @@ describe('workspace store', () => {
       await store.getState().newSession();
 
       // Assert
-      expect(starts()).toEqual([
-        `start ${CHATS}`,
-        `start ${CHATS}`,
-        'start /work/app',
-        'start /work/app',
-      ]);
+      expect(starts()).toEqual([`start ${CHATS}`, 'start /work/app', 'start /work/app']);
     });
 
     it('asks to purge old chats in the chat context', async () => {
@@ -611,7 +634,7 @@ describe('workspace store', () => {
 
     // Assert
     expect(store.getState().error).toBeNull();
-    expect(harness.calls.slice(-2)).toEqual(['resume new-2', 'start /work/app']);
+    expect(harness.calls.slice(-2)).toEqual(['resume new-1', 'start /work/app']);
   });
 
   it('clamps widths and saves layout only when asked to persist', () => {
@@ -632,10 +655,10 @@ describe('workspace store', () => {
 
   it('opening a session loads its context usage', async () => {
     // Arrange
-    harness.pickedDirectory = '/work/app';
+    await store.getState().onConnected(INFO);
 
     // Act
-    await store.getState().onConnected(INFO);
+    await store.getState().newChat();
 
     // Assert
     expect(store.getState().contextUsage).toEqual({
@@ -709,8 +732,25 @@ describe('workspace store', () => {
 
     // Assert
     expect([toggled, kept]).toEqual([false, true]);
-    expect(harness.knowledgeFlags).toEqual([true, true, false]);
+    expect(harness.knowledgeFlags).toEqual([true, false]);
     expect(harness.savedPrefs.at(-1)?.knowledgeEnabled).toBe(false);
+  });
+
+  it('starts sessions with the agent autostart of the settings and toggles the open one alone', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+
+    // Act
+    const initial = store.getState().session?.agentAutostart;
+    await store.getState().setAgentAutostart(true);
+    const toggled = store.getState().session?.agentAutostart;
+    const kept = store.getState().prefs.settings.agentAutostart;
+    await store.getState().updateSettings({ agentAutostart: true });
+    await store.getState().newChat();
+
+    // Assert
+    expect([initial, toggled, kept]).toEqual([false, true, false]);
+    expect(store.getState().session?.agentAutostart).toBe(true);
   });
 
   it('starts sessions with the global memory switch and toggles the open one alone', async () => {
@@ -726,7 +766,7 @@ describe('workspace store', () => {
 
     // Assert
     expect(toggled).toMatchObject({ sessionId, memoryEnabled: false });
-    expect(harness.memoryFlags).toEqual([true, true, false]);
+    expect(harness.memoryFlags).toEqual([true, false]);
     expect(store.getState().session?.memoryEnabled).toBe(false);
     expect(store.getState().prefs.memoryEnabled).toBe(false);
     expect(harness.savedPrefs.at(-1)?.memoryEnabled).toBe(false);
@@ -764,16 +804,38 @@ describe('workspace store', () => {
       },
     ];
 
-    it('starts the first session with the provider of the settings', async () => {
+    it('starts every new session with the provider and the model of the settings', async () => {
       // Arrange
-      await store.getState().updateSettings({ startupProvider: 'anthropic' });
+      await store
+        .getState()
+        .updateSettings({ startupProvider: 'anthropic', defaultModel: 'claude-sonnet' });
+
+      harness.providers = PROVIDERS;
 
       // Act
       await store.getState().onConnected({ ...INFO, providers: PROVIDERS });
       await store.getState().newChat();
+      await store.getState().newChat();
 
       // Assert
-      expect(starts()).toEqual([`start ${CHATS} anthropic`, `start ${CHATS}`]);
+      expect(starts()).toEqual([
+        `start ${CHATS} anthropic claude-sonnet`,
+        `start ${CHATS} anthropic claude-sonnet`,
+      ]);
+    });
+
+    it('starts with the default model of the provider when the chosen model is gone', async () => {
+      // Arrange
+      await store.getState().updateSettings({ startupProvider: 'anthropic', defaultModel: 'gone' });
+      await store.getState().onConnected({ ...INFO, providers: PROVIDERS });
+
+      // Act
+      await store.getState().newChat();
+
+      // Assert
+      expect(starts()).toEqual([`start ${CHATS} anthropic gone`, `start ${CHATS} anthropic`]);
+      expect(store.getState().session).not.toBeNull();
+      expect(store.getState().error).toBeNull();
     });
 
     it('ignores a startup provider that is unavailable', async () => {
@@ -783,9 +845,23 @@ describe('workspace store', () => {
 
       // Act
       await store.getState().onConnected({ ...INFO, providers });
+      await store.getState().newChat();
 
       // Assert
       expect(starts()).toEqual([`start ${CHATS}`]);
+    });
+
+    it('sends the limit of agents on every connection and on a change', async () => {
+      // Act
+      await store.getState().updateSettings({ agentParallel: 2 });
+      await store.getState().onConnected(INFO);
+      await store.getState().updateSettings({ agentParallel: 8 });
+      await store.getState().updateSettings({ showThinking: false });
+      store.getState().onDisconnected();
+      await store.getState().onConnected(INFO);
+
+      // Assert
+      expect(harness.parallel).toEqual([2, 8, 8]);
     });
 
     it('saves a settings change', async () => {

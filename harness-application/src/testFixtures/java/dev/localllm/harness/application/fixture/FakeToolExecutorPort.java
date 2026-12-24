@@ -3,8 +3,12 @@ package dev.localllm.harness.application.fixture;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
@@ -20,6 +24,7 @@ public final class FakeToolExecutorPort implements ToolExecutorPort {
   private final List<ToolSpec> tools = new ArrayList<>();
   private final List<ToolCall> executed = new ArrayList<>();
   private final List<Path> workingDirectories = new ArrayList<>();
+  private final List<@Nullable AgentMemory> memories = new ArrayList<>();
   private Runnable onExecute = () -> { };
 
   /**
@@ -63,9 +68,11 @@ public final class FakeToolExecutorPort implements ToolExecutorPort {
   }
 
   @Override
-  public ToolResult execute(ToolCall call, SessionId sessionId, Path workingDirectory) {
+  public ToolResult execute(ToolCall call, SessionId sessionId, Path workingDirectory,
+      @Nullable AgentMemory memory) {
     executed.add(call);
     workingDirectories.add(workingDirectory);
+    memories.add(memory);
     onExecute.run();
     return new ToolResult(call.id(), call.name(), call.name() + " " + call.argumentsJson(),
         false, false, Duration.ofMillis(5));
@@ -87,5 +94,14 @@ public final class FakeToolExecutorPort implements ToolExecutorPort {
    */
   public List<Path> workingDirectories() {
     return List.copyOf(workingDirectories);
+  }
+
+  /**
+   * Own memories of the agents passed with the executed calls.
+   *
+   * @return memories, {@code null} for a call of the chat
+   */
+  public List<@Nullable AgentMemory> memories() {
+    return Collections.unmodifiableList(memories);
   }
 }

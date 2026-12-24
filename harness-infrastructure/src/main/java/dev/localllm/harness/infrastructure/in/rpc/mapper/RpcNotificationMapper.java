@@ -18,6 +18,7 @@ import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PermissionRule;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
@@ -31,6 +32,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryChangedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.MemoryEntryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RpcError;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionModeChangedParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnAgentWaitingParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnErrorParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnTextParams;
@@ -53,24 +55,33 @@ public interface RpcNotificationMapper {
    *
    * @param turnId id of the turn
    * @param text streamed fragment
+   * @param agent the agent that did it, {@code null} for the chat
    * @return params
    */
   @Mapping(target = "turnId", source = "turnId")
   @Mapping(target = "text", source = "text")
-  TurnTextParams toTurnText(String turnId, String text);
+  @Mapping(target = "subagentId", source = "agent.id")
+  @Mapping(target = "parentSubagentId", source = "agent.parentId")
+  @Mapping(target = "agent", source = "agent.agent")
+  TurnTextParams toTurnText(String turnId, String text, @Nullable SubAgentCall agent);
 
   /**
    * Params of {@code turn.toolCall}.
    *
    * @param turnId id of the turn
    * @param call requested call
+   * @param agent the agent that did it, {@code null} for the chat
    * @return params
    */
   @Mapping(target = "turnId", source = "turnId")
   @Mapping(target = "callId", source = "call.id")
   @Mapping(target = "name", source = "call.name")
   @Mapping(target = "arguments", source = "call.argumentsJson")
-  TurnToolCallParams toTurnToolCall(String turnId, ToolCall call);
+  @Mapping(target = "subagentId", source = "agent.id")
+  @Mapping(target = "parentSubagentId", source = "agent.parentId")
+  @Mapping(target = "agent", source = "agent.agent")
+  TurnToolCallParams toTurnToolCall(
+      String turnId, ToolCall call, @Nullable SubAgentCall agent);
 
   /**
    * Params of {@code turn.toolResult}; the output of a successful {@code edit_file} is split into
@@ -78,6 +89,7 @@ public interface RpcNotificationMapper {
    *
    * @param turnId id of the turn
    * @param result outcome of the call
+   * @param agent the agent that did it, {@code null} for the chat
    * @return params
    */
   @Mapping(target = "turnId", source = "turnId")
@@ -89,7 +101,26 @@ public interface RpcNotificationMapper {
   @Mapping(target = "truncated", source = "result.truncated")
   @Mapping(target = "durationMs", expression = "java(result.duration().toMillis())")
   @Mapping(target = "diff", expression = "java(EditDiff.diff(result))")
-  TurnToolResultParams toTurnToolResult(String turnId, ToolResult result);
+  @Mapping(target = "subagentId", source = "agent.id")
+  @Mapping(target = "parentSubagentId", source = "agent.parentId")
+  @Mapping(target = "agent", source = "agent.agent")
+  TurnToolResultParams toTurnToolResult(
+      String turnId, ToolResult result, @Nullable SubAgentCall agent);
+
+  /**
+   * Params of {@code turn.agentWaiting}.
+   *
+   * @param turnId id of the turn
+   * @param agent the agent that waits
+   * @param writer name of the agent that changes files, {@code null} when the wait is over
+   * @return params
+   */
+  @Mapping(target = "turnId", source = "turnId")
+  @Mapping(target = "subagentId", source = "agent.id")
+  @Mapping(target = "agent", source = "agent.agent")
+  @Mapping(target = "writer", source = "writer")
+  TurnAgentWaitingParams toAgentWaiting(
+      String turnId, SubAgentCall agent, @Nullable String writer);
 
   /**
    * Params of {@code approval.requested}.
@@ -107,6 +138,9 @@ public interface RpcNotificationMapper {
   @Mapping(target = "reason", source = "request.reason")
   @Mapping(target = "alwaysRule", source = "request.alwaysRule")
   @Mapping(target = "diff", source = "diff")
+  @Mapping(target = "subagentId", source = "request.agent.id")
+  @Mapping(target = "parentSubagentId", source = "request.agent.parentId")
+  @Mapping(target = "agent", source = "request.agent.agent")
   ApprovalRequestedParams toApprovalRequested(
       String turnId, String approvalId, ApprovalRequest request, @Nullable String diff);
 

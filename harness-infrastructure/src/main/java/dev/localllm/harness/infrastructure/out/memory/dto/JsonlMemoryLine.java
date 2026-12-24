@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param createdAt when the entry was saved; absent in a tombstone
  * @param updatedAt when its text last changed; absent in a tombstone
  * @param deleted {@code true} in a tombstone
+ * @param agent agent whose own memory it belongs to; absent for the shared one
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record JsonlMemoryLine(
@@ -25,5 +26,6 @@ public record JsonlMemoryLine(
     @Nullable String text,
     @Nullable Instant createdAt,
     @Nullable Instant updatedAt,
-    @Nullable Boolean deleted) {
+    @Nullable Boolean deleted,
+    @Nullable String agent) {
 }

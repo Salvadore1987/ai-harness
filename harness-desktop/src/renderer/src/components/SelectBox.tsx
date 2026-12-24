@@ -10,7 +10,7 @@ export function SelectBox({ className = '', ...props }: SelectHTMLAttributes<HTM
     <div className="relative grid">
       <select
         {...props}
-        className={`appearance-none rounded-lg border border-border-strong bg-[#1b1b1b] pr-8 pl-2.5 outline-none focus:border-muted disabled:cursor-not-allowed ${className}`}
+        className={`appearance-none rounded-lg border border-border-strong bg-[#1b1b1b] pr-8 pl-2.5 outline-none focus:border-muted aria-invalid:border-danger disabled:cursor-not-allowed ${className}`}
       />
       <ChevronDown
         size={14}

@@ -8,6 +8,25 @@ import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentAutostartDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDefinitionDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDeletedResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDocParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentExportParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentExportResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentImportPreviewParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentImportPreviewResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentListResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentParallelDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentProblemDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentProblemsResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentReferenceParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentSaveParams;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentSavedResult;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentTakenDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.AgentValidateParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.AnswerSaveParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRequestedParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ApprovalRespondParams;
@@ -90,6 +109,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.RpcSuccess;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.RunningModelListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SavedAnswerDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.SessionAgentHistoryParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDeleteResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.SessionDirectoryParams;
@@ -113,6 +133,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.ThinkingToggleParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolCallDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolListResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.ToolSummaryDto;
+import dev.localllm.harness.infrastructure.in.rpc.dto.TurnAgentWaitingParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCancelParams;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCancelResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.TurnCompleteParams;
@@ -151,6 +172,7 @@ import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowSavedResult;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowSummaryDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowToolResultDto;
 import dev.localllm.harness.infrastructure.in.rpc.dto.WorkflowValidateParams;
+import dev.localllm.harness.infrastructure.out.agents.dto.NewAgentArguments;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlChunkLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.JsonlFileLine;
 import dev.localllm.harness.infrastructure.out.knowledge.dto.KnowledgeBundleLine;
@@ -166,6 +188,7 @@ import dev.localllm.harness.infrastructure.out.provider.dto.StoredProvider;
 import dev.localllm.harness.infrastructure.out.provider.dto.StoredProviderModel;
 import dev.localllm.harness.infrastructure.out.secret.dto.VaultEntry;
 import dev.localllm.harness.infrastructure.out.secret.dto.VaultFile;
+import dev.localllm.harness.infrastructure.out.tools.AgentTools;
 import dev.localllm.harness.infrastructure.out.tools.AnswerTools;
 import dev.localllm.harness.infrastructure.out.tools.ChatTools;
 import dev.localllm.harness.infrastructure.out.tools.FileTools;
@@ -181,6 +204,7 @@ import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowFileNode;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowFilePosition;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunEventLine;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFile;
+import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFileAgent;
 import dev.localllm.harness.infrastructure.out.workflow.dto.WorkflowRunFileNode;
 
 /**
@@ -213,7 +237,7 @@ public class NativeHintsConfig {
     private static final Class<?>[] TOOLS = {
         FileTools.class, ShellTools.class, HttpTools.class, AnswerTools.class,
         MemoryTools.class, SkillTools.class, KnowledgeTools.class, ChatTools.class,
-        PlanTools.class, PlainTextResultConverter.class,
+        PlanTools.class, AgentTools.class, PlainTextResultConverter.class,
     };
 
     /** Read and written by Jackson. */
@@ -268,6 +292,7 @@ public class NativeHintsConfig {
         ApprovalRespondResult.class, SessionModeChangedParams.class,
         WorkflowFile.class, WorkflowFileNode.class, WorkflowFilePosition.class,
         WorkflowRunFile.class, WorkflowRunFileNode.class, WorkflowRunEventLine.class,
+        WorkflowRunFileAgent.class, WorkflowRunFileAgent.Definition.class,
         WorkflowReferenceParams.class, WorkflowValidateParams.class, WorkflowSaveParams.class,
         WorkflowDefinitionDto.class, WorkflowNodeDto.class, WorkflowPositionDto.class,
         WorkflowProblemDto.class, WorkflowSummaryDto.class, WorkflowListResult.class,
@@ -278,7 +303,14 @@ public class NativeHintsConfig {
         WorkflowRunListResult.class,
         WorkflowNodeFailureDto.class, WorkflowNodeStateDto.class, WorkflowRunDto.class,
         WorkflowRunGetResult.class, WorkflowRunChangedParams.class, WorkflowRunEventParams.class,
-        WorkflowToolResultDto.class,
+        WorkflowToolResultDto.class, NewAgentArguments.class,
+        AgentDefinitionDto.class, AgentProblemDto.class, AgentSummaryDto.class,
+        AgentListResult.class, AgentDto.class, AgentReferenceParams.class,
+        AgentValidateParams.class, AgentProblemsResult.class, AgentSaveParams.class,
+        AgentSavedResult.class, AgentDeletedResult.class, AgentExportParams.class,
+        AgentDocParams.class, AgentExportResult.class, AgentImportPreviewParams.class,
+        AgentImportPreviewResult.class, AgentTakenDto.class, AgentParallelDto.class,
+        AgentAutostartDto.class, SessionAgentHistoryParams.class, TurnAgentWaitingParams.class,
     };
 
     @Override
@@ -291,6 +323,9 @@ public class NativeHintsConfig {
         hints.reflection().registerType(type,
             MemberCategory.INVOKE_DECLARED_METHODS, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS);
       }
+      // The schema of the tool is built from the fields and their annotations.
+      hints.reflection().registerType(NewAgentArguments.class,
+          MemberCategory.ACCESS_DECLARED_FIELDS);
       // README of an exported knowledge collection.
       hints.resources().registerPattern("knowledge/knowledge-export.md");
       new BindingReflectionHintsRegistrar().registerReflectionHints(hints.reflection(), JSON_TYPES);

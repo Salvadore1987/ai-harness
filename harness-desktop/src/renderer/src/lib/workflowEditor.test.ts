@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowDefinition } from '@shared/protocol';
 import {
+  assignAgent,
   addNode,
   addOutcome,
   connect,
@@ -188,5 +189,38 @@ describe('workflow editor', () => {
       error: 'Узел a: type должен быть agent, decision или join',
     });
     expect(broken.ok).toBe(false);
+  });
+});
+
+describe('assignAgent', () => {
+  it('takes away what the agent brings itself, and keeps the rest of the node', () => {
+    // Arrange
+    const definition: WorkflowDefinition = {
+      name: 'flow',
+      nodes: {
+        fix: {
+          type: 'agent',
+          provider: 'ollama',
+          model: 'm',
+          thinking: true,
+          tools: ['grep'],
+          prompt: 'Исправь',
+          maxVisits: 2,
+        },
+      },
+    };
+
+    // Act
+    const byAgent = assignAgent(definition, 'fix', 'coder');
+    const byModel = assignAgent(byAgent, 'fix', undefined);
+
+    // Assert
+    expect(byAgent.nodes['fix']).toEqual({
+      type: 'agent',
+      agent: 'coder',
+      prompt: 'Исправь',
+      maxVisits: 2,
+    });
+    expect(byModel.nodes['fix']).toEqual({ type: 'agent', prompt: 'Исправь', maxVisits: 2 });
   });
 });

@@ -1,8 +1,12 @@
 package dev.localllm.harness.infrastructure.in.cli;
 
 import java.io.PrintWriter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
 import org.springframework.stereotype.Component;
@@ -70,7 +74,8 @@ public class MemorySlashCommands {
   }
 
   /**
-   * {@code /memory}: lists the entries the session sees and whether it uses them;
+   * {@code /memory}: lists the entries the session sees and whether it uses them, then those
+   * of the agents;
    * {@code /memory on|off} switches the memory of the session, {@code /memory export [file]}
    * writes the entries to Markdown.
    *
@@ -137,14 +142,21 @@ public class MemorySlashCommands {
     writer.println(session.isMemoryEnabled()
         ? "Память включена (/memory off — выключить для этой сессии)"
         : "Память выключена для этой сессии (/memory on — включить)");
-    if (entries.isEmpty()) {
+    // The own entries of agents, under the name of each; an empty name for the shared ones.
+    Map<String, List<MemoryEntryResult>> groups = entries.stream().collect(Collectors.groupingBy(
+        entry -> Objects.toString(entry.agent(), ""), LinkedHashMap::new, Collectors.toList()));
+    if (!groups.containsKey("")) {
       writer.println("Память пуста: " + REMEMBER_USAGE + " сохранит факт");
-    } else {
-      writer.println("Память, которую видит эта сессия:");
-      for (MemoryEntryResult entry : entries) {
+    }
+    groups.forEach((agent, group) -> {
+      writer.println(agent.isEmpty() ? "Память, которую видит эта сессия:"
+          : "Память агента " + agent + ", видит только он:");
+      for (MemoryEntryResult entry : group) {
         writer.printf(Locale.ROOT, "  %s  %-7s  %s%n", entry.shortId(), scope(entry),
             entry.text().replace("\n", " "));
       }
+    });
+    if (!entries.isEmpty()) {
       writer.println("Удалить запись: " + FORGET_USAGE);
     }
     writer.flush();

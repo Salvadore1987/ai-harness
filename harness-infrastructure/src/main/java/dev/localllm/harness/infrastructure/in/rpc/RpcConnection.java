@@ -28,6 +28,7 @@ public class RpcConnection {
 
   private final ReentrantLock lock = new ReentrantLock();
   private volatile boolean initialized;
+  private volatile boolean agentsShown;
   private SessionState state;
   private @Nullable String activeTurnId;
   private boolean runExecuting;
@@ -42,6 +43,7 @@ public class RpcConnection {
     this.state =
         new SessionState(properties.model(), properties.thinking().enabled(), Path.of(""));
     this.state.setMemoryDefault(properties.memory().enabled());
+    this.state.setAgentAutostartDefault(properties.agent().autostart());
     this.state.setKnowledgeDefault(properties.knowledge().enabled());
   }
 
@@ -56,9 +58,21 @@ public class RpcConnection {
 
   /**
    * Records that {@code initialize} has succeeded.
+   *
+   * @param clientVersion protocol version of the client
    */
-  public void markInitialized() {
+  public void markInitialized(String clientVersion) {
+    agentsShown = RpcProtocol.knowsAgents(clientVersion);
     initialized = true;
+  }
+
+  /**
+   * Whether the client can show what an agent did apart from the rest.
+   *
+   * @return {@code false} for a client older than protocol 4.2
+   */
+  public boolean isAgentsShown() {
+    return agentsShown;
   }
 
   /**

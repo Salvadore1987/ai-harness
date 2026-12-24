@@ -1,5 +1,6 @@
 package dev.localllm.harness.infrastructure.out.memory;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +11,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
 import dev.localllm.harness.infrastructure.out.memory.dto.JsonlLine;
@@ -37,6 +40,9 @@ import dev.localllm.harness.infrastructure.out.memory.mapper.JsonlLineMapper;
  * are lines of the same file, handled by the additional methods. Files are append-only;
  * {@link #saveAll} rewrites a file atomically only when the stored messages are not a prefix of
  * the new list. Lines that cannot be parsed are skipped and logged.
+ *
+ * <p>The agents a session ran are recorded in files of the same format in a folder of the session,
+ * {@code <home>/sessions/<conversationId>/<agent session>.jsonl}, and are deleted with it.
  */
 @Component
 public class JsonlChatMemoryRepository implements ChatMemoryRepository {
@@ -106,6 +112,14 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
   @Override
   public synchronized void deleteByConversationId(String conversationId) {
     try {
+      // The session goes last: if this fails half-way, it is still listed and can be deleted.
+      Path agents = directory.resolve(conversationId);
+      if (Files.isDirectory(agents)) {
+        for (Path file : files(agents)) {
+          Files.delete(file);
+        }
+        Files.delete(agents);
+      }
       Files.deleteIfExists(file(conversationId));
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot delete session " + conversationId, e);
@@ -183,7 +197,8 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
    * @param enabled whether the session uses the long-term memory
    */
   public synchronized void appendMemoryEnabled(String conversationId, boolean enabled) {
-    appendSettings(conversationId, enabled, latestKnowledgeEnabled(conversationId).orElse(null));
+    appendSettings(conversationId, enabled, latestKnowledgeEnabled(conversationId).orElse(null),
+        latestAgentAutostart(conversationId).orElse(null));
   }
 
   /**
@@ -193,7 +208,19 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
    * @param enabled whether the session searches the knowledge base
    */
   public synchronized void appendKnowledgeEnabled(String conversationId, boolean enabled) {
-    appendSettings(conversationId, latestMemoryEnabled(conversationId).orElse(null), enabled);
+    appendSettings(conversationId, latestMemoryEnabled(conversationId).orElse(null), enabled,
+        latestAgentAutostart(conversationId).orElse(null));
+  }
+
+  /**
+   * Appends the autostart switch of the agents of a session.
+   *
+   * @param conversationId session identifier
+   * @param enabled whether agents the model chose start without a question
+   */
+  public synchronized void appendAgentAutostart(String conversationId, boolean enabled) {
+    appendSettings(conversationId, latestMemoryEnabled(conversationId).orElse(null),
+        latestKnowledgeEnabled(conversationId).orElse(null), enabled);
   }
 
   /**
@@ -216,16 +243,104 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
     return latestSettings(conversationId).map(JsonlLine::knowledgeEnabled);
   }
 
+  /**
+   * Returns the last stored autostart switch of the agents of a session.
+   *
+   * @param conversationId session identifier
+   * @return the switch, or empty if it was never stored
+   */
+  public synchronized Optional<Boolean> latestAgentAutostart(String conversationId) {
+    return latestSettings(conversationId).map(JsonlLine::agentAutostart);
+  }
+
   /** Every settings line holds all the switches, so that only the last one has to be kept. */
   private void appendSettings(String conversationId, @Nullable Boolean memoryEnabled,
-      @Nullable Boolean knowledgeEnabled) {
-    append(conversationId, List.of(
-        lineMapper.toSettingsLine(memoryEnabled, knowledgeEnabled, Instant.now(clock))));
+      @Nullable Boolean knowledgeEnabled, @Nullable Boolean agentAutostart) {
+    append(conversationId, List.of(lineMapper.toSettingsLine(
+        memoryEnabled, knowledgeEnabled, agentAutostart, Instant.now(clock))));
   }
 
   private Optional<JsonlLine> latestSettings(String conversationId) {
     List<JsonlLine> settings = lines(conversationId, JsonlLine.SETTINGS);
     return settings.isEmpty() ? Optional.empty() : Optional.of(settings.getLast());
+  }
+
+  /**
+   * Id under which the methods of this class find the record of an agent.
+   *
+   * @param conversationId session that ran the agent
+   * @param agent session of the agent
+   * @return conversation id of the record
+   */
+  public static String agentRecord(String conversationId, SessionId agent) {
+    return conversationId + "/" + agent;
+  }
+
+  /**
+   * Starts the record of an agent.
+   *
+   * @param conversationId session that ran the agent
+   * @param callId id of the call; it comes from the model, so no file is named after it
+   * @param agent session of the agent
+   */
+  public synchronized void startAgentRecord(
+      String conversationId, String callId, SessionInfo agent) {
+    append(agentRecord(conversationId, agent.sessionId()),
+        List.of(lineMapper.toAgentMetaLine(agent, callId)));
+  }
+
+  /**
+   * Finds the latest record of a call.
+   *
+   * @param conversationId session that ran the agent
+   * @param callId id of the call
+   * @return conversation id of the record, or empty if there is none
+   */
+  public synchronized Optional<String> findAgentRecord(String conversationId, String callId) {
+    Path agents = directory.resolve(conversationId);
+    if (!Files.isDirectory(agents)) {
+      return Optional.empty();
+    }
+    try {
+      for (Path file : files(agents).reversed()) {
+        if (isRecordOf(file, callId)) {
+          String name = file.getFileName().toString();
+          return Optional.of(conversationId + "/"
+              + name.substring(0, name.length() - EXTENSION.length()));
+        }
+      }
+      return Optional.empty();
+    } catch (IOException e) {
+      throw new UncheckedIOException("Cannot list " + agents, e);
+    }
+  }
+
+  private boolean isRecordOf(Path file, String callId) {
+    try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+      String first = reader.readLine();
+      return first != null
+          && callId.equals(jsonMapper.readValue(first, JsonlLine.class).callId());
+    } catch (IOException | JacksonException e) {
+      log.error("Skipping corrupted agent record {}: {}", file, e.getMessage());
+      return false;
+    }
+  }
+
+  /** Files of a folder by name, which for UUIDv7 names is the order they were created in. */
+  private static List<Path> files(Path folder) throws IOException {
+    try (Stream<Path> files = Files.list(folder)) {
+      return files.sorted(Comparator.naturalOrder()).toList();
+    }
+  }
+
+  /**
+   * Appends a message without reading the file first.
+   *
+   * @param conversationId session identifier
+   * @param message the message
+   */
+  public synchronized void appendMessage(String conversationId, Message message) {
+    append(conversationId, List.of(lineMapper.toMessageLine(message, Instant.now(clock))));
   }
 
   /**
@@ -302,9 +417,10 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
     if (lines.isEmpty()) {
       return;
     }
+    Path file = file(conversationId);
     try {
-      Files.createDirectories(directory);
-      Files.writeString(file(conversationId), serialize(lines), StandardCharsets.UTF_8,
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, serialize(lines), StandardCharsets.UTF_8,
           StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot write session " + conversationId, e);

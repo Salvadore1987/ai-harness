@@ -1,12 +1,22 @@
 import type {
+  AgentDefinition,
   WorkflowDefinition,
+  WorkflowNode,
   WorkflowNodeState,
   WorkflowRun,
   WorkflowRunEvent,
   WorkflowRunStatus,
+  WorkflowSummary,
 } from '@shared/protocol';
-import { appendText, appendToolCall, applyToolResult, type AssistantBlock } from './chat';
-import { changesFiles } from './tools';
+import {
+  appendText,
+  appendToolCall,
+  applyToolResult,
+  changeAgent,
+  outcomeOf,
+  type AssistantBlock,
+} from './chat';
+import { AGENT_TOOL, changesFiles } from './tools';
 
 /** Pseudo-node an outcome leads to when it ends the run. */
 export const END = 'end';
@@ -119,53 +129,78 @@ export function graphEdges(definition: WorkflowDefinition): GraphEdge[] {
 export interface LaunchSummary {
   /** Providers that get the project's data, with the nodes that send it. */
   providers: { provider: string; nodes: string[] }[];
-  /** Nodes that may change files or run commands, with those tools. */
+  /** Nodes that may change files or run commands, with those tools; an agent has every tool. */
   writers: { node: string; tools: string[] }[];
 }
 
+/** Agents a folder sees, by name. */
+export type FolderAgents = Readonly<Record<string, AgentDefinition>>;
+
+/** The node may change files: the rule of the forks (`WorkflowForkRules`) on the server. */
+export function nodeWrites(node: WorkflowNode, agents: FolderAgents): boolean {
+  return node.agent === undefined
+    ? (node.tools ?? []).some((tool) => changesFiles(tool))
+    : agents[node.agent]?.permissionMode !== 'plan';
+}
+
 /** What the user must see before a run: where the data goes and who changes the files. */
-export function launchSummary(definition: WorkflowDefinition): LaunchSummary {
+export function launchSummary(definition: WorkflowDefinition, agents: FolderAgents): LaunchSummary {
   const providers = new Map<string, string[]>();
   const writers: LaunchSummary['writers'] = [];
   for (const [id, node] of Object.entries(definition.nodes)) {
     if (node.type !== 'agent') {
       continue;
     }
-    const provider = node.provider ?? 'провайдер по умолчанию';
-    providers.set(provider, [...(providers.get(provider) ?? []), id]);
-    const tools = (node.tools ?? []).filter((tool) => changesFiles(tool));
-    if (tools.length > 0) {
-      writers.push({ node: id, tools });
+    const name = node.agent === undefined ? id : `${id} (агент ${node.agent})`;
+    const provider =
+      node.agent === undefined
+        ? (node.provider ?? 'провайдер по умолчанию')
+        : (agents[node.agent]?.provider ?? 'агент не найден');
+    providers.set(provider, [...(providers.get(provider) ?? []), name]);
+    if (nodeWrites(node, agents)) {
+      writers.push({ node: name, tools: (node.tools ?? []).filter((tool) => changesFiles(tool)) });
     }
   }
   return { providers: [...providers].map(([provider, nodes]) => ({ provider, nodes })), writers };
 }
 
-/** What a node did, in the blocks of the chat feed; stored texts and live fragments both fit. */
+/**
+ * What a node did, in the blocks of the chat feed, the work of called agents in the cards of their
+ * calls; stored texts and live fragments both fit.
+ */
 export function nodeFeed(events: readonly WorkflowRunEvent[], nodeId: string): AssistantBlock[] {
   let blocks: AssistantBlock[] = [];
   for (const event of events) {
     if (event.nodeId !== nodeId) {
       continue;
     }
-    if (event.kind === 'thinking' || event.kind === 'content') {
-      blocks = appendText(
-        blocks,
-        event.kind === 'thinking' ? 'thinking' : 'text',
-        event.text ?? '',
+    const { subagentId } = event;
+    if (subagentId === undefined) {
+      blocks = applyEvent(blocks, event);
+    } else {
+      blocks = changeAgent(blocks, subagentId, (work) =>
+        event.kind === 'agentWaiting'
+          ? { ...work, writer: event.writer ?? null }
+          : { ...work, blocks: applyEvent(work.blocks, event) },
       );
-    } else if (event.kind === 'toolCall' && event.toolCall !== undefined) {
-      blocks = appendToolCall(blocks, event.toolCall);
-    } else if (event.kind === 'toolResult' && event.toolResult !== undefined) {
-      const result = event.toolResult;
-      blocks = applyToolResult(blocks, result.callId, result.name, {
-        ok: result.ok,
-        output: result.output,
-        truncated: result.truncated,
-        durationMs: result.durationMs,
-        diff: result.diff ?? null,
-      });
     }
+  }
+  return blocks;
+}
+
+function applyEvent(blocks: AssistantBlock[], event: WorkflowRunEvent): AssistantBlock[] {
+  if (event.kind === 'thinking' || event.kind === 'content') {
+    return appendText(blocks, event.kind === 'thinking' ? 'thinking' : 'text', event.text ?? '');
+  }
+  if (event.kind === 'toolCall' && event.toolCall !== undefined) {
+    return appendToolCall(blocks, {
+      ...event.toolCall,
+      ...(event.toolCall.name === AGENT_TOOL ? { agent: { blocks: [], writer: null } } : {}),
+    });
+  }
+  if (event.kind === 'toolResult' && event.toolResult !== undefined) {
+    const { callId, name } = event.toolResult;
+    return applyToolResult(blocks, callId, name, outcomeOf(event.toolResult));
   }
   return blocks;
 }
@@ -375,4 +410,44 @@ export function nodeStatus(state: WorkflowNodeState | undefined): { text: string
     case 'cancelled':
       return { text: 'отменён', tone: 'muted' };
   }
+}
+
+/** Workflows the sidebar lists before «Ещё N». */
+export const SIDEBAR_WORKFLOWS = 6;
+
+export interface SidebarWorkflow<R> {
+  workflow: WorkflowSummary;
+  /** Working runs of this workflow in the context folder. */
+  runs: R[];
+}
+
+/**
+ * The sidebar's list: workflows with working runs first, each with its runs, then the others in
+ * the order of `workflow.list`. Runs of other folders or of workflows left out stay in `others`.
+ */
+export function sidebarWorkflows<R extends { cwd: string; workflowName: string }>(
+  workflows: WorkflowSummary[],
+  live: R[],
+  folder: string | null,
+  limit = SIDEBAR_WORKFLOWS,
+): { shown: SidebarWorkflow<R>[]; hidden: number; others: R[] } {
+  const claimed = new Set<R>();
+  const rows = workflows.map((workflow) => {
+    const runs = live.filter(
+      (run) => !claimed.has(run) && run.cwd === folder && run.workflowName === workflow.name,
+    );
+    runs.forEach((run) => claimed.add(run));
+    return { workflow, runs };
+  });
+  const sorted = [
+    ...rows.filter((row) => row.runs.length > 0),
+    ...rows.filter((row) => row.runs.length === 0),
+  ];
+  const shown = sorted.slice(0, limit);
+  const listed = new Set(shown.flatMap((row) => row.runs));
+  return {
+    shown,
+    hidden: sorted.length - shown.length,
+    others: live.filter((run) => !listed.has(run)),
+  };
 }

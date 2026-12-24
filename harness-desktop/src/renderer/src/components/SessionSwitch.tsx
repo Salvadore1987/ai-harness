@@ -1,7 +1,7 @@
 import { chat, useChat, useWorkspace, workspace } from '../store';
 import { Switch } from './Switch';
 
-/** Memory switch of the open session (`memory.toggle`), in the header and the «Контекст» tab. */
+/** Memory switch of the open session (`memory.toggle`), in the «Контекст» tab. */
 export function MemorySwitch() {
   return (
     <SessionSwitch
@@ -23,6 +23,19 @@ export function KnowledgeSwitch() {
       onTitle="Модель ищет в базе знаний. Выключить для этой сессии"
       offTitle="База знаний выключена в этой сессии. Включить"
       onChange={(next) => workspace.getState().setKnowledge(next)}
+    />
+  );
+}
+
+/** Whether agents the model chose start without a question (`agent.autostart.toggle`). */
+export function AgentAutostartSwitch() {
+  return (
+    <SessionSwitch
+      label="Автозапуск агентов"
+      enabled={useWorkspace((state) => state.session?.agentAutostart)}
+      onTitle="Агенты, выбранные моделью, стартуют без вопроса. Выключить для этой сессии"
+      offTitle="Об агенте, выбранном моделью, спрашивают. Включить автозапуск в этой сессии"
+      onChange={(next) => workspace.getState().setAgentAutostart(next)}
     />
   );
 }

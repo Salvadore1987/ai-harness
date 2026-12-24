@@ -15,19 +15,27 @@ import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
+import dev.localllm.harness.application.model.AgentName;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.InstructionScope;
 import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.PromptSection;
 import dev.localllm.harness.application.model.PromptSectionKind;
+import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SystemPrompt;
+import dev.localllm.harness.application.model.ToolSource;
+import dev.localllm.harness.application.model.ToolSpec;
+import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,7 +76,8 @@ class SystemPromptBuilderTest {
     String chat = builder(8000).build(new PromptContext(
         PromptMode.AGENT, CWD, false, false, false, false, false, null, null)).text();
     String node = builder(8000).build(new PromptContext(
-        PromptMode.AGENT, CWD, false, false, false, false, false, false, null, null)).text();
+        PromptMode.AGENT, CWD, false, false, false, false, false, false, null, null, null,
+        false)).text();
 
     // Assert
     assertThat(chat).contains("the working directory. When the user asks to save a text",
@@ -403,6 +412,80 @@ class SystemPromptBuilderTest {
     assertThat(prompt.text()).contains("could not be searched", "reindex the collection");
   }
 
+  @Test
+  void build_Agent_PutsTheRoleAndItsSkillsAfterTheBase() {
+    // Arrange
+    instructions.withProject(CWD, "Rule");
+    remember(MemoryScope.GLOBAL, "Shared fact", 1);
+    skills.global("review", "How to review", "Read the diff.\n").global("other", "Other", "Body");
+    InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
+    knowledge.global("docs", true);
+    SystemPromptBuilder builder = new SystemPromptBuilder(instructions, memoryCatalog,
+        skills.catalog(), knowledge.catalog(), criteria -> List.of(),
+        new PromptPolicy(8000, 4000, 4000, 4000));
+
+    // Act
+    SystemPrompt prompt = builder.build(agentContext(
+        PermissionMode.AUTO, "You review Java.\n", "gone", "review"));
+
+    // Assert
+    assertThat(prompt.sections()).extracting(PromptSection::kind).containsExactly(
+        PromptSectionKind.BASE, PromptSectionKind.AGENT, PromptSectionKind.AGENT_SKILLS,
+        PromptSectionKind.INSTRUCTIONS, PromptSectionKind.SKILLS, PromptSectionKind.KNOWLEDGE);
+    assertThat(prompt.sections().get(1).text()).endsWith("\n\nYou review Java.");
+    assertThat(prompt.sections().get(2).text()).endsWith("\n\n## review, folder "
+        + InMemorySkillCatalogPort.GLOBAL.resolve("review")
+        + "\nRead the diff.\n\nOther files of the skill folder:\n- template.md");
+    assertThat(prompt.sections().get(4).text()).contains("- other: Other", "- review: How to");
+  }
+
+  @Test
+  void build_AgentWithOnlyRemovedSkillsAndNoRole_HasNoSectionsOfItsOwn() {
+    // Act
+    SystemPrompt prompt = builder(8000).build(agentContext(PermissionMode.AUTO, " ", "gone"));
+
+    // Assert
+    assertThat(prompt.sections()).extracting(PromptSection::kind)
+        .containsExactly(PromptSectionKind.BASE);
+  }
+
+  @Test
+  void build_AgentInPlanMode_IsNotSentToPresentPlan() {
+    // Act
+    SystemPrompt prompt = builder(8000).build(agentContext(PermissionMode.PLAN, "Role"));
+
+    // Assert
+    assertThat(prompt.text()).contains("# Plan mode").doesNotContain("present_plan");
+  }
+
+  @Test
+  void build_NodeWithoutAgent_HasThePromptOfATurnWithoutAProfile() {
+    // Arrange
+    AgentProfile node = new AgentProfile("ollama", "m", false, List.of("read_file"), List.of(),
+        null, null, null, null);
+
+    // Act
+    String withProfile = builder(8000).build(new PromptContext(PromptMode.AGENT, CWD, false,
+        false, false, false, false, false, null, null, node, false)).text();
+    String without = builder(8000).build(new PromptContext(PromptMode.AGENT, CWD, false,
+        false, false, false, false, false, null, null, null, false)).text();
+
+    // Assert
+    assertThat(withProfile).isEqualTo(without);
+  }
+
+  /** The context of an agent that may call {@code skill} and {@code knowledge_search}. */
+  private static PromptContext agentContext(PermissionMode mode, String role,
+      String... skillNames) {
+    AgentProfile profile = new AgentProfile("ollama", "m", false, null, List.of(skillNames),
+        role, new AgentName("reviewer"), null, null);
+    ToolTurn turn = new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "m", "Task", false,
+        false, false, "", false, PromptMode.AGENT, mode, profile);
+    return TurnTools.promptContext(turn, List.of(
+        new ToolSpec("skill", "", "{}", ToolSource.BUILTIN, null),
+        new ToolSpec("knowledge_search", "", "{}", ToolSource.BUILTIN, null)), null);
+  }
+
   private SystemPrompt knowledgePrompt(SearchKnowledgeQuery search, int maxChars) {
     return new SystemPromptBuilder(instructions, memoryCatalog, skills.catalog(),
         new InMemoryKnowledgeCatalogPort().catalog(), search,
@@ -421,7 +504,7 @@ class SystemPromptBuilderTest {
   private MemoryEntry remember(MemoryScope scope, Path project, String text, int minute) {
     Instant at = NOW.plusSeconds(60L * minute);
     MemoryEntry entry = new MemoryEntry(MemoryId.newId(), scope,
-        scope == MemoryScope.GLOBAL ? null : project, text, at, at);
+        scope == MemoryScope.GLOBAL ? null : project, text, at, at, null);
     memory.save(entry);
     return entry;
   }

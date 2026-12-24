@@ -31,8 +31,11 @@ import dev.localllm.harness.application.dto.result.WorkflowRunSummaryResult;
 import dev.localllm.harness.application.dto.result.WorkflowSummaryResult;
 import dev.localllm.harness.application.exception.WorkflowNotFoundException;
 import dev.localllm.harness.application.exception.WorkflowNotRunnableException;
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.NodeStatus;
+import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.WorkflowDefinition;
+import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowNodeType;
 import dev.localllm.harness.application.model.WorkflowProblem;
 import dev.localllm.harness.application.model.WorkflowRun;
@@ -225,7 +228,7 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
       progress("✗ Файл не читается: " + workflow.error());
       return ExitCode.SOFTWARE;
     }
-    printSummary(workflow.scope(), definition);
+    printSummary(workflow.scope(), definition, workflow.agents());
     if (!confirmed && prompt.interactive()
         && !YES.contains(prompt.ask("Запустить? [y/N] ").toLowerCase(Locale.ROOT))) {
       progress("Отменено");
@@ -424,23 +427,26 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
   }
 
   /** Shows which providers get the project and which nodes may change it without asking. */
-  private void printSummary(WorkflowScope scope, WorkflowDefinition definition) {
+  private void printSummary(WorkflowScope scope, WorkflowDefinition definition,
+      Map<String, StoredAgent> agents) {
     progress("Workflow " + definition.name() + " (" + scope(scope) + "), узлов: "
         + definition.nodes().size());
     Map<String, StringBuilder> byProvider = new LinkedHashMap<>();
     definition.nodes().forEach((id, node) -> {
       if (node.type() == WorkflowNodeType.AGENT) {
-        StringBuilder nodes = byProvider.computeIfAbsent(String.valueOf(node.provider()),
+        AgentDefinition agent = agent(node, agents);
+        StringBuilder nodes = byProvider.computeIfAbsent(
+            String.valueOf(agent == null ? node.provider() : agent.provider()),
             provider -> new StringBuilder());
-        nodes.append(nodes.isEmpty() ? "" : ", ").append(id);
+        nodes.append(nodes.isEmpty() ? "" : ", ").append(id)
+            .append(node.agent() == null ? "" : agentNote(node, agent));
       }
     });
     progress("Данные проекта получат:");
     byProvider.forEach((provider, nodes) -> progress("  " + provider + " — " + nodes));
     List<String> changing = definition.nodes().entrySet().stream()
-        .filter(entry -> !entry.getValue().changingTools().isEmpty())
-        .map(entry -> "  " + entry.getKey() + " — "
-            + String.join(", ", entry.getValue().changingTools()))
+        .filter(entry -> entry.getValue().changesFiles(agent(entry.getValue(), agents)))
+        .map(entry -> "  " + entry.getKey() + " — " + changes(entry.getValue()))
         .toList();
     if (changing.isEmpty()) {
       progress("Ни один узел не меняет файлы и не выполняет команды");
@@ -448,6 +454,21 @@ public class WorkflowCommand implements Callable<Integer>, HarnessSubcommand {
       progress("Без вопросов меняют файлы и выполняют команды:");
       changing.forEach(this::progress);
     }
+  }
+
+  private static String agentNote(WorkflowNode node, @Nullable AgentDefinition agent) {
+    return " (агент " + node.agent() + (node.changesFiles(agent) ? ")" : ", только читает)");
+  }
+
+  private static String changes(WorkflowNode node) {
+    return node.agent() == null ? String.join(", ", node.changingTools())
+        : "агент " + node.agent() + ", все инструменты";
+  }
+
+  private static @Nullable AgentDefinition agent(WorkflowNode node,
+      Map<String, StoredAgent> agents) {
+    StoredAgent agent = node.agent() == null ? null : agents.get(node.agent());
+    return agent == null ? null : agent.definition();
   }
 
   private static void printProblems(List<WorkflowProblem> problems,

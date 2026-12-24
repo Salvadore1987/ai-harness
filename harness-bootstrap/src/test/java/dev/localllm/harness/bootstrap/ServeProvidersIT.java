@@ -79,7 +79,7 @@ class ServeProvidersIT {
       call(stdin, stdout, 9, "shutdown", Map.of());
 
       // Assert
-      assertThat(init.path("result").path("protocolVersion").asString()).isEqualTo("4.1");
+      assertThat(init.path("result").path("protocolVersion").asString()).isEqualTo("4.2");
       assertThat(presets.path("result").path("presets").findValuesAsString("id"))
           .contains("openai", "deepseek", "openai-compatible").doesNotContain("anthropic");
       assertThat(tested.path("result").path("models").get(0).asString())

@@ -3,6 +3,7 @@ package dev.localllm.harness.application.port.out;
 import java.nio.file.Path;
 import java.util.Optional;
 
+import dev.localllm.harness.application.model.AgentTask;
 import dev.localllm.harness.application.model.FileLocation;
 import dev.localllm.harness.application.model.ToolCall;
 
@@ -34,6 +35,14 @@ public interface ToolCallInspectorPort {
    * @return the outcome; empty if the arguments cannot be read
    */
   Optional<String> outcome(ToolCall call);
+
+  /**
+   * Finds what an {@code agent_run} call asks for.
+   *
+   * @param call the call
+   * @return the agent and its task; empty if one of them is missing or cannot be read
+   */
+  Optional<AgentTask> agentTask(ToolCall call);
 
   /**
    * Finds where the file that a call changes really is, symbolic links included.

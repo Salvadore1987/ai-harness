@@ -5,29 +5,38 @@ import { projectName, type Project } from '@shared/prefs';
 import type { MemoryEntry } from '@shared/protocol';
 import type { WorkspaceStore } from './workspace';
 
-/** Entries of one scope in the settings: the global ones or those of a project. */
+/** Entries of one scope in the settings: global or of a project, shared or of one agent. */
 export interface MemoryGroup {
   /** Project folder; `null` for the global entries. */
   project: string | null;
+  /** Agent whose own memory it is; `null` for the shared one. */
+  agent: string | null;
   label: string;
   entries: MemoryEntry[];
 }
 
 /**
  * Groups the whole memory for the settings: «Общая» first (also when empty, it takes new
- * entries), then the projects in the order the harness lists them, named as in the sidebar.
+ * entries), then the projects in the order the harness lists them, named as in the sidebar, and
+ * after them a group for each agent with a memory of its own.
  */
 export function memoryGroups(
   entries: readonly MemoryEntry[],
   projects: readonly Project[],
 ): MemoryGroup[] {
-  const groups: MemoryGroup[] = [{ project: null, label: 'Общая', entries: [] }];
-  for (const entry of entries) {
+  const groups: MemoryGroup[] = [{ project: null, agent: null, label: 'Общая', entries: [] }];
+  const own = entries.filter((entry) => entry.agent !== undefined);
+  for (const entry of [...entries.filter((item) => item.agent === undefined), ...own]) {
+    const agent = entry.agent ?? null;
     const project = entry.scope === 'project' ? entry.project : null;
-    let group = groups.find((item) => item.project === project);
+    let group = groups.find((item) => item.project === project && item.agent === agent);
     if (group === undefined) {
       const known = projects.find((item) => item.path === project);
-      group = { project, label: known?.name ?? projectName(project ?? ''), entries: [] };
+      const place = project === null ? null : (known?.name ?? projectName(project));
+      const label = [agent === null ? null : `Агент ${agent}`, place]
+        .filter((part) => part !== null)
+        .join(' · ');
+      group = { project, agent, label, entries: [] };
       groups.push(group);
     }
     group.entries.push(entry);

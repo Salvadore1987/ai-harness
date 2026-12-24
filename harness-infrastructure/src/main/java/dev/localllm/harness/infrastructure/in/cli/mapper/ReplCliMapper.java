@@ -21,11 +21,13 @@ import dev.localllm.harness.application.dto.command.StartSessionCommand;
 import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
+import dev.localllm.harness.application.dto.command.ToggleAgentAutostartCommand;
 import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
 import dev.localllm.harness.application.dto.query.ExpandSkillCriteria;
 import dev.localllm.harness.application.dto.query.ListInstructionsCriteria;
+import dev.localllm.harness.application.dto.query.ListAgentsCriteria;
 import dev.localllm.harness.application.dto.query.ListMemoryCriteria;
 import dev.localllm.harness.application.dto.query.ListModelsCriteria;
 import dev.localllm.harness.application.dto.query.ListProvidersCriteria;
@@ -51,6 +53,7 @@ public interface ReplCliMapper {
    *
    * @param session CLI state with session, directory, model and thinking flag
    * @param text user message, with file mentions already expanded
+   * @param userText what the user typed
    * @return send command
    */
   @Mapping(target = "sessionId", source = "session.sessionId")
@@ -59,13 +62,16 @@ public interface ReplCliMapper {
   @Mapping(target = "model", source = "session.model")
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
-  SendMessageCommand toSendMessageCommand(SessionState session, String text);
+  @Mapping(target = "userText", source = "userText")
+  SendMessageCommand toSendMessageCommand(SessionState session, String text,
+      String userText);
 
   /**
    * Builds the command for an agent turn.
    *
    * @param session CLI state with session, directory, model and thinking flag
    * @param text user message, with file mentions already expanded
+   * @param userText what the user typed
    * @return agent command
    */
   @Mapping(target = "sessionId", source = "session.sessionId")
@@ -75,7 +81,21 @@ public interface ReplCliMapper {
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
   @Mapping(target = "permissionMode", source = "session.mode")
-  RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text);
+  @Mapping(target = "userText", source = "userText")
+  RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text,
+      String userText);
+
+  /**
+   * Builds the command that switches the autostart of the agents.
+   *
+   * @param session CLI state with the session
+   * @param enabled new value
+   * @return toggle command
+   */
+  @Mapping(target = "sessionId", source = "session.sessionId")
+  @Mapping(target = "enabled", source = "enabled")
+  ToggleAgentAutostartCommand toToggleAgentAutostartCommand(SessionState session,
+      boolean enabled);
 
   /**
    * Builds the command that writes the project rules.
@@ -128,6 +148,14 @@ public interface ReplCliMapper {
   ListMemoryCriteria toListMemoryCriteria(SessionState session);
 
   /**
+   * Asks for the agents the session sees.
+   *
+   * @param session CLI state with the working directory
+   * @return criteria
+   */
+  ListAgentsCriteria toListAgentsCriteria(SessionState session);
+
+  /**
    * Asks for the skills the session sees.
    *
    * @param session CLI state with the working directory
@@ -170,6 +198,7 @@ public interface ReplCliMapper {
   @Mapping(target = "workingDirectory", source = "session.workingDirectory")
   @Mapping(target = "scope", source = "scope")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "agent", ignore = true)
   AddMemoryCommand toAddMemoryCommand(SessionState session, MemoryScope scope, String text);
 
   /**
@@ -249,6 +278,7 @@ public interface ReplCliMapper {
    * @param includeThinking whether to include the stored reasoning
    * @param includeTools whether to include the tool calls
    * @param includeMemory whether to add the memory the session sees
+   * @param includeAgents whether to add the work of the agents
    * @return export command
    */
   @Mapping(target = "sessionId", source = "session.sessionId")
@@ -256,8 +286,10 @@ public interface ReplCliMapper {
   @Mapping(target = "includeThinking", source = "includeThinking")
   @Mapping(target = "includeTools", source = "includeTools")
   @Mapping(target = "includeMemory", source = "includeMemory")
+  @Mapping(target = "includeAgents", source = "includeAgents")
   ExportSessionCommand toExportSessionCommand(SessionState session, String path,
-      boolean includeThinking, boolean includeTools, boolean includeMemory);
+      boolean includeThinking, boolean includeTools, boolean includeMemory,
+      boolean includeAgents);
 
   /**
    * Builds the command that switches the model within the provider of the session.

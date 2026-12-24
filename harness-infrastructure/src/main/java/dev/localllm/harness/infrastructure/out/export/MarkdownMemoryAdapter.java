@@ -73,11 +73,18 @@ public class MarkdownMemoryAdapter implements MemoryRendererPort {
   private static Map<String, List<MemoryEntry>> sections(MemoryDocument document) {
     Map<String, List<MemoryEntry>> sections = new LinkedHashMap<>();
     for (MemoryEntry entry : document.entries()) {
-      String title = entry.scope() == MemoryScope.GLOBAL
-          ? "Общая" : "Проект `" + Objects.toString(entry.project(), "") + "`";
-      sections.computeIfAbsent(title, key -> new ArrayList<>()).add(entry);
+      sections.computeIfAbsent(title(entry), key -> new ArrayList<>()).add(entry);
     }
     return sections;
+  }
+
+  private static String title(MemoryEntry entry) {
+    String project = "`" + Objects.toString(entry.project(), "") + "`";
+    boolean global = entry.scope() == MemoryScope.GLOBAL;
+    if (entry.agent() != null) {
+      return "Агент `" + entry.agent() + "`" + (global ? "" : ", проект " + project);
+    }
+    return global ? "Общая" : "Проект " + project;
   }
 
   private String item(MemoryEntry entry) {

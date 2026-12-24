@@ -3,13 +3,17 @@ package dev.localllm.harness.application.service;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptContext;
 import dev.localllm.harness.application.model.PromptMode;
+import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.LoadSkillQuery;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
@@ -25,9 +29,10 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * <p>{@code agent} gets every tool, but the memory tools only while the memory of the session is
  * on, {@code skill} only when the session sees a skill, {@code knowledge_search} only while the
  * knowledge base of the session is on and it sees an enabled collection, {@code chat_create}
- * only when the client opens chats, and {@code present_plan} only in plan mode. {@code chat}
- * gets only the context tools, and only when the model can call tools. Without any of them the
- * chat turn is streamed without tools.
+ * only when the client opens chats, {@code present_plan} only in plan mode, and {@code agent_run}
+ * only when the session has an agent it can use. {@code chat} gets only the context tools,
+ * {@code agent_create} and {@code agent_run}, and only when the model can call tools; without
+ * tools the turn is streamed. A chat turn of an agent engine gets the last two alone.
  */
 public class TurnTools {
 
@@ -39,6 +44,7 @@ public class TurnTools {
   private final SkillCatalog skillCatalog;
   private final KnowledgeCatalog knowledgeCatalog;
   private final TurnOutputPort turnOutputPort;
+  private final SubAgentTool subAgentTool;
 
   /**
    * Creates the selection.
@@ -47,13 +53,16 @@ public class TurnTools {
    * @param skillCatalog skills of a session
    * @param knowledgeCatalog knowledge collections of a session
    * @param turnOutputPort tells whether the client opens new chats
+   * @param subAgentTool describes the agents of a session
    */
   public TurnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
-      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort) {
+      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort,
+      SubAgentTool subAgentTool) {
     this.toolExecutorPort = toolExecutorPort;
     this.skillCatalog = skillCatalog;
     this.knowledgeCatalog = knowledgeCatalog;
     this.turnOutputPort = turnOutputPort;
+    this.subAgentTool = subAgentTool;
   }
 
   /**
@@ -118,10 +127,13 @@ public class TurnTools {
    */
   static PromptContext promptContext(ToolTurn turn, List<ToolSpec> tools,
       @Nullable String memoryQuery) {
-    return new PromptContext(turn.mode(), turn.workingDirectory(), turn.memoryEnabled(),
+    // An agent has its own memory or none, whatever the switch of the chat says.
+    boolean memory = turn.profile() == null ? turn.memoryEnabled() : hasMemoryTools(tools);
+    return new PromptContext(turn.mode(), turn.workingDirectory(), memory,
         hasMemoryTools(tools), hasSkillTool(tools), hasKnowledgeTool(tools), hasPlanTool(tools),
         tools.stream().anyMatch(tool -> SaveAnswerUseCase.TOOL_NAME.equals(tool.name())),
-        null, memoryQuery);
+        null, memoryQuery, turn.profile(),
+        turn.profile() != null && turn.permissionMode() == PermissionMode.PLAN);
   }
 
   /**
@@ -133,7 +145,8 @@ public class TurnTools {
    * @param knowledgeEnabled knowledge base switch of the session
    * @param toolsSupported whether the model can call tools
    * @param planning whether an agent turn starts in plan mode
-   * @return tools in registration order; empty if the turn is answered without tools
+   * @return tools in registration order, {@code agent_run} last; empty if the turn is
+   *     answered without tools
    */
   public List<ToolSpec> select(PromptMode mode, Path workingDirectory, boolean memoryEnabled,
       boolean knowledgeEnabled, boolean toolsSupported, boolean planning) {
@@ -145,13 +158,32 @@ public class TurnTools {
     boolean knowledge =
         knowledgeEnabled && !knowledgeCatalog.searchable(workingDirectory).isEmpty();
     boolean chats = turnOutputPort.opensChats();
-    if (mode == PromptMode.CHAT && !memory && !skills && !knowledge && !chats) {
-      return List.of();
-    }
-    return toolExecutorPort.available().stream()
+    return Stream.concat(toolExecutorPort.available().stream()
         .filter(tool -> planning || !ApprovalPort.PRESENT_PLAN_TOOL.equals(tool.name()))
-        .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge, chats))
-        .toList();
+        .filter(tool -> createsAgent(tool)
+            || offers(tool.name(), mode, memory, skills, knowledge, chats)),
+        subAgentTool.spec(workingDirectory).stream()).toList();
+  }
+
+  /**
+   * Selects the tools of a chat turn that an agent engine runs: {@code agent_create} and
+   * {@code agent_run}.
+   *
+   * @param workingDirectory directory of the session, tells which agents it sees
+   * @param toolsSupported whether the model can call tools
+   * @return the tools, {@code agent_run} only if the session has an agent to run
+   */
+  public List<ToolSpec> selectForEngineChat(Path workingDirectory, boolean toolsSupported) {
+    return toolsSupported
+        ? Stream.concat(toolExecutorPort.available().stream().filter(TurnTools::createsAgent),
+            subAgentTool.spec(workingDirectory).stream()).toList()
+        : List.of();
+  }
+
+  /** A tool of an MCP server may have any name. */
+  static boolean createsAgent(ToolSpec tool) {
+    return tool.source() == ToolSource.BUILTIN
+        && CreateAgentUseCase.TOOL_NAME.equals(tool.name());
   }
 
   private static boolean offers(String name, PromptMode mode, boolean memory, boolean skills,

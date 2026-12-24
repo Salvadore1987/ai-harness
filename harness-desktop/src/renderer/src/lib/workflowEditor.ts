@@ -168,6 +168,21 @@ export function updateNode(
   return { ...definition, nodes: { ...definition.nodes, [id]: next } };
 }
 
+/** Gives the work of a node to an agent; the agent brings its own model, thinking and tools. */
+export function assignAgent(
+  definition: WorkflowDefinition,
+  id: string,
+  agent: string | undefined,
+): WorkflowDefinition {
+  return updateNode(definition, id, {
+    agent,
+    provider: undefined,
+    model: undefined,
+    thinking: undefined,
+    tools: undefined,
+  });
+}
+
 /** Maps every target list of every node. */
 function mapTargets(
   nodes: Record<string, WorkflowNode>,

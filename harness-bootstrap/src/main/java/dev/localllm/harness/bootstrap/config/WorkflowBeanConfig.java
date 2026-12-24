@@ -5,9 +5,8 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
-import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.port.in.CancelWorkflowRunUseCase;
 import dev.localllm.harness.application.port.in.DecideWorkflowNodeUseCase;
 import dev.localllm.harness.application.port.in.DeleteWorkflowRunUseCase;
@@ -24,7 +23,6 @@ import dev.localllm.harness.application.port.in.ValidateWorkflowQuery;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
-import dev.localllm.harness.application.port.out.PermissionSettingsPort;
 import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
@@ -32,8 +30,11 @@ import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.WorkflowCatalogPort;
 import dev.localllm.harness.application.port.out.WorkflowOutputPort;
 import dev.localllm.harness.application.port.out.WorkflowRunPort;
+import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentParallelLimit;
+import dev.localllm.harness.application.service.AgentTurns;
+import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.CancelWorkflowRunService;
-import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.DecideWorkflowNodeService;
 import dev.localllm.harness.application.service.DeleteWorkflowRunService;
 import dev.localllm.harness.application.service.DeleteWorkflowService;
@@ -45,9 +46,9 @@ import dev.localllm.harness.application.service.ListWorkflowRunsQueryService;
 import dev.localllm.harness.application.service.ListWorkflowsQueryService;
 import dev.localllm.harness.application.service.NodeExecutor;
 import dev.localllm.harness.application.service.ResumeWorkflowRunService;
+import dev.localllm.harness.application.service.RunSubAgentService;
 import dev.localllm.harness.application.service.SaveWorkflowService;
 import dev.localllm.harness.application.service.StartWorkflowRunService;
-import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.ValidateWorkflowQueryService;
 import dev.localllm.harness.application.service.WorkflowCatalog;
@@ -76,40 +77,37 @@ public class WorkflowBeanConfig {
   /**
    * Checks the rules of a workflow.
    *
+   * @param agentCatalog finds the agents the nodes name
+   * @param agentValidator finds the mistakes of those agents
    * @return the bean
    */
   @Bean
-  public WorkflowValidator workflowValidator() {
-    return new WorkflowValidator();
+  public WorkflowValidator workflowValidator(AgentCatalog agentCatalog,
+      AgentValidator agentValidator) {
+    return new WorkflowValidator(agentCatalog, agentValidator);
   }
 
   /**
    * Runs the agent nodes of the workflows.
    *
+   * @param agentTurns runs the turns of a node
+   * @param subAgents runs the agents that the agent of a node calls
+   * @param limit how many agents of one visit work at a time
    * @param toolExecutorPort all registered tools
-   * @param inspectorPort reads the arguments of the calls
-   * @param settingsPort permission rules of the project
-   * @param chatModelPort language model
-   * @param agentEnginePort engines of the providers that drive the agent loop themselves
-   * @param providerCatalogPort tells which providers those are
-   * @param contextMeter measures the prompt against the context window
-   * @param systemPromptBuilder builds the system prompt
-   * @param policy limits of the agent loop
-   * @param clock source of the time
-   * @param turnMapper converts the outcome of a turn
-   * @param workflowMapper builds the turns of a node
+   * @param inspectorPort reads the chosen outcome
+   * @param workflowMapper builds the first turn of a node
+   * @param agentMapper builds the profile of a node
    * @return the bean
    */
   @Bean
   public NodeExecutor nodeExecutor(
-      ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
-      PermissionSettingsPort settingsPort, ChatModelPort chatModelPort,
-      AgentEnginePort agentEnginePort, ProviderCatalogPort providerCatalogPort,
-      ContextMeter contextMeter, SystemPromptBuilder systemPromptBuilder, AgentPolicy policy,
-      Clock clock, TurnApplicationMapper turnMapper, WorkflowApplicationMapper workflowMapper) {
-    return new NodeExecutor(toolExecutorPort, inspectorPort, settingsPort, chatModelPort,
-        agentEnginePort, providerCatalogPort, contextMeter, systemPromptBuilder, policy, clock,
-        turnMapper, workflowMapper);
+      AgentTurns agentTurns, RunSubAgentService subAgents, AgentParallelLimit limit,
+      ToolExecutorPort toolExecutorPort,
+      ToolCallInspectorPort inspectorPort, WorkflowApplicationMapper workflowMapper,
+      AgentApplicationMapper agentMapper) {
+    return new NodeExecutor(
+        agentTurns, subAgents, limit, toolExecutorPort, inspectorPort, workflowMapper,
+        agentMapper);
   }
 
   /**
@@ -192,15 +190,16 @@ public class WorkflowBeanConfig {
    * @param modelCatalogPort tells what the models can do
    * @param toolExecutorPort all registered tools
    * @param knowledgeCatalog collections of the project
+   * @param agentMapper builds the profiles of the nodes
    * @return the bean
    */
   @Bean
   public WorkflowPreflight workflowPreflight(
       WorkflowValidator validator, ProviderCatalogPort providerCatalogPort,
       ModelCatalogPort modelCatalogPort, ToolExecutorPort toolExecutorPort,
-      KnowledgeCatalog knowledgeCatalog) {
+      KnowledgeCatalog knowledgeCatalog, AgentApplicationMapper agentMapper) {
     return new WorkflowPreflight(validator, providerCatalogPort, modelCatalogPort,
-        toolExecutorPort, knowledgeCatalog);
+        toolExecutorPort, knowledgeCatalog, agentMapper);
   }
 
   /**

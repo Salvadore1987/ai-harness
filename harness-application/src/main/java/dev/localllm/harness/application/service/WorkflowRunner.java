@@ -169,7 +169,7 @@ public class WorkflowRunner {
           store(run.withNode(id, state.started()), id);
           busy.add(id);
           NodeVisit visit = new NodeVisit(held.newSession(), run.workingDirectory(), node,
-              values());
+              run.agentOf(node), values());
           int number = run.node(id).visits();
           visits.submit(() -> work(id, number, visit));
         }
@@ -217,7 +217,7 @@ public class WorkflowRunner {
     /** Stops a node with a failure and keeps the failure in the feed. */
     private void fail(String id, NodeState state, NodeFailure failure) {
       NodeEvent event = new NodeEvent(id, state.visits(), NodeEvent.Kind.FAILURE, null, null,
-          null, failure);
+          null, failure, null);
       runPort.append(run.id(), event);
       outputPort.onNodeEvent(run.id(), event);
       store(run.withNode(id, state.stopped(NodeStatus.FAILED, failure)), id);

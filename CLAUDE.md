@@ -1,5 +1,12 @@
 # Project rules
 
+## Analyze the current state first (mandatory)
+
+Before proposing or making any change (code, specs, docs, mockups), study how the project does it today:
+read the code, docs and UI the change touches, and match their existing behavior, layout and conventions.
+Only then propose or change anything. Never design from the request or a spec alone: for example, a
+mockup of an existing screen must follow how that screen is built in `harness-desktop`.
+
 ## Rebuild after every change (mandatory)
 
 After every code change, rebuild whatever the change touched before you report the task done:

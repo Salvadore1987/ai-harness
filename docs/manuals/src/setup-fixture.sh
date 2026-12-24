@@ -97,7 +97,42 @@ cat > "$BASE/bin/claude" <<X
 exec node "$DOCS/demo-claude.mjs" "\$@"
 X
 chmod +x "$BASE/bin/claude"
+mkdir -p "$BASE/calc/.harness/agents" "$BASE/home/agents"
+cat > "$BASE/calc/.harness/agents/java-reviewer.md" <<'X'
+---
+name: java-reviewer
+description: Ревьюер Java-кода. Файлы не меняет.
+model: qwen3.5:27b
+skills:
+- code-review
+permissionMode: plan
+provider: ollama
+---
+Ты ревьюер Java-кода. Отвечай списком замечаний, от блокирующих к мелким.
+X
+cat > "$BASE/home/agents/researcher.md" <<'X'
+---
+name: researcher
+description: Ищет в проекте, где и как используется код.
+model: qwen3.5:27b
+permissionMode: plan
+provider: ollama
+---
+Ты исследователь кода. Отвечай коротко: файл, строка, вывод.
+X
 mkdir -p "$BASE/calc/.harness/workflows"
+cat > "$BASE/calc/.harness/workflows/review.yml" <<'X'
+name: review
+description: Ревью по просьбе, узел работает через агента
+start: review
+nodes:
+  review:
+    type: agent
+    agent: java-reviewer
+    prompt: "Проверь код по задаче: {{input}}"
+    outcomes:
+      done: [end]
+X
 cat > "$BASE/calc/.harness/workflows/feature.yml" <<'X'
 name: feature
 description: План, утверждение, код и два ревью параллельно

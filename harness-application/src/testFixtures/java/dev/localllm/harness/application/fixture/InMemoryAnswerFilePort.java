@@ -33,6 +33,11 @@ public final class InMemoryAnswerFilePort implements AnswerFilePort {
   }
 
   @Override
+  public boolean exists(Path path) {
+    return files.containsKey(path) || directories.contains(path);
+  }
+
+  @Override
   public void write(Path file, String text) {
     files.put(file, text);
   }

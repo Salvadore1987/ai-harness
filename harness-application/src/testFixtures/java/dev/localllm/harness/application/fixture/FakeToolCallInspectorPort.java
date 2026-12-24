@@ -3,6 +3,7 @@ package dev.localllm.harness.application.fixture;
 import java.nio.file.Path;
 import java.util.Optional;
 
+import dev.localllm.harness.application.model.AgentTask;
 import dev.localllm.harness.application.model.FileLocation;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
@@ -37,6 +38,14 @@ public final class FakeToolCallInspectorPort implements ToolCallInspectorPort {
   @Override
   public Optional<String> outcome(ToolCall call) {
     return Optional.of(call.argumentsJson());
+  }
+
+  /** Reads arguments written as {@code agent: task}. */
+  @Override
+  public Optional<AgentTask> agentTask(ToolCall call) {
+    String[] parts = call.argumentsJson().split(": ", 2);
+    return parts.length == 2
+        ? Optional.of(new AgentTask(parts[0], parts[1])) : Optional.empty();
   }
 
   @Override

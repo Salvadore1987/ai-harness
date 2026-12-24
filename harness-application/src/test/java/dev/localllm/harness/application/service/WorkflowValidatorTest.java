@@ -1,5 +1,6 @@
 package dev.localllm.harness.application.service;
 
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -8,11 +9,16 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowNodeType;
@@ -20,6 +26,8 @@ import dev.localllm.harness.application.model.WorkflowProblem;
 import dev.localllm.harness.application.model.WorkflowProblem.Kind;
 
 import static dev.localllm.harness.application.fixture.WorkflowFixtures.agent;
+import static dev.localllm.harness.application.fixture.WorkflowFixtures.agentDefinition;
+import static dev.localllm.harness.application.fixture.WorkflowFixtures.agentNode;
 import static dev.localllm.harness.application.fixture.WorkflowFixtures.agentTo;
 import static dev.localllm.harness.application.fixture.WorkflowFixtures.joinTo;
 import static dev.localllm.harness.application.fixture.WorkflowFixtures.workflow;
@@ -28,14 +36,27 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class WorkflowValidatorTest {
 
-  private final WorkflowValidator validator = new WorkflowValidator();
+  private static final Path APP = Path.of("/work/app");
+
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
+  private final WorkflowValidator validator = WorkflowFixtures.validator(agents);
+
+  @BeforeEach
+  void setUp() {
+    agents.save(agentDefinition("writer", null), null, null);
+    agents.save(agentDefinition("reader", PermissionMode.PLAN), null, null);
+    agents.save(agentDefinition("local", null), APP, null);
+    agents.save(new AgentDefinition("bad", "x", "gone", "m", false, List.of(), "", null, null,
+        Map.of()), null, null);
+    agents.addBroken("broken", "not YAML");
+  }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("brokenWorkflows")
   void validate_BrokenRule_ReportsOnlyIt(String name, WorkflowDefinition definition,
       List<WorkflowProblem> expected) {
     // Act
-    List<WorkflowProblem> problems = validator.validate(definition);
+    List<WorkflowProblem> problems = validator.validate(definition, APP);
 
     // Assert
     assertThat(problems).as(name).containsExactlyInAnyOrderElementsOf(expected);
@@ -66,7 +87,7 @@ class WorkflowValidatorTest {
         "review", agent(Map.of("ok", List.of("end"), "again", List.of("f"))));
 
     // Act & Assert
-    assertThat(validator.validate(definition)).isEmpty();
+    assertThat(validator.validate(definition, APP)).isEmpty();
   }
 
   @Test
@@ -76,7 +97,49 @@ class WorkflowValidatorTest {
         "Go on?", Map.of("yes", List.of("a"), "no", List.of("end")), null, null, null);
 
     // Act & Assert
-    assertThat(validator.validate(workflow("a", limited("ask"), "ask", ask))).isEmpty();
+    assertThat(validator.validate(workflow("a", limited("ask"), "ask", ask), APP)).isEmpty();
+  }
+
+  @Test
+  void validate_WriterNextToReaders_FindsNothing() {
+    // Arrange: only one branch changes files
+    WorkflowDefinition agentAndModel = workflow("f", agentTo("a", "b"),
+        "a", agentNode("writer", Map.of("done", List.of("j"))),
+        "b", agent(Map.of("done", List.of("j")), "read_file"), "j", joinTo("end"));
+    WorkflowDefinition agentAndPlan = workflow("f", agentTo("a", "b"),
+        "a", agentNode("writer", Map.of("done", List.of("j"))),
+        "b", agentNode("reader", Map.of("done", List.of("j"))), "j", joinTo("end"));
+
+    // Act & Assert
+    assertThat(validator.validate(agentAndModel, APP)).isEmpty();
+    assertThat(validator.validate(agentAndPlan, APP)).isEmpty();
+  }
+
+  @Test
+  void validate_ProjectAgent_IsKnownOnlyInItsProject() {
+    // Arrange
+    WorkflowDefinition definition =
+        workflow("a", agentNode("local", Map.of("done", List.of("end"))));
+
+    // Act & Assert
+    assertThat(validator.validate(definition, APP)).isEmpty();
+    assertThat(validator.validate(definition, null))
+        .containsExactly(problem(Kind.UNKNOWN_AGENT, "a", "local"));
+  }
+
+  @Test
+  void validate_AgentWithALimit_KeepsItsAgent() {
+    // Arrange: the links of onLimit are checked on a copy of the nodes
+    WorkflowNode limited = new WorkflowNode(WorkflowNodeType.AGENT, "writer", null, null, false,
+        List.of(), "Work", Map.of("done", List.of("j")), null, null, "ask");
+    WorkflowNode ask = new WorkflowNode(WorkflowNodeType.DECISION, null, null, false, List.of(),
+        "Ok?", Map.of("yes", List.of("j")), null, null, null);
+    WorkflowDefinition definition = workflow("f", agentTo("a", "b"), "a", limited, "ask", ask,
+        "b", agentNode("writer", Map.of("done", List.of("j"))), "j", joinTo("end"));
+
+    // Act & Assert
+    assertThat(validator.validate(definition, APP))
+        .containsExactly(problem(Kind.PARALLEL_WRITERS, "f", "done"));
   }
 
   /** An agent that ends the run and goes to {@code onLimit} when its visits are used up. */
@@ -114,6 +177,32 @@ class WorkflowValidatorTest {
             workflow("a", node(WorkflowNodeType.DECISION, "ollama", "Ok?", List.of("glob"), 2)),
             List.of(problem(Kind.FIELD_NOT_ALLOWED, "a", "provider"),
                 problem(Kind.FIELD_NOT_ALLOWED, "a", "tools"))),
+        arguments("AgentWithModelFields",
+            workflow("a", new WorkflowNode(WorkflowNodeType.AGENT, "writer", "ollama", "m", true,
+                List.of("read_file"), "Work", Map.of("done", List.of("end")), null, null, null)),
+            List.of(problem(Kind.FIELD_NOT_ALLOWED, "a", "provider"),
+                problem(Kind.FIELD_NOT_ALLOWED, "a", "model"),
+                problem(Kind.FIELD_NOT_ALLOWED, "a", "thinking"),
+                problem(Kind.FIELD_NOT_ALLOWED, "a", "tools"))),
+        arguments("DecisionWithAnAgent",
+            workflow("a", new WorkflowNode(WorkflowNodeType.DECISION, "writer", null, null, false,
+                List.of(), "Ok?", Map.of("done", List.of("end")), null, null, null)),
+            List.of(problem(Kind.FIELD_NOT_ALLOWED, "a", "agent"))),
+        arguments("UnknownAgents",
+            workflow("a", agentNode("gone", Map.of("done", List.of("b"))),
+                "b", agentNode("../evil", Map.of("done", List.of("end")))),
+            List.of(problem(Kind.UNKNOWN_AGENT, "a", "gone"),
+                problem(Kind.UNKNOWN_AGENT, "b", "../evil"))),
+        arguments("InvalidAgents",
+            workflow("a", agentNode("bad", Map.of("done", List.of("b"))),
+                "b", agentNode("broken", Map.of("done", List.of("end")))),
+            List.of(problem(Kind.INVALID_AGENT, "a", "bad"),
+                problem(Kind.INVALID_AGENT, "b", "broken"))),
+        arguments("TwoAgentsInBranches",
+            workflow("f", agentTo("a", "b"),
+                "a", agentNode("writer", Map.of("done", List.of("j"))),
+                "b", agentNode("writer", Map.of("done", List.of("j"))), "j", joinTo("end")),
+            List.of(problem(Kind.PARALLEL_WRITERS, "f", "done"))),
         arguments("TooManyVisits",
             workflow("a", node(WorkflowNodeType.DECISION, null, "Ok?", List.of(), 21)),
             List.of(problem(Kind.INVALID_MAX_VISITS, "a", "21"))),
@@ -141,9 +230,11 @@ class WorkflowValidatorTest {
                 "b", agentTo("j"), "j", joinTo("c"), "c", limited("a")),
             List.of(problem(Kind.BRANCH_ENTERED_FROM_OUTSIDE, "a", "c"))),
         arguments("ChatTool",
-            workflow("a", agent(Map.of("done", List.of("end")), "save_answer", "present_plan")),
+            workflow("a", agent(Map.of("done", List.of("end")), "save_answer",
+                "agent_run", "agent_create")),
             List.of(problem(Kind.TOOL_NOT_ALLOWED, "a", "save_answer"),
-                problem(Kind.TOOL_NOT_ALLOWED, "a", "present_plan"))),
+                problem(Kind.TOOL_NOT_ALLOWED, "a", "agent_run"),
+                problem(Kind.TOOL_NOT_ALLOWED, "a", "agent_create"))),
         arguments("NoOutcomes",
             workflow("a", agent(Map.of())),
             List.of(problem(Kind.NO_OUTCOMES, "a", null),

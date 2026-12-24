@@ -58,7 +58,11 @@ class HarnessMcpServerTest {
   @BeforeEach
   void setUp() {
     server = new HarnessMcpServerFactory(Mappers.getMapper(HarnessMcpMapper.class)).start(TOOLS);
-    client = McpClient.sync(HttpClientStreamableHttpTransport
+    client = client(server);
+  }
+
+  private static McpSyncClient client(ToolServer server) {
+    return McpClient.sync(HttpClientStreamableHttpTransport
             .builder("http://127.0.0.1:" + server.endpoint().getPort())
             .endpoint(server.endpoint().getPath())
             .addHttpRequestCustomizer((request, method, uri, body, context) ->
@@ -102,6 +106,29 @@ class HarnessMcpServerTest {
     assertThat(tools.getFirst().inputSchema())
         .containsEntry("type", "object")
         .containsEntry("required", List.of("path"));
+  }
+
+  @Test
+  void listTools_OnlyTheAgentTool_IsMarkedReadOnly() {
+    // Arrange
+    HarnessMcpMapper mapper = Mappers.getMapper(HarnessMcpMapper.class);
+
+    // Act & Assert
+    assertThat(mapper.toAnnotations(tool("agent_run", ToolSource.BUILTIN)))
+        .isNotNull().extracting(McpSchema.ToolAnnotations::readOnlyHint).isEqualTo(true);
+    assertThat(mapper.toAnnotations(tool("agent_run", ToolSource.MCP))).isNull();
+    assertThat(mapper.toAnnotations(tool("read_file", ToolSource.BUILTIN))).isNull();
+    try (ToolServer agents = new HarnessMcpServerFactory(mapper)
+        .start(List.of(tool("agent_run", ToolSource.BUILTIN)));
+        McpSyncClient agentClient = client(agents)) {
+      agentClient.initialize();
+      assertThat(agentClient.listTools().tools().getFirst().annotations().readOnlyHint())
+          .isTrue();
+    }
+  }
+
+  private static ToolSpec tool(String name, ToolSource source) {
+    return new ToolSpec(name, name, "{\"type\":\"object\"}", source, null);
   }
 
   @Test

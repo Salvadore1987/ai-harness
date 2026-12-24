@@ -5,9 +5,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -118,7 +115,7 @@ public class YamlWorkflowCatalogAdapter implements WorkflowCatalogPort {
     }
     String text = YAML.writeValueAsString(mapper.toFile(definition));
     PrivateFiles.write(file(name, project), text);
-    return revision(text.getBytes(StandardCharsets.UTF_8));
+    return PrivateFiles.revision(text.getBytes(StandardCharsets.UTF_8));
   }
 
   @Override
@@ -162,7 +159,7 @@ public class YamlWorkflowCatalogAdapter implements WorkflowCatalogPort {
     String revision = "";
     try {
       byte[] content = Files.readAllBytes(file);
-      revision = revision(content);
+      revision = PrivateFiles.revision(content);
       WorkflowDefinition definition = parse(name, content);
       return new StoredWorkflow(name, scope, definition, null, revision, hasComments(content));
     } catch (IOException e) {
@@ -230,13 +227,5 @@ public class YamlWorkflowCatalogAdapter implements WorkflowCatalogPort {
         ? "неизвестное поле " + unknown.getPropertyName() : problem.getOriginalMessage();
     return problem.getLocation() == null || problem.getLocation().getLineNr() < 1
         ? text : "строка " + problem.getLocation().getLineNr() + ": " + text;
-  }
-
-  private static String revision(byte[] content) {
-    try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is missing in the JDK", e);
-    }
   }
 }

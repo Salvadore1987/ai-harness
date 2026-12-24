@@ -13,11 +13,14 @@ import dev.localllm.harness.application.model.SessionId;
  * @param includeThinking whether to include the stored reasoning of the turns
  * @param includeTools whether to include the tool calls and a short line about each result
  * @param includeMemory whether to add the memory the session sees: global and of its project
+ * @param includeAgents whether to add the work of the agents under their calls; without the tool
+ *     calls there is nothing to add it to
  */
 public record ExportSessionCommand(
     SessionId sessionId,
     @Nullable String path,
     boolean includeThinking,
     boolean includeTools,
-    boolean includeMemory) {
+    boolean includeMemory,
+    boolean includeAgents) {
 }

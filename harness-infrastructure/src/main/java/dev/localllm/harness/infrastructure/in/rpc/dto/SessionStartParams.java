@@ -15,6 +15,8 @@ import org.jspecify.annotations.Nullable;
  *     it; absent for the current default, at first {@code harness.memory.enabled}
  * @param knowledge whether the session searches the knowledge base, with the same effect on the
  *     default; at first {@code harness.knowledge.enabled}
+ * @param agentAutostart whether agents the model chose start without a question, with the same
+ *     effect on the default; at first {@code harness.agent.autostart}
  */
 public record SessionStartParams(
     @Nullable String cwd,
@@ -22,5 +24,6 @@ public record SessionStartParams(
     @Nullable String model,
     @Nullable String mode,
     @Nullable Boolean memory,
-    @Nullable Boolean knowledge) {
+    @Nullable Boolean knowledge,
+    @Nullable Boolean agentAutostart) {
 }

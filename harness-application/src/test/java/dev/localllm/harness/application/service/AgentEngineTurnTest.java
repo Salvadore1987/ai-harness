@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,17 +22,25 @@ import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeInstructionsPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.FakeSubAgents;
+import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
+import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.AgentPolicy;
+import dev.localllm.harness.application.model.ApprovalDecision;
+import dev.localllm.harness.application.model.ApprovalReason;
+import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextPolicy;
@@ -77,6 +86,9 @@ class AgentEngineTurnTest {
   private final InMemorySessionSettingsPort settings = new InMemorySessionSettingsPort();
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
   private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
+  private final FakeApprovalPort user = new FakeApprovalPort();
+  private final FakeSubAgents subAgents = new FakeSubAgents();
   private TurnCancellation cancellation = new TurnCancellation();
   private AgentLoopService agent;
   private SendMessageService chat;
@@ -99,10 +111,14 @@ class AgentEngineTurnTest {
     AgentEngineTurn engineTurn = new AgentEngineTurn(
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA, ENGINE_PROVIDER), engine,
         conversation, registrar,
-        FakeApprovalPort.consentingGuard(tools, cancellation),
+        new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
+            new InMemoryPermissionSettingsPort(), user, cancellation, subAgents,
+            new InMemoryAgentCatalogPort().creator(),
+            new AgentParallelLimit(4)),
         output, prompt, cancellation, mapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog(), output);
+            new InMemoryKnowledgeCatalogPort().catalog(), output,
+            agents.tool());
     agent = new AgentLoopService(loop, engineTurn, turnTools, mapper);
     chat = new SendMessageService(conversation, registrar, chatModel, output, compactor, prompt,
         loop, engineTurn, turnTools, mapper);
@@ -184,7 +200,7 @@ class AgentEngineTurnTest {
 
     // Act
     agent.execute(new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, "Hi",
-        true, true, true, PermissionMode.PLAN));
+        true, true, true, PermissionMode.PLAN, "", false));
 
     // Assert
     assertThat(tools.executed()).isEmpty();
@@ -293,7 +309,7 @@ class AgentEngineTurnTest {
 
     // Act
     TurnResult result = chat.execute(new SendMessageCommand(
-        sessionId, CWD, CLAUDE_CODE, MODEL, "Привет", false, true, true, true));
+        sessionId, CWD, CLAUDE_CODE, MODEL, "Привет", false, true, true, true, "", false));
 
     // Assert
     assertThat(chatModel.requests()).isEmpty();
@@ -305,6 +321,29 @@ class AgentEngineTurnTest {
   }
 
   @Test
+  void chatTurn_EngineProviderWithAnAgent_GetsOnlyAgentRunAndAsksForConsent() {
+    // Arrange
+    agents.save(new AgentDefinition("reviewer", "Reviews code", "ollama", "qwen3.5:27b", false,
+        List.of(), "You are a reviewer.", null, null, Map.of()), null, null);
+    user.answer(ApprovalDecision.allow()).answer(ApprovalDecision.reject(""));
+    engine.thenCall(new ToolCall("c1", "agent_run", "reviewer: first"),
+        new ToolCall("c2", "agent_run", "reviewer: second")).answer("ok", state("cc-1"));
+
+    // Act
+    chat.execute(new SendMessageCommand(sessionId, CWD, CLAUDE_CODE, MODEL, "Check the code",
+        false, true, true, true, "Check the code", false));
+
+    // Assert
+    assertThat(engine.offeredTools().getFirst()).extracting(ToolSpec::name)
+        .containsExactly("agent_run");
+    assertThat(user.requests()).extracting(ApprovalRequest::reason)
+        .containsExactly(ApprovalReason.AGENT_RUN, ApprovalReason.AGENT_RUN);
+    assertThat(subAgents.started()).singleElement().satisfies(command ->
+        assertThat(command.call().id()).isEqualTo("c1"));
+    assertThat(engine.results()).extracting(ToolResult::error).containsExactly(false, true);
+  }
+
+  @Test
   void agentTurn_StandardProvider_RunsInTheToolLoop() {
     // Arrange
     chatModel.respondWith(new ChatChunk.Content("ok"));
@@ -312,7 +351,7 @@ class AgentEngineTurnTest {
     // Act
     agent.execute(new RunAgentTurnCommand(
         sessionId, CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi", false, false, true,
-        PermissionMode.AUTO));
+        PermissionMode.AUTO, "", false));
 
     // Assert
     assertThat(chatModel.requests()).hasSize(1);
@@ -321,7 +360,7 @@ class AgentEngineTurnTest {
 
   private RunAgentTurnCommand agentCommand(String text) {
     return new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, text,
-        true, true, true, PermissionMode.AUTO);
+        true, true, true, PermissionMode.AUTO, "", false);
   }
 
   private static ProviderState state(String sessionData) {

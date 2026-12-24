@@ -26,8 +26,9 @@ export interface AppFixture {
   harnessHome: string;
   /**
    * Starts the app; `binary` replaces the harness binary. The first launch writes the settings:
-   * with the project as the active one, or with no projects for `withProject: false`. Later
-   * launches keep what the app saved, as a restart does.
+   * with the project as the active one, or with no projects for `withProject: false`, and starts
+   * a session from the welcome screen: in the project, or a chat. Later launches keep what the app
+   * saved and stay on the welcome screen, as a restart does.
    */
   launch: (options?: LaunchOptions) => Promise<{ app: ElectronApplication; page: Page }>;
 }
@@ -35,6 +36,8 @@ export interface AppFixture {
 export interface LaunchOptions {
   binary?: string;
   withProject?: boolean;
+  /** Which welcome card to press; `null` stays on the welcome screen. */
+  start?: 'project' | 'chat' | null;
 }
 
 /**
@@ -84,8 +87,9 @@ export const test = base.extend<AppFixture>({
     const prefsFile = join(userData, 'harness-desktop.json');
 
     await use(async (options = {}) => {
-      if (!existsSync(prefsFile)) {
-        const withProject = options.withProject ?? true;
+      const first = !existsSync(prefsFile);
+      const withProject = options.withProject ?? true;
+      if (first) {
         await writeFile(
           prefsFile,
           JSON.stringify({
@@ -113,6 +117,18 @@ export const test = base.extend<AppFixture>({
       });
       apps.push(app);
       const page = await app.firstWindow();
+      const start =
+        options.start !== undefined
+          ? options.start
+          : first
+            ? withProject
+              ? 'project'
+              : 'chat'
+            : null;
+      if (start !== null) {
+        const card = start === 'project' ? /^Сессия в проекте/ : /^Новый чат/;
+        await page.getByRole('main').getByRole('button', { name: card }).click({ timeout: 30_000 });
+      }
       return { app, page };
     });
 

@@ -32,7 +32,8 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * and the fragments go into the system prompt.
  *
  * <p>A provider that drives the agent loop itself gets the chat turn through
- * {@link AgentEngineTurn}, without tools.
+ * {@link AgentEngineTurn}, with {@code agent_create} and {@code agent_run} as its only
+ * tools.
  */
 public class SendMessageService implements SendMessageUseCase {
 
@@ -87,7 +88,8 @@ public class SendMessageService implements SendMessageUseCase {
   @Override
   public TurnResult execute(SendMessageCommand command) {
     if (engineTurn.drives(command.provider())) {
-      return engineTurn.run(mapper.toToolTurn(command, PromptMode.CHAT), List.of());
+      return engineTurn.run(mapper.toToolTurn(command, PromptMode.CHAT),
+          turnTools.selectForEngineChat(command.workingDirectory(), command.toolsSupported()));
     }
     List<ToolSpec> tools = turnTools.select(PromptMode.CHAT, command.workingDirectory(),
         command.memoryEnabled(), command.knowledgeEnabled(), command.toolsSupported(), false);
@@ -109,7 +111,7 @@ public class SendMessageService implements SendMessageUseCase {
 
     sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
         command.provider(), command.model(), command.text(), command.memoryEnabled(),
-        command.knowledgeEnabled());
+        command.knowledgeEnabled(), command.agentAutostart());
     conversationPort.append(command.sessionId(), userMessage);
     conversationPort.append(command.sessionId(), ChatMessage.assistant(
         completion.historyContent(), List.of(), completion.providerState()));

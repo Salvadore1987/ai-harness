@@ -1,47 +1,46 @@
 package dev.localllm.harness.application.service;
 
-import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException;
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Reason;
-import dev.localllm.harness.application.mapper.TurnApplicationMapper;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
-import dev.localllm.harness.application.model.AgentPolicy;
-import dev.localllm.harness.application.model.ChatMessage;
-import dev.localllm.harness.application.model.ContextUsage;
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentProfile;
+import dev.localllm.harness.application.model.AgentSeat;
+import dev.localllm.harness.application.model.AgentTree;
 import dev.localllm.harness.application.model.NodeResult;
 import dev.localllm.harness.application.model.NodeVisit;
-import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.model.TurnStatus;
-import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.ApprovalPort;
-import dev.localllm.harness.application.port.out.ChatModelPort;
-import dev.localllm.harness.application.port.out.PermissionSettingsPort;
-import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 
 /**
- * Runs one visit of an agent node of a workflow as an ordinary agent turn (ADR-014): through
- * {@link ToolLoop}, or {@link AgentEngineTurn} for a provider that drives the loop itself.
+ * Runs one visit of an agent node of a workflow as an ordinary agent turn (ADR-014) of
+ * {@link AgentTurns}.
  *
  * <p>Every visit gets its own history in memory, tools and guard. It runs in the mode
- * {@code auto}; a call that would need the consent of the user is refused without a question.
- * An agent with several outcomes chooses one with {@code workflow_outcome} and is reminded once
- * if it did not. An agent that ends its turn with an empty answer is reminded once to finish the
- * task: an empty result would pass on as success and send the run round its loop for nothing.
+ * {@code auto}, or in the stricter one of its agent; a call that would need the consent of the
+ * user is refused without a question. An agent with several outcomes chooses one with
+ * {@code workflow_outcome} and is reminded once if it did not. An agent that ends
+ * its turn with an empty answer is reminded once to finish the task: an empty result would pass
+ * on as success and send the run round its loop for nothing.
+ *
+ * <p>An agent of the library may call other agents; every visit has its own {@link AgentTree}. A
+ * node that names its model itself may not.
  */
 public class NodeExecutor {
 
@@ -49,60 +48,40 @@ public class NodeExecutor {
   private static final ApprovalPort NOBODY = request -> CompletableFuture.failedFuture(
       new IllegalStateException("A workflow node asks no questions"));
 
+  private final AgentTurns agentTurns;
+  private final RunSubAgentService subAgents;
+  private final AgentParallelLimit limit;
   private final ToolExecutorPort toolExecutorPort;
   private final ToolCallInspectorPort inspectorPort;
-  private final PermissionSettingsPort settingsPort;
-  private final ChatModelPort chatModelPort;
-  private final AgentEnginePort agentEnginePort;
-  private final ProviderCatalogPort providerCatalogPort;
-  private final ContextMeter contextMeter;
-  private final SystemPromptBuilder systemPromptBuilder;
-  private final AgentPolicy policy;
-  private final Clock clock;
-  private final TurnApplicationMapper turnMapper;
   private final WorkflowApplicationMapper workflowMapper;
+  private final AgentApplicationMapper agentMapper;
 
   /**
    * Creates the executor.
    *
+   * @param agentTurns runs the turns of a node
+   * @param subAgents runs the agents that the agent of a node calls
+   * @param limit how many agents of one visit work at a time
    * @param toolExecutorPort all registered tools
-   * @param inspectorPort reads the arguments of the calls
-   * @param settingsPort permission rules of the project
-   * @param chatModelPort language model
-   * @param agentEnginePort engines of the providers that drive the agent loop themselves
-   * @param providerCatalogPort tells which providers those are
-   * @param contextMeter measures the prompt against the context window
-   * @param systemPromptBuilder builds the system prompt
-   * @param policy limits of the agent loop
-   * @param clock source of the time
-   * @param turnMapper converts the outcome of a turn
-   * @param workflowMapper builds the turns of a node
+   * @param inspectorPort reads the chosen outcome
+   * @param workflowMapper builds the first turn of a node
+   * @param agentMapper builds the profile of a node
    */
   public NodeExecutor(
+      AgentTurns agentTurns,
+      RunSubAgentService subAgents,
+      AgentParallelLimit limit,
       ToolExecutorPort toolExecutorPort,
       ToolCallInspectorPort inspectorPort,
-      PermissionSettingsPort settingsPort,
-      ChatModelPort chatModelPort,
-      AgentEnginePort agentEnginePort,
-      ProviderCatalogPort providerCatalogPort,
-      ContextMeter contextMeter,
-      SystemPromptBuilder systemPromptBuilder,
-      AgentPolicy policy,
-      Clock clock,
-      TurnApplicationMapper turnMapper,
-      WorkflowApplicationMapper workflowMapper) {
+      WorkflowApplicationMapper workflowMapper,
+      AgentApplicationMapper agentMapper) {
+    this.agentTurns = agentTurns;
+    this.subAgents = subAgents;
+    this.limit = limit;
     this.toolExecutorPort = toolExecutorPort;
     this.inspectorPort = inspectorPort;
-    this.settingsPort = settingsPort;
-    this.chatModelPort = chatModelPort;
-    this.agentEnginePort = agentEnginePort;
-    this.providerCatalogPort = providerCatalogPort;
-    this.contextMeter = contextMeter;
-    this.systemPromptBuilder = systemPromptBuilder;
-    this.policy = policy;
-    this.clock = clock;
-    this.turnMapper = turnMapper;
     this.workflowMapper = workflowMapper;
+    this.agentMapper = agentMapper;
   }
 
   /**
@@ -116,28 +95,34 @@ public class NodeExecutor {
    */
   public NodeResult execute(NodeVisit visit, TurnOutputPort output,
       TurnCancellation cancellation) {
-    NodeTools tools = new NodeTools(visit.node(), toolExecutorPort, inspectorPort);
-    ToolTurn turn = workflowMapper.toToolTurn(visit, prompt(visit, tools.choices()));
-    List<ToolSpec> specs = tools.available();
-    requireFits(turn, specs);
-
-    NodeSession session = new NodeSession();
-    SessionRegistrar registrar = new SessionRegistrar(session, session, session, clock);
-    ToolCallGuard guard =
-        new ToolCallGuard(tools, inspectorPort, settingsPort, NOBODY, cancellation);
-    AgentEngineTurn engineTurn = new AgentEngineTurn(providerCatalogPort, agentEnginePort,
-        session, registrar, guard, output, systemPromptBuilder, cancellation, turnMapper);
-    if (engineTurn.drives(turn.provider())) {
-      try {
-        return run(visit, turn, tools, next -> engineTurn.run(next, specs));
-      } finally {
-        agentEnginePort.close(visit.sessionId());
+    AgentProfile profile = agentMapper.toProfile(visit.node(), visit.agent());
+    NodeTools tools =
+        new NodeTools(visit.node(), profile.tools(), toolExecutorPort, inspectorPort);
+    ToolTurn turn = workflowMapper.toToolTurn(visit, profile, prompt(visit, tools.choices()));
+    AgentSeat seat = new AgentSeat(new AgentTree(limit.get()));
+    AgentDefinition agent = visit.agent();
+    try (AgentPlace place = new AgentPlace(
+        seat, agent == null ? "" : agent.name(), null, output, cancellation)) {
+      place.goOn();
+      RunSubAgentService called = subAgents.forNode(NOBODY, output, cancellation, place);
+      List<ToolSpec> specs = new ArrayList<>(tools.available());
+      specs.addAll(agentTurns.memoryTools(turn, toolExecutorPort.available()));
+      if (agent != null) {
+        called.tool(visit.workingDirectory()).ifPresent(specs::add);
+      }
+      checkSize(turn, specs);
+      try (AgentTurns.Session session = agentTurns.open(specs, tools, NOBODY, output,
+          cancellation, new NodeSession(), called, place)) {
+        return run(turn, tools, session);
       }
     }
-    ToolLoop loop = new ToolLoop(session, registrar, chatModelPort, guard, output,
-        new ConversationCompactor(session, chatModelPort, contextMeter), systemPromptBuilder,
-        cancellation, policy, turnMapper);
-    return run(visit, turn, tools, next -> loop.run(next, specs));
+  }
+
+  private void checkSize(ToolTurn turn, List<ToolSpec> specs) {
+    agentTurns.tooLong(turn, specs).ifPresent(size -> {
+      throw new WorkflowNodeFailedException(
+          Reason.PROMPT_TOO_LONG, "The prompt of the node takes " + size);
+    });
   }
 
   private static String prompt(NodeVisit visit, String choices) {
@@ -150,54 +135,27 @@ public class NodeExecutor {
         of: %s. Then write your complete result as the answer.""".formatted(choices);
   }
 
-  private static final String EMPTY_REMINDER = "You ended your turn without a result. "
-      + "Continue the task now: use the tools if needed, then write your complete result as "
-      + "the answer.";
-
   private static String reminder(String choices) {
     return """
         You have not chosen an outcome. Call workflow_outcome now with one of: %s. Then write \
         your complete result as the answer.""".formatted(choices);
   }
 
-  /** A model server may cut the beginning of a prompt that is too long without a word. */
-  private void requireFits(ToolTurn turn, List<ToolSpec> tools) {
-    List<ChatMessage> messages = systemPromptBuilder.requestMessages(
-        TurnTools.promptContext(turn, tools, null), List.of());
-    messages.add(new ChatMessage(Role.USER, turn.text()));
-    ContextUsage usage = contextMeter.measure(messages, turn.provider(), turn.model());
-    int used = usage.usedTokens() + tools.stream()
-        .mapToInt(tool -> contextMeter.estimateTokens(tool.description() + tool.inputSchema()))
-        .sum();
-    if (usage.budgetTokens() > 0 && used >= usage.budgetTokens()) {
-      throw new WorkflowNodeFailedException(Reason.PROMPT_TOO_LONG, "The prompt of the node takes "
-          + "about " + used + " tokens, but the context window of " + turn.model() + " is "
-          + usage.budgetTokens());
-    }
-  }
-
-  private NodeResult run(NodeVisit visit, ToolTurn turn, NodeTools tools,
-      Function<ToolTurn, TurnResult> turns) {
+  private NodeResult run(ToolTurn turn, NodeTools tools, AgentTurns.Session session) {
     long startedAt = System.nanoTime();
-    TurnResult last = turns.apply(turn);
+    TurnResult last = session.runToAnswer(turn);
     String answer = last.content();
-    int completionTokens = last.completionTokens();
     if (last.status() == TurnStatus.COMPLETED && answer.isBlank()) {
-      last = turns.apply(workflowMapper.toToolTurn(visit, EMPTY_REMINDER));
-      completionTokens += last.completionTokens();
-      answer = last.content();
-      if (last.status() == TurnStatus.COMPLETED && answer.isBlank()) {
-        throw new WorkflowNodeFailedException(Reason.EMPTY_ANSWER,
-            "The agent gave an empty answer, even after a reminder");
-      }
+      throw new WorkflowNodeFailedException(Reason.EMPTY_ANSWER,
+          "The agent gave an empty answer, even after a reminder");
     }
     if (last.status() == TurnStatus.COMPLETED && tools.outcome() == null) {
-      last = turns.apply(workflowMapper.toToolTurn(visit, reminder(tools.choices())));
-      completionTokens += last.completionTokens();
+      last = session.remind(turn, reminder(tools.choices()));
       answer = last.content().isBlank() ? answer : last.content();
     }
     String outcome = outcome(last, turn.model(), tools);
-    return new NodeResult(answer, outcome, new TokenUsage(last.promptTokens(), completionTokens),
+    return new NodeResult(answer, outcome,
+        new TokenUsage(last.promptTokens(), session.completionTokens()),
         Duration.ofNanos(System.nanoTime() - startedAt));
   }
 

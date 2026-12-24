@@ -127,3 +127,10 @@ export function draftPlacement(
     ? { project: session.cwd, title: 'Новая сессия' }
     : null;
 }
+
+/** The newest sessions of every group, for the welcome screen. */
+export function recentSessions(groups: SidebarSessions, limit = 3): SessionItem[] {
+  return [...groups.pinned, ...groups.chats, ...Object.values(groups.projects).flat()]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
+}

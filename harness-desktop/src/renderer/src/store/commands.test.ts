@@ -30,6 +30,7 @@ const SESSION: SessionState = {
   toolsSupported: true,
   memoryEnabled: true,
   knowledgeEnabled: true,
+  agentAutostart: false,
 };
 
 function summary(sessionId: string, title: string): SessionSummary {

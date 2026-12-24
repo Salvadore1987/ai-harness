@@ -52,7 +52,8 @@ class SessionStateTest {
     SessionState state = new SessionState("qwen3:14b", false, CWD);
     SessionId id = SessionId.newId();
     SessionSummaryResult resumed = new SessionSummaryResult(
-        id, "Обзор ADR", ProviderId.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4, null, null);
+        id, "Обзор ADR", ProviderId.ANTHROPIC, "claude-opus-5-5", Instant.EPOCH, 4,
+        null, null, null);
 
     // Act
     state.resume(resumed);
@@ -121,7 +122,8 @@ class SessionStateTest {
 
     // Act
     state.resume(new SessionSummaryResult(
-        SessionId.newId(), "Старая", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2, null, null));
+        SessionId.newId(), "Старая", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2,
+        null, null, null));
 
     // Assert
     assertThat(state.isMemoryEnabled()).isFalse();
@@ -135,7 +137,7 @@ class SessionStateTest {
     // Act
     state.resume(new SessionSummaryResult(
         SessionId.newId(), "Без памяти", ProviderId.OLLAMA, "qwen3:14b", Instant.EPOCH, 2,
-        false, null));
+        false, null, null));
 
     // Assert
     assertThat(state.isMemoryEnabled()).isFalse();
@@ -152,5 +154,23 @@ class SessionStateTest {
 
     // Assert
     assertThat(state.isMemoryEnabled()).isTrue();
+  }
+
+  @Test
+  void agentAutostart_OfTheSession_IsStoredWithItAndReturnsToTheDefaultInANewOne() {
+    // Arrange
+    SessionState state = new SessionState("qwen3:14b", false, CWD);
+
+    // Act
+    state.resume(new SessionSummaryResult(SessionId.newId(), "Агенты", ProviderId.OLLAMA,
+        "qwen3:14b", Instant.EPOCH, 2, null, null, true));
+    boolean resumed = state.isAgentAutostart();
+    boolean copied = state.copyIn(CWD).isAgentAutostart();
+    state.startNew(SessionId.newId());
+
+    // Assert
+    assertThat(resumed).isTrue();
+    assertThat(copied).isTrue();
+    assertThat(state.isAgentAutostart()).isFalse();
   }
 }

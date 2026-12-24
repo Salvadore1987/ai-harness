@@ -24,6 +24,7 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryConversationPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
@@ -112,7 +113,8 @@ class AgentLoopServiceTest {
 
     // Act
     withMemoryTools.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true,
+        PermissionMode.AUTO, "", false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -130,7 +132,8 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true,
+        PermissionMode.AUTO, "", false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -147,7 +150,8 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true,
+        PermissionMode.AUTO, "", false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -177,7 +181,8 @@ class AgentLoopServiceTest {
         cancellation, mapper);
     return new AgentLoopService(
         loop, engineTurn, new TurnTools(registry, skills.catalog(),
-            new InMemoryKnowledgeCatalogPort().catalog(), output), mapper);
+            new InMemoryKnowledgeCatalogPort().catalog(), output,
+            new InMemoryAgentCatalogPort().tool()), mapper);
   }
 
   @Test
@@ -226,7 +231,7 @@ class AgentLoopServiceTest {
 
     // Act
     TurnResult result = service(shell).execute(new RunAgentTurnCommand(sessionId, CWD,
-        ProviderId.OLLAMA, MODEL, "Hi", true, true, true, PermissionMode.PLAN));
+        ProviderId.OLLAMA, MODEL, "Hi", true, true, true, PermissionMode.PLAN, "", false));
 
     // Assert
     assertThat(shell.executed()).isEmpty();
@@ -342,7 +347,7 @@ class AgentLoopServiceTest {
 
     // Act
     withPlanTool.execute(new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL,
-        "Fix it", false, false, false, PermissionMode.PLAN));
+        "Fix it", false, false, false, PermissionMode.PLAN, "", false));
 
     // Assert
     assertThat(chatModel.requests()).hasSize(2).allSatisfy(request ->
@@ -552,6 +557,6 @@ class AgentLoopServiceTest {
 
   private RunAgentTurnCommand command(String text) {
     return new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL, text,
-        true, true, true, PermissionMode.AUTO);
+        true, true, true, PermissionMode.AUTO, "", false);
   }
 }

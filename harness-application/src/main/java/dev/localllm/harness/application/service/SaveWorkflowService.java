@@ -43,6 +43,7 @@ public class SaveWorkflowService implements SaveWorkflowUseCase {
     String revision = catalogPort.save(new WorkflowName(definition.name()), definition,
         workflowCatalog.project(command.scope(), command.workingDirectory()),
         command.revision());
-    return mapper.toSavedResult(revision, validator.validate(definition));
+    return mapper.toSavedResult(revision,
+        validator.validate(definition, command.workingDirectory()));
   }
 }

@@ -20,11 +20,18 @@ import tools.jackson.databind.json.JsonMapper;
 
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Reason;
 import dev.localllm.harness.application.exception.WorkflowRunBusyException;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.NodeStatus;
+import dev.localllm.harness.application.model.PermissionMode;
+import dev.localllm.harness.application.model.StoredAgent;
+import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.TokenUsage;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.WorkflowDefinition;
@@ -69,6 +76,40 @@ class FileWorkflowRunAdapterTest {
     Path file = folder(run).resolve("run.json");
     assertThat(Files.getPosixFilePermissions(file)).isEqualTo(PrivateFiles.OWNER_ONLY);
     assertThat(Files.list(folder(run))).containsExactly(file);
+  }
+
+  @Test
+  void save_RunWithAnAgent_KeepsTheCopyOfItsFile() {
+    // Arrange
+    StoredAgent agent = new StoredAgent("reviewer", WorkflowScope.PROJECT,
+        Path.of("/work/app/.harness/agents/reviewer.md"),
+        new AgentDefinition("reviewer", "Ревьюер", "ollama", "m", true, List.of("review"),
+            "Роль\n", PermissionMode.PLAN, MemoryScope.GLOBAL, Map.of("color", "red")),
+        null, "r7");
+    StoredWorkflow workflow = new StoredWorkflow("test", WorkflowScope.PROJECT,
+        WorkflowFixtures.workflow("a",
+            WorkflowFixtures.agentNode("reviewer", Map.of("done", List.of("end")))),
+        null, "r2", false);
+    WorkflowRun run =
+        run(WorkflowRunStatus.FAILED).reloaded(workflow, Map.of("reviewer", agent));
+
+    // Act
+    adapter.save(run);
+
+    // Assert
+    assertThat(adapter().find(run.id())).contains(run);
+  }
+
+  @Test
+  void find_SnapshotWithoutAgents_IsRead() throws IOException {
+    // Arrange: runs without agents look like those written before agents existed
+    WorkflowRun run = run(WorkflowRunStatus.COMPLETED);
+    adapter.save(run);
+
+    // Act & Assert
+    assertThat(Files.readString(folder(run).resolve("run.json"))).doesNotContain("agents");
+    assertThat(adapter.find(run.id())).get().extracting(WorkflowRun::agents)
+        .isEqualTo(Map.of());
   }
 
   @Test
@@ -118,24 +159,29 @@ class FileWorkflowRunAdapterTest {
     // Arrange
     WorkflowRunId id = WorkflowRunId.newId();
     NodeEvent thinking =
-        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "line\nbreak", null, null, null);
+        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "line\nbreak", null, null, null,
+            new SubAgentCall("s2", "s1", "researcher"));
     NodeEvent call = new NodeEvent("a", 1, NodeEvent.Kind.TOOL_CALL, null,
-        new ToolCall("c", "read_file", "{\"path\":\"a\"}"), null, null);
+        new ToolCall("c", "read_file", "{\"path\":\"a\"}"), null, null, null);
     NodeEvent result = new NodeEvent("a", 1, NodeEvent.Kind.TOOL_RESULT, null, null,
-        new ToolResult("c", "read_file", "текст", false, true, Duration.ofMillis(7)), null);
+        new ToolResult("c", "read_file", "текст", false, true, Duration.ofMillis(7)), null, null);
     NodeEvent failure = new NodeEvent("a", 1, NodeEvent.Kind.FAILURE, null, null, null,
-        new NodeFailure(Reason.VISIT_LIMIT, "The node may be visited 3 times"));
+        new NodeFailure(Reason.VISIT_LIMIT, "The node may be visited 3 times"), null);
+    NodeEvent old = new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null, null, null);
 
     // Act
     adapter.append(id, thinking);
     adapter.append(id, call);
     Files.write(home.resolve("workflow-runs/" + id + "/events.jsonl"),
         new byte[] {'\n', '{', '"', (byte) 0xD1}, StandardOpenOption.APPEND);
+    Files.writeString(home.resolve("workflow-runs/" + id + "/events.jsonl"),
+        "\n{\"node\":\"a\",\"visit\":1,\"kind\":\"CONTENT\",\"text\":\"x\"}\n",
+        StandardOpenOption.APPEND);
     adapter.append(id, result);
     adapter.append(id, failure);
 
     // Assert
-    assertThat(adapter.events(id)).containsExactly(thinking, call, result, failure);
+    assertThat(adapter.events(id)).containsExactly(thinking, call, old, result, failure);
   }
 
   @Test
@@ -162,7 +208,8 @@ class FileWorkflowRunAdapterTest {
     // Arrange
     WorkflowRun run = run(WorkflowRunStatus.COMPLETED);
     adapter.save(run);
-    adapter.append(run.id(), new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null, null));
+    adapter.append(run.id(), new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null, null,
+        null));
 
     // Act & Assert
     assertThat(adapter.delete(run.id())).isTrue();
@@ -183,9 +230,10 @@ class FileWorkflowRunAdapterTest {
   }
 
   private static WorkflowRun withId(WorkflowRun run, String id) {
-    return new WorkflowRun(new WorkflowRunId(UUID.fromString(id)), run.definition(), run.scope(),
-        run.revision(), run.workingDirectory(), run.input(), run.status(), run.active(),
-        run.nodes(), run.result(), run.startedAt(), run.finishedAt());
+    return new WorkflowRun(new WorkflowRunId(UUID.fromString(id)), run.definition(),
+        run.agents(), run.scope(), run.revision(), run.workingDirectory(),
+        run.input(), run.status(), run.active(), run.nodes(), run.result(), run.startedAt(),
+        run.finishedAt());
   }
 
   private static WorkflowRun run(WorkflowRunStatus status) {
@@ -196,7 +244,7 @@ class FileWorkflowRunAdapterTest {
         List.of(), "Ok?", Map.of("yes", List.of("end")), null, null, null);
     return new WorkflowRun(WorkflowRunId.newId(),
         new WorkflowDefinition("flow", "Текст", "a", Map.of("a", agent, "ask", decision)),
-        WorkflowScope.PROJECT, "r1", Path.of("/work/app"), "task", status, List.of("a"),
+        Map.of(), WorkflowScope.PROJECT, "r1", Path.of("/work/app"), "task", status, List.of("a"),
         Map.of("a", new NodeState(NodeStatus.FAILED, 4, 2, null, "answer", "done",
                 new TokenUsage(3, 4), Duration.ofMillis(1500),
                 new NodeFailure(Reason.VISIT_LIMIT, "enough")),

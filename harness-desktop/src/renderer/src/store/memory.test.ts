@@ -97,12 +97,29 @@ describe('memoryGroups', () => {
     ]);
   });
 
+  it('gives an agent groups of its own after the shared ones', () => {
+    // Arrange
+    const own = { ...entry('0193eeee-0005', 'global', null, 'Факт'), agent: 'coder' };
+    const local = { ...APP, id: '0193ffff-0006', agent: 'coder' };
+
+    // Act
+    const groups = memoryGroups([own, local, GLOBAL, APP], []);
+
+    // Assert
+    expect(groups.map((group) => [group.agent, group.label, group.entries.length])).toEqual([
+      [null, 'Общая', 1],
+      [null, 'app', 1],
+      ['coder', 'Агент coder', 1],
+      ['coder', 'Агент coder · app', 1],
+    ]);
+  });
+
   it('keeps an empty global group to add the first fact to', () => {
     // Act
     const groups = memoryGroups([], []);
 
     // Assert
-    expect(groups).toEqual([{ project: null, label: 'Общая', entries: [] }]);
+    expect(groups).toEqual([{ project: null, agent: null, label: 'Общая', entries: [] }]);
   });
 });
 

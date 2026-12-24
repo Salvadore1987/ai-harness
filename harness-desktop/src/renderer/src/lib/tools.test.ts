@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agentAnswer,
+  agentCall,
   diffLines,
   diffStats,
   formatArguments,
@@ -74,6 +76,41 @@ describe('skillName', () => {
 
     // Assert
     expect(names).toEqual(['review', '', '']);
+  });
+});
+
+describe('agent calls', () => {
+  it('reads the agent and the task of a call', () => {
+    // Arrange
+    const calls = ['{"agent":"reader","task":"прочитай"}', '{"agent":1}', 'не JSON'];
+
+    // Act
+    const read = calls.map(agentCall);
+
+    // Assert
+    expect(read).toEqual([
+      { agent: 'reader', task: 'прочитай' },
+      { agent: '', task: '' },
+      { agent: '', task: '' },
+    ]);
+  });
+
+  it('takes the totals off the answer, and leaves an answer without them', () => {
+    // Arrange
+    const output = 'Итог\n\n[reader: 1200 prompt tokens, 34 completion tokens, 7 s]';
+
+    // Act
+    const read = agentAnswer(output);
+
+    // Assert
+    expect(read).toEqual({
+      answer: 'Итог',
+      totals: { promptTokens: 1200, completionTokens: 34, durationMs: 7000 },
+    });
+    expect(agentAnswer('Cancelled by the user')).toEqual({
+      answer: 'Cancelled by the user',
+      totals: null,
+    });
   });
 });
 

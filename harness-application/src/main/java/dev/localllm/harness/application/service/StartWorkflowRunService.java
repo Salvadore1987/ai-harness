@@ -14,7 +14,6 @@ import dev.localllm.harness.application.exception.WorkflowNotRunnableException;
 import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowName;
-import dev.localllm.harness.application.model.WorkflowProblem;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.application.model.WorkflowRunStatus;
@@ -58,14 +57,15 @@ public class StartWorkflowRunService implements StartWorkflowRunUseCase {
   public StartedWorkflowRunResult execute(StartWorkflowRunCommand command) {
     StoredWorkflow workflow = read(command);
     WorkflowDefinition definition = Objects.requireNonNull(workflow.definition(), "definition");
-    List<WorkflowProblem> warnings =
+    WorkflowPreflight.Passed checked =
         preflight.check(definition, command.workingDirectory());
-    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition, workflow.scope(),
-        workflow.revision(), command.workingDirectory(), command.input(), WorkflowRunStatus.RUNNING,
+    WorkflowRun run = new WorkflowRun(WorkflowRunId.newId(), definition, checked.agents(),
+        workflow.scope(), workflow.revision(), command.workingDirectory(), command.input(),
+        WorkflowRunStatus.RUNNING,
         List.of(Objects.requireNonNull(definition.start(), "start")), Map.of(), null,
         clock.instant(), null);
     slot.begin(run);
-    return new StartedWorkflowRunResult(run.id(), warnings);
+    return new StartedWorkflowRunResult(run.id(), checked.warnings());
   }
 
   private StoredWorkflow read(StartWorkflowRunCommand command) {

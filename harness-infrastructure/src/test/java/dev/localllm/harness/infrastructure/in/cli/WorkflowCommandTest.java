@@ -27,12 +27,15 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryWorkflowRunPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
@@ -40,6 +43,7 @@ import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -53,6 +57,7 @@ import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
 import dev.localllm.harness.application.model.WorkflowRunStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
+import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.CancelWorkflowRunService;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.DecideWorkflowNodeService;
@@ -94,6 +99,7 @@ class WorkflowCommandTest {
   private static final WorkflowNode CODE = agent("Code {{plan}}", "end", "write_file");
 
   private final InMemoryWorkflowCatalogPort files = new InMemoryWorkflowCatalogPort();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final InMemoryWorkflowRunPort runs = new InMemoryWorkflowRunPort();
   private final InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
   private final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "write_file");
@@ -131,6 +137,27 @@ class WorkflowCommandTest {
     assertThat(run.status()).isEqualTo(WorkflowRunStatus.COMPLETED);
     assertThat(run.node("approve").answer()).isEqualTo("keep it short");
     assertThat(terminal.plainText()).doesNotContain("workflow_outcome");
+  }
+
+  @Test
+  void run_Agents_AreNamedInTheSummary() {
+    // Arrange
+    agents.save(WorkflowFixtures.agentDefinition("coder", null), null, null);
+    agents.save(WorkflowFixtures.agentDefinition("reviewer", PermissionMode.PLAN), null, null);
+    define(new WorkflowDefinition("agents", null, "code",
+        nodes("code", WorkflowFixtures.agentNode("coder", outcomes("done", "review")),
+            "review", WorkflowFixtures.agentNode("reviewer", outcomes("done", "end")))));
+    prompt = FakeConsolePrompt.answering("n");
+
+    // Act
+    int exitCode = shell("run", "agents", "-p", "a button");
+
+    // Assert
+    assertThat(exitCode).isZero();
+    assertThat(terminal.plainText())
+        .contains("  ollama — code (агент coder), review (агент reviewer, только читает)",
+            "  code — агент coder, все инструменты")
+        .doesNotContain("  review — ");
   }
 
   @Test
@@ -347,23 +374,30 @@ class WorkflowCommandTest {
   /** A new process: the slot of the run is not shared between commands. */
   private WorkflowCommand command() {
     WorkflowApplicationMapper mapper = Mappers.getMapper(WorkflowApplicationMapper.class);
+    AgentApplicationMapper agentMapper = Mappers.getMapper(AgentApplicationMapper.class);
     WorkflowCatalog catalog = new WorkflowCatalog(new FakeProjectDirectoryPort());
-    WorkflowValidator validator = new WorkflowValidator();
+    WorkflowValidator validator = WorkflowFixtures.validator(agents);
     FakeAgentEnginePort engine = new FakeAgentEnginePort();
     FakeProviderCatalogPort providers =
         new FakeProviderCatalogPort(FakeProviderCatalogPort.OLLAMA);
     FakeModelCatalogPort models = new FakeModelCatalogPort(FakeModelCatalogPort.QWEN);
     WorkflowRunSlot slot = new WorkflowRunSlot(runs, model, engine, new TurnCancellation());
     WorkflowPreflight preflight =
-        new WorkflowPreflight(validator, providers, models, tools, knowledge.catalog());
-    NodeExecutor executor = new NodeExecutor(tools, new FakeToolCallInspectorPort(),
-        new InMemoryPermissionSettingsPort(), model, engine, providers,
-        new ContextMeter(new FixedContextBudgetPort(65_536), new ContextPolicy(0.8, 0.25, 4.0)),
-        new SystemPromptBuilder(new FakeInstructionsPort(), new InMemoryMemoryPort().catalog(),
-            new InMemorySkillCatalogPort().catalog(), knowledge.catalog(),
-            criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
-        new AgentPolicy(4, 2), Clock.systemUTC(), Mappers.getMapper(TurnApplicationMapper.class),
-        mapper);
+        new WorkflowPreflight(validator, providers, models, tools, knowledge.catalog(),
+            agentMapper);
+    NodeExecutor executor = WorkflowFixtures.nodeExecutor(new AgentTurns(
+          new FakeToolCallInspectorPort(), new InMemoryPermissionSettingsPort(),
+          model,
+          engine,
+          providers,
+          new ContextMeter(new FixedContextBudgetPort(65_536), new ContextPolicy(0.8, 0.25, 4.0)),
+          new SystemPromptBuilder(new FakeInstructionsPort(), new InMemoryMemoryPort().catalog(),
+              new InMemorySkillCatalogPort().catalog(), knowledge.catalog(),
+              criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
+          new AgentPolicy(4, 2),
+          Clock.systemUTC(),
+          Mappers.getMapper(TurnApplicationMapper.class)),
+          tools, agents);
     WorkflowRunner runner = new WorkflowRunner(slot, executor, runs,
         new ConsoleWorkflowOutputAdapter(terminal.terminal(), new LogWorkflowOutputAdapter()),
         Clock.systemUTC());

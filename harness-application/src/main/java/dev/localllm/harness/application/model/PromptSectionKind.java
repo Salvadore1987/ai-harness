@@ -6,6 +6,10 @@ package dev.localllm.harness.application.model;
 public enum PromptSectionKind {
   /** Base system prompt of the mode. */
   BASE,
+  /** Role of the agent. */
+  AGENT,
+  /** Full text of the skills of the agent. */
+  AGENT_SKILLS,
   /** Rules from the {@code INIT.md} files. */
   INSTRUCTIONS,
   /** Names and descriptions of the skills. */

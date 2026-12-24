@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * @param workingDirectory directory of the session, the tools resolve relative paths against it
  * @param provider provider whose engine runs the turn
  * @param model model of the turn
- * @param mode {@code agent} with the harness tools or {@code chat} without them
+ * @param mode {@code agent}, or {@code chat}, which may have no tools
  * @param thinkingEnabled whether the model is asked to reason
  * @param systemPrompt system prompt built by the harness, empty if it has no sections
  * @param text user message

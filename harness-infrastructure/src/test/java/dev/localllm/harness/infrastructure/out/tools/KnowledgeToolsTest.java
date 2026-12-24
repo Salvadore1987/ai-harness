@@ -69,6 +69,6 @@ class KnowledgeToolsTest {
         McpTestSupport.noServers(), Mappers.getMapper(ToolSpecSpringAiMapper.class),
         TestProperties.create(root, false));
     return executor.execute(new ToolCall("c1", SearchKnowledgeQuery.TOOL_NAME, argumentsJson),
-        SessionId.newId(), PROJECT);
+        SessionId.newId(), PROJECT, null);
   }
 }

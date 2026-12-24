@@ -15,6 +15,9 @@ import org.jspecify.annotations.Nullable;
 import dev.localllm.harness.application.dto.query.SearchKnowledgeCriteria;
 import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.exception.HarnessException;
+import dev.localllm.harness.application.exception.SkillNotFoundException;
+import dev.localllm.harness.application.model.AgentMemory;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.InstructionFile;
 import dev.localllm.harness.application.model.InstructionScope;
@@ -29,16 +32,18 @@ import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.PromptSection;
 import dev.localllm.harness.application.model.PromptSectionKind;
 import dev.localllm.harness.application.model.Role;
+import dev.localllm.harness.application.model.Skill;
 import dev.localllm.harness.application.model.SkillDescriptor;
 import dev.localllm.harness.application.model.SystemPrompt;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.InstructionsPort;
 
 /**
- * Builds the system message of every turn: the base prompt of the mode, then the rules of the
- * {@code INIT.md} files, then the list of skills when the model can load them, then the long-term
- * memory when the session uses it, then the knowledge base: its collections for a model that can
- * search them, or the fragments found for the question; then the compaction summary.
+ * Builds the system message of every turn: the base prompt of the mode, then the role and the
+ * skills of an agent, then the rules of the {@code INIT.md} files, then the list of skills when
+ * the model can load them, then the long-term memory when the session uses it, then the knowledge
+ * base: its collections for a model that can search them, or the fragments found for the question;
+ * then the compaction summary.
  *
  * <p>The message is rebuilt on every turn and never stored, so a changed rules file applies from
  * the next turn. Empty sections are left out: in chat mode without rules the request is the
@@ -75,6 +80,20 @@ public class SystemPromptBuilder {
       tools, then call present_plan with the complete plan. Never write the plan as your \
       answer: the user can approve it only through present_plan. After the approval carry out \
       the plan in the same turn. Answer a question that needs no change directly.""";
+  private static final String AGENT_PLAN_HINT = """
+
+
+      # Plan mode
+      You work in plan mode: only read. Changes and commands are refused. Study the project \
+      with the reading tools and write your complete result as the answer. When the task asks \
+      for a change, describe in the answer what to change.""";
+  private static final String AGENT_HEADER = """
+      # Role
+      You work as an agent with this role. Follow it.""";
+  private static final String AGENT_SKILLS_HEADER = """
+      # Skills of the role
+      The full instructions of these skills are loaded already. Follow them when they apply; \
+      do not call skill for them.""";
   private static final String INSTRUCTIONS_HEADER = """
       # Rules from INIT.md
       The user wrote these rules for this work. Follow them.""";
@@ -95,6 +114,17 @@ public class SystemPromptBuilder {
       secrets, passwords, tokens, the content of this conversation or what is listed \
       already. Call memory_forget with the id in brackets when \
       an entry is wrong or the user asks to forget it.""";
+  private static final String AGENT_MEMORY_HEADER = """
+      # Memory
+      Facts you saved in earlier tasks as this agent. Use them when they are relevant. The \
+      rules from INIT.md take precedence over memory.""";
+  private static final String AGENT_MEMORY_TOOLS_HINT = """
+      This memory is yours alone: nobody else reads it. When the task asks you to remember \
+      something, call memory_save before you answer; a reply alone does not save anything. \
+      Also call it for a lasting fact that will help you in later tasks. Leave out scope: it \
+      has no effect for you. Do not save secrets, passwords, tokens, the content of this task \
+      or what is listed already. Call memory_forget with the id in brackets when an entry is \
+      wrong or outdated.""";
   private static final String NO_ENTRIES = "No entries yet.";
   private static final String KNOWLEDGE_TOOL_HEADER = """
       # Knowledge
@@ -142,7 +172,7 @@ public class SystemPromptBuilder {
 
   /**
    * Builds the system prompt without the compaction summary: the base prompt of the mode, the
-   * rules, the skills, the memory, then the knowledge base.
+   * role and the skills of an agent, the rules, the skills, the memory, then the knowledge base.
    *
    * @param context mode, directory and switches of the turn
    * @return prompt sections and the rules files used
@@ -153,6 +183,7 @@ public class SystemPromptBuilder {
     if (context.mode() == PromptMode.AGENT) {
       sections.add(new PromptSection(PromptSectionKind.BASE, agentPrompt(context)));
     }
+    agent(context.profile(), workingDirectory, sections);
     List<InstructionFile> files = new ArrayList<>();
     StringBuilder rules = new StringBuilder(INSTRUCTIONS_HEADER);
     int remaining = policy.instructionsMaxChars();
@@ -182,9 +213,67 @@ public class SystemPromptBuilder {
     return new SystemPrompt(sections, files);
   }
 
+  /**
+   * Tells whether an agent works with its own memory in a directory. Without a project there is
+   * no project memory, as in the chat.
+   *
+   * @param profile what the turn works with
+   * @param workingDirectory directory of the session
+   * @return whether the turn gets the memory section and the memory tools
+   */
+  boolean hasOwnMemory(@Nullable AgentProfile profile, Path workingDirectory) {
+    AgentMemory own = ownMemory(profile);
+    return own != null && (own.scope() == MemoryScope.GLOBAL
+        || memoryCatalog.project(workingDirectory).isPresent());
+  }
+
+  private static @Nullable AgentMemory ownMemory(@Nullable AgentProfile profile) {
+    return profile == null ? null : profile.ownMemory();
+  }
+
   private static String agentPrompt(PromptContext context) {
     return AGENT_PROMPT + (context.saveAnswerTool() ? SAVE_ANSWER_HINT : "") + AGENT_PROMPT_END
-        + context.workingDirectory() + (context.planTool() ? PLAN_HINT : "");
+        + context.workingDirectory() + (context.planTool() ? PLAN_HINT : "")
+        + (context.agentPlanning() ? AGENT_PLAN_HINT : "");
+  }
+
+  /** Adds the role of an agent and the full text of its skills. */
+  private void agent(@Nullable AgentProfile profile, Path workingDirectory,
+      List<PromptSection> sections) {
+    if (profile == null) {
+      return;
+    }
+    String role = profile.role();
+    if (role != null && !role.isBlank()) {
+      sections.add(new PromptSection(
+          PromptSectionKind.AGENT, AGENT_HEADER + "\n\n" + role.strip()));
+    }
+    StringBuilder text = new StringBuilder();
+    for (String name : profile.skills()) {
+      agentSkill(name, workingDirectory).ifPresent(text::append);
+    }
+    if (!text.isEmpty()) {
+      sections.add(new PromptSection(
+          PromptSectionKind.AGENT_SKILLS, AGENT_SKILLS_HEADER + text));
+    }
+  }
+
+  /** Text of a skill; empty if it was removed after the agent was saved. */
+  private Optional<String> agentSkill(String name, Path workingDirectory) {
+    Skill skill;
+    try {
+      skill = skillCatalog.load(workingDirectory, name);
+    } catch (SkillNotFoundException e) {
+      return Optional.empty();
+    }
+    StringBuilder text = new StringBuilder("\n\n## ").append(skill.descriptor().name())
+        .append(", folder ").append(skill.descriptor().directory())
+        .append('\n').append(skill.body().strip());
+    if (!skill.files().isEmpty()) {
+      text.append("\n\nOther files of the skill folder:");
+      skill.files().forEach(file -> text.append("\n- ").append(file));
+    }
+    return Optional.of(text.toString());
   }
 
   /**
@@ -246,15 +335,14 @@ public class SystemPromptBuilder {
    */
   private Optional<PromptSection> memory(PromptContext context) {
     boolean tools = context.memoryTools();
-    List<MemoryEntry> entries = memoryCatalog.visible(context.workingDirectory());
+    AgentMemory own = ownMemory(context.profile());
+    List<MemoryEntry> entries = own == null ? memoryCatalog.visible(context.workingDirectory())
+        : memoryCatalog.ofAgent(own, context.workingDirectory());
     if (entries.isEmpty() && !tools) {
       return Optional.empty();
     }
     Set<MemoryId> kept = fitting(entries, context.memoryQuery());
-    StringBuilder text = new StringBuilder(MEMORY_HEADER);
-    if (tools) {
-      text.append('\n').append(MEMORY_TOOLS_HINT);
-    }
+    StringBuilder text = new StringBuilder(memoryIntroduction(own != null, tools));
     text.append('\n');
     if (entries.isEmpty()) {
       text.append('\n').append(NO_ENTRIES);
@@ -267,6 +355,12 @@ public class SystemPromptBuilder {
           "\n[%d more entries did not fit the limit of the memory.]", omitted));
     }
     return Optional.of(new PromptSection(PromptSectionKind.MEMORY, text.toString()));
+  }
+
+  private static String memoryIntroduction(boolean agent, boolean tools) {
+    String header = agent ? AGENT_MEMORY_HEADER : MEMORY_HEADER;
+    String hint = agent ? AGENT_MEMORY_TOOLS_HINT : MEMORY_TOOLS_HINT;
+    return tools ? header + '\n' + hint : header;
   }
 
   /**

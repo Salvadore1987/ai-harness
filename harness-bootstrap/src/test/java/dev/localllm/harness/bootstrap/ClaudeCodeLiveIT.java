@@ -32,7 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * signed-in {@code claude}: {@code harness serve --stdio} in a separate JVM, driven as the
  * desktop client drives it. An agent turn with {@code read_file} and {@code run_command}, a
  * fact saved to the memory, a turn cancelled in the middle of a tool call, then a restart of
- * the harness and a turn of the resumed session that remembers the first one.
+ * the harness and a turn of the resumed session that remembers the first one. Also a chat without
+ * a project that calls an agent, and the cancellation of such a turn.
  *
  * <p>Started with {@code ./gradlew :harness-bootstrap:test -PincludeTags=live-claude-code};
  * skipped without {@code claude} in {@code PATH}. The model is
@@ -142,6 +143,69 @@ class ClaudeCodeLiveIT {
     assertThat(answer(resumedTurn)).contains(MARKER);
   }
 
+  @Test
+  void chat_NamedAgentOnClaudeCode_AnswersAndStopsWithTheTurn() throws Exception {
+    // Arrange
+    Path agents = Files.createDirectories(home.resolve("agents"));
+    Files.writeString(agents.resolve("java-reviewer.md"), "---\nname: java-reviewer\n"
+        + "description: Reviews Java code\nprovider: " + PROVIDER + "\nmodel: " + model()
+        + "\n---\nYou review Java code. Answer with a short list of mistakes.\n",
+        StandardCharsets.UTF_8);
+    startHarness();
+    request("provider.save", "{\"mode\":\"create\",\"draft\":" + draft() + "}");
+    Path chats = Files.createDirectories(home.resolve("chats"));
+    request("session.start", "{\"cwd\":" + JSON.writeValueAsString(chats.toString())
+        + ",\"provider\":\"" + PROVIDER + "\",\"mode\":\"chat\"}");
+
+    // Act: the agent answers
+    String agentTurn = send("Let java-reviewer check this method and report its answer: "
+        + "int add(int a, int b) { return a * b; }");
+    JsonNode agentComplete = awaitTurnEnd(agentTurn);
+    List<JsonNode> results = toolResults(agentTurn);
+
+    // Act: cancel while the agent works
+    String slowTurn = send("Let java-reviewer write a review of 3000 words about the class "
+        + "java.util.HashMap, from memory.");
+    awaitMessage(message -> "turn.toolCall".equals(message.path("method").asString(null))
+        && slowTurn.equals(message.path("params").path("turnId").asString(null)));
+    boolean agentRan = awaitClaudeProcesses(2);
+    // Its feed is not sent to the client, so only time tells that it has begun to answer.
+    Thread.sleep(4000);
+    request("turn.cancel", "{\"turnId\":\"" + slowTurn + "\"}");
+    JsonNode slowComplete = awaitTurnEnd(slowTurn);
+    boolean agentStopped = awaitClaudeProcesses(1);
+
+    // Act: the chat goes on in its process
+    String nextTurn = send("Answer without any tool: OK");
+    JsonNode nextComplete = awaitTurnEnd(nextTurn);
+
+    // Assert
+    assertThat(agentComplete.path("status").asString()).isEqualTo("completed");
+    assertThat(results).singleElement().satisfies(result -> {
+      assertThat(result.path("name").asString()).isEqualTo("agent_run");
+      assertThat(result.path("ok").asBoolean()).as(result.toString()).isTrue();
+      assertThat(result.toString()).contains("[java-reviewer: ");
+    });
+    assertThat(answer(agentTurn)).isNotBlank();
+    assertThat(agentRan).as("the agent had a process of its own").isTrue();
+    assertThat(slowComplete.path("status").asString()).isEqualTo("cancelled");
+    assertThat(agentStopped).as("the process of the agent ended").isTrue();
+    assertThat(nextComplete.path("status").asString()).isEqualTo("completed");
+  }
+
+  /** Waits until the harness has this many {@code claude} processes. */
+  private boolean awaitClaudeProcesses(int expected) throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+    while (System.nanoTime() < deadline) {
+      // Only the processes the harness started itself: claude may have children of its own.
+      if (process.children().count() == expected) {
+        return true;
+      }
+      Thread.sleep(100);
+    }
+    return false;
+  }
+
   private void startHarness() throws Exception {
     String binary = System.getenv("HARNESS_CLAUDE_CODE_LIVE_BINARY");
     String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
@@ -171,13 +235,15 @@ class ClaudeCodeLiveIT {
     request("initialize", "{\"protocolVersion\":\"4\",\"client\":\"live-it\"}");
   }
 
+  private static String model() {
+    return Objects.requireNonNullElse(System.getenv("HARNESS_CLAUDE_CODE_MODEL"), "haiku");
+  }
+
   private static String draft() {
-    String model = Objects.requireNonNullElse(System.getenv("HARNESS_CLAUDE_CODE_MODEL"),
-        "haiku");
     boolean apiKey = "api-key".equals(System.getenv("HARNESS_CLAUDE_CODE_AUTH"));
     String key = System.getenv("ANTHROPIC_API_KEY");
     return "{\"provider\":\"" + PROVIDER + "\",\"preset\":\"claude-code\",\"defaultModel\":"
-        + JSON.writeValueAsString(model) + ",\"options\":{\"auth\":\""
+        + JSON.writeValueAsString(model()) + ",\"options\":{\"auth\":\""
         + (apiKey ? "api-key" : "subscription") + "\"}"
         + (apiKey && key != null ? ",\"apiKey\":" + JSON.writeValueAsString(key) : "") + "}";
   }

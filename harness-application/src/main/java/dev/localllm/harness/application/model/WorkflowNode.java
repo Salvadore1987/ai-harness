@@ -4,18 +4,15 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
-
-import dev.localllm.harness.application.port.in.LoadSkillQuery;
-import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 
 /**
  * A node of a workflow as its author wrote it. A draft may miss values its type needs or have
  * some the type does not use; the validator reports both.
  *
  * @param type what the node does
+ * @param agent name of the agent that does the work, instead of a model and tools of its own
  * @param provider id of the provider of an agent
  * @param model model tag of an agent
  * @param thinking whether an agent reasons before it answers
@@ -29,6 +26,7 @@ import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
  */
 public record WorkflowNode(
     WorkflowNodeType type,
+    @Nullable String agent,
     @Nullable String provider,
     @Nullable String model,
     boolean thinking,
@@ -42,10 +40,6 @@ public record WorkflowNode(
   /** Visits a node gets when {@code maxVisits} is absent. */
   public static final int DEFAULT_MAX_VISITS = 3;
 
-  /** Any other tool may change files: also one of an MCP server, as nothing tells what it does. */
-  private static final Set<String> READ_TOOLS = Set.of("read_file", "list_dir", "glob", "grep",
-      "http_fetch", LoadSkillQuery.TOOL_NAME, SearchKnowledgeQuery.TOOL_NAME);
-
   /**
    * Copies the collections and keeps the order of the outcomes.
    */
@@ -57,11 +51,45 @@ public record WorkflowNode(
   }
 
   /**
+   * A node that names no agent.
+   *
+   * @param type what the node does
+   * @param provider id of the provider
+   * @param model model tag
+   * @param thinking whether the model reasons before it answers
+   * @param tools names of the only tools it gets
+   * @param prompt template of the prompt or of the text of a decision
+   * @param outcomes ids of the next nodes by outcome
+   * @param maxVisits how many times a run may enter the node, {@code null} for the default
+   * @param position place in the editor, {@code null} to lay the node out
+   * @param onLimit id of the decision for a used-up limit, {@code null} to fail
+   */
+  public WorkflowNode(WorkflowNodeType type, @Nullable String provider, @Nullable String model,
+      boolean thinking, List<String> tools, @Nullable String prompt,
+      Map<String, List<String>> outcomes, @Nullable Integer maxVisits,
+      @Nullable WorkflowPosition position, @Nullable String onLimit) {
+    this(type, null, provider, model, thinking, tools, prompt, outcomes, maxVisits, position,
+        onLimit);
+  }
+
+  /**
+   * Tells whether the node may change files or run commands. An agent gets every tool, so it may
+   * unless it always works in plan mode.
+   *
+   * @param definition the agent the node names, {@code null} if there is none or it is unknown
+   * @return whether it may
+   */
+  public boolean changesFiles(@Nullable AgentDefinition definition) {
+    return agent == null ? !changingTools().isEmpty()
+        : definition == null || definition.permissionMode() != PermissionMode.PLAN;
+  }
+
+  /**
    * Finds the tools of the node that may change files or run commands.
    *
    * @return those tools, in the order of the file
    */
   public List<String> changingTools() {
-    return tools.stream().filter(tool -> !READ_TOOLS.contains(tool)).toList();
+    return tools.stream().filter(tool -> !ReadingTools.NAMES.contains(tool)).toList();
   }
 }

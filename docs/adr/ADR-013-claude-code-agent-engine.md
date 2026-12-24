@@ -121,7 +121,9 @@ claude -p --input-format stream-json --output-format stream-json --verbose
   Без `--allowedTools` режим `dontAsk` отклоняет каждый вызов: модель получает `tool_result` с
   отказом, а `result.permission_denials` перечисляет отклонённые вызовы.
 
-Режим CHAT: без MCP-сервера, `--tools ""`, `--max-turns 1`.
+Режим CHAT: без MCP-сервера, `--tools ""`, `--max-turns 1`. Если у сессии есть агенты, MCP-сервер
+поднимается и в этом режиме, но только с `agent_run`, а предел в один ход снимается
+([ADR-016](ADR-016-agents.md), п. 5).
 
 ### 4. MCP-сервер внутри harness
 

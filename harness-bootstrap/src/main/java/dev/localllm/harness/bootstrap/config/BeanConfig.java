@@ -15,6 +15,7 @@ import dev.localllm.harness.application.port.in.AddSessionToKnowledgeUseCase;
 import dev.localllm.harness.application.port.in.CancelIndexingUseCase;
 import dev.localllm.harness.application.port.in.CancelTurnUseCase;
 import dev.localllm.harness.application.port.in.CompactSessionUseCase;
+import dev.localllm.harness.application.port.in.CreateAgentUseCase;
 import dev.localllm.harness.application.port.in.CreateCollectionUseCase;
 import dev.localllm.harness.application.port.in.DeleteCollectionUseCase;
 import dev.localllm.harness.application.port.in.DeleteMemoryUseCase;
@@ -43,6 +44,7 @@ import dev.localllm.harness.application.port.in.LocateProjectRulesQuery;
 import dev.localllm.harness.application.port.in.PurgeSessionsUseCase;
 import dev.localllm.harness.application.port.in.ResumeSessionUseCase;
 import dev.localllm.harness.application.port.in.RunAgentTurnUseCase;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAnswerUseCase;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
@@ -78,6 +80,7 @@ import dev.localllm.harness.application.port.out.RunningModelsPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.SessionSettingsPort;
 import dev.localllm.harness.application.port.out.SessionTranscriptPort;
+import dev.localllm.harness.application.port.out.SubAgentRecordPort;
 import dev.localllm.harness.application.port.out.SkillCatalogPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
@@ -88,6 +91,7 @@ import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AddSessionToKnowledgeService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
@@ -132,6 +136,7 @@ import dev.localllm.harness.application.service.SessionRegistrar;
 import dev.localllm.harness.application.service.SkillCatalog;
 import dev.localllm.harness.application.service.StartSessionService;
 import dev.localllm.harness.application.service.StopModelService;
+import dev.localllm.harness.application.service.SubAgentTool;
 import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
@@ -364,12 +369,15 @@ public class BeanConfig {
    * @param skillCatalog tells whether a session sees skills
    * @param knowledgeCatalog tells whether a session sees knowledge collections
    * @param turnOutputPort tells whether the client opens new chats
+   * @param subAgentTool describes the agents of a session
    * @return the selection
    */
   @Bean
   public TurnTools turnTools(ToolExecutorPort toolExecutorPort, SkillCatalog skillCatalog,
-      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort) {
-    return new TurnTools(toolExecutorPort, skillCatalog, knowledgeCatalog, turnOutputPort);
+      KnowledgeCatalog knowledgeCatalog, TurnOutputPort turnOutputPort,
+      SubAgentTool subAgentTool) {
+    return new TurnTools(
+        toolExecutorPort, skillCatalog, knowledgeCatalog, turnOutputPort, subAgentTool);
   }
 
   /**
@@ -380,14 +388,19 @@ public class BeanConfig {
    * @param settingsPort permission rules of the project
    * @param approvalPort asks the user
    * @param cancellation cancellation request of the turn
+   * @param subAgents runs the agents the model calls
+   * @param createAgent checks the agents the model describes
+   * @param limit how many of them work at a time
    * @return the guard
    */
   @Bean
   public ToolCallGuard toolCallGuard(ToolExecutorPort toolExecutorPort,
       ToolCallInspectorPort inspectorPort, PermissionSettingsPort settingsPort,
-      ApprovalPort approvalPort, TurnCancellation cancellation) {
+      ApprovalPort approvalPort, TurnCancellation cancellation, RunSubAgentUseCase subAgents,
+      CreateAgentUseCase createAgent, AgentParallelLimit limit) {
     return new ToolCallGuard(
-        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation);
+        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents,
+        createAgent, limit);
   }
 
   /**
@@ -514,16 +527,18 @@ public class BeanConfig {
   /**
    * The model removes a memory entry; the user sees the change.
    *
+   * @param memoryCatalog finds the entry
    * @param deleteMemoryUseCase removes the entry
    * @param turnOutputPort presentation of the turn
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
-  public ForgetModelMemoryUseCase forgetModelMemoryUseCase(
+  public ForgetModelMemoryUseCase forgetModelMemoryUseCase(MemoryCatalog memoryCatalog,
       DeleteMemoryUseCase deleteMemoryUseCase, TurnOutputPort turnOutputPort,
       TurnApplicationMapper mapper) {
-    return new ForgetModelMemoryService(deleteMemoryUseCase, turnOutputPort, mapper);
+    return new ForgetModelMemoryService(
+        memoryCatalog, deleteMemoryUseCase, turnOutputPort, mapper);
   }
 
   /**
@@ -827,6 +842,7 @@ public class BeanConfig {
    *
    * @param sessionCatalogPort session metadata storage
    * @param sessionTranscriptPort everything stored about a session
+   * @param subAgentRecordPort work of the agents of a session
    * @param transcriptRendererPort renders the Markdown document
    * @param answerFilePort writes the file
    * @param memoryCatalog selects the memory of the session
@@ -836,11 +852,12 @@ public class BeanConfig {
    */
   @Bean
   public ExportSessionUseCase exportSessionUseCase(SessionCatalogPort sessionCatalogPort,
-      SessionTranscriptPort sessionTranscriptPort, TranscriptRendererPort transcriptRendererPort,
+      SessionTranscriptPort sessionTranscriptPort, SubAgentRecordPort subAgentRecordPort,
+      TranscriptRendererPort transcriptRendererPort,
       AnswerFilePort answerFilePort, MemoryCatalog memoryCatalog, Clock clock,
       TurnApplicationMapper mapper) {
     return new ExportSessionService(sessionCatalogPort, sessionTranscriptPort,
-        transcriptRendererPort, answerFilePort, memoryCatalog, clock, mapper);
+        subAgentRecordPort, transcriptRendererPort, answerFilePort, memoryCatalog, clock, mapper);
   }
 
   /**

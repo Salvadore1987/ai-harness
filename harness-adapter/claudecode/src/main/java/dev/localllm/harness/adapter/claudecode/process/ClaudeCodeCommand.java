@@ -8,7 +8,6 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.adapter.claudecode.config.ClaudeCodeAuth;
-import dev.localllm.harness.application.model.PromptMode;
 
 /**
  * Command line and environment of a {@code claude} process (ADR-013, п. 2, 6, 7).
@@ -51,7 +50,7 @@ final class ClaudeCodeCommand {
         "--permission-mode", "dontAsk",
         "--system-prompt-file", systemPromptFile.toString(),
         "--model", spec.model()));
-    if (spec.mode() == PromptMode.AGENT && mcpConfigFile != null) {
+    if (mcpConfigFile != null) {
       command.addAll(List.of("--mcp-config", mcpConfigFile.toString(),
           "--allowedTools", HARNESS_TOOLS));
       Integer maxTurns = spec.settings().maxTurns();

@@ -44,6 +44,7 @@ import dev.localllm.harness.application.dto.query.ListSkillsCriteria;
 import dev.localllm.harness.application.dto.query.ListToolsCriteria;
 import dev.localllm.harness.application.dto.query.LocateProjectRulesCriteria;
 import dev.localllm.harness.application.dto.query.SessionHistoryCriteria;
+import dev.localllm.harness.application.dto.query.SubAgentHistoryCriteria;
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.ContextUsageResult;
 import dev.localllm.harness.application.dto.result.ExportedMemoryResult;
@@ -177,6 +178,17 @@ public interface RpcMapper {
    */
   @Mapping(target = "sessionId", source = "sessionId")
   SessionHistoryCriteria toSessionHistoryCriteria(SessionId sessionId);
+
+  /**
+   * Builds the query for the work of an agent.
+   *
+   * @param sessionId stored chat that ran the agent
+   * @param callId id of the {@code agent_run} call
+   * @return criteria
+   */
+  @Mapping(target = "sessionId", source = "sessionId")
+  @Mapping(target = "callId", source = "callId")
+  SubAgentHistoryCriteria toSubAgentHistoryCriteria(SessionId sessionId, String callId);
 
   /**
    * Builds the command that deletes one stored session.
@@ -373,6 +385,8 @@ public interface RpcMapper {
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
   @Mapping(target = "includeMemory",
       expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
+  @Mapping(target = "includeAgents",
+      expression = "java(Boolean.TRUE.equals(params.includeAgents()))")
   ExportSessionCommand toExportSessionCommand(SessionId sessionId, SessionExportParams params);
 
   /**
@@ -390,6 +404,8 @@ public interface RpcMapper {
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
   @Mapping(target = "includeMemory",
       expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
+  @Mapping(target = "includeAgents",
+      expression = "java(Boolean.TRUE.equals(params.includeAgents()))")
   ExportSessionCommand toExportSessionCommand(SessionState state, SessionExportParams params);
 
   /**
@@ -397,6 +413,7 @@ public interface RpcMapper {
    *
    * @param state conversation with a session, as it was when the turn started
    * @param text user message with the mentioned files attached
+   * @param userText what the user typed
    * @return command
    */
   @Mapping(target = "sessionId", source = "state.sessionId")
@@ -405,13 +422,15 @@ public interface RpcMapper {
   @Mapping(target = "model", source = "state.model")
   @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
   @Mapping(target = "text", source = "text")
-  SendMessageCommand toSendMessageCommand(SessionState state, String text);
+  @Mapping(target = "userText", source = "userText")
+  SendMessageCommand toSendMessageCommand(SessionState state, String text, String userText);
 
   /**
    * Builds the command of an agent turn.
    *
    * @param state conversation with a session, as it was when the turn started
    * @param text user message with the mentioned files attached
+   * @param userText what the user typed
    * @return command
    */
   @Mapping(target = "sessionId", source = "state.sessionId")
@@ -421,7 +440,8 @@ public interface RpcMapper {
   @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
   @Mapping(target = "text", source = "text")
   @Mapping(target = "permissionMode", source = "state.mode")
-  RunAgentTurnCommand toRunAgentTurnCommand(SessionState state, String text);
+  @Mapping(target = "userText", source = "userText")
+  RunAgentTurnCommand toRunAgentTurnCommand(SessionState state, String text, String userText);
 
   /**
    * Builds the command that stops the running turn.
@@ -768,6 +788,7 @@ public interface RpcMapper {
   @Mapping(target = "scope", source = "scope")
   @Mapping(target = "workingDirectory", source = "workingDirectory")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "agent", ignore = true)
   AddMemoryCommand toAddMemoryCommand(MemoryScope scope, Path workingDirectory, String text);
 
   /**
@@ -816,10 +837,13 @@ public interface RpcMapper {
    * Converts the listed memory.
    *
    * @param entries entries
+   * @param agentsShown whether the client can show the memory of agents apart from the shared one
    * @return protocol record
    */
-  default MemoryListResult toMemoryListResult(List<MemoryEntryResult> entries) {
-    return new MemoryListResult(toMemoryEntryDtos(entries));
+  default MemoryListResult toMemoryListResult(
+      List<MemoryEntryResult> entries, boolean agentsShown) {
+    return new MemoryListResult(toMemoryEntryDtos(
+        entries.stream().filter(entry -> agentsShown || entry.agent() == null).toList()));
   }
 
   /**

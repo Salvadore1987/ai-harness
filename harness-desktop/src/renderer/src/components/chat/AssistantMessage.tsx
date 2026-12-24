@@ -1,17 +1,11 @@
 import { AlertCircle, Download, RotateCcw } from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { answerText, type AssistantEntry } from '../../lib/chat';
-import { KNOWLEDGE_TOOL } from '../../lib/knowledge';
 import { relativeTime } from '../../lib/time';
-import { formatDuration, SKILL_TOOL } from '../../lib/tools';
+import { formatDuration } from '../../lib/tools';
 import { chat, useWorkspace } from '../../store';
+import { AssistantBlocks } from './AssistantBlocks';
 import { CopyButton } from './CopyButton';
-import { KnowledgeSources } from './KnowledgeSources';
-import { Markdown } from './Markdown';
-import { MemoryNotice } from './MemoryNotice';
-import { SkillNotice } from './SkillNotice';
-import { ThinkingBlock } from './ThinkingBlock';
-import { ToolCard } from './ToolCard';
 
 interface AssistantMessageProps {
   entry: AssistantEntry;
@@ -34,41 +28,7 @@ export function AssistantMessage({ entry, turnRunning, canSave }: AssistantMessa
 
   return (
     <article className="group flex flex-col" aria-busy={live}>
-      {entry.blocks.map((block, index) => {
-        const last = index === entry.blocks.length - 1;
-        if (block.type === 'thinking') {
-          if (!showThinking) {
-            return null;
-          }
-          return (
-            <ThinkingBlock
-              // Remounts when the turn ends, so the block collapses.
-              key={`${String(index)}-${live ? 'live' : 'done'}`}
-              text={block.text}
-              live={live}
-              active={live && last}
-            />
-          );
-        }
-        if (block.type === 'memory') {
-          return <MemoryNotice key={index} block={block} />;
-        }
-        if (block.type === 'tool' && block.name === SKILL_TOOL) {
-          return <SkillNotice key={block.callId === '' ? index : block.callId} block={block} />;
-        }
-        if (block.type === 'tool') {
-          return (
-            <Fragment key={block.callId === '' ? index : block.callId}>
-              <ToolCard block={block} />
-              {block.name === KNOWLEDGE_TOOL && block.result?.ok === true && (
-                <KnowledgeSources output={block.result.output} />
-              )}
-            </Fragment>
-          );
-        }
-        // Blocks only grow at the end, so the position is a stable key.
-        return <Markdown key={index} text={block.text} live={live && last} />;
-      })}
+      <AssistantBlocks blocks={entry.blocks} live={live} />
 
       {live && empty && <Waiting />}
 

@@ -27,12 +27,14 @@ export function MemorySettings() {
   // Projects without entries are listed too, so a fact can be added to them.
   const groups = useMemo(() => {
     const listed = memoryGroups(entries, projects);
-    for (const project of projects) {
-      if (!listed.some((group) => group.project === project.path)) {
-        listed.push({ project: project.path, label: project.name, entries: [] });
-      }
-    }
-    return listed;
+    const empty = projects
+      .filter((project) => !listed.some((group) => group.project === project.path && !group.agent))
+      .map(({ path, name }) => ({ project: path, agent: null, label: name, entries: [] }));
+    return [
+      ...listed.filter((group) => group.agent === null),
+      ...empty,
+      ...listed.filter((group) => group.agent !== null),
+    ];
   }, [entries, projects]);
 
   return (
@@ -67,7 +69,11 @@ export function MemorySettings() {
         <p className="text-[12.5px] text-muted">{connected ? 'Загрузка…' : 'Harness не запущен'}</p>
       ) : (
         groups.map((group) => (
-          <MemoryGroupView key={group.project ?? ''} group={group} disabled={busy} />
+          <MemoryGroupView
+            key={`${group.agent ?? ''}:${group.project ?? ''}`}
+            group={group}
+            disabled={busy}
+          />
         ))
       )}
 
@@ -121,30 +127,33 @@ function MemoryGroupView({ group, disabled }: { group: MemoryGroup; disabled: bo
           <MemoryRow key={entry.id} entry={entry} disabled={disabled} />
         ))}
       </ul>
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void add();
-        }}
-      >
-        <input
-          ref={input}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={group.project === null ? 'Новый общий факт' : 'Новый факт проекта'}
-          aria-label={`Новый факт: ${group.label}`}
-          className="min-w-0 flex-1 rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-1.5 text-[12.5px] text-fg outline-none focus:border-muted"
-        />
-        <button
-          type="submit"
-          aria-label={`Добавить: ${group.label}`}
-          disabled={disabled || draft.trim() === ''}
-          className="grid size-8 flex-none place-items-center rounded-lg border border-border-strong hover:bg-active disabled:opacity-50"
+      {/* Only the agent itself adds to its memory; a person corrects it. */}
+      {group.agent === null && (
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void add();
+          }}
         >
-          <Plus size={14} aria-hidden="true" />
-        </button>
-      </form>
+          <input
+            ref={input}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder={group.project === null ? 'Новый общий факт' : 'Новый факт проекта'}
+            aria-label={`Новый факт: ${group.label}`}
+            className="min-w-0 flex-1 rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-1.5 text-[12.5px] text-fg outline-none focus:border-muted"
+          />
+          <button
+            type="submit"
+            aria-label={`Добавить: ${group.label}`}
+            disabled={disabled || draft.trim() === ''}
+            className="grid size-8 flex-none place-items-center rounded-lg border border-border-strong hover:bg-active disabled:opacity-50"
+          >
+            <Plus size={14} aria-hidden="true" />
+          </button>
+        </form>
+      )}
     </section>
   );
 }

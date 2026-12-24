@@ -9,6 +9,7 @@ import {
   nodeFeed,
   runFailures,
   runProgress,
+  sidebarWorkflows,
   times,
 } from './workflows';
 
@@ -97,7 +98,7 @@ describe('workflow graph', () => {
 describe('launchSummary', () => {
   it('groups the agents by provider and lists the nodes that write or run commands', () => {
     // Act
-    const summary = launchSummary(FEATURE);
+    const summary = launchSummary(FEATURE, {});
 
     // Assert
     expect(summary).toEqual({
@@ -106,6 +107,43 @@ describe('launchSummary', () => {
         { provider: 'ollama', nodes: ['code', 'style'] },
       ],
       writers: [{ node: 'code', tools: ['write_file', 'edit_file', 'run_command'] }],
+    });
+  });
+
+  it('names the agents, takes their providers and counts all but a planning one as writers', () => {
+    // Arrange
+    const agent = (name: string, provider: string) => ({
+      name,
+      provider,
+      description: '',
+      model: 'm',
+      thinking: false,
+      skills: [],
+      systemPrompt: '',
+      extra: {},
+    });
+    const node = (name: string) => ({ type: 'agent' as const, agent: name });
+
+    // Act
+    const summary = launchSummary(
+      { name: 'flow', nodes: { look: node('reader'), fix: node('coder'), lost: node('gone') } },
+      {
+        reader: { ...agent('reader', 'ollama'), permissionMode: 'plan' },
+        coder: agent('coder', 'anthropic'),
+      },
+    );
+
+    // Assert
+    expect(summary).toEqual({
+      providers: [
+        { provider: 'ollama', nodes: ['look (агент reader)'] },
+        { provider: 'anthropic', nodes: ['fix (агент coder)'] },
+        { provider: 'агент не найден', nodes: ['lost (агент gone)'] },
+      ],
+      writers: [
+        { node: 'fix (агент coder)', tools: [] },
+        { node: 'lost (агент gone)', tools: [] },
+      ],
     });
   });
 });
@@ -157,6 +195,36 @@ describe('nodeFeed', () => {
         result: { ok: true, output: 'a.java', truncated: false, durationMs: 3, diff: null },
       },
       { type: 'text', text: 'Ошибок нет' },
+    ]);
+  });
+});
+
+describe('nodeFeed with agents', () => {
+  it('puts the work and the wait of a called agent into the card of its call', () => {
+    // Arrange
+    const base = { runId: 'r1', nodeId: 'fix', visit: 1 };
+    const events: WorkflowRunEvent[] = [
+      {
+        ...base,
+        kind: 'toolCall',
+        toolCall: { callId: 'a1', name: 'agent_run', arguments: '{}' },
+      },
+      { ...base, kind: 'content', text: 'смотрю', subagentId: 'a1', agent: 'reader' },
+      { ...base, kind: 'agentWaiting', writer: 'coder', subagentId: 'a1', agent: 'reader' },
+      { ...base, kind: 'content', text: 'Жду' },
+    ];
+
+    // Act
+    const blocks = nodeFeed(events, 'fix');
+
+    // Assert
+    expect(blocks).toMatchObject([
+      {
+        callId: 'a1',
+        result: null,
+        agent: { blocks: [{ type: 'text', text: 'смотрю' }], writer: 'coder' },
+      },
+      { type: 'text', text: 'Жду' },
     ]);
   });
 });
@@ -300,5 +368,40 @@ describe('runFailures', () => {
 
     // Assert
     expect(failures).toEqual([{ nodeId: 'spec', visit: 3, ...limit, current: true }]);
+  });
+});
+
+describe('sidebarWorkflows', () => {
+  const summary = (name: string) => ({ name, scope: 'project' as const, problems: 0 });
+  const run = (workflowName: string, cwd = '/app') => ({ workflowName, cwd });
+
+  it('puts workflows with working runs first and keeps runs of other folders apart', () => {
+    // Arrange
+    const workflows = ['a', 'b', 'c'].map(summary);
+    const own = run('c');
+    const elsewhere = run('a', '/other');
+
+    // Act
+    const list = sidebarWorkflows(workflows, [elsewhere, own], '/app');
+
+    // Assert
+    expect(list.shown.map((row) => row.workflow.name)).toEqual(['c', 'a', 'b']);
+    expect(list.shown[0]?.runs).toEqual([own]);
+    expect(list.others).toEqual([elsewhere]);
+    expect(list.hidden).toBe(0);
+  });
+
+  it('counts the workflows past the limit and hands their runs to the others', () => {
+    // Arrange
+    const workflows = ['a', 'b', 'c'].map(summary);
+    const runs = [run('a'), run('b')];
+
+    // Act
+    const list = sidebarWorkflows(workflows, runs, '/app', 1);
+
+    // Assert
+    expect(list.shown.map((row) => row.workflow.name)).toEqual(['a']);
+    expect(list.hidden).toBe(2);
+    expect(list.others).toEqual([runs[1]]);
   });
 });

@@ -12,10 +12,11 @@ import dev.localllm.harness.application.model.PromptMode;
  *
  * @param settings settings of the provider instance
  * @param model model alias or id
- * @param mode {@code agent} with the harness tools, {@code chat} without tools and one turn
+ * @param mode {@code agent} or {@code chat}
  * @param workingDirectory directory of the process
  * @param systemPrompt system prompt of the harness, written to a private file
- * @param mcpConfig content of the {@code --mcp-config} file; {@code null} without tools
+ * @param mcpConfig content of the {@code --mcp-config} file; {@code null} without tools, which
+ *     limits the process to one model turn
  * @param sessionId Claude Code session
  * @param resume whether the session exists and is continued with {@code --resume}
  */

@@ -15,9 +15,11 @@ import dev.localllm.harness.application.dto.result.MemoryEntryResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.MemoryChangeAction;
 import dev.localllm.harness.application.model.MemoryScope;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisplay;
@@ -29,7 +31,7 @@ class ConsoleTurnOutputAdapterTest {
   private static final MemoryEntryResult MEMORY_ENTRY = new MemoryEntryResult(
       "01940000-0000-7000-8000-0000000000aa", "000000aa", MemoryScope.GLOBAL, null,
       "Отвечай кратко", Instant.parse("2026-12-18T10:00:00Z"),
-      Instant.parse("2026-12-18T10:00:00Z"));
+      Instant.parse("2026-12-18T10:00:00Z"), null);
 
   private final ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
   private final DisplayOptions displayOptions = new DisplayOptions();
@@ -49,6 +51,83 @@ class ConsoleTurnOutputAdapterTest {
     // Assert
     assertThat(terminal.plainText()).isEqualTo("✻ Let me think\n\n42\n");
     assertThat(terminal.rawText()).contains("\u001B[");
+  }
+
+  @Test
+  void subAgent_Work_IsPrintedInWholeLinesAfterItsName() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    ToolCall run = new ToolCall("a1", "agent_run", "{}");
+    adapter.onToolCall(run);
+
+    // Act
+    TurnOutputPort agent = adapter.subAgent(new SubAgentCall("a1", null, "reviewer"))
+        .orElseThrow();
+    agent.onThinking("Let me ");
+    agent.onThinking("think");
+    agent.onToolCall(new ToolCall("r1", "read_file", "{\"path\":\"A.java\"}"));
+    agent.onToolResult(new ToolResult("r1", "read_file", "class A", false, false, Duration.ZERO));
+    agent.onContent("One\nTw");
+    agent.onContent("o");
+    adapter.onToolResult(ToolResult.rejected(run, "failed"));
+
+    // Assert
+    assertThat(terminal.plainText().lines().skip(1)).containsExactly(
+        "[reviewer] ✻ размышляет…", "[reviewer] ⏺ read_file(A.java)",
+        "[reviewer]   ⎿ class A", "[reviewer] One", "[reviewer] Two", "  ⎿ failed", "");
+  }
+
+  @Test
+  void subAgent_SameAgentTwiceInOneAnswer_IsNumbered() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    ToolCall first = new ToolCall("a1", "agent_run", "{\"agent\":\"seeker\",\"task\":\"x\"}");
+    ToolCall second = new ToolCall("a2", "agent_run", "{\"agent\":\"seeker\",\"task\":\"y\"}");
+    adapter.onToolCall(first);
+    adapter.onToolCall(second);
+
+    // Act
+    TurnOutputPort other =
+        adapter.subAgent(new SubAgentCall("a2", null, "seeker")).orElseThrow();
+    other.onAgentWaiting("seeker");
+    other.onAgentWaiting(null);
+    adapter.onToolResult(ToolResult.rejected(second, "two"));
+    adapter.onToolResult(ToolResult.rejected(first, "one"));
+    adapter.onToolCall(first);
+    adapter.subAgent(new SubAgentCall("a1", null, "seeker")).orElseThrow().onContent("Again\n");
+
+    // Assert
+    assertThat(terminal.plainText().lines().skip(2)).containsExactly(
+        "[seeker#2] ⏸ ждёт записи: seeker", "  ⎿ [seeker#2] two", "", "  ⎿ [seeker] one", "",
+        "⏺ agent_run(seeker, x)", "[seeker] Again");
+  }
+
+  @Test
+  void subAgent_CalledByAnAgent_IsPrintedAfterThePathOfItsCallers() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    adapter.onToolCall(new ToolCall("a1", "agent_run", "{\"agent\":\"lead\",\"task\":\"x\"}"));
+    TurnOutputPort lead = adapter.subAgent(new SubAgentCall("a1", null, "lead")).orElseThrow();
+    lead.onToolCall(new ToolCall("b1", "agent_run", "{\"agent\":\"seeker\",\"task\":\"y\"}"));
+    lead.onToolCall(new ToolCall("b2", "agent_run", "{\"agent\":\"seeker\",\"task\":\"z\"}"));
+    SubAgentCall second = new SubAgentCall("b2", "a1", "seeker");
+
+    // Act
+    lead.subAgent(second).orElseThrow().onContent("Found\nRest");
+    String label = adapter.labelOf(second);
+    lead.onToolResult(
+        new ToolResult("b2", "agent_run", "two", false, false, Duration.ZERO));
+    adapter.onToolResult(
+        new ToolResult("a1", "agent_run", "one", false, false, Duration.ZERO));
+
+    // Assert
+    assertThat(label).isEqualTo("lead>seeker#2");
+    assertThat(terminal.plainText().lines().skip(1)).containsExactly(
+        "[lead] ⏺ agent_run(seeker, y)", "[lead] ⏺ agent_run(seeker, z)",
+        "[lead>seeker#2] Found", "[lead>seeker#2] Rest", "[lead]   ⎿ two", "  ⎿ one", "");
   }
 
   @Test

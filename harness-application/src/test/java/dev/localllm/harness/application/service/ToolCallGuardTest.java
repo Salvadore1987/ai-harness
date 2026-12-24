@@ -2,6 +2,7 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -9,17 +10,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
 import dev.localllm.harness.application.fixture.FakeApprovalPort;
+import dev.localllm.harness.application.fixture.FakeSubAgents;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.FileLocation;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PermissionRule;
+import dev.localllm.harness.application.model.PermissionRules;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
@@ -41,8 +49,11 @@ class ToolCallGuardTest {
   private final InMemoryPermissionSettingsPort settings = new InMemoryPermissionSettingsPort();
   private final FakeApprovalPort user = new FakeApprovalPort();
   private final TurnCancellation cancellation = new TurnCancellation();
+  private final FakeSubAgents subAgents = new FakeSubAgents();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final ToolCallGuard guard =
-      new ToolCallGuard(tools, inspector, settings, user, cancellation);
+      new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents,
+          agents.creator(), new AgentParallelLimit(4));
 
   /** The table of ADR-015, one line per row. */
   @ParameterizedTest
@@ -268,7 +279,7 @@ class ToolCallGuardTest {
     // Arrange
     ToolTurn turn = turn(PermissionMode.PLAN);
     ToolTurn same = new ToolTurn(turn.sessionId(), CWD, turn.provider(), turn.model(),
-        turn.text(), false, false, false, turn.mode(), PermissionMode.PLAN);
+        turn.text(), false, false, false, "", false, turn.mode(), PermissionMode.PLAN, null);
     execute(turn, "present_plan", "1. Write a file");
 
     // Act
@@ -276,6 +287,122 @@ class ToolCallGuardTest {
 
     // Assert
     assertThat(result.error()).isTrue();
+  }
+
+  @Test
+  void execute_AgentInPlanMode_IsRefusedWithoutPresentPlan() {
+    // Arrange
+    AgentProfile profile = new AgentProfile("ollama", "m", false, null, List.of(), "Role", null,
+        PermissionMode.PLAN, null);
+    ToolTurn turn = new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "m", "Hi", false,
+        false, false, "", false, PromptMode.AGENT, PermissionMode.PLAN, profile);
+
+    // Act
+    ToolResult agent = execute(turn, "write_file", "{}");
+    ToolResult chat = execute(turn(PermissionMode.PLAN), "write_file", "{}");
+
+    // Assert
+    assertThat(agent.error()).isTrue();
+    assertThat(agent.output()).contains("plan mode").doesNotContain("present_plan");
+    assertThat(chat.output()).contains("present_plan");
+  }
+
+  @ParameterizedTest
+  @EnumSource(PermissionMode.class)
+  void execute_OutcomeOfANode_RunsInEveryModeWithoutAQuestion(PermissionMode mode) {
+    // Act
+    ToolResult result = execute(turn(mode), NodeTools.OUTCOME_TOOL, "{}");
+
+    // Assert
+    assertThat(result.error()).isFalse();
+  }
+
+  @Test
+  void execute_AgentRunAfterAnApprovedPlan_StartsTheAgentInTheChosenMode() {
+    // Arrange
+    ToolTurn turn = agentTurn(PermissionMode.PLAN, "Let reviewer check", false);
+    user.answer(ApprovalDecision.alwaysAllow());
+
+    // Act
+    runAgent(turn, "reviewer: check");
+    execute(turn, "present_plan", "1. Write");
+    runAgent(turn, "reviewer: check");
+
+    // Assert
+    assertThat(subAgents.started()).extracting(RunSubAgentCommand::permissionMode)
+        .containsExactly(PermissionMode.PLAN, PermissionMode.ACCEPT_EDITS);
+    assertThat(user.requests()).hasSize(1);
+  }
+
+  @ParameterizedTest
+  @EnumSource(PermissionMode.class)
+  void execute_AgentTheModelChose_AsksInEveryModeUnlessAutostartIsOn(PermissionMode mode) {
+    // Arrange
+    settings.allow(CWD, PermissionRules.exactRule("agent_run", null));
+
+    // Act
+    runAgent(agentTurn(mode, "Check the code", false), "reviewer: check");
+    runAgent(agentTurn(mode, "Check the code", true), "reviewer: check");
+
+    // Assert
+    assertThat(subAgents.started()).hasSize(2);
+    assertThat(user.requests()).singleElement().satisfies(request -> {
+      assertThat(request.reason()).isEqualTo(ApprovalReason.AGENT_RUN);
+      assertThat(request.alwaysRule()).isNull();
+    });
+  }
+
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', textBlock = """
+      reviewer, check it                | true
+      Пусть reviewer проверит           | true
+      Ask «reviewer».                   | true
+      Пусть @reviewer: проверит         | true
+      Ask the reviewers                 | false
+      Ask java-reviewer                 | false
+      Ask reviewer-2                    | false
+      Ask Reviewer                      | false
+      Read @.harness/agents/reviewer.md | false
+      Read reviewer.md                  | false
+      Read reviewer/notes               | false
+      /reviewer notes                   | false
+      """)
+  void execute_AgentRun_StartsWithoutAQuestionOnlyIfItsNameIsAWordOfTheUser(String text,
+      boolean named) {
+    // Act
+    runAgent(agentTurn(PermissionMode.AUTO, text, false), "reviewer: check");
+
+    // Assert
+    assertThat(user.requests()).hasSize(named ? 0 : 1);
+  }
+
+  @Test
+  void execute_AgentRejectedOrNobodyToAsk_IsNotStartedAndTheModelIsTold() {
+    // Arrange
+    ToolTurn turn = agentTurn(PermissionMode.AUTO, "Check", false);
+    user.answer(ApprovalDecision.reject("do it yourself"))
+        .answer(CompletableFuture.failedFuture(new IllegalStateException("no terminal")));
+
+    // Act
+    ToolResult rejected = runAgent(turn, "reviewer: check");
+    ToolResult notAsked = runAgent(turn, "reviewer: check");
+
+    // Assert
+    assertThat(rejected.error()).isTrue();
+    assertThat(rejected.output()).contains("rejected").endsWith("do it yourself");
+    assertThat(notAsked.error()).isTrue();
+    assertThat(notAsked.output()).contains("could not be asked");
+    assertThat(subAgents.started()).isEmpty();
+  }
+
+  @Test
+  void execute_AgentThatCannotRun_IsReportedWithoutAQuestion() {
+    // Act
+    runAgent(agentTurn(PermissionMode.AUTO, "Check", false), "unknown: check");
+
+    // Assert
+    assertThat(user.requests()).isEmpty();
+    assertThat(subAgents.started()).hasSize(1);
   }
 
   @Test
@@ -357,6 +484,99 @@ class ToolCallGuardTest {
 
   private static ToolTurn turn(PermissionMode mode) {
     return new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi",
-        false, false, false, PromptMode.AGENT, mode);
+        false, false, false, "", false, PromptMode.AGENT, mode, null);
+  }
+
+  private ToolResult runAgent(ToolTurn turn, String arguments) {
+    return execute(turn, "agent_run", arguments);
+  }
+
+  private static ToolTurn agentTurn(PermissionMode mode, String userText, boolean autostart) {
+    return new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "qwen3.5:27b",
+        "The attached file names reviewer", false, false, false, userText, autostart,
+        PromptMode.AGENT, mode, null);
+  }
+
+  @ParameterizedTest
+  @EnumSource(PermissionMode.class)
+  void execute_NewAgent_AsksInEveryModeAndShowsTheFile(PermissionMode mode) {
+    // Arrange
+    settings.allow(CWD, PermissionRules.exactRule("agent_create", null));
+
+    // Act
+    String outcome = outcome(mode, "agent_create", ToolSource.BUILTIN, "tester ollama");
+
+    // Assert
+    assertThat(outcome).isEqualTo("ASK");
+    assertThat(tools.executed()).hasSize(1);
+    assertThat(user.requests()).singleElement().satisfies(request -> {
+      assertThat(request.reason()).isEqualTo(ApprovalReason.AGENT_CREATE);
+      assertThat(request.alwaysRule()).isNull();
+      assertThat(request.agentFile()).isNotNull();
+      assertThat(request.agentFile().file()).isEqualTo(CWD.resolve(".harness/agents/tester.md"));
+      assertThat(request.agentFile().text()).contains("Role");
+    });
+  }
+
+  @Test
+  void execute_NewAgentRejectedOrNobodyToAsk_IsNotWrittenAndTheModelIsTold() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.AUTO);
+    user.answer(ApprovalDecision.reject("another name"))
+        .answer(CompletableFuture.failedFuture(new IllegalStateException("no terminal")));
+
+    // Act
+    ToolResult rejected = execute(turn, "agent_create", "tester ollama");
+    ToolResult notAsked = execute(turn, "agent_create", "tester ollama");
+
+    // Assert
+    assertThat(rejected.error()).isTrue();
+    assertThat(rejected.output()).contains("rejected").endsWith("another name");
+    assertThat(notAsked.error()).isTrue();
+    assertThat(notAsked.output()).contains("could not be asked");
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', textBlock = """
+      tester nowhere | unknown_provider nowhere
+      tester nowhere | claude-code (
+      Tester ollama  | invalid_name Tester
+      taken ollama   | already exists
+      tester         | definition must be an object
+      """)
+  void execute_NewAgentThatCannotBeCreated_IsRefusedWithoutAQuestion(String arguments,
+      String reason) {
+    // Arrange
+    agents.save(WorkflowFixtures.agentDefinition("taken", null), CWD, null);
+
+    // Act
+    ToolResult result = execute(turn(PermissionMode.AUTO), "agent_create", arguments);
+
+    // Assert
+    assertThat(result.error()).isTrue();
+    assertThat(result.output()).contains(reason);
+    assertThat(user.requests()).isEmpty();
+    assertThat(tools.executed()).isEmpty();
+  }
+
+  @Test
+  void execute_NewAgentWhoseNameIsTakenWhileTheUserIsAsked_IsNotAskedAboutAgain() {
+    // Arrange
+    CompletableFuture<ApprovalDecision> first = new CompletableFuture<>();
+    user.answer(first);
+    CompletableFuture<ToolResult> command = executeInBackground("npm test");
+    awaitQuestions(1);
+    CompletableFuture<ToolResult> create = CompletableFuture.supplyAsync(
+        () -> execute(turn(PermissionMode.AUTO), "agent_create", "tester ollama"));
+
+    // Act
+    agents.save(WorkflowFixtures.agentDefinition("tester", null), CWD, null);
+    first.complete(ApprovalDecision.allow());
+
+    // Assert
+    assertThat(command.join().error()).isFalse();
+    assertThat(create.join().output()).contains("already exists");
+    assertThat(user.requests()).hasSize(1);
   }
 }

@@ -8,6 +8,7 @@ import java.util.Locale;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.application.exception.ExportFileExistsException;
 import dev.localllm.harness.application.port.out.AnswerFilePort;
 
 /**
@@ -33,12 +34,43 @@ final class ExportFiles {
    */
   static @Nullable Path target(AnswerFilePort files, Path baseDirectory, @Nullable String path,
       String prefix, Instant now) {
+    return target(files, baseDirectory, path,
+        prefix + "-" + FILE_TIMESTAMP.format(now) + ".md");
+  }
+
+  /**
+   * Writes a document whose file has a fixed name by default.
+   *
+   * @param files writes the file
+   * @param baseDirectory directory a relative path is resolved against
+   * @param path requested path; {@code null} for no file, blank or a directory for the default name
+   * @param defaultName default file name
+   * @param overwrite whether an existing file is replaced
+   * @param text the document
+   * @return the written file, {@code null} when no file is requested
+   * @throws ExportFileExistsException if the file exists and is not to be replaced
+   */
+  static @Nullable Path write(AnswerFilePort files, Path baseDirectory, @Nullable String path,
+      String defaultName, boolean overwrite, String text) {
+    Path file = target(files, baseDirectory, path, defaultName);
+    if (file == null) {
+      return null;
+    }
+    if (!overwrite && files.exists(file)) {
+      throw new ExportFileExistsException(file.toString());
+    }
+    files.write(file, text);
+    return file;
+  }
+
+  private static @Nullable Path target(AnswerFilePort files, Path baseDirectory,
+      @Nullable String path, String defaultName) {
     if (path == null) {
       return null;
     }
     Path requested = baseDirectory.resolve(path.strip()).toAbsolutePath().normalize();
     if (path.isBlank() || files.isDirectory(requested)) {
-      return requested.resolve(prefix + "-" + FILE_TIMESTAMP.format(now) + ".md");
+      return requested.resolve(defaultName);
     }
     return requested;
   }

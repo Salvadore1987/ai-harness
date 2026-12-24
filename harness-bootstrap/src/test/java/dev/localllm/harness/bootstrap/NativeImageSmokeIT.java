@@ -170,12 +170,21 @@ class NativeImageSmokeIT {
               done: [sum]
           sum:
             type: agent
-            provider: ollama
-            model: %s
+            agent: summarizer
             prompt: "Подведи итог: {{read}}"
             outcomes:
               done: [end]
-        """.formatted(MODEL, MODEL), StandardCharsets.UTF_8);
+        """.formatted(MODEL), StandardCharsets.UTF_8);
+    Files.writeString(Files.createDirectories(home.resolve("agents")).resolve("summarizer.md"), """
+        ---
+        name: summarizer
+        description: Подводит итог
+        permissionMode: plan
+        provider: ollama
+        model: %s
+        ---
+        Ты подводишь итоги.
+        """.formatted(MODEL), StandardCharsets.UTF_8);
     String folder = cwd.toString();
 
     // Act
@@ -188,12 +197,82 @@ class NativeImageSmokeIT {
     assertThat(listed.stdout()).containsPattern("duo +общий +0");
     assertThat(result.exitCode()).as(result.stderr()).isZero();
     assertThat(result.stdout()).isEqualTo("готово\n");
-    assertThat(result.stderr()).contains("  ollama — read, sum", "✓ read → done",
-        "✓ sum → done", "✓ Запуск завершён");
+    assertThat(result.stderr()).contains("  ollama — read, sum (агент summarizer, только читает)",
+        "✓ read → done", "✓ sum → done", "✓ Запуск завершён");
     assertThat(runs.stdout()).contains("duo", "завершён", "сложение");
     ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
         .withRequestBody(matchingJsonPath("$.messages[1].content",
-            containing("Подведи итог: готово"))));
+            containing("Подведи итог: готово")))
+        .withRequestBody(matchingJsonPath("$.messages[0].content",
+            containing("Ты подводишь итоги."))));
+    try (Stream<Path> files = Files.walk(home.resolve("workflow-runs"))) {
+      Path snapshot = files.filter(file -> file.endsWith("run.json")).findFirst().orElseThrow();
+      assertThat(Files.readString(snapshot)).contains("\"agents\"", "Ты подводишь итоги.");
+    }
+  }
+
+  @Test
+  void agentsCommands_AddEditValidateListRemove_WorkOnTheFile() throws IOException {
+    // Arrange
+    String folder = cwd.toString();
+    Path file = cwd.resolve(".harness/agents/reviewer.md");
+
+    // Act
+    Result added = run(List.of("agents", "--cwd", folder, "add", "reviewer", "--description",
+        "Ревьюер", "--provider", "ollama", "--model", MODEL, "--permission-mode", "plan"), "");
+    Result edited = run(List.of("agents", "--cwd", folder, "edit", "reviewer", "--thinking",
+        "--memory", "user"), "");
+    String content = Files.readString(file, StandardCharsets.UTF_8);
+    Result validated = run(List.of("agents", "--cwd", folder, "validate"), "");
+    Result listed = run(List.of("agents", "--cwd", folder, "list"), "");
+    Result repl = run(List.of(), "/agents\n/exit\n");
+    Path exportedFile = cwd.resolve("exported.md");
+    Result exported = run(List.of("agents", "--cwd", folder, "export", "reviewer",
+        exportedFile.toString(), "--model-inherit"), "");
+    Result imported = run(List.of("agents", "--cwd", folder, "import", exportedFile.toString(),
+        "--force"), "");
+    Result document = run(List.of("agents", "--cwd", folder, "doc", folder), "");
+    String importedContent = Files.readString(file, StandardCharsets.UTF_8);
+    Result removed = run(List.of("agents", "--cwd", folder, "remove", "reviewer"), "");
+
+    // Assert
+    assertThat(added.exitCode()).as(added.stderr()).isZero();
+    assertThat(edited.exitCode()).as(edited.stderr()).isZero();
+    assertThat(content).contains("name: reviewer\n", "description: Ревьюер\n",
+        "permissionMode: plan\n", "memory: user\n", "provider: ollama\n", "thinking: true\n");
+    assertThat(validated.exitCode()).as(validated.stdout()).isZero();
+    assertThat(listed.stdout()).containsPattern("reviewer +проекта +0 +Ревьюер +" + file);
+    assertThat(repl.stdout()).containsPattern("reviewer +проекта +0 +Ревьюер");
+    assertThat(exported.exitCode()).as(exported.stderr()).isZero();
+    assertThat(imported.exitCode()).as(imported.stderr()).isZero();
+    assertThat(importedContent).isEqualTo(content);
+    assertThat(document.exitCode()).as(document.stderr()).isZero();
+    assertThat(cwd.resolve("harness-agents.md")).content().contains("## reviewer");
+    assertThat(removed.exitCode()).as(removed.stderr()).isZero();
+    assertThat(file).doesNotExist();
+  }
+
+  @Test
+  void agentCreate_WithoutTerminal_IsOfferedWithItsFieldsAndNotWritten() {
+    // Arrange
+    ollama.stubFor(post("/api/chat").inScenario("agent")
+        .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("called")
+        .willReturn(stream(String.format(CHUNK, "\"content\":\"\",\"tool_calls\":["
+            + "{\"function\":{\"name\":\"agent_create\",\"arguments\":{\"scope\":\"global\","
+            + "\"definition\":{\"name\":\"tester\",\"description\":\"Tests\","
+            + "\"provider\":\"ollama\",\"model\":\"" + MODEL + "\",\"systemPrompt\":\"Test\"}}"
+            + "}}]", "\"done\":false")
+            + String.format(CHUNK, "\"content\":\"\"", DONE))));
+
+    // Act
+    Result result = run(List.of("-p", "создай агента tester"), "");
+
+    // Assert
+    assertThat(result.exitCode()).as(result.stderr()).isZero();
+    ollama.verify(postRequestedFor(urlEqualTo("/api/chat"))
+        .withRequestBody(containing("acceptEdits"))
+        .withRequestBody(containing("who could not be asked")));
+    assertThat(home.resolve("agents/tester.md")).doesNotExist();
   }
 
   @Test

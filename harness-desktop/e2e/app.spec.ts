@@ -1,11 +1,18 @@
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
 import {
+  AGENT_ROLES,
+  AGENTS_DONE,
+  AGENTS_TRIGGER,
   ANSWER,
   INIT_DONE,
   INIT_RULE,
+  NEW_AGENT_ROLE,
+  NEW_AGENT_TRIGGER,
   NOTE_DONE,
   NOTE_PATH,
   PLAN_TITLE,
@@ -178,7 +185,7 @@ test('exports the session to Markdown and to PDF', async ({ launch, project }) =
   expect(app.windows()).toHaveLength(1);
 });
 
-test('starts a chat without a project: an answer in chat mode, only the chat and memory tools', async ({
+test('starts a chat without a project: an answer in chat mode, only the chat, agent and memory tools', async ({
   launch,
   ollama,
   harnessHome,
@@ -196,7 +203,7 @@ test('starts a chat without a project: an answer in chat mode, only the chat and
 
   // Assert
   const tools = (ollama.chats.at(-1)?.tools ?? []).map((tool) => tool.function.name).sort();
-  expect(tools).toEqual(['chat_create', 'memory_forget', 'memory_save']);
+  expect(tools).toEqual(['agent_create', 'chat_create', 'memory_forget', 'memory_save']);
   expect((await stat(join(harnessHome, 'chats'))).isDirectory()).toBe(true);
   await expect(page.getByRole('listbox', { name: 'Файлы проекта' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);
@@ -239,23 +246,28 @@ test('opens another chat when the model is asked to, and with /fork', async ({
   }
 });
 
-test('shows the «Новый чат» row only after «Новый чат», not for the chat opened at startup', async ({
+test('starts on the welcome screen without a session, and «Новый чат» opens a chat', async ({
   launch,
 }) => {
   // Arrange
-  const { page } = await launch({ withProject: false });
-  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+  const { page } = await launch({ withProject: false, start: null });
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible({
     timeout: 30_000,
   });
   const draft = page.getByRole('region', { name: 'Чаты' }).getByText('Новый чат', { exact: true });
+  const composers = await page.getByRole('combobox', { name: 'Сообщение' }).count();
   const before = await draft.count();
 
   // Act
-  await page.getByRole('button', { name: 'Новый чат' }).click();
+  await page
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: /^Новый чат/ })
+    .click();
 
   // Assert
-  expect(before).toBe(0);
+  expect([composers, before]).toEqual([0, 0]);
   await expect(draft).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled();
 });
 
 test('lists chats and project sessions in their sections and keeps them after a restart', async ({
@@ -294,7 +306,9 @@ test('lists chats and project sessions in their sections and keeps them after a 
   await expect(
     projectSessions.getByRole('button', { name: 'Вопрос в чате', exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled();
+  // A restart opens no session: the welcome offers the latest ones.
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Продолжить' })).toContainText('Вопрос в чате');
 });
 
 test('keeps memory facts in the settings and switches memory off for the session', async ({
@@ -305,7 +319,7 @@ test('keeps memory facts in the settings and switches memory off for the session
   const { page } = await launch();
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
-  const header = page.getByRole('main');
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
 
   // Act
   await message.fill('/remember Тесты пишем по AAA');
@@ -319,11 +333,12 @@ test('keeps memory facts in the settings and switches memory off for the session
   await project.getByRole('button', { name: 'Добавить: project' }).click();
   await expect(project.getByText('Порт 8080')).toBeVisible();
   await page.keyboard.press('Escape');
-  await header.getByRole('switch', { name: 'Память' }).click();
+  await panel.getByRole('switch', { name: 'Память' }).click();
 
   // Assert
   await expect(dialog).toHaveCount(0);
-  await expect(header.getByRole('switch', { name: 'Память' })).toHaveAttribute(
+  await expect(page.getByRole('main').getByRole('switch', { name: 'Память' })).toHaveCount(0);
+  await expect(panel.getByRole('switch', { name: 'Память' })).toHaveAttribute(
     'aria-checked',
     'false',
   );
@@ -448,7 +463,9 @@ test('keeps the memory switch of a session after a restart and resume', async ({
   await send(first.page, 'Первый вопрос');
   await expect(first.page.getByText(ANSWER)).toBeVisible();
   const memorySwitch = (page: Page) =>
-    page.getByRole('main').getByRole('switch', { name: 'Память' });
+    page
+      .getByRole('complementary', { name: 'Панель сессии' })
+      .getByRole('switch', { name: 'Память' });
   await memorySwitch(first.page).click();
   await expect(memorySwitch(first.page)).toHaveAttribute('aria-checked', 'false');
   await first.app.close();
@@ -549,7 +566,7 @@ test('adds an OpenAI-compatible provider in the settings and talks to it', async
 
 test('shows the error screen and the settings when the binary is missing', async ({ launch }) => {
   // Arrange
-  const { page } = await launch({ binary: '/nonexistent/harness' });
+  const { page } = await launch({ binary: '/nonexistent/harness', start: null });
 
   // Act
   const alert = page.getByRole('alert').filter({ hasText: 'Harness остановился' });
@@ -638,7 +655,10 @@ test('without a project, a workflow starts only after «Новый проект�
 
   // Act
   await page.getByRole('button', { name: 'Workflows' }).click();
-  await page.getByRole('button', { name: /^solo/ }).click();
+  await page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^solo/ })
+    .click();
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить solo' });
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Задача');
@@ -694,7 +714,10 @@ test('explains a node that ran out of visits and names the node that sent it bac
 
   // Act
   await page.getByRole('button', { name: 'Workflows' }).click();
-  await page.getByRole('button', { name: /^loop/ }).click();
+  await page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^loop/ })
+    .click();
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить loop' });
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка');
@@ -775,7 +798,10 @@ test('runs a workflow file, takes a decision and continues the run after a resta
     timeout: 30_000,
   });
   await first.page.getByRole('button', { name: 'Workflows' }).click();
-  await first.page.getByRole('button', { name: /^feature/ }).click();
+  await first.page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^feature/ })
+    .click();
   await first.page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = first.page.getByRole('dialog', { name: 'Запустить feature' });
   await expect(dialog.getByText('ollama: plan, code')).toBeVisible();
@@ -784,12 +810,12 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   const screen = first.page.getByRole('main', { name: 'Workflows' });
   await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
   // The sidebar shows the working run on any screen and opens it again.
-  const liveRuns = first.page.getByRole('list', { name: 'Идущие запуски' });
-  await expect(liveRuns).toContainText('feature');
+  const liveRuns = first.page.getByRole('list', { name: 'Идущие запуски feature' });
+  await expect(liveRuns).toContainText('Кнопка выхода');
   await expect(liveRuns).toContainText('ждёт решения');
   await first.page.getByRole('button', { name: 'Workflows' }).click();
   await expect(screen).toHaveCount(0);
-  await liveRuns.getByRole('button', { name: /^feature/ }).click();
+  await liveRuns.getByRole('button', { name: /^Кнопка выхода/ }).click();
   // The header shows the stage and the progress, not the task.
   await expect(screen.getByRole('heading', { level: 1 })).toHaveText('feature');
   await expect(screen.getByText('Этап:')).toBeVisible();
@@ -806,11 +832,17 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   // Act
   await first.app.close();
   const { page } = await launch();
-  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать в Harness' })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  await page.getByRole('button', { name: /^Кнопка выхода/ }).click();
+  await page
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: 'Workflows' })
+    .click();
+  await page
+    .getByRole('main', { name: 'Workflows' })
+    .getByRole('button', { name: /^Кнопка выхода/ })
+    .click();
   const run = page.getByRole('main', { name: 'Workflows' });
   await expect(run.getByRole('status')).toHaveText('ждёт вашего решения');
   await run.getByRole('button', { name: 'approved' }).click();
@@ -950,4 +982,324 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   await dialog.getByRole('button', { name: 'Запустить' }).click();
   await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
   await expect(screen.getByRole('button', { name: 'plan: готово' })).toBeVisible();
+});
+
+test('runs a workflow with an agent in a node, from the editor to the end', async ({
+  launch,
+  project,
+  harnessHome,
+}) => {
+  // Arrange
+  const agents = join(project, '.harness', 'agents');
+  await mkdir(agents, { recursive: true });
+  for (const name of ['lead', 'reader'] as const) {
+    await writeFile(
+      join(agents, `${name}.md`),
+      `---\nname: ${name}\ndescription: Когда нужен ${name}\nprovider: ollama\nmodel: ${FAKE_MODEL}\n---\n\n${AGENT_ROLES[name].role}\n`,
+    );
+  }
+  await mkdir(harnessHome, { recursive: true });
+  const at = '2026-12-24T10:00:00Z';
+  await writeFile(
+    join(harnessHome, 'memory.jsonl'),
+    `${JSON.stringify({ id: '0193cccc-0000-7000-8000-000000000001', scope: 'GLOBAL', agent: 'lead', text: 'Факт ведущего', createdAt: at, updatedAt: at })}\n`,
+  );
+  const first = await launch();
+  const { page } = first;
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+
+  // Act: the limit of agents and the memory of an agent in the settings
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const settings = page.getByRole('dialog', { name: 'Настройки' });
+  const limit = settings.getByRole('combobox', { name: /^Агентов одновременно/ });
+  await expect(limit).toHaveValue('4');
+  await limit.selectOption('2');
+  await settings.getByRole('tab', { name: 'Память' }).click();
+  const own = settings.getByRole('region', { name: 'Память: Агент lead' });
+  await expect(own.getByText('Факт ведущего')).toBeVisible();
+  await expect(own.getByRole('textbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Act: a node that starts with a model and gets an agent instead
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  const screen = page.getByRole('main', { name: 'Workflows' });
+  const properties = screen.getByRole('complementary', { name: 'Свойства' });
+  const form = properties.getByRole('form');
+  await screen.getByRole('button', { name: 'Создать workflow' }).click();
+  await screen.getByRole('textbox', { name: 'Имя', exact: true }).fill('check');
+  await screen.getByRole('button', { name: 'Агент', exact: true }).click();
+  await form.getByRole('combobox', { name: 'Провайдер' }).selectOption('ollama');
+  await form.getByText('Агент', { exact: true }).nth(1).click();
+  await expect(form.getByRole('combobox', { name: 'Провайдер' })).toHaveCount(0);
+  await form.getByRole('combobox', { name: 'Агент' }).selectOption('lead');
+  await expect(form.getByRole('note', { name: 'Агент lead' })).toContainText('меняет файлы');
+  await form.getByRole('textbox', { name: 'Промпт' }).fill('Проверь: {{input}}');
+  await form.getByRole('combobox', { name: 'Добавить цель исхода done' }).selectOption('end');
+  await expect(properties.getByText('Проблем нет, можно запускать')).toBeVisible();
+  await screen.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(screen.getByRole('status')).toHaveText('сохранено');
+  const file = await readFile(join(project, '.harness', 'workflows', 'check.yml'), 'utf-8');
+  await screen.getByRole('button', { name: 'Запустить', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Запустить check' });
+  await expect(dialog.getByText('ollama: agent-1 (агент lead)')).toBeVisible();
+  await expect(dialog.getByText('agent-1 (агент lead): все инструменты')).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Задача' }).fill('проект');
+  await dialog.getByRole('button', { name: 'Запустить' }).click();
+
+  // Assert: the feed of the node has the card of the agent its agent called
+  // The first status is that of the run: a working agent has one of its own.
+  await expect(screen.getByRole('status').first()).toHaveText('готово', { timeout: 30_000 });
+  const panel = screen.getByRole('region', { name: 'Узел', exact: true });
+  await expect(panel.getByText('агент lead')).toBeVisible();
+  await panel.getByRole('button', { name: /^Агент reader/ }).click();
+  await expect(panel.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+  expect(file).toContain('agent: lead');
+  expect(file).not.toContain('provider');
+
+  // Assert: a stored run shows the same, and the limit is kept
+  await first.app.close();
+  const again = (await launch()).page;
+  await again
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: 'Workflows' })
+    .click({ timeout: 30_000 });
+  await again
+    .getByRole('list', { name: 'Запуски' })
+    .getByRole('button', { name: /^проект/ })
+    .click();
+  await again.getByRole('button', { name: 'agent-1: готово' }).click();
+  await again.getByRole('button', { name: /^Агент reader/ }).click();
+  await expect(again.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+  await again.getByRole('button', { name: 'Настройки' }).click();
+  await expect(again.getByRole('combobox', { name: /^Агентов одновременно/ })).toHaveValue('2');
+});
+
+test('leads an agent from the form to a file, the CLI, an import and a deletion', async ({
+  launch,
+  project,
+  harnessHome,
+}) => {
+  // Arrange
+  const { app, page } = await launch();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+  const screen = page.getByRole('main', { name: 'Agents' });
+  const form = screen.getByRole('form', { name: 'Агент' });
+  const list = screen.getByRole('list', { name: 'Агенты' });
+  const file = join(project, '.harness', 'agents', 'reviewer.md');
+  const exported = join(project, 'exported.md');
+  const workflows = join(project, '.harness', 'workflows');
+  await mkdir(workflows, { recursive: true });
+  await writeFile(
+    join(workflows, 'check.yml'),
+    'name: check\nstart: look\nnodes:\n  look:\n    type: agent\n    agent: reviewer\n' +
+      '    prompt: Проверь\n    outcomes:\n      done: [end]\n',
+  );
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
+  }, exported);
+
+  // Act: create, with a problem to fix
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('combobox', { name: 'Поиск сессий и команд' }).fill('агенты');
+  await page.keyboard.press('Enter');
+  await screen.getByRole('button', { name: 'Создать агента' }).click();
+  await form.getByRole('textbox', { name: 'Имя' }).fill('reviewer');
+  await form.getByRole('textbox', { name: 'Описание' }).fill('Проверяет код');
+  await form.getByRole('textbox', { name: 'Роль' }).fill('Ты ревьюер.');
+  const provider = form.getByRole('combobox', { name: 'Провайдер' });
+  await expect(provider).toHaveAttribute('aria-invalid', 'true');
+  await provider.selectOption('ollama');
+  await form.getByRole('combobox', { name: 'Модель' }).selectOption(FAKE_MODEL);
+  await form.getByRole('combobox', { name: 'Режим разрешений' }).selectOption('plan');
+  await expect(provider).toHaveAttribute('aria-invalid', 'false');
+  await form.getByRole('textbox', { name: 'Роль' }).press('ControlOrMeta+s');
+  await expect(screen.getByRole('status')).toHaveText('сохранено');
+  const saved = await readFile(file, 'utf-8');
+  const cli = await promisify(execFile)(HARNESS_BIN, ['agents', 'validate', 'reviewer'], {
+    cwd: project,
+    env: { ...process.env, HARNESS_HOME: harnessHome },
+  });
+
+  // Act: export for Claude Code, then import the file over the agent
+  await screen.getByRole('button', { name: 'Выгрузить .md' }).click();
+  await expect.poll(() => existsSync(exported)).toBe(true);
+  await screen.getByRole('button', { name: 'Назад' }).click();
+  await screen.getByRole('button', { name: 'Импортировать' }).click();
+  await expect(form.getByRole('combobox', { name: 'Модель' })).toHaveValue(FAKE_MODEL);
+  await form.getByRole('textbox', { name: 'Описание' }).fill('Проверяет тесты');
+  await screen.getByRole('button', { name: 'Сохранить' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Агент уже есть' })
+    .getByRole('button', { name: 'Заменить' })
+    .click();
+  await expect(screen.getByRole('status')).toHaveText('сохранено');
+  const replaced = await readFile(file, 'utf-8');
+
+  // Act: delete
+  await screen.getByRole('button', { name: 'Назад' }).click();
+  await list.getByRole('button', { name: 'Действия с reviewer' }).click();
+  await page.getByRole('menuitem', { name: 'Удалить…' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Удалить агента?' });
+  await expect(confirm).toContainText('check');
+  await confirm.getByRole('button', { name: 'Удалить' }).click();
+
+  // Assert
+  await expect(screen.getByText('Агентов пока нет')).toBeVisible();
+  expect(existsSync(file)).toBe(false);
+  expect(saved).toContain('permissionMode: plan');
+  expect(cli.stdout).toContain('reviewer');
+  expect(await readFile(exported, 'utf-8')).toContain(`harness-model: ollama/${FAKE_MODEL}`);
+  expect(replaced).toContain('Проверяет тесты');
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  await expect(page.getByRole('main', { name: 'Workflows' })).toBeVisible();
+  await expect(screen).toHaveCount(0);
+});
+
+test('shows agents of a chat: consent, parallel and nested work, export, the stored feed', async ({
+  launch,
+  project,
+}) => {
+  // Arrange
+  const agents = join(project, '.harness', 'agents');
+  await mkdir(agents, { recursive: true });
+  for (const [name, { role }] of Object.entries(AGENT_ROLES)) {
+    await writeFile(
+      join(agents, `${name}.md`),
+      `---\nname: ${name}\ndescription: Когда нужен ${name}\nprovider: ollama\nmodel: ${FAKE_MODEL}\n---\n\n${role}\n`,
+    );
+  }
+  const first = await launch();
+  const { app, page } = first;
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const allow = async (name: string, text: string) => {
+    const question = page.getByRole('region', { name });
+    await expect(question).toContainText(text);
+    await expect(question.getByRole('button', { name: /Разрешать всегда/ })).toHaveCount(0);
+    await question.getByRole('button', { name: 'Разрешить', exact: true }).click();
+    await expect(question).toBeHidden();
+  };
+  const write = page.getByRole('region', { name: 'Разрешить «Запись файлов»?' });
+  const exported = join(project, 'agents.md');
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
+  }, exported);
+
+  // Act: the model chose the agents, so each of them needs consent
+  await message.fill(`${AGENTS_TRIGGER} проверку`);
+  await message.press('Enter');
+  await allow('Запустить агента «lead»?', 'проверь проект');
+  await allow('Запустить агента «writer»?', 'запиши итог');
+  await expect(write).toContainText('спрашивает агент writer');
+  await write.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  await expect(page.getByText(AGENTS_DONE)).toBeVisible();
+
+  // Assert: the work of each agent is in its card
+  const lead = page.getByRole('button', { name: /^Агент lead/ });
+  const nested = page
+    .getByRole('region', { name: 'Работа агента lead' })
+    .getByRole('button', { name: /^Агент reader/ });
+  await expect(page.getByRole('button', { name: /^Агент writer/ })).toBeVisible();
+  await expect(page.getByText(AGENT_ROLES.lead.answer)).toHaveCount(0);
+  await lead.click();
+  await expect(page.getByText(AGENT_ROLES.lead.answer)).toBeVisible();
+  await nested.click();
+  await expect(page.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+
+  // Act: export with the work of the agents
+  await page.getByRole('button', { name: 'Экспорт сессии' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Экспорт сессии' });
+  await dialog.getByRole('checkbox', { name: 'Работа агентов' }).check();
+  await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await readFile(exported, 'utf-8')).toContain(AGENT_ROLES.reader.answer);
+
+  // Act: with the autostart on only the write is asked about
+  await page
+    .getByRole('complementary', { name: 'Панель сессии' })
+    .getByRole('switch', { name: 'Автозапуск агентов' })
+    .click();
+  await message.fill(`${AGENTS_TRIGGER} ещё раз`);
+  await message.press('Enter');
+  await expect(write).toBeVisible();
+  await write.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  await expect(page.getByText(AGENTS_DONE)).toHaveCount(2);
+
+  // Act: the chat is opened again
+  await app.close();
+  const again = (await launch()).page;
+  await again
+    .getByRole('group', { name: 'Сессии project' })
+    .getByRole('button', { name: `${AGENTS_TRIGGER} проверку`, exact: true })
+    .click({ timeout: 30_000 });
+  await again
+    .getByRole('button', { name: /^Агент lead/ })
+    .first()
+    .click();
+  await expect(again.getByText(AGENT_ROLES.lead.answer)).toBeVisible();
+  await again
+    .getByRole('region', { name: 'Работа агента lead' })
+    .getByRole('button', { name: /^Агент reader/ })
+    .click();
+  await expect(again.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+  await expect(again.getByRole('switch', { name: 'Автозапуск агентов' })).toBeChecked();
+});
+
+test('shows the file of an agent the model creates before it is written', async ({
+  launch,
+  project,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const file = join(project, '.harness', 'agents', 'newcomer.md');
+  const question = page.getByRole('region', { name: 'Разрешить «Создание агента»?' });
+
+  // Act
+  await message.fill(NEW_AGENT_TRIGGER);
+  await message.press('Enter');
+  await expect(question).toContainText(file);
+  await expect(question).toContainText('Область: этот проект');
+  await expect(question).toContainText(NEW_AGENT_ROLE);
+  await expect(question.getByRole('button', { name: /Разрешать всегда/ })).toHaveCount(0);
+  const before = existsSync(file);
+  await question.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  await expect(question).toBeHidden();
+
+  // Assert
+  await expect(page.getByText(NOTE_DONE)).toBeVisible();
+  expect(before).toBe(false);
+  expect(await readFile(file, 'utf-8')).toContain(NEW_AGENT_ROLE);
+});
+
+test('starts a new chat with the default provider and model of the settings', async ({
+  launch,
+  ollama,
+}) => {
+  // Arrange
+  const { page } = await launch({ start: null });
+  await page.getByRole('button', { name: 'Настройки' }).click({ timeout: 30_000 });
+  const dialog = page.getByRole('dialog', { name: 'Настройки' });
+  await dialog.getByLabel('Провайдер по умолчанию').selectOption('ollama');
+  const model = dialog.getByLabel('Модель по умолчанию');
+  await expect(model.getByRole('option', { name: FAKE_MODEL })).toBeAttached();
+  await model.selectOption(FAKE_MODEL);
+  await page.keyboard.press('Escape');
+
+  // Act
+  await page
+    .getByRole('navigation', { name: 'Действия' })
+    .getByRole('button', { name: /^Новый чат/ })
+    .click();
+  await send(page, 'Вопрос');
+
+  // Assert
+  await expect(page.getByText(ANSWER)).toBeVisible();
+  expect(ollama.chats.at(-1)?.model).toBe(FAKE_MODEL);
 });

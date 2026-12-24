@@ -240,7 +240,8 @@ export function createCommandRunner(
       } else if (value === 'export') {
         ws().setSettingsOpen(true, 'memory');
       } else if (value === '') {
-        const { entries } = await api.memory.list({ cwd: session.cwd });
+        const listed = await api.memory.list({ cwd: session.cwd });
+        const entries = listed.entries.filter((entry) => entry.agent === undefined);
         const state = `в этой сессии ${session.memoryEnabled ? 'включена' : 'выключена'}`;
         info(
           entries.length === 0

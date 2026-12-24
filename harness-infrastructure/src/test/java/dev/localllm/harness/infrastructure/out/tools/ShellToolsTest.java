@@ -97,6 +97,6 @@ class ShellToolsTest {
 
   private ToolResult run(String argumentsJson) {
     return executor.execute(new ToolCall("c1", "run_command", argumentsJson), SessionId.newId(),
-        cwd);
+        cwd, null);
   }
 }

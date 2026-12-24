@@ -55,6 +55,9 @@ export function useHotkeys(): void {
       if (event.code === 'KeyB') {
         event.preventDefault();
         state.toggleRightPanel();
+      } else if (event.code === 'Backslash') {
+        event.preventDefault();
+        state.toggleLeftPanel();
       } else if (event.code === 'KeyN') {
         event.preventDefault();
         state.setPaletteOpen(false);
