@@ -56,6 +56,7 @@ import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AddSessionToKnowledgeService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
@@ -292,7 +293,8 @@ final class RpcTestContext {
   final FakeSubAgents subAgents = new FakeSubAgents();
   final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final ToolCallGuard guard = new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
-      new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents);
+      new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents,
+      new AgentParallelLimit(4));
   private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel,
       guard,
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),

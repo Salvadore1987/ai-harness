@@ -118,11 +118,12 @@ public class AgentTurns {
    */
   Session open(List<ToolSpec> tools, ToolExecutorPort toolExecutorPort, ApprovalPort approvalPort,
       TurnOutputPort output, TurnCancellation cancellation) {
-    return open(tools, toolExecutorPort, approvalPort, output, cancellation, new NodeSession());
+    return open(tools, output, cancellation, new NodeSession(), new ToolCallGuard(
+        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation));
   }
 
   /**
-   * Opens a session that keeps its history itself.
+   * Opens a session of an agent that works next to others.
    *
    * @param tools tools offered to the model
    * @param toolExecutorPort executes the allowed calls
@@ -130,13 +131,19 @@ public class AgentTurns {
    * @param output presentation of the turns
    * @param cancellation cancellation of these turns alone
    * @param session the empty history
+   * @param writing right of the agent to change files, closed by the caller
    * @return the session, to be closed after the last turn
    */
   Session open(List<ToolSpec> tools, ToolExecutorPort toolExecutorPort, ApprovalPort approvalPort,
-      TurnOutputPort output, TurnCancellation cancellation, NodeSession session) {
+      TurnOutputPort output, TurnCancellation cancellation, NodeSession session,
+      WriteAccess writing) {
+    return open(tools, output, cancellation, session, new ToolCallGuard(
+        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, writing));
+  }
+
+  private Session open(List<ToolSpec> tools, TurnOutputPort output,
+      TurnCancellation cancellation, NodeSession session, ToolCallGuard guard) {
     SessionRegistrar registrar = new SessionRegistrar(session, session, session, clock);
-    ToolCallGuard guard = new ToolCallGuard(
-        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation);
     return new Session(tools,
         new ToolLoop(session, registrar, chatModelPort, guard, output,
             new ConversationCompactor(session, chatModelPort, contextMeter), systemPromptBuilder,

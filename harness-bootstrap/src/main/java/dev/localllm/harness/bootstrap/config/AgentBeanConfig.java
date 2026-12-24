@@ -32,6 +32,7 @@ import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.application.port.out.WorkflowCatalogPort;
 import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.ContextMeter;
@@ -48,6 +49,7 @@ import dev.localllm.harness.application.service.ToggleAgentAutostartService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.ValidateAgentQueryService;
 import dev.localllm.harness.application.service.WorkflowCatalog;
+import dev.localllm.harness.infrastructure.config.HarnessProperties;
 
 /**
  * Wires the agent use cases: the application core has no Spring annotations.
@@ -189,6 +191,17 @@ public class AgentBeanConfig {
       TurnApplicationMapper turnMapper) {
     return new AgentTurns(inspectorPort, settingsPort, chatModelPort, agentEnginePort,
         providerCatalogPort, contextMeter, systemPromptBuilder, policy, clock, turnMapper);
+  }
+
+  /**
+   * Limit of the agents that work at a time, from {@code harness.agent.max-parallel}.
+   *
+   * @param properties harness settings
+   * @return the bean
+   */
+  @Bean
+  public AgentParallelLimit agentParallelLimit(HarnessProperties properties) {
+    return new AgentParallelLimit(properties.agent().maxParallel());
   }
 
   /**

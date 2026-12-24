@@ -148,9 +148,11 @@ public class RunSubAgentService implements RunSubAgentUseCase {
         request.alwaysRule(), subAgent));
     TurnOutputPort output =
         turnOutputPort.subAgent(subAgent).orElse(SilentTurnOutput.INSTANCE);
-    try (AgentTurns.Session session =
-        agentTurns.open(tools, toolExecutorPort, approvals, output, own,
-            new SubAgentSession(recordPort, command.sessionId(), command.call().id()))) {
+    try (WriteAccess writing = new WriteAccess(command.tree(), agent.name(), output, own);
+        AgentTurns.Session session =
+            agentTurns.open(tools, toolExecutorPort, approvals, output, own,
+                new SubAgentSession(recordPort, command.sessionId(), command.call().id()),
+                writing)) {
       TurnResult last = session.runToAnswer(turn);
       return result(command.call(), agent.name(), last, session.completionTokens(),
           Duration.ofNanos(System.nanoTime() - startedAt));

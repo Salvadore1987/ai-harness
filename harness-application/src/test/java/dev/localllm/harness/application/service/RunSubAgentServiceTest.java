@@ -38,6 +38,7 @@ import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentPolicy;
+import dev.localllm.harness.application.model.AgentTree;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
@@ -116,7 +117,8 @@ class RunSubAgentServiceTest {
         .thenAnswer(new ChatChunk.Content("No mistakes"))
         .thenAnswer(new ChatChunk.Content("The reviewer found nothing"));
     ToolCallGuard guard =
-        new ToolCallGuard(tools, inspector, settings, user, cancellation, service);
+        new ToolCallGuard(tools, inspector, settings, user, cancellation, service,
+            new AgentParallelLimit(4));
     InMemorySessionSettingsPort switches = new InMemorySessionSettingsPort();
     ToolLoop chat = new ToolLoop(conversation,
         new SessionRegistrar(sessions, switches, switches, Clock.systemUTC()), chatModel, guard,
@@ -277,7 +279,8 @@ class RunSubAgentServiceTest {
     ToolCall call = call("reviewer: Check a");
 
     // Act
-    service.execute(new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call));
+    service.execute(new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call,
+        new AgentTree(1)));
 
     // Assert
     List<TranscriptEntry> work = records.read(sessionId, call.id());
@@ -336,7 +339,8 @@ class RunSubAgentServiceTest {
 
   private boolean canRun(String arguments) {
     return service.canRun(
-        new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call(arguments)));
+        new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call(arguments),
+            new AgentTree(1)));
   }
 
   private void assertFails(String arguments, String... parts) {
@@ -346,7 +350,8 @@ class RunSubAgentServiceTest {
   }
 
   private ToolResult execute(String arguments, PermissionMode mode) {
-    return service.execute(new RunSubAgentCommand(sessionId, CWD, mode, call(arguments)));
+    return service.execute(new RunSubAgentCommand(sessionId, CWD, mode, call(arguments),
+        new AgentTree(1)));
   }
 
   private static ToolCall call(String arguments) {

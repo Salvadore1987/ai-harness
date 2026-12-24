@@ -7,8 +7,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.jspecify.annotations.Nullable;
-
 /**
  * Cancellation request shared by {@link CancelTurnService} and the agent loop, which checks it
  * between steps where no model stream is running. Also tells whether a turn runs, so that
@@ -24,7 +22,7 @@ public class TurnCancellation {
   private final boolean singleTurn;
   private final Runnable onRequest;
   private final Set<TurnCancellation> subAgents = ConcurrentHashMap.newKeySet();
-  private volatile @Nullable CompletableFuture<?> awaited;
+  private final Set<CompletableFuture<?>> awaited = ConcurrentHashMap.newKeySet();
 
   /**
    * Creates the cancellation of turns that run one after another.
@@ -109,21 +107,19 @@ public class TurnCancellation {
   }
 
   /**
-   * Requests cancellation of the running turn and of its agents and ends the wait of
+   * Requests cancellation of the running turn and of its agents and ends every wait of
    * {@link #await}.
    */
   public void request() {
     requested.set(true);
-    CompletableFuture<?> answer = awaited;
-    if (answer != null) {
-      answer.cancel(false);
-    }
+    awaited.forEach(answer -> answer.cancel(false));
     onRequest.run();
     subAgents.forEach(TurnCancellation::request);
   }
 
   /**
-   * Waits for an answer of the user, one at a time; a cancellation request cancels the answer.
+   * Waits for an answer of the user or for other agents; a cancellation request cancels the
+   * answer. The calls of one turn may wait at the same time.
    *
    * @param answer the expected answer
    * @param <T> type of the answer
@@ -131,9 +127,10 @@ public class TurnCancellation {
    * @throws InterruptedException if the thread of the call is interrupted; the answer is cancelled
    * @throws ExecutionException if the answer failed
    */
+  @SuppressWarnings("UndefinedEquals") // the set holds the very futures that wait
   public <T> T await(CompletableFuture<T> answer)
       throws InterruptedException, ExecutionException {
-    awaited = answer;
+    awaited.add(answer);
     try {
       // The request may have come before the answer was registered.
       if (isRequested()) {
@@ -144,7 +141,7 @@ public class TurnCancellation {
       answer.cancel(false);
       throw e;
     } finally {
-      awaited = null;
+      awaited.remove(answer);
     }
   }
 

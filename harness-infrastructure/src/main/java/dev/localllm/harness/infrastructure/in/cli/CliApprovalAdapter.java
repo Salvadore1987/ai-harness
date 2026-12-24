@@ -44,6 +44,7 @@ public class CliApprovalAdapter implements ApprovalPort {
   private final ConsolePrompt prompt;
   private final DisplayOptions displayOptions;
   private final Terminal terminal;
+  private final ConsoleTurnOutputAdapter output;
   private final AtomicReference<@Nullable PermissionMode> planMode = new AtomicReference<>();
 
   /**
@@ -52,12 +53,14 @@ public class CliApprovalAdapter implements ApprovalPort {
    * @param prompt reads the answer
    * @param displayOptions tells whether a long diff is shown in full
    * @param terminal terminal to print to
+   * @param output output of the turn, kept back until the user has answered
    */
   public CliApprovalAdapter(ConsolePrompt prompt, DisplayOptions displayOptions,
-      Terminal terminal) {
+      Terminal terminal, ConsoleTurnOutputAdapter output) {
     this.prompt = prompt;
     this.displayOptions = displayOptions;
     this.terminal = terminal;
+    this.output = output;
   }
 
   @Override
@@ -66,6 +69,10 @@ public class CliApprovalAdapter implements ApprovalPort {
       return CompletableFuture.failedFuture(
           new IllegalStateException("There is no terminal to ask the user"));
     }
+    return output.holdingOutput(() -> ask(request));
+  }
+
+  private CompletableFuture<ApprovalDecision> ask(ApprovalRequest request) {
     show(request);
     try {
       ApprovalDecision decision = answer(request);
@@ -134,8 +141,8 @@ public class CliApprovalAdapter implements ApprovalPort {
     println(choices(request), AttributedStyle.DEFAULT);
   }
 
-  private static String asker(ApprovalRequest request) {
-    return request.agent() == null ? "? " : "? [" + request.agent().agent() + "] ";
+  private String asker(ApprovalRequest request) {
+    return request.agent() == null ? "? " : "? [" + output.labelOf(request.agent()) + "] ";
   }
 
   private void showDiff(String diff) {

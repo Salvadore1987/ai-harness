@@ -52,6 +52,7 @@ import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AgentCatalog;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
@@ -128,6 +129,7 @@ import dev.localllm.harness.infrastructure.in.cli.mapper.ProviderCliMapper;
 import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
+import dev.localllm.harness.infrastructure.out.console.ConsoleTurnOutputAdapter;
 import dev.localllm.harness.infrastructure.out.export.MarkdownMemoryAdapter;
 import dev.localllm.harness.infrastructure.out.export.MarkdownTranscriptAdapter;
 
@@ -360,10 +362,13 @@ final class CliTestContext {
   /** Consents to every call, unless the test has prepared answers in {@link #prompt}. */
   TurnExecutor turnExecutor() {
     CliApprovalAdapter approvals =
-        new CliApprovalAdapter(prompt, displayOptions, terminal.terminal());
+        new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(),
+            new ConsoleTurnOutputAdapter(terminal.terminal(),
+                TestProperties.create(Path.of("build/harness-home"), false), displayOptions));
     ToolCallGuard guard = prompt.interactive()
         ? new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
-            new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents)
+            new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents,
+            new AgentParallelLimit(4))
         : FakeApprovalPort.consentingGuard(tools, cancellation);
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, guard,
         output, compactor,

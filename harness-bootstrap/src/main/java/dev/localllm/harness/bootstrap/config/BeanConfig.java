@@ -90,6 +90,7 @@ import dev.localllm.harness.application.service.AddMemoryService;
 import dev.localllm.harness.application.service.AddSessionToKnowledgeService;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.CancelIndexingService;
 import dev.localllm.harness.application.service.CancelTurnService;
 import dev.localllm.harness.application.service.CompactSessionService;
@@ -387,14 +388,17 @@ public class BeanConfig {
    * @param approvalPort asks the user
    * @param cancellation cancellation request of the turn
    * @param subAgents runs the agents the model calls
+   * @param limit how many of them work at a time
    * @return the guard
    */
   @Bean
   public ToolCallGuard toolCallGuard(ToolExecutorPort toolExecutorPort,
       ToolCallInspectorPort inspectorPort, PermissionSettingsPort settingsPort,
-      ApprovalPort approvalPort, TurnCancellation cancellation, RunSubAgentUseCase subAgents) {
+      ApprovalPort approvalPort, TurnCancellation cancellation, RunSubAgentUseCase subAgents,
+      AgentParallelLimit limit) {
     return new ToolCallGuard(
-        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents);
+        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents,
+        limit);
   }
 
   /**

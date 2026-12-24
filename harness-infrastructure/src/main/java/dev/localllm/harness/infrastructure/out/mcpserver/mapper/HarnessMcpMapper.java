@@ -17,7 +17,9 @@ import io.modelcontextprotocol.spec.McpSchema;
 
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
+import dev.localllm.harness.application.model.ToolSource;
 import dev.localllm.harness.application.model.ToolSpec;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 
 /**
  * Describes harness tools as MCP tools and converts the calls and results between the two.
@@ -39,10 +41,23 @@ public interface HarnessMcpMapper {
   @Mapping(target = "inputSchema", ignore = true)
   @Mapping(target = "title", ignore = true)
   @Mapping(target = "outputSchema", ignore = true)
-  @Mapping(target = "annotations", ignore = true)
+  @Mapping(target = "annotations", source = "tool")
   @Mapping(target = "meta", ignore = true)
   @Mapping(target = "icons", ignore = true)
   McpSchema.Tool toTool(ToolSpec tool, @Context McpJsonMapper json);
+
+  /**
+   * Marks {@code agent_run} as read-only: Claude Code runs the calls of one answer at the same
+   * time only with that mark (ADR-016). It gives no rights, every call of an agent is checked.
+   *
+   * @param tool the tool
+   * @return the mark, {@code null} for other tools
+   */
+  default McpSchema.@Nullable ToolAnnotations toAnnotations(ToolSpec tool) {
+    return tool.source() == ToolSource.BUILTIN
+        && RunSubAgentUseCase.TOOL_NAME.equals(tool.name())
+        ? McpSchema.ToolAnnotations.builder().readOnlyHint(true).build() : null;
+  }
 
   /**
    * Describes harness tools.

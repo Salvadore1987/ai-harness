@@ -1,10 +1,16 @@
 package dev.localllm.harness.application.service;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -41,6 +47,7 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * {@link AgentPolicy#maxParseFailures()} consecutive steps that called only unknown tools or
  * wrote a tool call that could not be read; such a call is stored as
  * {@link ToolCall#PARSE_ERROR} and answered with {@code TOOL_ERROR}.
+ * Calls of {@code agent_run} next to each other run at the same time, the others one by one.
  * Cancellation stops the running stream at once and the loop before the next tool call; calls
  * that were skipped get a "cancelled" result. The system prompt is not stored:
  * {@link SystemPromptBuilder} rebuilds it on every request, and it stays the same between turns
@@ -210,17 +217,60 @@ public class ToolLoop {
 
   private void executeTools(ToolTurn command, List<ToolCall> calls,
       Map<String, ToolSpec> toolsByName, @Nullable String toolCallError) {
-    for (ToolCall call : calls) {
-      ToolResult result;
+    int next = 0;
+    while (next < calls.size()) {
+      ToolCall call = calls.get(next);
+      List<ToolCall> agents = calls.stream().skip(next)
+          .takeWhile(agent -> runsAgent(toolsByName.get(agent.name()))).toList();
       if (cancellation.isRequested()) {
-        result = ToolResult.rejected(call, CANCELLED_OUTPUT);
+        append(command, ToolResult.rejected(call, CANCELLED_OUTPUT));
+        next++;
+      } else if (agents.size() > 1) {
+        executeAgents(command, agents, toolsByName);
+        next += agents.size();
       } else {
         turnOutputPort.onToolCall(call);
-        result = executeTool(command, call, toolsByName, toolCallError);
+        ToolResult result = executeTool(command, call, toolsByName, toolCallError);
         turnOutputPort.onToolResult(result);
+        append(command, result);
+        next++;
       }
-      conversationPort.append(command.sessionId(), ChatMessage.toolResult(result));
     }
+  }
+
+  private static boolean runsAgent(@Nullable ToolSpec tool) {
+    return tool != null && ToolCallGuard.runsAgent(tool);
+  }
+
+  private void append(ToolTurn command, ToolResult result) {
+    conversationPort.append(command.sessionId(), ChatMessage.toolResult(result));
+  }
+
+  /** Shows the results as they come and stores them in the order of the calls. */
+  private void executeAgents(ToolTurn command, List<ToolCall> calls,
+      Map<String, ToolSpec> toolsByName) {
+    calls.forEach(turnOutputPort::onToolCall);
+    try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+      List<CompletableFuture<ToolResult>> results = new ArrayList<>();
+      for (ToolCall call : calls) {
+        Supplier<ToolResult> agent = toolCallGuard.prepare(
+            command, Objects.requireNonNull(toolsByName.get(call.name())), call);
+        results.add(CompletableFuture.supplyAsync(() -> executeAgent(call, agent), threads));
+      }
+      results.forEach(result -> append(command, result.join()));
+    }
+  }
+
+  /** The failure of one agent must not take the results of the others with it. */
+  private ToolResult executeAgent(ToolCall call, Supplier<ToolResult> agent) {
+    ToolResult result;
+    try {
+      result = agent.get();
+    } catch (RuntimeException e) {
+      result = ToolResult.rejected(call, "The agent failed: " + e.getMessage());
+    }
+    turnOutputPort.onToolResult(result);
+    return result;
   }
 
   private ToolResult executeTool(ToolTurn command, ToolCall call,

@@ -16,6 +16,7 @@ final class FakeConsolePrompt implements ConsolePrompt {
   private final List<String> secretQuestions = new ArrayList<>();
   private String standardInput = "";
   private boolean interrupted;
+  private Runnable beforeAnswer = () -> { };
 
   private FakeConsolePrompt(boolean interactive) {
     this.interactive = interactive;
@@ -39,6 +40,11 @@ final class FakeConsolePrompt implements ConsolePrompt {
     return prompt;
   }
 
+  /** Does something while the question is open. */
+  void beforeAnswer(Runnable action) {
+    beforeAnswer = action;
+  }
+
   List<String> questions() {
     return List.copyOf(questions);
   }
@@ -58,6 +64,7 @@ final class FakeConsolePrompt implements ConsolePrompt {
     if (interrupted) {
       throw new InputCancelledException();
     }
+    beforeAnswer.run();
     return answers.isEmpty() ? "" : answers.poll();
   }
 

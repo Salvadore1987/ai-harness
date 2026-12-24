@@ -2,6 +2,8 @@ package dev.localllm.harness.application.port.out;
 
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.KnowledgeProgressResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
@@ -76,6 +78,15 @@ public interface TurnOutputPort {
    */
   default Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
     return Optional.empty();
+  }
+
+  /**
+   * Called on the presentation of an agent when it has to wait for the right to change files,
+   * and again when the wait is over.
+   *
+   * @param writer name of the agent that changes files now, {@code null} when the wait is over
+   */
+  default void onAgentWaiting(@Nullable String writer) {
   }
 
   /**

@@ -2,6 +2,7 @@ package dev.localllm.harness.application.dto.command;
 
 import java.nio.file.Path;
 
+import dev.localllm.harness.application.model.AgentTree;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
@@ -13,10 +14,12 @@ import dev.localllm.harness.application.model.ToolCall;
  * @param workingDirectory directory of that session
  * @param permissionMode mode of that turn at the moment of the call
  * @param call the call
+ * @param tree what the agents of that turn share
  */
 public record RunSubAgentCommand(
     SessionId sessionId,
     Path workingDirectory,
     PermissionMode permissionMode,
-    ToolCall call) {
+    ToolCall call,
+    AgentTree tree) {
 }

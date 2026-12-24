@@ -50,7 +50,7 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
 
   ConsoleWorkflowOutputAdapter(Terminal terminal, PrintStream diagnostics,
       WorkflowOutputPort log) {
-    this.lines = new LabelledLines(terminal, diagnostics);
+    this.lines = new LabelledLines(terminal, terminal.writer(), diagnostics);
     this.log = log;
   }
 

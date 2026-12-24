@@ -30,6 +30,7 @@ class LabelledLines {
       AttributedStyle.DEFAULT.foreground(AttributedStyle.GREEN);
 
   private final Terminal terminal;
+  private final PrintWriter writer;
   private final PrintWriter diagnostics;
   private final ToolCallFormatter formatter = new ToolCallFormatter();
   private final Map<String, StringBuilder> partialLines = new HashMap<>();
@@ -38,11 +39,13 @@ class LabelledLines {
   /**
    * Creates the printer.
    *
-   * @param terminal terminal to print to
+   * @param terminal tells whether it is interactive
+   * @param writer prints to the terminal
    * @param diagnostics replaces a non-interactive terminal
    */
-  LabelledLines(Terminal terminal, PrintStream diagnostics) {
+  LabelledLines(Terminal terminal, PrintWriter writer, PrintStream diagnostics) {
     this.terminal = terminal;
+    this.writer = writer;
     this.diagnostics = new PrintWriter(diagnostics, true, StandardCharsets.UTF_8);
   }
 
@@ -52,6 +55,12 @@ class LabelledLines {
       endLine(label);
       println(prefix(label) + styled("✻ размышляет…", FAINT_STYLE));
     }
+  }
+
+  /** Tells that a worker waits until another one has finished changing files. */
+  synchronized void waiting(String label, String writing) {
+    endLine(label);
+    println(prefix(label) + styled("⏸ ждёт записи: " + writing, FAINT_STYLE));
   }
 
   /** Prints the complete lines of a fragment and keeps the rest until its line ends. */
@@ -94,9 +103,9 @@ class LabelledLines {
   }
 
   synchronized void println(String line) {
-    PrintWriter writer = interactive() ? terminal.writer() : diagnostics;
-    writer.println(line);
-    writer.flush();
+    PrintWriter target = interactive() ? writer : diagnostics;
+    target.println(line);
+    target.flush();
   }
 
   String styled(String text, AttributedStyle style) {

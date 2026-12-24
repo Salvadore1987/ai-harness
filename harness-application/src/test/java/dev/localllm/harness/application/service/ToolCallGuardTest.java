@@ -49,7 +49,8 @@ class ToolCallGuardTest {
   private final TurnCancellation cancellation = new TurnCancellation();
   private final FakeSubAgents subAgents = new FakeSubAgents();
   private final ToolCallGuard guard =
-      new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents);
+      new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents,
+          new AgentParallelLimit(4));
 
   /** The table of ADR-015, one line per row. */
   @ParameterizedTest

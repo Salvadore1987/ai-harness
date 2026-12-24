@@ -559,6 +559,7 @@ harness:
 | `HARNESS_THINKING_PERSIST` | `false` | Писать рассуждения в файл сессии |
 | `HARNESS_AGENT_MAX_ITERATIONS` | `25` | Запросов к модели в одном агентном ходе |
 | `HARNESS_AGENT_MAX_PARSE_FAILURES` | `2` | Нечитаемых вызовов подряд до остановки |
+| `HARNESS_AGENT_MAX_PARALLEL` | `4` | Агентов, которые работают одновременно в одном ходе, от 1 до 16 |
 | `HARNESS_AGENT_AUTOSTART` | `false` | Запускать без вопроса агентов, которых модель выбрала сама, в новых сессиях |
 | `HARNESS_TOOLS_MAX_OUTPUT_CHARS` | `8000` | Предел вывода инструмента для модели |
 | `HARNESS_INSTRUCTIONS_MAX_CHARS` | `8000` | Символов из `INIT.md` (общего и проекта вместе) в системном промпте |

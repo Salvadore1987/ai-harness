@@ -79,6 +79,32 @@ class ConsoleTurnOutputAdapterTest {
   }
 
   @Test
+  void subAgent_SameAgentTwiceInOneAnswer_IsNumbered() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    ToolCall first = new ToolCall("a1", "agent_run", "{\"agent\":\"seeker\",\"task\":\"x\"}");
+    ToolCall second = new ToolCall("a2", "agent_run", "{\"agent\":\"seeker\",\"task\":\"y\"}");
+    adapter.onToolCall(first);
+    adapter.onToolCall(second);
+
+    // Act
+    TurnOutputPort other =
+        adapter.subAgent(new SubAgentCall("a2", null, "seeker")).orElseThrow();
+    other.onAgentWaiting("seeker");
+    other.onAgentWaiting(null);
+    adapter.onToolResult(ToolResult.rejected(second, "two"));
+    adapter.onToolResult(ToolResult.rejected(first, "one"));
+    adapter.onToolCall(first);
+    adapter.subAgent(new SubAgentCall("a1", null, "seeker")).orElseThrow().onContent("Again\n");
+
+    // Assert
+    assertThat(terminal.plainText().lines().skip(2)).containsExactly(
+        "[seeker#2] ⏸ ждёт записи: seeker", "  ⎿ [seeker#2] two", "", "  ⎿ [seeker] one", "",
+        "⏺ agent_run(seeker, x)", "[seeker] Again");
+  }
+
+  @Test
   void onThinking_WithSummaryDisplay_PrintsOneSummaryLine() {
     // Arrange
     TestTerminals.Captured terminal = TestTerminals.interactive();

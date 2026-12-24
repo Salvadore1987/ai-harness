@@ -21,8 +21,11 @@ import dev.localllm.harness.application.model.PermissionRule;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.port.out.TurnOutputPort;
+import dev.localllm.harness.infrastructure.TestProperties;
 import dev.localllm.harness.infrastructure.TestTerminals;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
+import dev.localllm.harness.infrastructure.out.console.ConsoleTurnOutputAdapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,6 +39,9 @@ class CliApprovalAdapterTest {
   private Path project;
   private final TestTerminals.Captured terminal = TestTerminals.interactive();
   private final DisplayOptions displayOptions = new DisplayOptions();
+  private final ConsoleTurnOutputAdapter console = new ConsoleTurnOutputAdapter(
+      terminal.terminal(), TestProperties.create(Path.of("build/harness-home"), false),
+      displayOptions);
 
   @Test
   void request_Command_ShowsItAndTheRule() {
@@ -65,7 +71,8 @@ class CliApprovalAdapterTest {
         ApprovalReason.AGENT_RUN, null, null);
 
     // Act
-    new CliApprovalAdapter(FakeConsolePrompt.answering("1"), displayOptions, terminal.terminal())
+    new CliApprovalAdapter(FakeConsolePrompt.answering("1"), displayOptions, terminal.terminal(),
+        console)
         .request(request);
 
     // Assert
@@ -80,11 +87,33 @@ class CliApprovalAdapterTest {
         ApprovalReason.MODE, null, new SubAgentCall("a1", null, "reviewer"));
 
     // Act
-    new CliApprovalAdapter(FakeConsolePrompt.answering("1"), displayOptions, terminal.terminal())
+    new CliApprovalAdapter(FakeConsolePrompt.answering("1"), displayOptions, terminal.terminal(),
+        console)
         .request(request);
 
     // Assert
     assertThat(terminal.plainText()).startsWith("? [reviewer] Разрешить run_command?");
+  }
+
+  @Test
+  void request_OtherAgentsAtWork_PrintsTheirOutputAfterTheAnswer() {
+    // Arrange
+    console.onToolCall(new ToolCall("a1", "agent_run", "{\"agent\":\"reviewer\",\"task\":\"x\"}"));
+    console.onToolCall(new ToolCall("a2", "agent_run", "{\"agent\":\"reviewer\",\"task\":\"y\"}"));
+    TurnOutputPort other = console.subAgent(new SubAgentCall("a1", null, "reviewer"))
+        .orElseThrow();
+    ApprovalRequest request = new ApprovalRequest(SessionId.newId(), project, COMMAND,
+        ApprovalReason.MODE, null, new SubAgentCall("a2", null, "reviewer"));
+    FakeConsolePrompt prompt = FakeConsolePrompt.answering("1");
+    prompt.beforeAnswer(() -> other.onContent("Found it\n"));
+
+    // Act
+    new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(), console)
+        .request(request);
+
+    // Assert
+    assertThat(terminal.plainText()).contains("? [reviewer#2] Разрешить run_command?")
+        .endsWith("отклонить\n[reviewer] Found it\n");
   }
 
   @Test
@@ -108,7 +137,7 @@ class CliApprovalAdapterTest {
         SessionId.newId(), project, plan, ApprovalReason.PLAN, null, null);
     CliApprovalAdapter adapter = new CliApprovalAdapter(
         FakeConsolePrompt.answering("2", "1", "3 добавь тесты"), displayOptions,
-        terminal.terminal());
+        terminal.terminal(), console);
 
     // Act & Assert
     assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.alwaysAllow());
@@ -213,7 +242,7 @@ class CliApprovalAdapterTest {
 
   private CompletableFuture<ApprovalDecision> ask(FakeConsolePrompt prompt, ToolCall call,
       @Nullable PermissionRule rule) {
-    return new CliApprovalAdapter(prompt, displayOptions, terminal.terminal()).request(
+    return new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(), console).request(
         new ApprovalRequest(SessionId.newId(), project, call, ApprovalReason.MODE, rule, null));
   }
 }

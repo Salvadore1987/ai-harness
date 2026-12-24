@@ -54,10 +54,12 @@ import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.TurnStatus;
 import dev.localllm.harness.application.port.out.ChatModelPort;
 import dev.localllm.harness.application.service.AgentEngineTurn;
 import dev.localllm.harness.application.service.AgentLoopService;
+import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.ConversationCompactor;
@@ -147,6 +149,31 @@ class AgentLiveIT {
     assertThat(output.subAgents().values()).anySatisfy(work ->
         assertThat(work.toolCalls()).extracting(ToolCall::name).contains("read_file"));
     assertThat(result.content()).isNotBlank();
+  }
+
+  @Test
+  void execute_TwoNamedAgents_WriteOneAfterTheOther() throws IOException {
+    // Arrange
+    writeCalc();
+    for (String name : List.of("java-documenter", "test-writer")) {
+      agents.save(new AgentDefinition(name, "Пишет файлы", "ollama", OllamaTestSupport.MODEL,
+          false, List.of(), "Выполни задачу инструментами и коротко ответь.", null, null,
+          Map.of()), null, null);
+    }
+    RecordingTurnOutputPort output = new RecordingTurnOutputPort();
+    AgentLoopService service = service(OllamaTestSupport.chatAdapter(BASE_URL), output);
+
+    // Act
+    TurnResult result = service.execute(command("Одновременно, двумя вызовами agent_run в одном "
+        + "ответе: пусть java-documenter запишет в doc.md одно предложение о Calc.java, а "
+        + "test-writer запишет в tests.md один тест-кейс для Calc.java.", false));
+
+    // Assert
+    report("two agents", result, output);
+    assertThat(output.toolResults()).filteredOn(ToolResult::error).isEmpty();
+    assertThat(output.subAgents()).hasSize(2);
+    assertThat(cwd.resolve("doc.md")).isNotEmptyFile();
+    assertThat(cwd.resolve("tests.md")).isNotEmptyFile();
   }
 
   @Test
@@ -304,7 +331,8 @@ class AgentLiveIT {
         new FakeAgentEnginePort(), output, cancellation,
         new InMemorySubAgentRecordPort(), Mappers.getMapper(AgentApplicationMapper.class));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
-        new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents),
+        new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents,
+            new AgentParallelLimit(4)),
         output,
         new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
         new AgentPolicy(10, 2), mapper);
