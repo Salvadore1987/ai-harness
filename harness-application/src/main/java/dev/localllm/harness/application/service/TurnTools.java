@@ -30,7 +30,7 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * only when the client opens chats, {@code present_plan} only in plan mode, and {@code agent_run}
  * only when the session has an agent it can use. {@code chat} gets only the context tools and
  * {@code agent_run}, and only when the model can call tools. Without any of them the
- * chat turn is streamed without tools.
+ * chat turn is streamed without tools. A chat turn of an agent engine gets {@code agent_run} alone.
  */
 public class TurnTools {
 
@@ -160,6 +160,17 @@ public class TurnTools {
         .filter(tool -> planning || !ApprovalPort.PRESENT_PLAN_TOOL.equals(tool.name()))
         .filter(tool -> offers(tool.name(), mode, memory, skills, knowledge, chats)),
         subAgentTool.spec(workingDirectory).stream()).toList();
+  }
+
+  /**
+   * Selects the tools of a chat turn that an agent engine runs: {@code agent_run} and nothing else.
+   *
+   * @param workingDirectory directory of the session, tells which agents it sees
+   * @param toolsSupported whether the model can call tools
+   * @return the tool; empty if the session has no agent to run
+   */
+  public List<ToolSpec> selectForEngineChat(Path workingDirectory, boolean toolsSupported) {
+    return toolsSupported ? subAgentTool.spec(workingDirectory).stream().toList() : List.of();
   }
 
   private static boolean offers(String name, PromptMode mode, boolean memory, boolean skills,

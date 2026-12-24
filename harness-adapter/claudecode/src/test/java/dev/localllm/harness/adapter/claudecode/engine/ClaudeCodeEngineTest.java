@@ -57,17 +57,8 @@ class ClaudeCodeEngineTest {
   private static final String MULTI_TURN_SESSION = "c6e7bc40-1a0d-4fe6-a976-936005599f44";
   private static final List<ToolSpec> TOOLS = List.of(
       new ToolSpec("read_file", "Reads a file", "{\"type\":\"object\"}", ToolSource.BUILTIN, null));
-  private static final ToolGateway GATEWAY = new ToolGateway() {
-    @Override
-    public List<ToolSpec> tools() {
-      return TOOLS;
-    }
-
-    @Override
-    public ToolResult call(ToolCall call) {
-      return ToolResult.rejected(call, "not used");
-    }
-  };
+  private static final ToolGateway GATEWAY = gateway(TOOLS);
+  private static final ToolGateway NO_TOOLS = gateway(List.of());
 
   @TempDir
   private Path directory;
@@ -227,11 +218,11 @@ class ClaudeCodeEngineTest {
     claude.then(ClaudeCodeFixtures.segments("api-error-model")).then(chat);
 
     // Act & Assert
-    assertThatThrownBy(() -> engine.runTurn(chatRequest("Hi"), GATEWAY, output))
+    assertThatThrownBy(() -> engine.runTurn(chatRequest("Hi"), NO_TOOLS, output))
         .isInstanceOf(AgentEngineFailedException.class)
         .hasMessageContaining("issue with the selected model")
         .hasMessageContaining("HTTP 404");
-    ChatCompletion next = engine.runTurn(chatRequest("Hi again"), GATEWAY, output);
+    ChatCompletion next = engine.runTurn(chatRequest("Hi again"), NO_TOOLS, output);
     assertThat(next.status()).isEqualTo(TurnStatus.COMPLETED);
     assertThat(claude.starts()).hasSize(1);
   }
@@ -250,12 +241,12 @@ class ClaudeCodeEngineTest {
   }
 
   @Test
-  void chatTurn_Always_RunsWithoutToolsAndOneModelTurn() {
+  void chatTurn_NoTools_RunsOneModelTurnWithoutTheMcpServer() {
     // Arrange
     claude.then(ClaudeCodeFixtures.segments("chat"));
 
     // Act
-    ChatCompletion completion = engine.runTurn(chatRequest("Hi"), GATEWAY, output);
+    ChatCompletion completion = engine.runTurn(chatRequest("Hi"), NO_TOOLS, output);
 
     // Assert
     assertThat(completion.status()).isEqualTo(TurnStatus.COMPLETED);
@@ -263,6 +254,40 @@ class ClaudeCodeEngineTest {
     assertThat(claude.stdin()).singleElement().asString().contains("\"type\":\"user\"");
     assertThat(claude.starts().getFirst()).containsSubsequence("--max-turns", "1")
         .doesNotContain("--mcp-config");
+  }
+
+  @Test
+  void chatTurn_WithATool_GetsTheMcpServerAndMayGoOnAfterACall() {
+    // Arrange
+    claude.then(startupOk()).then(ClaudeCodeFixtures.segments("chat"));
+
+    // Act
+    ChatCompletion completion =
+        engine.runTurn(chatRequest("Hi"), gateway(agentRun("reviewer")), output);
+
+    // Assert
+    assertThat(completion.status()).isEqualTo(TurnStatus.COMPLETED);
+    assertThat(servers.servers()).singleElement().satisfies(server ->
+        assertThat(server.tools()).isEqualTo(agentRun("reviewer")));
+    assertThat(claude.stdin().getFirst()).contains("\"mcp_status\"");
+    assertThat(claude.starts().getFirst()).contains("--mcp-config", "--allowedTools")
+        .doesNotContain("--max-turns");
+  }
+
+  @Test
+  void chatTurn_AnotherAgentInTheDescription_RestartsAndResumesTheSession() {
+    // Arrange
+    claude.then(startupOk()).then(ClaudeCodeFixtures.segments("chat"));
+    engine.runTurn(chatRequest("Hi"), gateway(agentRun("reviewer")), output);
+
+    // Act
+    engine.runTurn(chatRequest("Hi again"), gateway(agentRun("writer")), output);
+
+    // Assert
+    assertThat(claude.starts()).hasSize(2);
+    assertThat(claude.starts().get(1)).contains("--resume");
+    assertThat(servers.servers()).hasSize(2);
+    assertThat(servers.servers().getFirst().closed()).isTrue();
   }
 
   @Test
@@ -435,6 +460,25 @@ class ClaudeCodeEngineTest {
   private AgentEngineRequest chatRequest(String text) {
     return new AgentEngineRequest(sessionId, directory, PROVIDER, "haiku", PromptMode.CHAT,
         false, "System prompt", text, null);
+  }
+
+  private static List<ToolSpec> agentRun(String agent) {
+    return List.of(new ToolSpec(
+        "agent_run", "Agents: " + agent, "{\"type\":\"object\"}", ToolSource.BUILTIN, null));
+  }
+
+  private static ToolGateway gateway(List<ToolSpec> tools) {
+    return new ToolGateway() {
+      @Override
+      public List<ToolSpec> tools() {
+        return tools;
+      }
+
+      @Override
+      public ToolResult call(ToolCall call) {
+        return ToolResult.rejected(call, "not used");
+      }
+    };
   }
 
   private static String startupOk() {

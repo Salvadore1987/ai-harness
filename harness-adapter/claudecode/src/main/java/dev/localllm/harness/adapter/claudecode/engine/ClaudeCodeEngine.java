@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -34,7 +33,6 @@ import dev.localllm.harness.application.model.AgentEngineRequest;
 import dev.localllm.harness.application.model.ChatCompletion;
 import dev.localllm.harness.application.model.CompactionOutcome;
 import dev.localllm.harness.application.model.EngineUsage;
-import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.ProviderState;
@@ -54,11 +52,12 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * (ADR-013, п. 9).
  *
  * <p>The first turn of a session starts the process with {@code --session-id}, or with
- * {@code --resume} when the turn brings the state of an earlier process. An agent process gets
- * its own MCP server; before the first message the engine asks {@code mcp_status} and does not
- * start the turn while the server {@code harness} is not connected, because Claude Code would run
- * the turn without tools. A turn whose model, mode, directory, system prompt or tools differ
- * from those of the process gets a new process that resumes the same Claude Code session.
+ * {@code --resume} when the turn brings the state of an earlier process. A process whose turn
+ * has tools gets its own MCP server; before the first message the engine asks {@code mcp_status}
+ * and does not start the turn while the server {@code harness} is not connected, because Claude
+ * Code would run the turn without tools. A turn whose model, mode, directory, system prompt or
+ * tools differ from those of the process gets a new process that resumes the same Claude Code
+ * session.
  *
  * <p>Cancellation sends the control request {@code interrupt}: the turn ends with an interrupted
  * {@code result} and the process stays. A cancellation that comes while the process still starts
@@ -109,7 +108,7 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
    *
    * @param provider provider the engine serves
    * @param settings settings of the provider instance
-   * @param toolServers starts the MCP server of every agent process
+   * @param toolServers starts the MCP server of every process with tools
    * @param reader reads the stdout lines
    * @param writer writes the stdin lines
    * @param mapper converts the outcome of a turn
@@ -335,7 +334,7 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
 
   private EngineSession session(AgentEngineRequest request, ToolGateway tools) {
     LaunchKey key = new LaunchKey(request.model(), request.mode(), request.workingDirectory(),
-        request.systemPrompt(), toolNames(request, tools));
+        request.systemPrompt(), Set.copyOf(tools.tools()));
     synchronized (startLock) {
       EngineSession current = sessions.get(request.sessionId());
       if (current != null && current.key().equals(key) && current.process().isAlive()) {
@@ -359,7 +358,7 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
         ? resumeId : Generators.timeBasedEpochGenerator().generate().toString();
     ToolServer server = null;
     String mcpConfig = null;
-    if (request.mode() == PromptMode.AGENT) {
+    if (!key.tools().isEmpty()) {
       server = toolServers.start(tools.tools());
       mcpConfig = writer.mcpConfig(
           HARNESS_SERVER, server.endpoint().toString(), server.bearerToken());
@@ -486,13 +485,6 @@ public final class ClaudeCodeEngine implements AgentEnginePort, AutoCloseable {
       return "Claude Code reached the turn limit (--max-turns)";
     }
     return "Claude Code ended the turn with " + result.subtype();
-  }
-
-  private static Set<String> toolNames(AgentEngineRequest request, ToolGateway tools) {
-    if (request.mode() != PromptMode.AGENT) {
-      return Set.of();
-    }
-    return tools.tools().stream().map(ToolSpec::name).collect(Collectors.toUnmodifiableSet());
   }
 
   private @Nullable String stateOf(@Nullable ProviderState state) {

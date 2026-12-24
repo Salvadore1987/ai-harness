@@ -223,7 +223,7 @@ harness --provider claude-code
 | `executable` | путь | `claude`; по умолчанию ищется в `PATH`, затем в login shell |
 | `auth` | `subscription` (по умолчанию), `api-key` | Вход: подписка `claude /login` или ключ из хранилища harness |
 | `effort` | `low` … `max` | `--effort` Claude Code |
-| `maxTurns` | число | `--max-turns` агентного хода; по умолчанию без предела |
+| `maxTurns` | число | `--max-turns` хода с инструментами; по умолчанию без предела |
 
 - **Подписка — только для личного использования** владельцем со своим неизменённым `claude`.
   Если harness пользуются другие люди, нужен `auth=api-key`. harness не входит в Claude.ai

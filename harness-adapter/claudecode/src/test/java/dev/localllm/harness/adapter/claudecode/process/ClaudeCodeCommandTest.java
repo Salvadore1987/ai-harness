@@ -55,6 +55,19 @@ class ClaudeCodeCommandTest {
   }
 
   @Test
+  void arguments_ChatWithTools_AllowsThemAndDoesNotLimitTheTurns() {
+    // Arrange
+    LaunchSpec spec = spec(ClaudeCodeAuth.SUBSCRIPTION, PromptMode.CHAT, false, null, null);
+
+    // Act
+    List<String> command = ClaudeCodeCommand.arguments(spec, PROMPT, MCP);
+
+    // Assert
+    assertThat(command).containsSubsequence("--mcp-config", MCP.toString(),
+        "--allowedTools", "mcp__harness__*").doesNotContain("--max-turns");
+  }
+
+  @Test
   void environment_Subscription_RemovesTheApiKey() {
     // Arrange
     Map<String, String> environment = new HashMap<>(Map.of("ANTHROPIC_API_KEY", "sk-env"));
