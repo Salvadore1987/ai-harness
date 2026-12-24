@@ -2,7 +2,7 @@ import { Loader2, Shrink } from 'lucide-react';
 import { useState } from 'react';
 import { commands, useChat, useWorkspace } from '../../store';
 import { SectionTitle } from '../RightPanel';
-import { KnowledgeSwitch, MemorySwitch } from '../SessionSwitch';
+import { AgentAutostartSwitch, KnowledgeSwitch, MemorySwitch } from '../SessionSwitch';
 import { RulesList } from './RulesList';
 import { SectionsBreakdown } from './SectionsBreakdown';
 
@@ -10,7 +10,7 @@ const numbers = new Intl.NumberFormat('ru-RU');
 
 /**
  * «Контекст»: tokens in use against the budget and how they split, a manual compaction, the
- * rules files, the memory and knowledge base switches.
+ * rules files, the memory, knowledge base and agent autostart switches.
  */
 export function ContextSection() {
   const usage = useWorkspace((state) => state.contextUsage);
@@ -71,6 +71,7 @@ export function ContextSection() {
       <div className="mx-1 flex flex-col gap-2.5 pt-1">
         <MemorySwitch />
         <KnowledgeSwitch />
+        <AgentAutostartSwitch />
       </div>
     </section>
   );

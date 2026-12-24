@@ -91,12 +91,14 @@ class FakeHarness {
         model,
         memory,
         knowledge,
+        agentAutostart,
       }: {
         cwd: string;
         provider?: Provider;
         model?: string;
         memory?: boolean;
         knowledge?: boolean;
+        agentAutostart?: boolean;
       }) => {
         this.knowledgeFlags.push(knowledge);
         this.memoryFlags.push(memory);
@@ -111,7 +113,7 @@ class FakeHarness {
           ...this.state(cwd, `new-${String(this.nextId++)}`, null, this.mode(cwd)),
           memoryEnabled: memory ?? true,
           knowledgeEnabled: knowledge ?? true,
-          agentAutostart: false,
+          agentAutostart: agentAutostart ?? false,
         };
         return Promise.resolve(this.current);
       },
@@ -189,6 +191,12 @@ class FakeHarness {
     knowledge: {
       toggle: ({ enabled }: { enabled: boolean }) => {
         this.current = { ...this.requireCurrent(), knowledgeEnabled: enabled };
+        return Promise.resolve({ enabled });
+      },
+    },
+    agent: {
+      autostart: ({ enabled }: { enabled: boolean }) => {
+        this.current = { ...this.requireCurrent(), agentAutostart: enabled };
         return Promise.resolve({ enabled });
       },
     },
@@ -719,6 +727,23 @@ describe('workspace store', () => {
     expect([toggled, kept]).toEqual([false, true]);
     expect(harness.knowledgeFlags).toEqual([true, false]);
     expect(harness.savedPrefs.at(-1)?.knowledgeEnabled).toBe(false);
+  });
+
+  it('starts sessions with the agent autostart of the settings and toggles the open one alone', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+
+    // Act
+    const initial = store.getState().session?.agentAutostart;
+    await store.getState().setAgentAutostart(true);
+    const toggled = store.getState().session?.agentAutostart;
+    const kept = store.getState().prefs.settings.agentAutostart;
+    await store.getState().updateSettings({ agentAutostart: true });
+    await store.getState().newChat();
+
+    // Assert
+    expect([initial, toggled, kept]).toEqual([false, true, false]);
+    expect(store.getState().session?.agentAutostart).toBe(true);
   });
 
   it('starts sessions with the global memory switch and toggles the open one alone', async () => {

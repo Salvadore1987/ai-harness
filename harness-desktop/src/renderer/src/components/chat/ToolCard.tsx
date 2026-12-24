@@ -113,7 +113,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   );
 }
 
-function ToolStatus({ block }: { block: ToolBlock }) {
+export function ToolStatus({ block }: { block: ToolBlock }) {
   if (block.result === null) {
     return (
       <span className="flex-none text-accent" role="status" aria-label="Выполняется">
@@ -164,7 +164,7 @@ function ToolDetails({ block }: { block: ToolBlock }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
       <h4 className="truncate text-[11.5px] font-medium text-muted">{title}</h4>
@@ -173,7 +173,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Output({ text }: { text: string }) {
+export function Output({ text }: { text: string }) {
   return (
     <pre className="thin-scroll max-h-80 overflow-auto rounded-md bg-[#181818] px-3 py-2 font-mono text-[12px] leading-[1.55] whitespace-pre-wrap break-words text-fg-soft">
       {text}

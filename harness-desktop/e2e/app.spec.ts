@@ -5,9 +5,14 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
 import {
+  AGENT_ROLES,
+  AGENTS_DONE,
+  AGENTS_TRIGGER,
   ANSWER,
   INIT_DONE,
   INIT_RULE,
+  NEW_AGENT_ROLE,
+  NEW_AGENT_TRIGGER,
   NOTE_DONE,
   NOTE_PATH,
   PLAN_TITLE,
@@ -1061,6 +1066,124 @@ test('leads an agent from the form to a file, the CLI, an import and a deletion'
   await page.getByRole('button', { name: 'Workflows' }).click();
   await expect(page.getByRole('main', { name: 'Workflows' })).toBeVisible();
   await expect(screen).toHaveCount(0);
+});
+
+test('shows agents of a chat: consent, parallel and nested work, export, the stored feed', async ({
+  launch,
+  project,
+}) => {
+  // Arrange
+  const agents = join(project, '.harness', 'agents');
+  await mkdir(agents, { recursive: true });
+  for (const [name, { role }] of Object.entries(AGENT_ROLES)) {
+    await writeFile(
+      join(agents, `${name}.md`),
+      `---\nname: ${name}\ndescription: Когда нужен ${name}\nprovider: ollama\nmodel: ${FAKE_MODEL}\n---\n\n${role}\n`,
+    );
+  }
+  const first = await launch();
+  const { app, page } = first;
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const allow = async (name: string, text: string) => {
+    const question = page.getByRole('region', { name });
+    await expect(question).toContainText(text);
+    await expect(question.getByRole('button', { name: /Разрешать всегда/ })).toHaveCount(0);
+    await question.getByRole('button', { name: 'Разрешить', exact: true }).click();
+    await expect(question).toBeHidden();
+  };
+  const write = page.getByRole('region', { name: 'Разрешить «Запись файлов»?' });
+  const exported = join(project, 'agents.md');
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
+  }, exported);
+
+  // Act: the model chose the agents, so each of them needs consent
+  await message.fill(`${AGENTS_TRIGGER} проверку`);
+  await message.press('Enter');
+  await allow('Запустить агента «lead»?', 'проверь проект');
+  await allow('Запустить агента «writer»?', 'запиши итог');
+  await expect(write).toContainText('спрашивает агент writer');
+  await write.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  await expect(page.getByText(AGENTS_DONE)).toBeVisible();
+
+  // Assert: the work of each agent is in its card
+  const lead = page.getByRole('button', { name: /^Агент lead/ });
+  const nested = page
+    .getByRole('region', { name: 'Работа агента lead' })
+    .getByRole('button', { name: /^Агент reader/ });
+  await expect(page.getByRole('button', { name: /^Агент writer/ })).toBeVisible();
+  await expect(page.getByText(AGENT_ROLES.lead.answer)).toHaveCount(0);
+  await lead.click();
+  await expect(page.getByText(AGENT_ROLES.lead.answer)).toBeVisible();
+  await nested.click();
+  await expect(page.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+
+  // Act: export with the work of the agents
+  await page.getByRole('button', { name: 'Экспорт сессии' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Экспорт сессии' });
+  await dialog.getByRole('checkbox', { name: 'Работа агентов' }).check();
+  await dialog.getByRole('button', { name: 'Экспортировать…' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await readFile(exported, 'utf-8')).toContain(AGENT_ROLES.reader.answer);
+
+  // Act: with the autostart on only the write is asked about
+  await page
+    .getByRole('complementary', { name: 'Панель сессии' })
+    .getByRole('switch', { name: 'Автозапуск агентов' })
+    .click();
+  await message.fill(`${AGENTS_TRIGGER} ещё раз`);
+  await message.press('Enter');
+  await expect(write).toBeVisible();
+  await write.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  await expect(page.getByText(AGENTS_DONE)).toHaveCount(2);
+
+  // Act: the chat is opened again
+  await app.close();
+  const again = (await launch()).page;
+  await again
+    .getByRole('group', { name: 'Сессии project' })
+    .getByRole('button', { name: `${AGENTS_TRIGGER} проверку`, exact: true })
+    .click({ timeout: 30_000 });
+  await again
+    .getByRole('button', { name: /^Агент lead/ })
+    .first()
+    .click();
+  await expect(again.getByText(AGENT_ROLES.lead.answer)).toBeVisible();
+  await again
+    .getByRole('region', { name: 'Работа агента lead' })
+    .getByRole('button', { name: /^Агент reader/ })
+    .click();
+  await expect(again.getByText(AGENT_ROLES.reader.answer)).toBeVisible();
+  await expect(again.getByRole('switch', { name: 'Автозапуск агентов' })).toBeChecked();
+});
+
+test('shows the file of an agent the model creates before it is written', async ({
+  launch,
+  project,
+}) => {
+  // Arrange
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  const file = join(project, '.harness', 'agents', 'newcomer.md');
+  const question = page.getByRole('region', { name: 'Разрешить «Создание агента»?' });
+
+  // Act
+  await message.fill(NEW_AGENT_TRIGGER);
+  await message.press('Enter');
+  await expect(question).toContainText(file);
+  await expect(question).toContainText('Область: этот проект');
+  await expect(question).toContainText(NEW_AGENT_ROLE);
+  await expect(question.getByRole('button', { name: /Разрешать всегда/ })).toHaveCount(0);
+  const before = existsSync(file);
+  await question.getByRole('button', { name: 'Разрешить', exact: true }).click();
+  await expect(question).toBeHidden();
+
+  // Assert
+  await expect(page.getByText(NOTE_DONE)).toBeVisible();
+  expect(before).toBe(false);
+  expect(await readFile(file, 'utf-8')).toContain(NEW_AGENT_ROLE);
 });
 
 test('starts a new chat with the default provider and model of the settings', async ({

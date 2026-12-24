@@ -166,13 +166,14 @@ describe('projectName', () => {
 });
 
 describe('normalizeSettings', () => {
-  it('keeps an absolute binary, a known provider, its model and the thinking switch', () => {
+  it('keeps an absolute binary, a known provider, its model and the switches', () => {
     // Arrange
     const raw = {
       harnessBinary: ' /opt/harness/bin/harness ',
       startupProvider: 'anthropic',
       defaultModel: ' claude-sonnet ',
       showThinking: false,
+      agentAutostart: true,
       theme: 'light',
     };
 
@@ -185,6 +186,7 @@ describe('normalizeSettings', () => {
       startupProvider: 'anthropic',
       defaultModel: 'claude-sonnet',
       showThinking: false,
+      agentAutostart: true,
       theme: 'dark',
     });
   });
@@ -196,6 +198,7 @@ describe('normalizeSettings', () => {
       startupProvider: 'Open AI!',
       defaultModel: 'llama3',
       showThinking: 'no',
+      agentAutostart: 'yes',
     };
 
     // Act

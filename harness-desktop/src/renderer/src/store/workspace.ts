@@ -118,6 +118,8 @@ export interface WorkspaceState {
   /** The same two switches for the knowledge base (`knowledge.toggle`). */
   setKnowledge(enabled: boolean): Promise<void>;
   setKnowledgeDefault(enabled: boolean): Promise<void>;
+  /** Switches the agent autostart of the open session (`agent.autostart.toggle`). */
+  setAgentAutostart(enabled: boolean): Promise<void>;
 
   togglePin(sessionId: string, cwd: string): void;
   renameSession(sessionId: string, title: string): void;
@@ -273,7 +275,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
      */
     async function startSession(cwd: string): Promise<SessionState> {
       const { memoryEnabled: memory, knowledgeEnabled: knowledge, settings } = get().prefs;
-      const switches = { cwd, memory, knowledge };
+      const switches = { cwd, memory, knowledge, agentAutostart: settings.agentAutostart };
       const provider = defaultProvider();
       if (provider === undefined) {
         return api.session.start(switches);
@@ -591,6 +593,17 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
 
       setKnowledgeDefault(enabled) {
         return changePrefs((prefs) => ({ ...prefs, knowledgeEnabled: enabled }), true);
+      },
+
+      async setAgentAutostart(enabled) {
+        await changeSession(async () => {
+          const result = await api.agent.autostart({ enabled });
+          const session = get().session;
+          if (session === null) {
+            throw new Error('Нет активной сессии');
+          }
+          return { ...session, agentAutostart: result.enabled };
+        });
       },
 
       togglePin(sessionId, cwd) {

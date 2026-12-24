@@ -27,7 +27,7 @@ const TABS: readonly { id: SettingsTab; label: string }[] = [
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
 
 /**
- * Settings window (⌘,): «Общие» (binary, startup provider, thinking, theme), «Провайдеры»,
+ * Settings window (⌘,): «Общие» (binary, startup provider, thinking, agent autostart, theme), «Провайдеры»,
  * «Память», «База знаний» and «Skills».
  */
 export function SettingsDialog() {
@@ -265,6 +265,23 @@ function SettingsForm() {
                 className="size-4 accent-[#e5a65a]"
               />
               Показывать размышления модели
+            </label>
+
+            <label className="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={settings.agentAutostart}
+                onChange={(event) =>
+                  void workspace.getState().updateSettings({ agentAutostart: event.target.checked })
+                }
+                className="mt-0.5 size-4 accent-[#e5a65a]"
+              />
+              <span>
+                Автозапуск агентов
+                <span className="block text-[12px] text-muted">
+                  В новых сессиях агенты, которых выбрала модель, стартуют без вопроса.
+                </span>
+              </span>
             </label>
 
             <div className="flex items-center justify-between">

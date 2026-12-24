@@ -10,6 +10,7 @@ const FORMATS: readonly { format: ExportFormat; label: string; hint: string }[] 
 const FLAGS: readonly { key: keyof Omit<ExportOptions, 'format'>; label: string }[] = [
   { key: 'thinking', label: 'Размышления' },
   { key: 'tools', label: 'Инструменты' },
+  { key: 'agents', label: 'Работа агентов' },
 ];
 
 /** Export of a session: format and what to include, then the save dialog of the system. */
@@ -87,7 +88,9 @@ export function ExportDialog() {
             >
               <input
                 type="checkbox"
-                checked={options[item.key]}
+                // The work of an agent stands under its call.
+                disabled={item.key === 'agents' && !options.tools}
+                checked={options[item.key] && (item.key !== 'agents' || options.tools)}
                 onChange={(event) => actions.setOptions({ [item.key]: event.target.checked })}
                 className="accent-accent"
               />

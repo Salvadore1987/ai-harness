@@ -36,6 +36,8 @@ export interface Settings {
   defaultModel: string | null;
   /** Show the model's thinking in the chat. */
   showThinking: boolean;
+  /** New sessions start agents the model chose without a question (`session.start`). */
+  agentAutostart: boolean;
   /** Only the dark theme so far: the light one is out of scope. */
   theme: 'dark';
 }
@@ -93,6 +95,7 @@ export function defaultSettings(): Settings {
     startupProvider: null,
     defaultModel: null,
     showThinking: true,
+    agentAutostart: false,
     theme: 'dark',
   };
 }
@@ -219,6 +222,7 @@ export function normalizeSettings(raw: unknown): Settings {
   if (typeof raw['showThinking'] === 'boolean') {
     settings.showThinking = raw['showThinking'];
   }
+  settings.agentAutostart = raw['agentAutostart'] === true;
   return settings;
 }
 

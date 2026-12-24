@@ -3,6 +3,7 @@ import { isHarnessFailure, type HarnessApi } from '@shared/api';
 import {
   RpcErrorCode,
   type ApprovalAnswer,
+  type AgentMark,
   type ApprovalRequest,
   type Compaction,
   type ProjectInitResult,
@@ -12,17 +13,20 @@ import {
   appendText,
   appendToolCall,
   applyToolResult,
+  changeAgent,
   historyToEntries,
+  historyToWork,
   outcomeOf,
   requestOf,
   settleTools,
+  type AssistantBlock,
   type AssistantEntry,
   type ChatEntry,
   type InfoEntry,
   type ToolBlock,
   type TurnRequest,
 } from '../lib/chat';
-import { chatMessage, CREATE_CHAT_TOOL } from '../lib/tools';
+import { AGENT_TOOL, chatMessage, CREATE_CHAT_TOOL } from '../lib/tools';
 import { isChatSession, type WorkspaceStore } from './workspace';
 
 export interface ChatNotice {
@@ -75,6 +79,8 @@ export interface ChatState {
   addCompaction(compaction: Compaction): void;
   /** Shows a short message over the feed. */
   notify(notice: ChatNotice): void;
+  /** What the agent of a stored `agent_run` call did; empty without a record. */
+  agentWork(callId: string): Promise<AssistantBlock[]>;
   copyText(text: string): Promise<boolean>;
   copyAnswer(key: string): Promise<boolean>;
   dismissNotice(): void;
@@ -211,6 +217,20 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
         });
       } catch (error) {
         set({ notice: { tone: 'error', text: describe(error) } });
+      }
+    },
+
+    async agentWork(callId) {
+      const { sessionId } = get();
+      if (sessionId === null) {
+        return [];
+      }
+      try {
+        const { messages } = await api.session.agentHistory({ sessionId, subagentId: callId });
+        return historyToWork(messages);
+      } catch (error) {
+        set({ notice: { tone: 'error', text: describe(error) } });
+        return [];
       }
     },
 
@@ -359,6 +379,23 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     return true;
   }
 
+  /** Changes the feed of the chat, or that of the agent the event is about. */
+  function changeBlocks(
+    { turnId, subagentId }: AgentMark & { turnId: string },
+    change: (blocks: AssistantBlock[]) => AssistantBlock[],
+  ): void {
+    updateTurn(turnId, (entry) => ({
+      ...entry,
+      blocks:
+        subagentId === undefined
+          ? change(entry.blocks)
+          : changeAgent(entry.blocks, subagentId, (work) => ({
+              ...work,
+              blocks: change(work.blocks),
+            })),
+    }));
+  }
+
   async function openChat(text: string, byModel: boolean): Promise<void> {
     const before = workspace.getState().session;
     if (before === null) {
@@ -481,39 +518,31 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
   }
 
   subscriptions.push(
-    // shortcut: what a called agent does is not shown, its answer is the result of the call;
-    // show it in the card of the call (docs/agents-plan.md, A14).
-    api.on('turn.thinking', ({ turnId, text, subagentId }) => {
-      if (subagentId !== undefined) {
-        return;
-      }
+    api.on('turn.thinking', (event) => {
+      changeBlocks(event, (blocks) => appendText(blocks, 'thinking', event.text));
+    }),
+    api.on('turn.content', (event) => {
+      changeBlocks(event, (blocks) => appendText(blocks, 'text', event.text));
+    }),
+    api.on('turn.toolCall', (event) => {
+      const { callId, name, arguments: args } = event;
+      const agent = name === AGENT_TOOL ? { agent: { blocks: [], writer: null } } : {};
+      changeBlocks(event, (blocks) =>
+        appendToolCall(blocks, { callId, name, arguments: args, ...agent }),
+      );
+    }),
+    api.on('turn.toolResult', (event) => {
+      changeBlocks(event, (blocks) =>
+        applyToolResult(blocks, event.callId, event.name, outcomeOf(event)),
+      );
+    }),
+    api.on('turn.agentWaiting', ({ turnId, subagentId, writer }) => {
       updateTurn(turnId, (entry) => ({
         ...entry,
-        blocks: appendText(entry.blocks, 'thinking', text),
-      }));
-    }),
-    api.on('turn.content', ({ turnId, text, subagentId }) => {
-      if (subagentId !== undefined) {
-        return;
-      }
-      updateTurn(turnId, (entry) => ({ ...entry, blocks: appendText(entry.blocks, 'text', text) }));
-    }),
-    api.on('turn.toolCall', ({ turnId, callId, name, arguments: args, subagentId }) => {
-      if (subagentId !== undefined) {
-        return;
-      }
-      updateTurn(turnId, (entry) => ({
-        ...entry,
-        blocks: appendToolCall(entry.blocks, { callId, name, arguments: args }),
-      }));
-    }),
-    api.on('turn.toolResult', (result) => {
-      if (result.subagentId !== undefined) {
-        return;
-      }
-      updateTurn(result.turnId, (entry) => ({
-        ...entry,
-        blocks: applyToolResult(entry.blocks, result.callId, result.name, outcomeOf(result)),
+        blocks: changeAgent(entry.blocks, subagentId, (work) => ({
+          ...work,
+          writer: writer ?? null,
+        })),
       }));
     }),
     api.on('turn.complete', ({ turnId, status, durationMs }) => {

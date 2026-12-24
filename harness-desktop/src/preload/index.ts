@@ -49,6 +49,7 @@ const api: HarnessApi = {
     resume: method('session.resume'),
     list: method('session.list'),
     history: method('session.history'),
+    agentHistory: method('session.agentHistory'),
     purge: method('session.purge'),
     delete: method('session.delete'),
     compact: method('session.compact'),
@@ -108,6 +109,7 @@ const api: HarnessApi = {
     export: method('agent.export'),
     doc: method('agent.doc'),
     importPreview: method('agent.import.preview'),
+    autostart: method('agent.autostart.toggle'),
   },
   workflow: {
     list: method('workflow.list'),

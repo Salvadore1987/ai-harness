@@ -42,6 +42,7 @@ export interface HarnessApi {
     resume: Call<'session.resume'>;
     list: Call<'session.list'>;
     history: Call<'session.history'>;
+    agentHistory: Call<'session.agentHistory'>;
     purge: Call<'session.purge'>;
     delete: Call<'session.delete'>;
     compact: Call<'session.compact'>;
@@ -104,6 +105,7 @@ export interface HarnessApi {
     export: Call<'agent.export'>;
     doc: Call<'agent.doc'>;
     importPreview: Call<'agent.import.preview'>;
+    autostart: Call<'agent.autostart.toggle'>;
   };
   workflow: {
     list: Call<'workflow.list'>;

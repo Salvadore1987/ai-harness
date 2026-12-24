@@ -5,7 +5,10 @@ import type { MemoryBlock } from '../../lib/chat';
 export function MemoryNotice({ block }: { block: MemoryBlock }) {
   const saved = block.action === 'saved';
   const Icon = saved ? BookmarkPlus : BookmarkMinus;
-  const scope = block.entry.scope === 'project' ? 'проект' : 'общая';
+  const { agent } = block.entry;
+  const scope =
+    (block.entry.scope === 'project' ? 'проект' : 'общая') +
+    (agent === undefined ? '' : ` · агент ${agent}`);
   return (
     <div
       role="note"

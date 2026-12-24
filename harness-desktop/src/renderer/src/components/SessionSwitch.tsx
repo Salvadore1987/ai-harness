@@ -27,6 +27,19 @@ export function KnowledgeSwitch() {
   );
 }
 
+/** Whether agents the model chose start without a question (`agent.autostart.toggle`). */
+export function AgentAutostartSwitch() {
+  return (
+    <SessionSwitch
+      label="Автозапуск агентов"
+      enabled={useWorkspace((state) => state.session?.agentAutostart)}
+      onTitle="Агенты, выбранные моделью, стартуют без вопроса. Выключить для этой сессии"
+      offTitle="Об агенте, выбранном моделью, спрашивают. Включить автозапуск в этой сессии"
+      onChange={(next) => workspace.getState().setAgentAutostart(next)}
+    />
+  );
+}
+
 interface SessionSwitchProps {
   label: string;
   /** `undefined` without an open session: nothing is shown. */

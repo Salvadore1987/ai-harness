@@ -25,6 +25,8 @@ class FakeHarness {
   /** Answer of `approval.respond`; `null` — the request fails. */
   accepted: boolean | null = true;
   history = new Map<string, HistoryMessage[]>();
+  /** Records of agents by the id of their call. */
+  agentHistory = new Map<string, HistoryMessage[]>();
   saveDialogPath: string | null = '/project/answer.md';
   saved: string[] = [];
   /** Resolves `turn.send` only when the test calls it. */
@@ -89,6 +91,13 @@ class FakeHarness {
           return Promise.reject(failure(300003, 'Сессия не найдена'));
         }
         return Promise.resolve({ messages });
+      },
+      agentHistory: ({ subagentId }: { subagentId: string }) => {
+        const messages = this.agentHistory.get(subagentId);
+        return messages === undefined
+          ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- preload rejects with plain HarnessFailure objects
+            Promise.reject(failure(-32603, 'Сбой'))
+          : Promise.resolve({ messages });
       },
     },
     answer: {
@@ -225,28 +234,77 @@ describe('chat store', () => {
     expect(workspace.refreshes()).toBe(1);
   });
 
-  it('leaves the work of a called agent out of the answer of the chat', async () => {
+  it('puts the work of agents into the cards of their calls, nested ones too', async () => {
     // Arrange
     await chat.getState().send('Проверь');
-    const mark = { turnId: 't1', subagentId: 'a1', agent: 'reviewer' };
+    const lead = { turnId: 't1', subagentId: 'a1', agent: 'lead' };
+    const reader = { turnId: 't1', subagentId: 'a3', parentSubagentId: 'a1', agent: 'reader' };
+    const run = (agent: string) => ({
+      name: 'agent_run',
+      arguments: JSON.stringify({ agent, task: 'проверь' }),
+    });
 
-    // Act
-    harness.emit('turn.content', { turnId: 't1', text: 'Ответ' });
-    harness.emit('turn.thinking', { ...mark, text: 'хм' });
-    harness.emit('turn.content', { ...mark, text: 'чужое' });
-    harness.emit('turn.toolCall', { ...mark, callId: 'c1', name: 'read_file', arguments: '{}' });
-    harness.emit('turn.toolResult', {
-      ...mark,
-      callId: 'c1',
-      name: 'read_file',
-      ok: true,
-      output: '',
-      truncated: false,
+    // Act: two agents at a time, the first calls a third one
+    harness.emit('turn.toolCall', { turnId: 't1', callId: 'a1', ...run('lead') });
+    harness.emit('turn.toolCall', { turnId: 't1', callId: 'a2', ...run('writer') });
+    harness.emit('turn.agentWaiting', {
+      turnId: 't1',
+      subagentId: 'a2',
+      agent: 'writer',
+      writer: 'lead',
+    });
+    harness.emit('turn.thinking', { ...lead, text: 'хм' });
+    harness.emit('turn.toolCall', { ...lead, callId: 'a3', ...run('reader') });
+    harness.emit('turn.content', { ...reader, text: 'про' });
+    harness.emit('turn.content', { ...reader, text: 'чёл' });
+    harness.emit('turn.toolCall', { ...reader, callId: 'c1', name: 'grep', arguments: '{}' });
+    const [first, second] = assistant(chat).blocks;
+    harness.emit('turn.complete', {
+      turnId: 't1',
+      status: 'cancelled',
+      promptTokens: 0,
+      completionTokens: 0,
       durationMs: 1,
     });
 
     // Assert
-    expect(assistant(chat).blocks).toEqual([{ type: 'text', text: 'Ответ' }]);
+    expect(first).toMatchObject({
+      callId: 'a1',
+      agent: {
+        blocks: [
+          { type: 'thinking', text: 'хм' },
+          { callId: 'a3', agent: { blocks: [{ type: 'text', text: 'прочёл' }, { callId: 'c1' }] } },
+        ],
+      },
+    });
+    expect(second).toMatchObject({ callId: 'a2', agent: { blocks: [], writer: 'lead' } });
+    // Nothing runs after the turn, at any depth.
+    expect(assistant(chat).blocks).toHaveLength(2);
+    expect(JSON.stringify(assistant(chat).blocks)).not.toContain('"result":null');
+  });
+
+  it('loads the stored work of an agent, and shows none when it cannot be read', async () => {
+    // Arrange
+    const message = {
+      toolCalls: [],
+      toolCallId: null,
+      toolName: null,
+      toolError: false,
+      status: null,
+    };
+    harness.agentHistory.set('a1', [
+      { ...message, role: 'user', content: 'задача' },
+      { ...message, role: 'assistant', content: 'готово', status: 'completed' },
+    ]);
+
+    // Act
+    const work = await chat.getState().agentWork('a1');
+    const failed = await chat.getState().agentWork('broken');
+
+    // Assert
+    expect(work).toEqual([{ type: 'text', text: 'готово' }]);
+    expect(failed).toEqual([]);
+    expect(chat.getState().notice).toEqual({ tone: 'error', text: 'Сбой' });
   });
 
   it('shows a memory change of the model inside the running turn, or as a note after it', async () => {

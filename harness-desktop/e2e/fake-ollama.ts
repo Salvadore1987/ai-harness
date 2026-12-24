@@ -21,6 +21,18 @@ export const PLAN_TRIGGER = 'спланируй';
 /** A workflow reviewer with this in its prompt chooses the outcome `invalid`. */
 export const REJECT_TRIGGER = 'отклони';
 export const PLAN_TITLE = 'План заметки';
+/** A request with this word makes the model run the agents `lead` and `writer` at once. */
+export const AGENTS_TRIGGER = 'поручи';
+export const AGENTS_DONE = 'Агенты закончили.';
+/** A request with this word makes the model create the agent `newcomer`. */
+export const NEW_AGENT_TRIGGER = 'заведи агента';
+export const NEW_AGENT_ROLE = 'Ты новичок.';
+/** Roles the fake model knows by the system prompt: `lead` runs `reader`, `writer` writes. */
+export const AGENT_ROLES = {
+  lead: { role: 'Ты ведущий.', answer: 'Ведущий: всё проверено.' },
+  reader: { role: 'Ты читатель.', answer: 'Читатель: прочёл README.' },
+  writer: { role: 'Ты писатель.', answer: 'Писатель: заметка готова.' },
+};
 export const INIT_DONE = 'INIT.md записан.';
 
 interface ChatMessage {
@@ -40,7 +52,7 @@ interface ChatRequest {
 /**
  * The part of the Ollama HTTP API the harness uses, with a scripted model: a request containing
  * «создай» makes it call `write_file`, «найди» — `knowledge_search`, the `/init` request makes it write `INIT.md`, the tool
- * result makes it confirm, anything else gets a short answer after a thought.
+ * result makes it confirm, agents answer by their role, anything else gets a short answer after a thought.
  */
 export class FakeOllama {
   readonly chats: ChatRequest[] = [];
@@ -117,7 +129,50 @@ export class FakeOllama {
     const writeNote = {
       function: { name: 'write_file', arguments: { path: NOTE_PATH, content: NOTE_CONTENT } },
     };
-    if (planning && last === lastUser) {
+    const runAgent = (agent: string, task: string) => ({
+      function: { name: 'agent_run', arguments: { agent, task } },
+    });
+    const { lead, reader, writer } = AGENT_ROLES;
+    const system = messages[0]?.role === 'system' ? (messages[0].content ?? '') : '';
+    const agent = [lead, reader, writer].find(({ role }) => system.includes(role));
+    if (agent !== undefined) {
+      const call =
+        agent === lead
+          ? runAgent('reader', 'прочитай README')
+          : agent === writer
+            ? writeNote
+            : null;
+      chunks.push(
+        call !== null && last?.role !== 'tool'
+          ? message({ content: '', tool_calls: [call] })
+          : message({ content: agent.answer }),
+      );
+    } else if ((lastUser?.content ?? '').includes(AGENTS_TRIGGER)) {
+      chunks.push(
+        last === lastUser
+          ? message({
+              content: '',
+              tool_calls: [runAgent('lead', 'проверь проект'), runAgent('writer', 'запиши итог')],
+            })
+          : message({ content: AGENTS_DONE }),
+      );
+    } else if ((last?.content ?? '').includes(NEW_AGENT_TRIGGER)) {
+      const definition = {
+        name: 'newcomer',
+        description: 'Когда нужен новичок',
+        provider: 'ollama',
+        model: FAKE_MODEL,
+        systemPrompt: NEW_AGENT_ROLE,
+      };
+      chunks.push(
+        message({
+          content: '',
+          tool_calls: [
+            { function: { name: 'agent_create', arguments: { scope: 'project', definition } } },
+          ],
+        }),
+      );
+    } else if (planning && last === lastUser) {
       const plan = `# ${PLAN_TITLE}\n\n1. Создать ${NOTE_PATH}`;
       chunks.push(
         message({

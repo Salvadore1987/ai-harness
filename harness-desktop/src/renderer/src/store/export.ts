@@ -16,6 +16,8 @@ export interface ExportOptions {
   thinking: boolean;
   /** Tool calls as a folded list. */
   tools: boolean;
+  /** Work of the agents under their calls: nothing without `tools`. */
+  agents: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   format: 'markdown',
   thinking: false,
   tools: true,
+  agents: false,
 };
 
 export interface ExportState {
@@ -123,6 +126,7 @@ export function createExportStore(api: HarnessApi, workspace: WorkspaceStore): E
           includeThinking: options.thinking,
           includeTools: options.tools,
           includeMemory: false,
+          includeAgents: options.agents,
         });
         const request = {
           markdown,
