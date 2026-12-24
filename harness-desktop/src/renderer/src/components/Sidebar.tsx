@@ -1,4 +1,5 @@
 import {
+  Bot,
   ChevronRight,
   FileText,
   FolderMinus,
@@ -15,7 +16,7 @@ import {
   type DraftPlacement,
   type SessionItem,
 } from '../lib/sessions';
-import { commands, exporter, useWorkspace, workspace } from '../store';
+import { agents, commands, exporter, useAgents, useWorkspace, workspace } from '../store';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
@@ -32,6 +33,7 @@ export function Sidebar() {
   const current = useWorkspace((state) => state.session);
   const requestedDraft = useWorkspace((state) => state.requestedDraft);
   const connected = useWorkspace((state) => state.connected);
+  const agentsOpen = useAgents((state) => state.open);
   const actions = workspace.getState();
 
   const groups = useMemo(
@@ -85,6 +87,13 @@ export function Sidebar() {
           onClick={() => actions.setPaletteOpen(true)}
         />
         <SidebarWorkflows />
+        <NavButton
+          icon={<Bot size={16} />}
+          label="Agents"
+          disabled={!connected}
+          current={agentsOpen}
+          onClick={() => (agentsOpen ? agents.getState().hide() : void agents.getState().show())}
+        />
       </nav>
 
       <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-2 pb-3">

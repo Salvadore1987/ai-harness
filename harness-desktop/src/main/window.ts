@@ -55,15 +55,15 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     openExternally(url);
     return { action: 'deny' };
   });
-  // The renderer refuses to unload while the workflow editor holds unsaved changes.
+  // The renderer refuses to unload while an editor holds unsaved changes.
   window.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning',
       buttons: ['Закрыть без сохранения', 'Остаться'],
       defaultId: 1,
       cancelId: 1,
-      message: 'Workflow не сохранён',
-      detail: 'Изменения в редакторе workflow будут потеряны.',
+      message: 'Есть несохранённые изменения',
+      detail: 'Изменения в открытом workflow или агенте будут потеряны.',
     });
     if (choice === 0) {
       event.preventDefault();

@@ -18,8 +18,8 @@ export interface ExportDeps {
 }
 
 const DIALOG_TITLE: Record<ExportFormat, string> = {
-  markdown: 'Экспорт сессии в Markdown',
-  pdf: 'Экспорт сессии в PDF',
+  markdown: 'Экспорт в Markdown',
+  pdf: 'Экспорт в PDF',
 };
 
 /** Small grey header and footer; Chromium fills in the classes. */

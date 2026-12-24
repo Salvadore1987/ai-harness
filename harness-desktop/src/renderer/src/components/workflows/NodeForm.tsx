@@ -1,5 +1,5 @@
 import { Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import type { WorkflowDefinition, WorkflowNode } from '@shared/protocol';
 import { changesFiles, toolLabel } from '../../lib/tools';
 import {
@@ -16,7 +16,8 @@ import {
   updateNode,
 } from '../../lib/workflowEditor';
 import { END } from '../../lib/workflows';
-import { useProviders, useWorkflows, useWorkspace, workflows } from '../../store';
+import { useWorkflows, workflows } from '../../store';
+import { ProviderModelFields } from '../ProviderModelFields';
 import { SelectBox } from '../SelectBox';
 import { Switch } from '../Switch';
 
@@ -82,47 +83,10 @@ function CommitField({
   );
 }
 
-/** Models offered for a provider: those of its configuration and those it has installed. */
-function useModelChoices(provider: string | undefined): string[] {
-  const definitions = useProviders((state) => state.definitions);
-  const summaries = useWorkspace((state) => state.providers);
-  const [listed, setListed] = useState<{ provider: string; names: string[] }>();
-  useEffect(() => {
-    if (provider === undefined) {
-      return;
-    }
-    let current = true;
-    window.harness.model
-      .list({ provider })
-      .then(({ models }) => {
-        if (current) {
-          setListed({ provider, names: models.map((model) => model.name) });
-        }
-      })
-      // An unavailable provider offers only the models of its configuration.
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [provider]);
-  if (provider === undefined) {
-    return [];
-  }
-  const names = [
-    summaries.find((item) => item.provider === provider)?.defaultModel ?? '',
-    ...(definitions.find((item) => item.provider === provider)?.models.map((model) => model.name) ??
-      []),
-    ...(listed?.provider === provider ? listed.names : []),
-  ];
-  return [...new Set(names.filter((name) => name !== ''))];
-}
-
 /** Everything of a node, links included, so the graph is built from the keyboard as well. */
 export function NodeForm({ definition, id }: { definition: WorkflowDefinition; id: string }) {
   const node = definition.nodes[id];
   const tools = useWorkflows((state) => state.editor?.tools ?? []);
-  const providers = useWorkspace((state) => state.providers);
-  const models = useModelChoices(node?.provider);
   if (node === undefined) {
     return null;
   }
@@ -190,49 +154,12 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
 
       {node.type === 'agent' && (
         <>
-          <div className={label}>
-            Провайдер и модель
-            <div className="flex gap-2">
-              <SelectBox
-                aria-label="Провайдер"
-                value={node.provider ?? ''}
-                onChange={(event) =>
-                  edit({ provider: event.target.value === '' ? undefined : event.target.value })
-                }
-                className="h-8 flex-1 text-[13px]"
-              >
-                <option value="">не выбран</option>
-                {node.provider !== undefined &&
-                  !providers.some((item) => item.provider === node.provider) && (
-                    <option value={node.provider}>{node.provider} (не настроен)</option>
-                  )}
-                {providers.map((item) => (
-                  <option key={item.provider} value={item.provider}>
-                    {item.displayName}
-                    {item.available ? '' : ' (недоступен)'}
-                  </option>
-                ))}
-              </SelectBox>
-              <SelectBox
-                aria-label="Модель"
-                value={node.model ?? ''}
-                onChange={(event) =>
-                  edit({ model: event.target.value === '' ? undefined : event.target.value })
-                }
-                className="h-8 min-w-0 flex-1 text-[13px]"
-              >
-                <option value="">не выбрана</option>
-                {node.model !== undefined && !models.includes(node.model) && (
-                  <option value={node.model}>{node.model} (не найдена)</option>
-                )}
-                {models.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </SelectBox>
-            </div>
-          </div>
+          <ProviderModelFields
+            provider={node.provider ?? ''}
+            model={node.model ?? ''}
+            onProvider={(value) => edit({ provider: value === '' ? undefined : value })}
+            onModel={(value) => edit({ model: value === '' ? undefined : value })}
+          />
           <Switch
             label="Рассуждения (thinking)"
             checked={node.thinking === true}

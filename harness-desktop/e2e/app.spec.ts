@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
 import {
   ANSWER,
@@ -975,6 +977,90 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   await dialog.getByRole('button', { name: 'Запустить' }).click();
   await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
   await expect(screen.getByRole('button', { name: 'plan: готово' })).toBeVisible();
+});
+
+test('leads an agent from the form to a file, the CLI, an import and a deletion', async ({
+  launch,
+  project,
+  harnessHome,
+}) => {
+  // Arrange
+  const { app, page } = await launch();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
+    timeout: 30_000,
+  });
+  const screen = page.getByRole('main', { name: 'Agents' });
+  const form = screen.getByRole('form', { name: 'Агент' });
+  const list = screen.getByRole('list', { name: 'Агенты' });
+  const file = join(project, '.harness', 'agents', 'reviewer.md');
+  const exported = join(project, 'exported.md');
+  const workflows = join(project, '.harness', 'workflows');
+  await mkdir(workflows, { recursive: true });
+  await writeFile(
+    join(workflows, 'check.yml'),
+    'name: check\nstart: look\nnodes:\n  look:\n    type: agent\n    agent: reviewer\n' +
+      '    prompt: Проверь\n    outcomes:\n      done: [end]\n',
+  );
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
+  }, exported);
+
+  // Act: create, with a problem to fix
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('combobox', { name: 'Поиск сессий и команд' }).fill('агенты');
+  await page.keyboard.press('Enter');
+  await screen.getByRole('button', { name: 'Создать агента' }).click();
+  await form.getByRole('textbox', { name: 'Имя' }).fill('reviewer');
+  await form.getByRole('textbox', { name: 'Описание' }).fill('Проверяет код');
+  await form.getByRole('textbox', { name: 'Роль' }).fill('Ты ревьюер.');
+  const provider = form.getByRole('combobox', { name: 'Провайдер' });
+  await expect(provider).toHaveAttribute('aria-invalid', 'true');
+  await provider.selectOption('ollama');
+  await form.getByRole('combobox', { name: 'Модель' }).selectOption(FAKE_MODEL);
+  await form.getByRole('combobox', { name: 'Режим разрешений' }).selectOption('plan');
+  await expect(provider).toHaveAttribute('aria-invalid', 'false');
+  await form.getByRole('textbox', { name: 'Роль' }).press('ControlOrMeta+s');
+  await expect(screen.getByRole('status')).toHaveText('сохранено');
+  const saved = await readFile(file, 'utf-8');
+  const cli = await promisify(execFile)(HARNESS_BIN, ['agents', 'validate', 'reviewer'], {
+    cwd: project,
+    env: { ...process.env, HARNESS_HOME: harnessHome },
+  });
+
+  // Act: export for Claude Code, then import the file over the agent
+  await screen.getByRole('button', { name: 'Выгрузить .md' }).click();
+  await expect.poll(() => existsSync(exported)).toBe(true);
+  await screen.getByRole('button', { name: 'Назад' }).click();
+  await screen.getByRole('button', { name: 'Импортировать' }).click();
+  await expect(form.getByRole('combobox', { name: 'Модель' })).toHaveValue(FAKE_MODEL);
+  await form.getByRole('textbox', { name: 'Описание' }).fill('Проверяет тесты');
+  await screen.getByRole('button', { name: 'Сохранить' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Агент уже есть' })
+    .getByRole('button', { name: 'Заменить' })
+    .click();
+  await expect(screen.getByRole('status')).toHaveText('сохранено');
+  const replaced = await readFile(file, 'utf-8');
+
+  // Act: delete
+  await screen.getByRole('button', { name: 'Назад' }).click();
+  await list.getByRole('button', { name: 'Действия с reviewer' }).click();
+  await page.getByRole('menuitem', { name: 'Удалить…' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Удалить агента?' });
+  await expect(confirm).toContainText('check');
+  await confirm.getByRole('button', { name: 'Удалить' }).click();
+
+  // Assert
+  await expect(screen.getByText('Агентов пока нет')).toBeVisible();
+  expect(existsSync(file)).toBe(false);
+  expect(saved).toContain('permissionMode: plan');
+  expect(cli.stdout).toContain('reviewer');
+  expect(await readFile(exported, 'utf-8')).toContain(`harness-model: ollama/${FAKE_MODEL}`);
+  expect(replaced).toContain('Проверяет тесты');
+  await page.getByRole('button', { name: 'Workflows' }).click();
+  await expect(page.getByRole('main', { name: 'Workflows' })).toBeVisible();
+  await expect(screen).toHaveCount(0);
 });
 
 test('starts a new chat with the default provider and model of the settings', async ({

@@ -213,6 +213,19 @@ function registerIpc(): void {
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
+  ipcMain.handle(IpcChannel.PICK_AGENT, async (event): Promise<string | null> => {
+    if (!fromMainWindow(event) || mainWindow === null) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Файл агента',
+      buttonLabel: 'Импортировать',
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+      // Agents of Claude Code live in the hidden `.claude/agents`.
+      properties: ['openFile', 'showHiddenFiles'],
+    });
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
   ipcMain.handle(
     IpcChannel.CLAUDE_LOCATE,
     async (event, request: unknown): Promise<ClaudeLookup> => {

@@ -99,6 +99,16 @@ const api: HarnessApi = {
   project: { init: method('project.init') },
   skills: { list: method('skills.list') },
   answer: { save: method('answer.save') },
+  agent: {
+    list: method('agent.list'),
+    get: method('agent.get'),
+    validate: method('agent.validate'),
+    save: method('agent.save'),
+    delete: method('agent.delete'),
+    export: method('agent.export'),
+    doc: method('agent.doc'),
+    importPreview: method('agent.import.preview'),
+  },
   workflow: {
     list: method('workflow.list'),
     get: method('workflow.get'),
@@ -162,6 +172,7 @@ const api: HarnessApi = {
     pickKnowledge: (kind) =>
       ipcRenderer.invoke(IpcChannel.PICK_KNOWLEDGE, kind) as Promise<string[]>,
     pickBinary: () => ipcRenderer.invoke(IpcChannel.PICK_BINARY) as Promise<string | null>,
+    pickAgent: () => ipcRenderer.invoke(IpcChannel.PICK_AGENT) as Promise<string | null>,
   },
 
   files: {

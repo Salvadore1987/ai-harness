@@ -1,4 +1,5 @@
 import { useStore } from 'zustand';
+import { createAgentsStore, type AgentsState } from './agents';
 import { createChatStore, type ChatState } from './chat';
 import { createCommandRunner } from './commands';
 import { createExportStore, type ExportState } from './export';
@@ -27,6 +28,7 @@ export const commands = createCommandRunner(
 );
 export const panel = createPanelStore(window.harness, workspace);
 export const workflows = createWorkflowsStore(window.harness, workspace);
+export const agents = createAgentsStore(window.harness, workspace, workflows);
 
 export function useWorkspace<T>(selector: (state: WorkspaceState) => T): T {
   return useStore(workspace, selector);
@@ -62,4 +64,8 @@ export function useSkills<T>(selector: (state: SkillsState) => T): T {
 
 export function useWorkflows<T>(selector: (state: WorkflowsState) => T): T {
   return useStore(workflows, selector);
+}
+
+export function useAgents<T>(selector: (state: AgentsState) => T): T {
+  return useStore(agents, selector);
 }

@@ -3,7 +3,16 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { filterPalette, type PaletteEntry } from '../lib/palette';
 import { sidebarSessions } from '../lib/sessions';
 import { relativeTime } from '../lib/time';
-import { chat, commands, exporter, skills, useSkills, useWorkspace, workspace } from '../store';
+import {
+  agents,
+  chat,
+  commands,
+  exporter,
+  skills,
+  useSkills,
+  useWorkspace,
+  workspace,
+} from '../store';
 import { isChatSession } from '../store/workspace';
 
 const isMac = navigator.userAgent.includes('Macintosh');
@@ -59,6 +68,13 @@ function usePaletteEntries(): PaletteEntry[] {
       });
     }
     if (connected) {
+      entries.push({
+        id: 'agents',
+        group: 'Команды',
+        label: 'Agents',
+        keywords: 'агенты создать импортировать роль',
+        run: () => void agents.getState().show(),
+      });
       entries.push({
         id: 'purge',
         group: 'Команды',

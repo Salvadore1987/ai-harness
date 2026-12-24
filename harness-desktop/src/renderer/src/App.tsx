@@ -1,6 +1,7 @@
 import { PanelLeft } from 'lucide-react';
 import { useEffect } from 'react';
 import { LEFT_WIDTH, RIGHT_WIDTH, type Layout } from '@shared/prefs';
+import { AgentsScreen } from './components/agents/AgentsScreen';
 import { CenterPane } from './components/CenterPane';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -10,7 +11,8 @@ import { RightPanel } from './components/RightPanel';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
 import { useHotkeys } from './hooks/useHotkeys';
-import { useWorkflows, useWorkspace, workflows, workspace } from './store';
+import { agents, useAgents, useWorkflows, useWorkspace, workflows, workspace } from './store';
+import { unsavedAgent } from './store/agents';
 import { unsaved } from './store/workflows';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen';
 import { useConnection } from './store/connection';
@@ -25,12 +27,13 @@ export function App() {
   const prefsLoaded = useWorkspace((state) => state.prefsLoaded);
   const layout = useWorkspace((state) => state.prefs.layout);
   const workflowsOpen = useWorkflows((state) => state.open);
+  const agentsOpen = useAgents((state) => state.open);
   const hasSession = useWorkspace((state) => state.session !== null);
   useHotkeys();
   useHarnessConnection();
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent): void => {
-      if (unsaved(workflows.getState().editor)) {
+      if (unsaved(workflows.getState().editor) || unsavedAgent(agents.getState().editor)) {
         event.preventDefault();
       }
     };
@@ -62,10 +65,10 @@ export function App() {
         </>
       )}
       <div className={`h-full min-w-0 flex-1 ${layout.leftVisible ? '' : 'sidebar-hidden'}`}>
-        {workflowsOpen ? <WorkflowsScreen /> : <CenterPane />}
+        {workflowsOpen ? <WorkflowsScreen /> : agentsOpen ? <AgentsScreen /> : <CenterPane />}
       </div>
-      {/* The panel shows the chat session; Workflows has its own node panel. */}
-      {layout.rightVisible && !workflowsOpen && hasSession && (
+      {/* The panel shows the chat session; the other screens have none of it. */}
+      {layout.rightVisible && !workflowsOpen && !agentsOpen && hasSession && (
         <>
           <ResizeHandle
             side="right"

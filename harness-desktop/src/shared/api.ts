@@ -95,6 +95,16 @@ export interface HarnessApi {
   project: { init: Call<'project.init'> };
   skills: { list: Call<'skills.list'> };
   answer: { save: Call<'answer.save'> };
+  agent: {
+    list: Call<'agent.list'>;
+    get: Call<'agent.get'>;
+    validate: Call<'agent.validate'>;
+    save: Call<'agent.save'>;
+    delete: Call<'agent.delete'>;
+    export: Call<'agent.export'>;
+    doc: Call<'agent.doc'>;
+    importPreview: Call<'agent.import.preview'>;
+  };
   workflow: {
     list: Call<'workflow.list'>;
     get: Call<'workflow.get'>;
@@ -174,6 +184,8 @@ export interface HarnessApi {
     pickKnowledge(kind: KnowledgePick): Promise<string[]>;
     /** Asks for the harness binary (the settings window); `null` when the user cancels. */
     pickBinary(): Promise<string | null>;
+    /** Asks for the Markdown file of an agent to import; `null` when the user cancels. */
+    pickAgent(): Promise<string | null>;
   };
 
   /** Files of a project, for `@` completion. */
@@ -194,7 +206,7 @@ export interface HarnessApi {
   };
 
   /**
-   * Saves a document of `session.export`: main asks where and writes the file. Each resolves to
+   * Saves a document of the harness, such as that of `session.export`: main asks where and writes the file. Each resolves to
    * the written path, or `null` when the user cancels the dialog.
    */
   export: {
@@ -331,6 +343,7 @@ export const IpcChannel = {
   PICK_FILES: 'dialog:pick-files',
   PICK_KNOWLEDGE: 'dialog:pick-knowledge',
   PICK_BINARY: 'dialog:pick-binary',
+  PICK_AGENT: 'dialog:pick-agent',
   CLAUDE_LOCATE: 'claude-code:locate',
   LIST_FILES: 'files:list',
   READ_FILE: 'files:read',
