@@ -34,8 +34,11 @@ public class SaveModelMemoryService implements SaveModelMemoryUseCase {
   @Override
   public MemoryEntryResult execute(AddMemoryCommand command) {
     MemoryEntryResult entry = addMemoryUseCase.execute(command);
-    turnOutputPort.onMemoryChanged(
-        mapper.toMemoryChangeResult(MemoryChangeAction.SAVED, entry));
+    // The chat does not see the memory of an agent; its own output shows the call.
+    if (entry.agent() == null) {
+      turnOutputPort.onMemoryChanged(
+          mapper.toMemoryChangeResult(MemoryChangeAction.SAVED, entry));
+    }
     return entry;
   }
 }

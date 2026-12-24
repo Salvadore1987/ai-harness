@@ -51,7 +51,7 @@ public class ExportMemoryService implements ExportMemoryUseCase {
         ? null : memoryCatalog.project(workingDirectory).orElse(null);
     Instant now = clock.instant();
     String markdown = memoryRendererPort.render(
-        new MemoryDocument(memoryCatalog.visible(workingDirectory), project, now));
+        new MemoryDocument(memoryCatalog.withAgents(workingDirectory), project, now));
     Path file = ExportFiles.target(answerFilePort, command.baseDirectory(), command.path(),
         "memory", now);
     if (file != null) {

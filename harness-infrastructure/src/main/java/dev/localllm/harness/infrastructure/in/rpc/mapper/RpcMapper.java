@@ -774,6 +774,7 @@ public interface RpcMapper {
   @Mapping(target = "scope", source = "scope")
   @Mapping(target = "workingDirectory", source = "workingDirectory")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "agent", ignore = true)
   AddMemoryCommand toAddMemoryCommand(MemoryScope scope, Path workingDirectory, String text);
 
   /**
@@ -819,13 +820,16 @@ public interface RpcMapper {
   MemoryEntryDto toMemoryEntryDto(MemoryEntryResult entry);
 
   /**
-   * Converts the listed memory.
+   * Converts the listed memory. The entries of agents are left out.
    *
    * @param entries entries
    * @return protocol record
    */
   default MemoryListResult toMemoryListResult(List<MemoryEntryResult> entries) {
-    return new MemoryListResult(toMemoryEntryDtos(entries));
+    // shortcut: the protocol has no agent of an entry, so a client would show its memory as the
+    // shared one; list them when protocol 4.2 brings the field.
+    return new MemoryListResult(toMemoryEntryDtos(
+        entries.stream().filter(entry -> entry.agent() == null).toList()));
   }
 
   /**

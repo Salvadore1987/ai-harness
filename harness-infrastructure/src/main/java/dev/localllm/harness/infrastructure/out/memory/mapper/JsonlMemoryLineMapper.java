@@ -38,6 +38,7 @@ public interface JsonlMemoryLineMapper {
   @Mapping(target = "scope", ignore = true)
   @Mapping(target = "cwd", ignore = true)
   @Mapping(target = "text", ignore = true)
+  @Mapping(target = "agent", ignore = true)
   @Mapping(target = "createdAt", ignore = true)
   @Mapping(target = "updatedAt", ignore = true)
   JsonlMemoryLine toTombstone(MemoryId id);

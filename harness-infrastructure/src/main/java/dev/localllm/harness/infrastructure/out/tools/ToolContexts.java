@@ -2,8 +2,10 @@ package dev.localllm.harness.infrastructure.out.tools;
 
 import java.nio.file.Path;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.SessionId;
 
 /**
@@ -41,6 +43,17 @@ final class ToolContexts {
       return sessionId;
     }
     throw new IllegalStateException("The session is missing from the tool context");
+  }
+
+  /**
+   * Returns the own memory of the agent that calls the tool.
+   *
+   * @param context tool context
+   * @return the memory; {@code null} for a call of the chat
+   */
+  static @Nullable AgentMemory agentMemory(ToolContext context) {
+    return context.getContext().get(SpringAiToolExecutorAdapter.AGENT_MEMORY)
+        instanceof AgentMemory memory ? memory : null;
   }
 
   /**

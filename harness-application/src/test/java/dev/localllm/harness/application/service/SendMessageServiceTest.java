@@ -351,7 +351,7 @@ class SendMessageServiceTest {
     // Arrange
     Instant at = Instant.parse("2026-12-18T09:00:00Z");
     memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null,
-        "Пользователь пишет на Java", at, at));
+        "Пользователь пишет на Java", at, at, null));
     chatModel.respondWith(new ChatChunk.Content("Ок"));
     service.execute(command("Hi", false));
     chatModel.respondWith(new ChatChunk.Content("Ок"));

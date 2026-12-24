@@ -74,9 +74,9 @@ class ExportSessionServiceTest {
     catalog.register(session);
     conversation.append(sessionId, QUESTION);
     MemoryEntry global = new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null,
-        "Пишу на Java", NOW, NOW);
+        "Пишу на Java", NOW, NOW, null);
     MemoryEntry other = new MemoryEntry(MemoryId.newId(), MemoryScope.PROJECT,
-        Path.of("/work/other"), "Чужой проект", NOW, NOW);
+        Path.of("/work/other"), "Чужой проект", NOW, NOW, null);
     memory.save(global);
     memory.save(other);
 
@@ -92,7 +92,8 @@ class ExportSessionServiceTest {
     // Arrange
     catalog.register(session);
     conversation.append(sessionId, QUESTION);
-    memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, "Факт", NOW, NOW));
+    memory.save(new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, "Факт", NOW, NOW,
+        null));
 
     // Act
     service.execute(command(null, false, true));

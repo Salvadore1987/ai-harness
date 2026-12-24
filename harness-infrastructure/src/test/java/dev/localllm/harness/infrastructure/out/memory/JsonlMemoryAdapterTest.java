@@ -7,6 +7,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -124,6 +127,55 @@ class JsonlMemoryAdapterTest {
     assertThat(file()).doesNotExist();
   }
 
+  @Test
+  void findAll_FileOfAnOlderVersion_ReadsSharedEntries() throws IOException {
+    // Arrange
+    Files.writeString(file(), "{\"id\":\"" + MemoryId.newId() + "\",\"scope\":\"GLOBAL\","
+        + "\"text\":\"факт\",\"createdAt\":\"2026-10-01T10:00:00Z\","
+        + "\"updatedAt\":\"2026-10-01T10:00:00Z\"}\n", StandardCharsets.UTF_8);
+
+    // Act
+    List<MemoryEntry> entries = adapter().findAll();
+
+    // Assert
+    assertThat(entries).singleElement().extracting(MemoryEntry::agent).isNull();
+  }
+
+  @Test
+  void save_RewrittenFile_KeepsTheAgentOfAnEntry() throws IOException {
+    // Arrange
+    JsonlMemoryAdapter adapter = adapter();
+    MemoryEntry entry = new MemoryEntry(
+        MemoryId.newId(), MemoryScope.GLOBAL, null, "v0", CREATED, CREATED, "lead");
+
+    // Act
+    for (int i = 0; i < JsonlMemoryAdapter.REWRITE_MIN_LINES; i++) {
+      adapter.save(entry.withText("v" + i, CHANGED));
+    }
+
+    // Assert
+    assertThat(lines()).hasSize(1);
+    assertThat(adapter.findAll()).singleElement().extracting(MemoryEntry::agent)
+        .isEqualTo("lead");
+  }
+
+  @Test
+  void save_AgentsInParallel_LosesNothing() {
+    // Arrange
+    JsonlMemoryAdapter adapter = adapter();
+    List<MemoryEntry> saved = IntStream.range(0, 40).mapToObj(i -> new MemoryEntry(
+        MemoryId.newId(), MemoryScope.GLOBAL, null, "fact " + i, CREATED, CREATED,
+        "agent-" + i % 4)).toList();
+
+    // Act
+    try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+      saved.forEach(entry -> threads.execute(() -> adapter.save(entry)));
+    }
+
+    // Assert
+    assertThat(adapter.findAll()).containsExactlyInAnyOrderElementsOf(saved);
+  }
+
   private JsonlMemoryAdapter adapter() {
     return new JsonlMemoryAdapter(TestProperties.create(home, false), JsonMapper.builder().build(),
         Mappers.getMapper(JsonlMemoryLineMapper.class));
@@ -140,6 +192,6 @@ class JsonlMemoryAdapterTest {
   /** Each entry is a second younger than the previous one, so the order never depends on ids. */
   private MemoryEntry entry(MemoryScope scope, Path project, String text) {
     Instant created = CREATED.plusSeconds(entries++);
-    return new MemoryEntry(MemoryId.newId(), scope, project, text, created, created);
+    return new MemoryEntry(MemoryId.newId(), scope, project, text, created, created, null);
   }
 }

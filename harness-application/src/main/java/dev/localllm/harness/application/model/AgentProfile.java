@@ -36,4 +36,13 @@ public record AgentProfile(
     tools = tools == null ? null : List.copyOf(tools);
     skills = List.copyOf(skills);
   }
+
+  /**
+   * The own memory of the agent.
+   *
+   * @return the memory; {@code null} without an agent or if its file sets none
+   */
+  public @Nullable AgentMemory ownMemory() {
+    return agent == null || memory == null ? null : new AgentMemory(agent.value(), memory);
+  }
 }

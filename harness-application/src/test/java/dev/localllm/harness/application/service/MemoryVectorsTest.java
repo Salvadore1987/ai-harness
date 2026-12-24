@@ -89,7 +89,7 @@ class MemoryVectorsTest {
 
   private MemoryEntry remember(String text) {
     MemoryEntry entry =
-        new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, text, NOW, NOW);
+        new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, text, NOW, NOW, null);
     memory.save(entry);
     return entry;
   }

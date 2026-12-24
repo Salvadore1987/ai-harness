@@ -92,7 +92,7 @@ class McpConnectorTest {
     // Act
     ToolResult result = executor.execute(
         new ToolCall("call-1", "mcp__echo__echo", "{\"text\":\"hi\"}"), SessionId.newId(),
-        Path.of("."));
+        Path.of("."), null);
 
     // Assert
     assertThat(result.error()).isFalse();
@@ -103,7 +103,7 @@ class McpConnectorTest {
   void execute_ToolReturningError_IsAnErrorResult() {
     // Act
     ToolResult result = executor.execute(
-        new ToolCall("call-2", "mcp__echo__fail", "{}"), SessionId.newId(), Path.of("."));
+        new ToolCall("call-2", "mcp__echo__fail", "{}"), SessionId.newId(), Path.of("."), null);
 
     // Assert
     assertThat(result.error()).isTrue();

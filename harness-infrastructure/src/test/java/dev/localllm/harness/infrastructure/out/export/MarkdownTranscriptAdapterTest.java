@@ -105,10 +105,11 @@ class MarkdownTranscriptAdapterTest {
     // Arrange
     MemoryEntry global = new MemoryEntry(
         new MemoryId(UUID.fromString("01940000-0000-7000-8000-0000000000aa")),
-        MemoryScope.GLOBAL, null, "Пишу на Java", STARTED, STARTED);
+        MemoryScope.GLOBAL, null, "Пишу на Java", STARTED, STARTED, null);
     MemoryEntry project = new MemoryEntry(
         new MemoryId(UUID.fromString("01940000-0000-7000-8000-0000000000bb")),
-        MemoryScope.PROJECT, Path.of("/work/app"), "Сборка:\n./gradlew build", STARTED, STARTED);
+        MemoryScope.PROJECT, Path.of("/work/app"), "Сборка:\n./gradlew build", STARTED, STARTED,
+            null);
     SessionTranscript base = transcript("Вопрос", List.of(
         message(new ChatMessage(Role.USER, "Вопрос")),
         message(new ChatMessage(Role.ASSISTANT, "Ответ"))));

@@ -525,16 +525,18 @@ public class BeanConfig {
   /**
    * The model removes a memory entry; the user sees the change.
    *
+   * @param memoryCatalog finds the entry
    * @param deleteMemoryUseCase removes the entry
    * @param turnOutputPort presentation of the turn
    * @param mapper result mapper
    * @return the use case
    */
   @Bean
-  public ForgetModelMemoryUseCase forgetModelMemoryUseCase(
+  public ForgetModelMemoryUseCase forgetModelMemoryUseCase(MemoryCatalog memoryCatalog,
       DeleteMemoryUseCase deleteMemoryUseCase, TurnOutputPort turnOutputPort,
       TurnApplicationMapper mapper) {
-    return new ForgetModelMemoryService(deleteMemoryUseCase, turnOutputPort, mapper);
+    return new ForgetModelMemoryService(
+        memoryCatalog, deleteMemoryUseCase, turnOutputPort, mapper);
   }
 
   /**

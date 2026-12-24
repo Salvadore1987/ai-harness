@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
+import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.AgentSeat;
 import dev.localllm.harness.application.model.AgentTree;
 import dev.localllm.harness.application.model.ApprovalDecision;
@@ -210,8 +211,9 @@ public class ToolCallGuard {
         return ToolResult.rejected(call, CANCELLED);
       }
     }
-    ToolResult result =
-        toolExecutorPort.execute(call, turn.sessionId(), turn.workingDirectory());
+    AgentProfile profile = turn.profile();
+    ToolResult result = toolExecutorPort.execute(call, turn.sessionId(), turn.workingDirectory(),
+        profile == null ? null : profile.ownMemory());
     return writers.isEmpty() ? result : new ToolResult(result.callId(), result.toolName(),
         "[Before this call ran, it waited for other agents that may have changed files: "
             + writers.stream().distinct().collect(Collectors.joining(", "))

@@ -2,6 +2,7 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -44,6 +45,9 @@ import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextPolicy;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptPolicy;
@@ -73,7 +77,8 @@ class RunSubAgentServiceTest {
   private final FakeChatModelPort chatModel = new FakeChatModelPort();
   private final FakeAgentEnginePort engine = new FakeAgentEnginePort();
   private final FakeToolExecutorPort tools =
-      new FakeToolExecutorPort("read_file", "write_file", "run_command", "save_answer");
+      new FakeToolExecutorPort("read_file", "write_file", "run_command", "save_answer",
+          "memory_save", "memory_forget");
   private final FakeToolCallInspectorPort inspector = new FakeToolCallInspectorPort();
   private final InMemoryPermissionSettingsPort settings = new InMemoryPermissionSettingsPort();
   private final FakeApprovalPort user = new FakeApprovalPort();
@@ -87,8 +92,9 @@ class RunSubAgentServiceTest {
       new ContextMeter(budget, new ContextPolicy(0.8, 0.25, 4.0));
   private final TurnApplicationMapper turnMapper =
       Mappers.getMapper(TurnApplicationMapper.class);
+  private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final SystemPromptBuilder prompt = new SystemPromptBuilder(new FakeInstructionsPort(),
-      new InMemoryMemoryPort().catalog(), new InMemorySkillCatalogPort().catalog(),
+      memory.catalog(), new InMemorySkillCatalogPort().catalog(),
       new InMemoryKnowledgeCatalogPort().catalog(), criteria -> List.of(),
       new PromptPolicy(8000, 4000, 4000, 4000));
   private final RunSubAgentService service = service(2);
@@ -413,6 +419,64 @@ class RunSubAgentServiceTest {
     assertThat(chatModel.requests()).hasSize(4);
     assertThat(tools.executed()).isEmpty();
     assertThat(user.requests()).isEmpty();
+  }
+
+  @Test
+  void execute_AgentWithMemory_GetsOnlyItsOwnEntriesAndTheMemoryTools() {
+    // Arrange
+    remembering("lead", MemoryScope.GLOBAL);
+    remember("shared fact", null);
+    remember("own fact", "lead");
+    remember("foreign fact", "reviewer");
+    chatModel.thenAnswer(new ChatChunk.Content("ok")).thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    execute("lead: x", PermissionMode.PLAN);
+    execute("reviewer: x", PermissionMode.AUTO);
+
+    // Assert
+    assertThat(systemPrompt(0)).contains("# Memory", "own fact", "yours alone")
+        .doesNotContain("shared fact", "foreign fact");
+    assertThat(chatModel.requests().getFirst().tools()).extracting(ToolSpec::name)
+        .contains("memory_save", "memory_forget");
+    assertThat(systemPrompt(1)).doesNotContain("# Memory", "fact");
+    assertThat(chatModel.requests().getLast().tools()).extracting(ToolSpec::name)
+        .doesNotContain("memory_save", "memory_forget");
+  }
+
+  @Test
+  void execute_AgentWithProjectMemoryOutsideAProject_RunsWithoutMemory() {
+    // Arrange
+    remembering("lead", MemoryScope.PROJECT);
+    chatModel.thenAnswer(new ChatChunk.Content("ok")).thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    ToolResult outside = service.execute(new RunSubAgentCommand(sessionId,
+        FakeInstructionsPort.CHATS, PermissionMode.AUTO, call("lead: x"),
+        new AgentSeat(new AgentTree(1))));
+    execute("lead: x", PermissionMode.AUTO);
+
+    // Assert
+    assertThat(outside.error()).isFalse();
+    assertThat(systemPrompt(0)).doesNotContain("# Memory");
+    assertThat(chatModel.requests().getFirst().tools()).extracting(ToolSpec::name)
+        .doesNotContain("memory_save", "memory_forget");
+    assertThat(systemPrompt(1)).contains("# Memory", "No entries yet.");
+  }
+
+  private String systemPrompt(int request) {
+    return chatModel.requests().get(request).messages().getFirst().content();
+  }
+
+  private void remember(String text, @Nullable String agent) {
+    Instant now = Instant.parse("2026-12-24T10:00:00Z");
+    memory.save(new MemoryEntry(
+        MemoryId.newId(), MemoryScope.GLOBAL, null, text, now, now, agent));
+  }
+
+  private void remembering(String name, MemoryScope scope) {
+    agents.save(new AgentDefinition(name, "Does " + name, "ollama", MODEL, false, List.of(),
+        "You are " + name + ".", null, scope, Map.of()), null, null);
   }
 
   private boolean canRun(String arguments) {

@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param text the fact
  * @param createdAt when it was saved
  * @param updatedAt when its text last changed
+ * @param agent agent whose own memory it belongs to; {@code null} for the shared one
  */
 public record MemoryEntry(
     MemoryId id,
@@ -22,7 +23,8 @@ public record MemoryEntry(
     @Nullable Path project,
     String text,
     Instant createdAt,
-    Instant updatedAt) {
+    Instant updatedAt,
+    @Nullable String agent) {
 
   /**
    * Returns the entry with a new text.
@@ -32,6 +34,6 @@ public record MemoryEntry(
    * @return changed entry
    */
   public MemoryEntry withText(String newText, Instant now) {
-    return new MemoryEntry(id, scope, project, newText, createdAt, now);
+    return new MemoryEntry(id, scope, project, newText, createdAt, now, agent);
   }
 }

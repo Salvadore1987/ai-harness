@@ -8,7 +8,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.command.AddMemoryCommand;
-import dev.localllm.harness.application.dto.command.DeleteMemoryCommand;
+import dev.localllm.harness.application.dto.command.ForgetModelMemoryCommand;
 import dev.localllm.harness.application.model.MemoryScope;
 
 /**
@@ -23,21 +23,26 @@ public interface MemoryToolMapper {
    * @param scope scope chosen by the model
    * @param workingDirectory working directory of the call
    * @param text the fact
+   * @param agent agent whose own memory it is; {@code null} for the memory of the chat
    * @return add command
    */
   @Mapping(target = "scope", source = "scope")
   @Mapping(target = "workingDirectory", source = "workingDirectory")
   @Mapping(target = "text", source = "text")
-  AddMemoryCommand toAddMemoryCommand(MemoryScope scope, Path workingDirectory, String text);
+  @Mapping(target = "agent", source = "agent")
+  AddMemoryCommand toAddMemoryCommand(MemoryScope scope, Path workingDirectory, String text,
+      @Nullable String agent);
 
   /**
    * Builds the command of {@code memory_forget}.
    *
    * @param reference full or short id given by the model
+   * @param agent agent whose own memory it is; {@code null} for the memory of the chat
    * @return delete command
    */
   @Mapping(target = "reference", source = "reference")
-  DeleteMemoryCommand toDeleteMemoryCommand(String reference);
+  @Mapping(target = "agent", source = "agent")
+  ForgetModelMemoryCommand toForgetModelMemoryCommand(String reference, @Nullable String agent);
 
   /**
    * Reads the scope argument; absent means global.

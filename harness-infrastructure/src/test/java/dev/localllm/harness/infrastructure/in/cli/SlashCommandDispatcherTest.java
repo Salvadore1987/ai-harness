@@ -20,6 +20,7 @@ import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ChatRequest;
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
@@ -331,6 +332,21 @@ class SlashCommandDispatcherTest {
 
     // Assert
     assertThat(context.terminal.plainText()).contains("Такой записи в памяти нет");
+  }
+
+  @Test
+  void dispatch_Memory_ShowsTheEntriesOfEveryAgentInItsGroup() {
+    // Arrange
+    Instant now = Instant.parse("2026-12-24T10:00:00Z");
+    context.memory.save(new MemoryEntry(
+        MemoryId.newId(), MemoryScope.GLOBAL, null, "факт агента", now, now, "lead"));
+
+    // Act
+    dispatcher.dispatch("/memory", session);
+
+    // Assert
+    assertThat(context.terminal.plainText()).contains("Память пуста")
+        .containsSubsequence("Память агента lead, видит только он:", "факт агента", "/forget <id>");
   }
 
   @Test

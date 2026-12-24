@@ -9,13 +9,15 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
 import dev.localllm.harness.application.dto.result.MemoryEntryResult;
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.infrastructure.out.tools.mapper.MemoryToolMapper;
 
 /**
  * {@code memory_save} and {@code memory_forget}: the model changes the long-term memory. The
- * turn offers them only while the memory of the session is on; they never touch project files.
+ * turn offers them only while the memory of the session is on, or to an agent with its own memory,
+ * which is all they reach then; they never touch project files.
  */
 @Component
 public class MemoryTools {
@@ -42,7 +44,7 @@ public class MemoryTools {
    * Saves a fact for later conversations.
    *
    * @param text the fact, one short sentence
-   * @param scope {@code global} or {@code project}
+   * @param scope {@code global} or {@code project}; the file of an agent decides for its memory
    * @param context tool context with the working directory
    * @return id of the saved entry
    */
@@ -57,8 +59,10 @@ public class MemoryTools {
       @ToolParam(required = false, description = "global (default): for every conversation; "
           + "project: only for conversations in this project") @Nullable String scope,
       ToolContext context) {
+    AgentMemory own = ToolContexts.agentMemory(context);
     MemoryEntryResult entry = saveModelMemoryUseCase.execute(mapper.toAddMemoryCommand(
-        mapper.toMemoryScope(scope), ToolContexts.workingDirectory(context), text));
+        own == null ? mapper.toMemoryScope(scope) : own.scope(),
+        ToolContexts.workingDirectory(context), text, own == null ? null : own.agent()));
     return "Saved to " + entry.scope().name().toLowerCase(Locale.ROOT)
         + " memory with id " + entry.shortId();
   }
@@ -67,6 +71,7 @@ public class MemoryTools {
    * Removes an entry.
    *
    * @param id id of the entry
+   * @param context tool context with the memory of an agent
    * @return what was removed
    */
   @Tool(name = ForgetModelMemoryUseCase.TOOL_NAME,
@@ -74,8 +79,11 @@ public class MemoryTools {
       Remove an entry from the long-term memory by the id shown in brackets in the Memory \
       section, when the entry is wrong or outdated or the user asks to forget it.""")
   public String forget(
-      @ToolParam(description = "Id of the entry, for example 1a2b3c4d") String id) {
-    MemoryEntryResult entry = forgetModelMemoryUseCase.execute(mapper.toDeleteMemoryCommand(id));
+      @ToolParam(description = "Id of the entry, for example 1a2b3c4d") String id,
+      ToolContext context) {
+    AgentMemory own = ToolContexts.agentMemory(context);
+    MemoryEntryResult entry = forgetModelMemoryUseCase.execute(
+        mapper.toForgetModelMemoryCommand(id, own == null ? null : own.agent()));
     return "Forgot " + entry.shortId() + ": " + entry.text();
   }
 }

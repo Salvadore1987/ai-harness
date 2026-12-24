@@ -125,7 +125,9 @@ public class TurnTools {
    */
   static PromptContext promptContext(ToolTurn turn, List<ToolSpec> tools,
       @Nullable String memoryQuery) {
-    return new PromptContext(turn.mode(), turn.workingDirectory(), turn.memoryEnabled(),
+    // An agent has its own memory or none, whatever the switch of the chat says.
+    boolean memory = turn.profile() == null ? turn.memoryEnabled() : hasMemoryTools(tools);
+    return new PromptContext(turn.mode(), turn.workingDirectory(), memory,
         hasMemoryTools(tools), hasSkillTool(tools), hasKnowledgeTool(tools), hasPlanTool(tools),
         tools.stream().anyMatch(tool -> SaveAnswerUseCase.TOOL_NAME.equals(tool.name())),
         null, memoryQuery, turn.profile(),

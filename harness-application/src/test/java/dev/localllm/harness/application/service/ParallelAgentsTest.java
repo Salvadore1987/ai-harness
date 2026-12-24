@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalRequest;
@@ -579,7 +581,8 @@ class ParallelAgentsTest {
     }
 
     @Override
-    public ToolResult execute(ToolCall call, SessionId session, Path workingDirectory) {
+    public ToolResult execute(ToolCall call, SessionId session, Path workingDirectory,
+        @Nullable AgentMemory memory) {
       mostAtATime.accumulateAndGet(running.incrementAndGet(), Math::max);
       pause();
       executed.add(call.id());

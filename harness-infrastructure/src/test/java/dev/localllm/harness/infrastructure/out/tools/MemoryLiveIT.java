@@ -105,7 +105,7 @@ class MemoryLiveIT {
         new SaveModelMemoryService(
             new AddMemoryService(catalog, Clock.systemUTC(), mapper), output, mapper),
         new ForgetModelMemoryService(
-            new DeleteMemoryService(catalog, memory, mapper), output, mapper),
+            catalog, new DeleteMemoryService(catalog, memory, mapper), output, mapper),
         Mappers.getMapper(MemoryToolMapper.class));
     SpringAiToolExecutorAdapter tools = new SpringAiToolExecutorAdapter(
         List.of(MethodToolCallbackProvider.builder()

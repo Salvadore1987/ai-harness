@@ -84,6 +84,6 @@ class AnswerToolsTest {
   }
 
   private ToolResult call(String argumentsJson) {
-    return executor.execute(new ToolCall("c1", "save_answer", argumentsJson), sessionId, cwd);
+    return executor.execute(new ToolCall("c1", "save_answer", argumentsJson), sessionId, cwd, null);
   }
 }

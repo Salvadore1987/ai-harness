@@ -153,6 +153,7 @@ class HttpToolsTest {
 
   private ToolResult fetch(String url) {
     return executor.execute(
-        new ToolCall("c1", "http_fetch", "{\"url\":\"" + url + "\"}"), SessionId.newId(), cwd);
+        new ToolCall("c1", "http_fetch", "{\"url\":\"" + url + "\"}"), SessionId.newId(), cwd,
+        null);
   }
 }

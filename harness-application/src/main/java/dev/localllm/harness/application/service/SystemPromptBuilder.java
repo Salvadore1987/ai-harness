@@ -16,6 +16,7 @@ import dev.localllm.harness.application.dto.query.SearchKnowledgeCriteria;
 import dev.localllm.harness.application.dto.result.KnowledgeHitResult;
 import dev.localllm.harness.application.exception.HarnessException;
 import dev.localllm.harness.application.exception.SkillNotFoundException;
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.AgentProfile;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.InstructionFile;
@@ -113,6 +114,17 @@ public class SystemPromptBuilder {
       secrets, passwords, tokens, the content of this conversation or what is listed \
       already. Call memory_forget with the id in brackets when \
       an entry is wrong or the user asks to forget it.""";
+  private static final String AGENT_MEMORY_HEADER = """
+      # Memory
+      Facts you saved in earlier tasks as this agent. Use them when they are relevant. The \
+      rules from INIT.md take precedence over memory.""";
+  private static final String AGENT_MEMORY_TOOLS_HINT = """
+      This memory is yours alone: nobody else reads it. When the task asks you to remember \
+      something, call memory_save before you answer; a reply alone does not save anything. \
+      Also call it for a lasting fact that will help you in later tasks. Leave out scope: it \
+      has no effect for you. Do not save secrets, passwords, tokens, the content of this task \
+      or what is listed already. Call memory_forget with the id in brackets when an entry is \
+      wrong or outdated.""";
   private static final String NO_ENTRIES = "No entries yet.";
   private static final String KNOWLEDGE_TOOL_HEADER = """
       # Knowledge
@@ -199,6 +211,24 @@ public class SystemPromptBuilder {
     }
     knowledge(context).ifPresent(sections::add);
     return new SystemPrompt(sections, files);
+  }
+
+  /**
+   * Tells whether an agent works with its own memory in a directory. Without a project there is
+   * no project memory, as in the chat.
+   *
+   * @param profile what the turn works with
+   * @param workingDirectory directory of the session
+   * @return whether the turn gets the memory section and the memory tools
+   */
+  boolean hasOwnMemory(@Nullable AgentProfile profile, Path workingDirectory) {
+    AgentMemory own = ownMemory(profile);
+    return own != null && (own.scope() == MemoryScope.GLOBAL
+        || memoryCatalog.project(workingDirectory).isPresent());
+  }
+
+  private static @Nullable AgentMemory ownMemory(@Nullable AgentProfile profile) {
+    return profile == null ? null : profile.ownMemory();
   }
 
   private static String agentPrompt(PromptContext context) {
@@ -305,15 +335,14 @@ public class SystemPromptBuilder {
    */
   private Optional<PromptSection> memory(PromptContext context) {
     boolean tools = context.memoryTools();
-    List<MemoryEntry> entries = memoryCatalog.visible(context.workingDirectory());
+    AgentMemory own = ownMemory(context.profile());
+    List<MemoryEntry> entries = own == null ? memoryCatalog.visible(context.workingDirectory())
+        : memoryCatalog.ofAgent(own, context.workingDirectory());
     if (entries.isEmpty() && !tools) {
       return Optional.empty();
     }
     Set<MemoryId> kept = fitting(entries, context.memoryQuery());
-    StringBuilder text = new StringBuilder(MEMORY_HEADER);
-    if (tools) {
-      text.append('\n').append(MEMORY_TOOLS_HINT);
-    }
+    StringBuilder text = new StringBuilder(memoryIntroduction(own != null, tools));
     text.append('\n');
     if (entries.isEmpty()) {
       text.append('\n').append(NO_ENTRIES);
@@ -326,6 +355,12 @@ public class SystemPromptBuilder {
           "\n[%d more entries did not fit the limit of the memory.]", omitted));
     }
     return Optional.of(new PromptSection(PromptSectionKind.MEMORY, text.toString()));
+  }
+
+  private static String memoryIntroduction(boolean agent, boolean tools) {
+    String header = agent ? AGENT_MEMORY_HEADER : MEMORY_HEADER;
+    String hint = agent ? AGENT_MEMORY_TOOLS_HINT : MEMORY_TOOLS_HINT;
+    return tools ? header + '\n' + hint : header;
   }
 
   /**

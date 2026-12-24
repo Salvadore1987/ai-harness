@@ -186,7 +186,9 @@ public class RunSubAgentService implements RunSubAgentUseCase {
   private ToolResult run(RunSubAgentCommand command, AgentDefinition agent, ToolTurn turn,
       TurnCancellation own) {
     long startedAt = System.nanoTime();
-    List<ToolSpec> tools = NodeTools.forAgent(toolExecutorPort.available());
+    List<ToolSpec> registered = toolExecutorPort.available();
+    List<ToolSpec> tools = NodeTools.forAgent(registered);
+    tools.addAll(agentTurns.memoryTools(turn, registered));
     int level = caller.level() + 1;
     tool(level, turn.workingDirectory()).ifPresent(tools::add);
     String refusal = refusal(Objects.requireNonNull(turn.profile()), turn, tools);

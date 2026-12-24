@@ -9,6 +9,7 @@ import org.mapstruct.Mapping;
 import org.mapstruct.Named;
 import org.mapstruct.ValueMapping;
 
+import dev.localllm.harness.application.dto.command.DeleteMemoryCommand;
 import dev.localllm.harness.application.dto.command.InitProjectCommand;
 import dev.localllm.harness.application.dto.command.RunAgentTurnCommand;
 import dev.localllm.harness.application.dto.command.SendMessageCommand;
@@ -212,6 +213,15 @@ public interface TurnApplicationMapper {
    * @return the change
    */
   MemoryChangeResult toMemoryChangeResult(MemoryChangeAction action, MemoryEntryResult entry);
+
+  /**
+   * Builds the command that removes an entry.
+   *
+   * @param entry entry to remove
+   * @return delete command
+   */
+  @Mapping(target = "reference", expression = "java(entry.id().toString())")
+  DeleteMemoryCommand toDeleteMemoryCommand(MemoryEntry entry);
 
   /**
    * Lists skills for the user.

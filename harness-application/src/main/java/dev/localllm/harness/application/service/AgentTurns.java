@@ -86,6 +86,19 @@ public class AgentTurns {
   }
 
   /**
+   * Selects the memory tools of an agent with its own memory.
+   *
+   * @param turn turn of the agent
+   * @param registered tools of the registry
+   * @return {@code memory_save} and {@code memory_forget}; empty without the memory
+   */
+  List<ToolSpec> memoryTools(ToolTurn turn, List<ToolSpec> registered) {
+    return systemPromptBuilder.hasOwnMemory(turn.profile(), turn.workingDirectory())
+        ? registered.stream().filter(tool -> TurnTools.MEMORY_TOOLS.contains(tool.name())).toList()
+        : List.of();
+  }
+
+  /**
    * Checks that the first request fits the context window: a model server may cut the beginning
    * of a prompt that is too long without a word.
    *

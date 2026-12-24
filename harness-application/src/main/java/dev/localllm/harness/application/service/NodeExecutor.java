@@ -106,6 +106,7 @@ public class NodeExecutor {
       place.goOn();
       RunSubAgentService called = subAgents.forNode(NOBODY, output, cancellation, place);
       List<ToolSpec> specs = new ArrayList<>(tools.available());
+      specs.addAll(agentTurns.memoryTools(turn, toolExecutorPort.available()));
       if (agent != null) {
         called.tool(visit.workingDirectory()).ifPresent(specs::add);
       }

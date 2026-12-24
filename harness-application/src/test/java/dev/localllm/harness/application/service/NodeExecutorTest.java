@@ -2,6 +2,7 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,11 +30,15 @@ import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ChatChunk;
 import dev.localllm.harness.application.model.ChatMessage;
 import dev.localllm.harness.application.model.ContextPolicy;
 import dev.localllm.harness.application.model.FileLocation;
+import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
+import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.NodeResult;
 import dev.localllm.harness.application.model.NodeVisit;
 import dev.localllm.harness.application.model.PermissionMode;
@@ -60,7 +65,8 @@ class NodeExecutorTest {
   private final FakeAgentEnginePort engine = new FakeAgentEnginePort();
   private final FakeToolExecutorPort registry =
       new FakeToolExecutorPort("read_file", "write_file", "run_command", "save_answer",
-          "knowledge_search");
+          "knowledge_search", "memory_save", "memory_forget");
+  private final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final FakeToolCallInspectorPort inspector = new FakeToolCallInspectorPort();
   private final InMemoryPermissionSettingsPort settings = new InMemoryPermissionSettingsPort();
   private final FakeInstructionsPort instructions = new FakeInstructionsPort();
@@ -77,7 +83,7 @@ class NodeExecutorTest {
           new FakeProviderCatalogPort(
               FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE),
           new ContextMeter(budget, new ContextPolicy(0.8, 0.25, 4.0)),
-          new SystemPromptBuilder(instructions, new InMemoryMemoryPort().catalog(),
+          new SystemPromptBuilder(instructions, memory.catalog(),
               skills.catalog(), knowledge.catalog(),
               criteria -> List.of(), new PromptPolicy(8000, 4000, 4000, 4000)),
           new AgentPolicy(4, 2),
@@ -459,6 +465,28 @@ class NodeExecutorTest {
     // Assert
     assertThat(registry.executed()).extracting(ToolCall::argumentsJson).containsExactly("ls");
     assertThat(result.outcome()).isEqualTo("done");
+  }
+
+  @Test
+  void execute_AgentWithMemory_WorksWithItsOwnEntries() {
+    // Arrange
+    Instant now = Instant.parse("2026-12-24T10:00:00Z");
+    memory.save(new MemoryEntry(
+        MemoryId.newId(), MemoryScope.PROJECT, CWD, "own fact", now, now, "reviewer"));
+    memory.save(new MemoryEntry(
+        MemoryId.newId(), MemoryScope.GLOBAL, null, "shared fact", now, now, null));
+    chatModel.thenCall(new ToolCall("m1", "memory_save", "new fact"))
+        .thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    execute(new AgentDefinition("reviewer", "d", "ollama", "agent-model", false, List.of(),
+        "You review code.", PermissionMode.PLAN, MemoryScope.PROJECT, Map.of()), List.of("done"));
+
+    // Assert
+    assertThat(chatModel.requests().getFirst().messages().getFirst().content())
+        .contains("own fact").doesNotContain("shared fact");
+    assertThat(registry.memories())
+        .containsExactly(new AgentMemory("reviewer", MemoryScope.PROJECT));
   }
 
   private void assertFails(WorkflowNode node, Reason reason) {

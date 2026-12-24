@@ -198,6 +198,7 @@ public interface ReplCliMapper {
   @Mapping(target = "workingDirectory", source = "session.workingDirectory")
   @Mapping(target = "scope", source = "scope")
   @Mapping(target = "text", source = "text")
+  @Mapping(target = "agent", ignore = true)
   AddMemoryCommand toAddMemoryCommand(SessionState session, MemoryScope scope, String text);
 
   /**

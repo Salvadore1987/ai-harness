@@ -339,7 +339,7 @@ class FileToolsTest {
   }
 
   private ToolResult call(String name, String argumentsJson) {
-    return executor.execute(new ToolCall("c1", name, argumentsJson), SessionId.newId(), cwd);
+    return executor.execute(new ToolCall("c1", name, argumentsJson), SessionId.newId(), cwd, null);
   }
 
   private void write(String relative, String content) throws IOException {

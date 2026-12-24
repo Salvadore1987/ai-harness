@@ -504,7 +504,7 @@ class SystemPromptBuilderTest {
   private MemoryEntry remember(MemoryScope scope, Path project, String text, int minute) {
     Instant at = NOW.plusSeconds(60L * minute);
     MemoryEntry entry = new MemoryEntry(MemoryId.newId(), scope,
-        scope == MemoryScope.GLOBAL ? null : project, text, at, at);
+        scope == MemoryScope.GLOBAL ? null : project, text, at, at, null);
     memory.save(entry);
     return entry;
   }

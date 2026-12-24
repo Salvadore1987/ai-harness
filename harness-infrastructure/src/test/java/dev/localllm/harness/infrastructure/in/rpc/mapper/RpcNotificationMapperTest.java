@@ -31,7 +31,7 @@ class RpcNotificationMapperTest {
   private static final MemoryEntryResult MEMORY_ENTRY = new MemoryEntryResult(
       "01940000-0000-7000-8000-0000000000aa", "000000aa", MemoryScope.GLOBAL, null,
       "Отвечай кратко", Instant.parse("2026-12-18T10:00:00Z"),
-      Instant.parse("2026-12-18T10:00:00Z"));
+      Instant.parse("2026-12-18T10:00:00Z"), null);
 
   private static final String TURN = "0193a5b2-0000-7000-8000-000000000000";
 

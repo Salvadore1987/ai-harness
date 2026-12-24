@@ -28,6 +28,6 @@ public class ListMemoryQueryService implements ListMemoryQuery {
 
   @Override
   public List<MemoryEntryResult> execute(ListMemoryCriteria criteria) {
-    return mapper.toMemoryEntryResults(memoryCatalog.visible(criteria.workingDirectory()));
+    return mapper.toMemoryEntryResults(memoryCatalog.withAgents(criteria.workingDirectory()));
   }
 }

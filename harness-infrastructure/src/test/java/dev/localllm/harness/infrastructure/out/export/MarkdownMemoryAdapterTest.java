@@ -58,6 +58,19 @@ class MarkdownMemoryAdapterTest {
   }
 
   @Test
+  void render_EntriesOfAgents_HaveTheirOwnSections() {
+    // Act
+    String markdown = adapter.render(new MemoryDocument(List.of(
+        new MemoryEntry(MemoryId.newId(), MemoryScope.GLOBAL, null, "a", SAVED, SAVED, "lead"),
+        new MemoryEntry(MemoryId.newId(), MemoryScope.PROJECT, APP, "b", SAVED, SAVED, "lead")),
+        null, EXPORTED));
+
+    // Assert
+    assertThat(markdown)
+        .containsSubsequence("## Агент `lead`\n", "## Агент `lead`, проект `/work/app`\n");
+  }
+
+  @Test
   void render_WholeEmptyMemory_SaysThereAreNoEntries() {
     // Act
     String markdown = adapter.render(new MemoryDocument(List.of(), null, EXPORTED));
@@ -68,6 +81,7 @@ class MarkdownMemoryAdapterTest {
   }
 
   private static MemoryEntry entry(String id, MemoryScope scope, Path project, String text) {
-    return new MemoryEntry(new MemoryId(UUID.fromString(id)), scope, project, text, SAVED, SAVED);
+    return new MemoryEntry(new MemoryId(UUID.fromString(id)), scope, project, text, SAVED, SAVED,
+        null);
   }
 }

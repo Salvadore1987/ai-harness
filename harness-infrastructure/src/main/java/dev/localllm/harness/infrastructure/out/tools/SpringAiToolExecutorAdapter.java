@@ -3,10 +3,12 @@ package dev.localllm.harness.infrastructure.out.tools;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
@@ -16,6 +18,7 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.function.SingletonSupplier;
 
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
@@ -47,6 +50,9 @@ public class SpringAiToolExecutorAdapter implements ToolExecutorPort {
 
   /** Tool context key of the session, a {@link SessionId}. */
   public static final String SESSION_ID = "sessionId";
+
+  /** Key of the {@link AgentMemory} in the tool context; absent in a call of the chat. */
+  public static final String AGENT_MEMORY = "agentMemory";
 
   private static final Logger log = LoggerFactory.getLogger(SpringAiToolExecutorAdapter.class);
   private static final String ERROR_PREFIX = "Error: ";
@@ -92,17 +98,23 @@ public class SpringAiToolExecutorAdapter implements ToolExecutorPort {
   }
 
   @Override
-  public ToolResult execute(ToolCall call, SessionId sessionId, Path workingDirectory) {
+  public ToolResult execute(ToolCall call, SessionId sessionId, Path workingDirectory,
+      @Nullable AgentMemory memory) {
     ToolCallback callback = registry.obtain().callbacks().get(call.name());
     if (callback == null) {
       return ToolResult.rejected(call, ERROR_PREFIX + "unknown tool " + call.name());
+    }
+    Map<String, Object> context = new HashMap<>();
+    context.put(WORKING_DIRECTORY, workingDirectory);
+    context.put(SESSION_ID, sessionId);
+    if (memory != null) {
+      context.put(AGENT_MEMORY, memory);
     }
     long startedAt = System.nanoTime();
     String output;
     boolean error = false;
     try {
-      output = callback.call(call.argumentsJson(),
-          new ToolContext(Map.of(WORKING_DIRECTORY, workingDirectory, SESSION_ID, sessionId)));
+      output = callback.call(call.argumentsJson(), new ToolContext(context));
     } catch (ToolExecutionException e) {
       error = true;
       output = ERROR_PREFIX + describe(e.getCause() == null ? e : e.getCause());

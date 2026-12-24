@@ -1,12 +1,14 @@
 package dev.localllm.harness.infrastructure.in.rpc;
 
 import java.nio.file.Path;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
 import dev.localllm.harness.application.model.MemoryEntry;
+import dev.localllm.harness.application.model.MemoryId;
 import dev.localllm.harness.application.model.MemoryScope;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,6 +75,21 @@ class RpcMemoryMethodsTest {
     // Assert
     assertThat(own.path("entries").findValuesAsString("text")).containsExactly("global", "own");
     assertThat(all.path("entries").findValuesAsString("text")).hasSize(3).startsWith("global");
+  }
+
+  @Test
+  void list_EntriesOfAgents_AreLeftOutWhileTheProtocolCannotNameThem() {
+    // Arrange
+    Instant now = Instant.parse("2026-12-24T10:00:00Z");
+    add("{\"text\":\"shared\"}");
+    context.memory.save(new MemoryEntry(
+        MemoryId.newId(), MemoryScope.GLOBAL, null, "own", now, now, "lead"));
+
+    // Act
+    JsonNode result = context.result("memory.list", null);
+
+    // Assert
+    assertThat(result.path("entries").findValuesAsString("text")).containsExactly("shared");
   }
 
   @Test

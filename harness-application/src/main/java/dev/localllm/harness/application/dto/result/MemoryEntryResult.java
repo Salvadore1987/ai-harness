@@ -17,6 +17,7 @@ import dev.localllm.harness.application.model.MemoryScope;
  * @param text the fact
  * @param createdAt when it was saved
  * @param updatedAt when its text last changed
+ * @param agent agent whose own memory it belongs to; {@code null} for the shared one
  */
 public record MemoryEntryResult(
     String id,
@@ -25,5 +26,6 @@ public record MemoryEntryResult(
     @Nullable Path project,
     String text,
     Instant createdAt,
-    Instant updatedAt) {
+    Instant updatedAt,
+    @Nullable String agent) {
 }

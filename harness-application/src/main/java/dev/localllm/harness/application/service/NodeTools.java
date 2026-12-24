@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException;
+import dev.localllm.harness.application.model.AgentMemory;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
@@ -114,9 +115,10 @@ class NodeTools implements ToolExecutorPort {
   }
 
   @Override
-  public ToolResult execute(ToolCall call, SessionId sessionId, Path workingDirectory) {
+  public ToolResult execute(ToolCall call, SessionId sessionId, Path workingDirectory,
+      @Nullable AgentMemory memory) {
     if (!OUTCOME_TOOL.equals(call.name())) {
-      return registry.execute(call, sessionId, workingDirectory);
+      return registry.execute(call, sessionId, workingDirectory, memory);
     }
     String chosen = inspectorPort.outcome(call).orElse("");
     if (!outcomes.contains(chosen)) {

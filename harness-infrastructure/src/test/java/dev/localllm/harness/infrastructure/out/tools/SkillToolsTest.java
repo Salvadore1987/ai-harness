@@ -69,6 +69,6 @@ class SkillToolsTest {
 
   private ToolResult call(String argumentsJson) {
     return executor.execute(new ToolCall("c1", "skill", argumentsJson), SessionId.newId(),
-        PROJECT);
+        PROJECT, null);
   }
 }
