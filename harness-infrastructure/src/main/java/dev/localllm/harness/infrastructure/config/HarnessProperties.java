@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
 
 import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.service.AgentParallelLimit;
+import dev.localllm.harness.application.service.RunSubAgentService;
 
 /**
  * Provider-neutral harness settings bound from {@code harness.*}; the Ollama settings of the same
@@ -210,11 +211,13 @@ public record HarnessProperties(
    * @param maxIterations model requests allowed in one agent turn
    * @param maxParseFailures consecutive steps with only unknown tool calls before the loop stops
    * @param maxParallel agents of one turn that may work at a time
+   * @param maxDepth levels of agents below the chat or a workflow, 1 if agents call no agents
    * @param autostart whether agents the model chose start without a question in new sessions
    */
   public record Agent(
       @Min(1) int maxIterations, @Min(1) int maxParseFailures,
       @DefaultValue("4") @Min(1) @Max(AgentParallelLimit.MAX) int maxParallel,
+      @DefaultValue("3") @Min(1) @Max(RunSubAgentService.MAX_DEPTH) int maxDepth,
       boolean autostart) {
   }
 

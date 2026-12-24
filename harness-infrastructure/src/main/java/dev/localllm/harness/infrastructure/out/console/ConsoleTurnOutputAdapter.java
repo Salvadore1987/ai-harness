@@ -4,10 +4,8 @@ import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -49,7 +47,8 @@ import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
  * or the whole result with {@code --verbose}; on a non-interactive terminal they go to stderr.
  * The diff of {@code edit_file} is shown in full up to 40 lines, added lines green and removed
  * lines red. The work of an agent the model called is printed in whole lines after its name,
- * {@code [name#2]} for the second call of the same agent in one answer.
+ * {@code [name#2]} for the second call of the same agent in one answer and {@code [name>other]}
+ * for an agent it called.
  */
 @Component
 public class ConsoleTurnOutputAdapter implements TurnOutputPort {
@@ -84,9 +83,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   private final ToolCallFormatter formatter = new ToolCallFormatter();
   private final LabelledLines agentLines;
   private final JsonToolCallInspectorAdapter inspector = new JsonToolCallInspectorAdapter();
-  /** Labels of the called agents by the id of the call, until the result comes. */
-  private final Map<String, String> agents = new HashMap<>();
-  private final Map<String, Integer> agentCalls = new HashMap<>();
+  private final AgentLabels agents = new AgentLabels();
 
   private Phase phase = Phase.IDLE;
   private long thinkingStartedAt;
@@ -147,9 +144,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     if (phase == Phase.THINKING) {
       finishThinking();
     }
-    if (RunSubAgentUseCase.TOOL_NAME.equals(call.name())) {
-      inspector.agentTask(call).ifPresent(task -> label(call.id(), task.agent()));
-    }
+    nameAgent(call, "");
     String formatted = formatter.call(call);
     if (isInteractive()) {
       endLine();
@@ -167,18 +162,25 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   @Override
   public synchronized Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
-    agents.putIfAbsent(agent.id(), agent.agent());
     return Optional.of(new ConsoleAgentOutput(this, agentLines, labelOf(agent)));
+  }
+
+  /** Names the agents in the order of their calls, which start in any order. */
+  synchronized void nameAgent(ToolCall call, String caller) {
+    if (RunSubAgentUseCase.TOOL_NAME.equals(call.name())) {
+      inspector.agentTask(call).ifPresent(task -> agents.add(call.id(), caller, task.agent()));
+    }
   }
 
   /**
    * Tells how the lines of an agent are marked.
    *
    * @param agent call of the agent
-   * @return its name, with a number if one answer called it more than once
+   * @return its name after those of its callers, with a number if one answer called it more than
+   *     once
    */
   public synchronized String labelOf(SubAgentCall agent) {
-    return agents.getOrDefault(agent.id(), agent.agent());
+    return agents.of(agent, "");
   }
 
   /**
@@ -197,24 +199,15 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     }
   }
 
-  private void label(String callId, String agent) {
-    if (agents.isEmpty()) {
-      agentCalls.clear();
-    }
-    int number = agentCalls.merge(agent, 1, Integer::sum);
-    agents.put(callId, number == 1 ? agent : agent + "#" + number);
-  }
-
   /** Tells whose result comes if the answer called several agents; empty otherwise. */
-  private String endAgent(String callId) {
+  synchronized String endAgent(String callId) {
     String agent = agents.remove(callId);
     if (agent == null) {
       return "";
     }
     // An agent that failed has not ended its last line.
     agentLines.end(agent);
-    int calls = agentCalls.values().stream().mapToInt(Integer::intValue).sum();
-    return calls > 1 ? "[" + agent + "] " : "";
+    return agents.callsOfTheChat() > 1 ? "[" + agent + "] " : "";
   }
 
   @Override

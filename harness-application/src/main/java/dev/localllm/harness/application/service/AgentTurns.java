@@ -16,6 +16,7 @@ import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
 import dev.localllm.harness.application.model.TurnStatus;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.ChatModelPort;
@@ -114,35 +115,16 @@ public class AgentTurns {
    * @param approvalPort asks the user about the calls that need consent
    * @param output presentation of the turns
    * @param cancellation cancellation of these turns alone
-   * @return the session, to be closed after the last turn
-   */
-  Session open(List<ToolSpec> tools, ToolExecutorPort toolExecutorPort, ApprovalPort approvalPort,
-      TurnOutputPort output, TurnCancellation cancellation) {
-    return open(tools, output, cancellation, new NodeSession(), new ToolCallGuard(
-        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation));
-  }
-
-  /**
-   * Opens a session of an agent that works next to others.
-   *
-   * @param tools tools offered to the model
-   * @param toolExecutorPort executes the allowed calls
-   * @param approvalPort asks the user about the calls that need consent
-   * @param output presentation of the turns
-   * @param cancellation cancellation of these turns alone
    * @param session the empty history
-   * @param writing right of the agent to change files, closed by the caller
+   * @param subAgents runs the agents this one calls
+   * @param place place of the agent among the others, closed by the caller
    * @return the session, to be closed after the last turn
    */
   Session open(List<ToolSpec> tools, ToolExecutorPort toolExecutorPort, ApprovalPort approvalPort,
       TurnOutputPort output, TurnCancellation cancellation, NodeSession session,
-      WriteAccess writing) {
-    return open(tools, output, cancellation, session, new ToolCallGuard(
-        toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, writing));
-  }
-
-  private Session open(List<ToolSpec> tools, TurnOutputPort output,
-      TurnCancellation cancellation, NodeSession session, ToolCallGuard guard) {
+      RunSubAgentUseCase subAgents, AgentPlace place) {
+    ToolCallGuard guard = new ToolCallGuard(toolExecutorPort, inspectorPort, settingsPort,
+        approvalPort, cancellation, subAgents, place);
     SessionRegistrar registrar = new SessionRegistrar(session, session, session, clock);
     return new Session(tools,
         new ToolLoop(session, registrar, chatModelPort, guard, output,

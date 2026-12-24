@@ -105,6 +105,32 @@ class ConsoleTurnOutputAdapterTest {
   }
 
   @Test
+  void subAgent_CalledByAnAgent_IsPrintedAfterThePathOfItsCallers() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    adapter.onToolCall(new ToolCall("a1", "agent_run", "{\"agent\":\"lead\",\"task\":\"x\"}"));
+    TurnOutputPort lead = adapter.subAgent(new SubAgentCall("a1", null, "lead")).orElseThrow();
+    lead.onToolCall(new ToolCall("b1", "agent_run", "{\"agent\":\"seeker\",\"task\":\"y\"}"));
+    lead.onToolCall(new ToolCall("b2", "agent_run", "{\"agent\":\"seeker\",\"task\":\"z\"}"));
+    SubAgentCall second = new SubAgentCall("b2", "a1", "seeker");
+
+    // Act
+    lead.subAgent(second).orElseThrow().onContent("Found\nRest");
+    String label = adapter.labelOf(second);
+    lead.onToolResult(
+        new ToolResult("b2", "agent_run", "two", false, false, Duration.ZERO));
+    adapter.onToolResult(
+        new ToolResult("a1", "agent_run", "one", false, false, Duration.ZERO));
+
+    // Assert
+    assertThat(label).isEqualTo("lead>seeker#2");
+    assertThat(terminal.plainText().lines().skip(1)).containsExactly(
+        "[lead] ⏺ agent_run(seeker, y)", "[lead] ⏺ agent_run(seeker, z)",
+        "[lead>seeker#2] Found", "[lead>seeker#2] Rest", "[lead]   ⎿ two", "  ⎿ one", "");
+  }
+
+  @Test
   void onThinking_WithSummaryDisplay_PrintsOneSummaryLine() {
     // Arrange
     TestTerminals.Captured terminal = TestTerminals.interactive();

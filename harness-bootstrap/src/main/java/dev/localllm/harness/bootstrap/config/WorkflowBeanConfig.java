@@ -31,6 +31,7 @@ import dev.localllm.harness.application.port.out.WorkflowCatalogPort;
 import dev.localllm.harness.application.port.out.WorkflowOutputPort;
 import dev.localllm.harness.application.port.out.WorkflowRunPort;
 import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentParallelLimit;
 import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.CancelWorkflowRunService;
@@ -45,6 +46,7 @@ import dev.localllm.harness.application.service.ListWorkflowRunsQueryService;
 import dev.localllm.harness.application.service.ListWorkflowsQueryService;
 import dev.localllm.harness.application.service.NodeExecutor;
 import dev.localllm.harness.application.service.ResumeWorkflowRunService;
+import dev.localllm.harness.application.service.RunSubAgentService;
 import dev.localllm.harness.application.service.SaveWorkflowService;
 import dev.localllm.harness.application.service.StartWorkflowRunService;
 import dev.localllm.harness.application.service.TurnCancellation;
@@ -89,6 +91,8 @@ public class WorkflowBeanConfig {
    * Runs the agent nodes of the workflows.
    *
    * @param agentTurns runs the turns of a node
+   * @param subAgents runs the agents that the agent of a node calls
+   * @param limit how many agents of one visit work at a time
    * @param toolExecutorPort all registered tools
    * @param inspectorPort reads the chosen outcome
    * @param workflowMapper builds the first turn of a node
@@ -97,11 +101,13 @@ public class WorkflowBeanConfig {
    */
   @Bean
   public NodeExecutor nodeExecutor(
-      AgentTurns agentTurns, ToolExecutorPort toolExecutorPort,
+      AgentTurns agentTurns, RunSubAgentService subAgents, AgentParallelLimit limit,
+      ToolExecutorPort toolExecutorPort,
       ToolCallInspectorPort inspectorPort, WorkflowApplicationMapper workflowMapper,
       AgentApplicationMapper agentMapper) {
     return new NodeExecutor(
-        agentTurns, toolExecutorPort, inspectorPort, workflowMapper, agentMapper);
+        agentTurns, subAgents, limit, toolExecutorPort, inspectorPort, workflowMapper,
+        agentMapper);
   }
 
   /**

@@ -353,7 +353,9 @@ public interface RpcWorkflowMapper {
   default WorkflowRunGetResult toRunGetResult(WorkflowRunResult result) {
     WorkflowRunId id = result.run().id();
     return new WorkflowRunGetResult(toRunDto(result.run()),
-        result.events().stream().map(event -> toRunEvent(id, event)).toList());
+        // Until protocol 4.2, like RpcWorkflowOutputAdapter.
+        result.events().stream().filter(event -> event.subAgent() == null)
+            .map(event -> toRunEvent(id, event)).toList());
   }
 
   /**

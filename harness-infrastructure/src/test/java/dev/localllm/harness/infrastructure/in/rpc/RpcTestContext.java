@@ -362,7 +362,7 @@ final class RpcTestContext {
   RpcWorkflowRuns workflowRuns() {
     RpcWorkflowRuns current = rpcWorkflowRuns;
     if (current == null) {
-      NodeExecutor executor = new NodeExecutor(new AgentTurns(
+      NodeExecutor executor = WorkflowFixtures.nodeExecutor(new AgentTurns(
           new FakeToolCallInspectorPort(), new InMemoryPermissionSettingsPort(),
           chatModel,
           new FakeAgentEnginePort(),
@@ -372,8 +372,7 @@ final class RpcTestContext {
           new AgentPolicy(25, 2),
           Clock.systemUTC(),
           applicationMapper),
-          tools, new FakeToolCallInspectorPort(), workflowMapper,
-          Mappers.getMapper(AgentApplicationMapper.class));
+          tools, agents);
       WorkflowRunner runner = new WorkflowRunner(workflowSlot, executor, workflowRuns,
           workflowOutput, Clock.systemUTC());
       current = new RpcWorkflowRuns(connection,

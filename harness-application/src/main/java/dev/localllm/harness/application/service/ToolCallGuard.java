@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
+import dev.localllm.harness.application.model.AgentSeat;
 import dev.localllm.harness.application.model.AgentTree;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ApprovalReason;
@@ -42,7 +43,8 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * agent engines. A refused call becomes a failed result, so the model can go on without it.
  * Calls may come from several threads; questions are asked one at a time, also those of the
  * agents of a turn, which share an {@link AgentTree}. An approved plan moves the rest of its turn
- * to the mode the user chose. An agent takes the {@link WriteAccess} before its first change.
+ * to the mode the user chose. An agent takes the right to change files before its first change and
+ * leaves its seat while the agents it called work ({@link AgentPlace}).
  */
 public class ToolCallGuard {
 
@@ -74,7 +76,7 @@ public class ToolCallGuard {
   private final TurnCancellation cancellation;
   private final @Nullable RunSubAgentUseCase subAgents;
   private final AgentParallelLimit limit;
-  private final @Nullable WriteAccess writing;
+  private final @Nullable AgentPlace place;
   private volatile @Nullable ApprovedPlan approvedPlan;
   private @Nullable TurnAgents turnAgents;
 
@@ -113,26 +115,28 @@ public class ToolCallGuard {
   }
 
   /**
-   * Creates the guard of an agent that a turn has called.
+   * Creates the guard of an agent: one that a turn has called, or that of a workflow node.
    *
    * @param toolExecutorPort executes the allowed calls
    * @param inspectorPort tells what a call touches
    * @param settingsPort permission rules of the project
    * @param approvalPort asks the user
    * @param cancellation cancellation request of the agent, which also ends a question
-   * @param writing right of the agent to change files
+   * @param subAgents runs the agents this one calls
+   * @param place seat of the agent and its right to change files
    */
   ToolCallGuard(ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
       PermissionSettingsPort settingsPort, ApprovalPort approvalPort,
-      TurnCancellation cancellation, WriteAccess writing) {
-    this(toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, null,
-        new AgentParallelLimit(1), writing);
+      TurnCancellation cancellation, RunSubAgentUseCase subAgents, AgentPlace place) {
+    // The tree of the agent has its limit already.
+    this(toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation, subAgents,
+        new AgentParallelLimit(1), place);
   }
 
   private ToolCallGuard(ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
       PermissionSettingsPort settingsPort, ApprovalPort approvalPort,
       TurnCancellation cancellation, @Nullable RunSubAgentUseCase subAgents,
-      AgentParallelLimit limit, @Nullable WriteAccess writing) {
+      AgentParallelLimit limit, @Nullable AgentPlace place) {
     this.toolExecutorPort = toolExecutorPort;
     this.inspectorPort = inspectorPort;
     this.settingsPort = settingsPort;
@@ -140,7 +144,7 @@ public class ToolCallGuard {
     this.cancellation = cancellation;
     this.subAgents = subAgents;
     this.limit = limit;
-    this.writing = writing;
+    this.place = place;
   }
 
   /**
@@ -196,9 +200,9 @@ public class ToolCallGuard {
 
   private ToolResult run(ToolTurn turn, ToolSpec tool, ToolCall call) {
     List<String> writers = List.of();
-    if (writing != null && mayChangeFiles(tool)) {
+    if (place != null && mayChangeFiles(tool)) {
       try {
-        writers = writing.acquire();
+        writers = place.acquireWriting();
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
         return ToolResult.rejected(call, CANCELLED);
@@ -221,7 +225,10 @@ public class ToolCallGuard {
 
   private Supplier<ToolResult> prepareAgent(RunSubAgentUseCase agents,
       RunSubAgentCommand command) {
-    CompletableFuture<List<String>> seat = command.tree().seats().request(command.call().id());
+    if (place != null) {
+      place.leave();
+    }
+    CompletableFuture<Void> seat = command.seat().take();
     return () -> {
       try {
         cancellation.await(seat);
@@ -234,7 +241,10 @@ public class ToolCallGuard {
       } catch (ExecutionException e) {
         throw new IllegalStateException(e);
       } finally {
-        command.tree().seats().giveBack(seat);
+        command.seat().close();
+        if (place != null) {
+          place.goOn();
+        }
       }
     };
   }
@@ -242,8 +252,8 @@ public class ToolCallGuard {
   /** The agents of an earlier turn have ended, so only the tree of the last one is kept. */
   @SuppressWarnings("ReferenceEquality") // the same message may be sent again
   private synchronized AgentTree tree(ToolTurn turn) {
-    if (writing != null) {
-      return writing.tree();
+    if (place != null) {
+      return place.tree();
     }
     if (turnAgents == null || turnAgents.turn() != turn) {
       turnAgents = new TurnAgents(turn, new AgentTree(limit.get()));
@@ -254,7 +264,8 @@ public class ToolCallGuard {
   /** An approved plan has changed the mode inside the turn, and only the guard knows it. */
   private RunSubAgentCommand subAgentCommand(ToolTurn turn, ToolCall call) {
     return new RunSubAgentCommand(
-        turn.sessionId(), turn.workingDirectory(), mode(turn), call, tree(turn));
+        turn.sessionId(), turn.workingDirectory(), mode(turn), call,
+        new AgentSeat(tree(turn)));
   }
 
   private Verdict verdict(ToolTurn turn, ToolSpec tool, ToolCall call) {

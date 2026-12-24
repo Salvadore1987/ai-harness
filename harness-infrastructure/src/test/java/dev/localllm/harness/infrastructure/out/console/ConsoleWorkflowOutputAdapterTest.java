@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,8 @@ import dev.localllm.harness.application.model.NodeFailure;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.NodeStatus;
 import dev.localllm.harness.application.model.StoredAgent;
+import dev.localllm.harness.application.model.SubAgentCall;
+import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.VisitLoop;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
@@ -52,6 +55,32 @@ class ConsoleWorkflowOutputAdapterTest {
     // Assert
     assertThat(stderr.toString(StandardCharsets.UTF_8).lines())
         .containsExactly("[bugs] no bugs", "[style] tidy", "[bugs] found");
+  }
+
+  @Test
+  void onNodeEvent_CalledAgents_ArePrintedAfterTheirPath() {
+    // Arrange
+    ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+    ConsoleWorkflowOutputAdapter adapter = new ConsoleWorkflowOutputAdapter(
+        TestTerminals.dumb().terminal(), new PrintStream(stderr, true, StandardCharsets.UTF_8),
+        new RecordingWorkflowOutputPort());
+    WorkflowRunId id = WorkflowRunId.newId();
+    SubAgentCall lead = new SubAgentCall("s1", null, "lead");
+    SubAgentCall seeker = new SubAgentCall("s2", "s1", "seeker");
+
+    // Act
+    adapter.onNodeEvent(id, new NodeEvent("review", 1, NodeEvent.Kind.CONTENT, "Ask le", null,
+        null, null, null));
+    adapter.onNodeEvent(id, new NodeEvent("review", 1, NodeEvent.Kind.CONTENT, "One\n", null,
+        null, null, lead));
+    adapter.onNodeEvent(id, new NodeEvent("review", 1, NodeEvent.Kind.CONTENT, "Found", null,
+        null, null, seeker));
+    adapter.onNodeEvent(id, new NodeEvent("review", 1, NodeEvent.Kind.TOOL_RESULT, null, null,
+        new ToolResult("s2", "agent_run", "done", false, false, Duration.ZERO), null, lead));
+
+    // Assert
+    assertThat(stderr.toString(StandardCharsets.UTF_8).lines()).containsExactly(
+        "[review>lead] One", "[review>lead>seeker] Found", "[review>lead]   ⎿ done");
   }
 
   @Test
@@ -125,6 +154,6 @@ class ConsoleWorkflowOutputAdapterTest {
   }
 
   private static NodeEvent content(String node, String text) {
-    return new NodeEvent(node, 1, NodeEvent.Kind.CONTENT, text, null, null, null);
+    return new NodeEvent(node, 1, NodeEvent.Kind.CONTENT, text, null, null, null, null);
   }
 }

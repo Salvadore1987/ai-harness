@@ -385,7 +385,7 @@ class WorkflowCommandTest {
     WorkflowPreflight preflight =
         new WorkflowPreflight(validator, providers, models, tools, knowledge.catalog(),
             agentMapper);
-    NodeExecutor executor = new NodeExecutor(new AgentTurns(
+    NodeExecutor executor = WorkflowFixtures.nodeExecutor(new AgentTurns(
           new FakeToolCallInspectorPort(), new InMemoryPermissionSettingsPort(),
           model,
           engine,
@@ -397,7 +397,7 @@ class WorkflowCommandTest {
           new AgentPolicy(4, 2),
           Clock.systemUTC(),
           Mappers.getMapper(TurnApplicationMapper.class)),
-          tools, new FakeToolCallInspectorPort(), mapper, agentMapper);
+          tools, agents);
     WorkflowRunner runner = new WorkflowRunner(slot, executor, runs,
         new ConsoleWorkflowOutputAdapter(terminal.terminal(), new LogWorkflowOutputAdapter()),
         Clock.systemUTC());

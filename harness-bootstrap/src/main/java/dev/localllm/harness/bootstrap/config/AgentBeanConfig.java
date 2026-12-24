@@ -12,7 +12,6 @@ import dev.localllm.harness.application.port.in.DeleteAgentUseCase;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.in.GetSubAgentHistoryQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
-import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
 import dev.localllm.harness.application.port.in.ToggleAgentAutostartUseCase;
 import dev.localllm.harness.application.port.in.ValidateAgentQuery;
@@ -218,18 +217,19 @@ public class AgentBeanConfig {
    * @param cancellation cancellation of the turn of the chat
    * @param recordPort stores what the agent did
    * @param mapper builds the turn of the agent
+   * @param properties harness settings with {@code harness.agent.max-depth}
    * @return the bean
    */
   @Bean
-  public RunSubAgentUseCase runSubAgentUseCase(
+  public RunSubAgentService runSubAgentUseCase(
       SubAgentTool subAgentTool, AgentTurns agentTurns, ModelCatalogPort modelCatalogPort,
       ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
       ApprovalPort approvalPort, AgentEnginePort agentEnginePort, TurnOutputPort turnOutputPort,
       TurnCancellation cancellation, SubAgentRecordPort recordPort,
-      AgentApplicationMapper mapper) {
+      AgentApplicationMapper mapper, HarnessProperties properties) {
     return new RunSubAgentService(subAgentTool, agentTurns, modelCatalogPort, toolExecutorPort,
         inspectorPort, approvalPort, agentEnginePort, turnOutputPort, cancellation,
-        recordPort, mapper);
+        recordPort, mapper, properties.agent().maxDepth());
   }
 
   /**

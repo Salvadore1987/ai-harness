@@ -38,6 +38,7 @@ import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentPolicy;
+import dev.localllm.harness.application.model.AgentSeat;
 import dev.localllm.harness.application.model.AgentTree;
 import dev.localllm.harness.application.model.ApprovalDecision;
 import dev.localllm.harness.application.model.ChatChunk;
@@ -90,14 +91,7 @@ class RunSubAgentServiceTest {
       new InMemoryMemoryPort().catalog(), new InMemorySkillCatalogPort().catalog(),
       new InMemoryKnowledgeCatalogPort().catalog(), criteria -> List.of(),
       new PromptPolicy(8000, 4000, 4000, 4000));
-  private final RunSubAgentService service = new RunSubAgentService(agents.tool(),
-      new AgentTurns(inspector, settings, chatModel, engine, new FakeProviderCatalogPort(
-          FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE), meter, prompt,
-          new AgentPolicy(3, 2), Clock.systemUTC(), turnMapper),
-      new FakeModelCatalogPort(FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA)
-          .withModels(ENGINE, FakeModelCatalogPort.CLAUDE),
-      tools, inspector, user, engine, output, cancellation, records,
-      Mappers.getMapper(AgentApplicationMapper.class));
+  private final RunSubAgentService service = service(2);
 
   @BeforeEach
   void setUp() {
@@ -139,7 +133,7 @@ class RunSubAgentServiceTest {
       assertThat(request.messages().toString()).contains("You are reviewer")
           .doesNotContain("secret plan");
       assertThat(request.tools()).extracting(ToolSpec::name)
-          .containsExactly("read_file", "write_file", "run_command");
+          .containsExactly("read_file", "write_file", "run_command", "agent_run");
     });
     assertThat(output.toolResults()).singleElement().satisfies(result -> {
       assertThat(result.error()).isFalse();
@@ -280,7 +274,7 @@ class RunSubAgentServiceTest {
 
     // Act
     service.execute(new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call,
-        new AgentTree(1)));
+        new AgentSeat(new AgentTree(1))));
 
     // Assert
     List<TranscriptEntry> work = records.read(sessionId, call.id());
@@ -337,10 +331,94 @@ class RunSubAgentServiceTest {
     assertThat(tools.executed()).isEmpty();
   }
 
+  private RunSubAgentService service(int maxDepth) {
+    return new RunSubAgentService(agents.tool(),
+        new AgentTurns(inspector, settings, chatModel, engine, new FakeProviderCatalogPort(
+            FakeProviderCatalogPort.OLLAMA, FakeProviderCatalogPort.CLAUDE_CODE), meter, prompt,
+            new AgentPolicy(3, 2), Clock.systemUTC(), turnMapper),
+        new FakeModelCatalogPort(FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA)
+            .withModels(ENGINE, FakeModelCatalogPort.CLAUDE),
+        tools, inspector, user, engine, output, cancellation, records,
+        Mappers.getMapper(AgentApplicationMapper.class), maxDepth);
+  }
+
+  @Test
+  void execute_AgentCallsAnother_AsksInTheChatWithBothCallsAndRecordsBoth() {
+    // Arrange
+    chatModel.thenCall(new ToolCall("n1", "agent_run", "claude: y"))
+        .thenAnswer(new ChatChunk.Content("Together"));
+    engine.thenCall(new ToolCall("w1", "write_file", "a")).answer("Part", null);
+
+    // Act
+    ToolResult result = execute("reviewer: x", PermissionMode.MANUAL);
+
+    // Assert
+    assertThat(result.output()).startsWith("Together");
+    // The agent is not asked about, only its change.
+    assertThat(user.requests()).singleElement().satisfies(request -> {
+      assertThat(request.sessionId()).isEqualTo(sessionId);
+      assertThat(request.call().id()).isEqualTo("w1");
+      assertThat(request.agent()).isEqualTo(new SubAgentCall("n1", "call-1", "claude"));
+    });
+    assertThat(records.read(sessionId, "call-1")).isNotEmpty();
+    assertThat(records.read(sessionId, "n1")).first()
+        .isEqualTo(new TranscriptEntry.Message(new ChatMessage(Role.USER, "y")));
+    assertThat(output.subAgents().get(new SubAgentCall("call-1", null, "reviewer")).subAgents())
+        .containsOnlyKeys(new SubAgentCall("n1", "call-1", "claude"));
+  }
+
+  @Test
+  void execute_AgentCallsItself_StopsAtTheLimitOfTheDepth() {
+    // Arrange
+    chatModel.thenCall(new ToolCall("n1", "agent_run", "reviewer: y"))
+        .thenCall(new ToolCall("n2", "agent_run", "reviewer: z"))
+        .thenAnswer(new ChatChunk.Content("inner")).thenAnswer(new ChatChunk.Content("outer"));
+
+    // Act
+    ToolResult result = execute("reviewer: x", PermissionMode.AUTO);
+
+    // Assert
+    assertThat(result.output()).startsWith("outer");
+    assertThat(chatModel.requests()).extracting(request -> request.tools().stream()
+        .anyMatch(tool -> "agent_run".equals(tool.name())))
+        .containsExactly(true, false, false, true);
+    assertThat(records.read(sessionId, "n2")).isEmpty();
+  }
+
+  @Test
+  void execute_DepthOfOne_OffersNoAgents() {
+    // Arrange
+    chatModel.thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    service(1).execute(new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO,
+        call("reviewer: x"), new AgentSeat(new AgentTree(1))));
+
+    // Assert
+    assertThat(chatModel.requests().getFirst().tools()).extracting(ToolSpec::name)
+        .doesNotContain("agent_run");
+  }
+
+  @Test
+  void execute_AgentInPlanModeCallsAnother_KeepsItFromChanges() {
+    // Arrange
+    chatModel.thenCall(new ToolCall("n1", "agent_run", "reviewer: y"))
+        .thenCall(new ToolCall("w1", "write_file", "a"))
+        .thenAnswer(new ChatChunk.Content("inner")).thenAnswer(new ChatChunk.Content("outer"));
+
+    // Act
+    execute("planner: x", PermissionMode.AUTO);
+
+    // Assert
+    assertThat(chatModel.requests()).hasSize(4);
+    assertThat(tools.executed()).isEmpty();
+    assertThat(user.requests()).isEmpty();
+  }
+
   private boolean canRun(String arguments) {
     return service.canRun(
         new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call(arguments),
-            new AgentTree(1)));
+            new AgentSeat(new AgentTree(1))));
   }
 
   private void assertFails(String arguments, String... parts) {
@@ -351,7 +429,7 @@ class RunSubAgentServiceTest {
 
   private ToolResult execute(String arguments, PermissionMode mode) {
     return service.execute(new RunSubAgentCommand(sessionId, CWD, mode, call(arguments),
-        new AgentTree(1)));
+        new AgentSeat(new AgentTree(1))));
   }
 
   private static ToolCall call(String arguments) {

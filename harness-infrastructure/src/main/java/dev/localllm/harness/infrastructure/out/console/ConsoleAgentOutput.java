@@ -1,10 +1,13 @@
 package dev.localllm.harness.infrastructure.out.console;
 
+import java.util.Optional;
+
 import org.jspecify.annotations.Nullable;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -12,45 +15,52 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
 /**
  * Prints the work of an agent the model called, every line after the name of the agent.
  *
- * @param terminal lock of everything else that is printed
+ * @param chat output of the chat and the lock of everything that is printed
  * @param lines prints the lines
- * @param agent name of the agent, with a number if it was called more than once
+ * @param agent label of the agent
  */
-record ConsoleAgentOutput(Object terminal, LabelledLines lines, String agent)
+record ConsoleAgentOutput(ConsoleTurnOutputAdapter chat, LabelledLines lines, String agent)
     implements TurnOutputPort {
 
   @Override
   public void onThinking(String text) {
-    synchronized (terminal) {
+    synchronized (chat) {
       lines.thinking(agent);
     }
   }
 
   @Override
   public void onContent(String text) {
-    synchronized (terminal) {
+    synchronized (chat) {
       lines.write(agent, text);
     }
   }
 
   @Override
   public void onToolCall(ToolCall call) {
-    synchronized (terminal) {
+    synchronized (chat) {
+      chat.nameAgent(call, agent);
       lines.call(agent, call);
     }
   }
 
   @Override
   public void onToolResult(ToolResult result) {
-    synchronized (terminal) {
+    synchronized (chat) {
+      chat.endAgent(result.callId());
       lines.result(agent, result);
     }
   }
 
   @Override
+  public Optional<TurnOutputPort> subAgent(SubAgentCall called) {
+    return chat.subAgent(called);
+  }
+
+  @Override
   public void onAgentWaiting(@Nullable String writer) {
     if (writer != null) {
-      synchronized (terminal) {
+      synchronized (chat) {
         lines.waiting(agent, writer);
       }
     }
@@ -58,7 +68,7 @@ record ConsoleAgentOutput(Object terminal, LabelledLines lines, String agent)
 
   @Override
   public void onComplete(TurnResult result) {
-    synchronized (terminal) {
+    synchronized (chat) {
       lines.endLine(agent);
     }
   }

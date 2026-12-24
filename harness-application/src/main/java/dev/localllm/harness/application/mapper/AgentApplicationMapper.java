@@ -64,8 +64,8 @@ public interface AgentApplicationMapper {
   SavedAgentResult toSavedResult(String revision, List<AgentProblem> problems);
 
   /**
-   * Builds the turn of an agent the chat called: without the switches of the chat, in the mode
-   * of the caller or the stricter one of the agent.
+   * Builds the turn of a called agent: without the switches of the chat, in the mode
+   * of the caller or the stricter one of the agent. The consent to the agent covers those it calls.
    *
    * @param command the call
    * @param sessionId session of the agent
@@ -82,7 +82,7 @@ public interface AgentApplicationMapper {
   @Mapping(target = "memoryEnabled", constant = "false")
   @Mapping(target = "knowledgeEnabled", constant = "false")
   @Mapping(target = "userText", constant = "")
-  @Mapping(target = "agentAutostart", constant = "false")
+  @Mapping(target = "agentAutostart", constant = "true")
   @Mapping(target = "mode", constant = "AGENT")
   @Mapping(target = "permissionMode",
       expression = "java(command.permissionMode().stricter(profile.permissionMode()))")

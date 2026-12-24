@@ -5,15 +5,24 @@ import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
+import org.mapstruct.factory.Mappers;
 
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
+import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.WorkflowDefinition;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowNodeType;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
+import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.service.AgentCatalog;
+import dev.localllm.harness.application.service.AgentParallelLimit;
+import dev.localllm.harness.application.service.AgentTurns;
 import dev.localllm.harness.application.service.AgentValidator;
+import dev.localllm.harness.application.service.NodeExecutor;
+import dev.localllm.harness.application.service.RunSubAgentService;
+import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.WorkflowValidator;
 
 /**
@@ -59,6 +68,26 @@ public final class WorkflowFixtures {
       @Nullable PermissionMode permissionMode) {
     return new AgentDefinition(name, "When to use", "ollama", "qwen3.5:27b", false, List.of(),
         "Role", permissionMode, null, Map.of());
+  }
+
+  /**
+   * Runs the nodes; their agents may call others down to the third level.
+   *
+   * @param agentTurns runs the turns
+   * @param tools all registered tools
+   * @param agents agents that may be called, on the local model
+   * @return the executor
+   */
+  public static NodeExecutor nodeExecutor(AgentTurns agentTurns, ToolExecutorPort tools,
+      InMemoryAgentCatalogPort agents) {
+    FakeToolCallInspectorPort inspector = new FakeToolCallInspectorPort();
+    AgentApplicationMapper agentMapper = Mappers.getMapper(AgentApplicationMapper.class);
+    RunSubAgentService subAgents = new RunSubAgentService(agents.tool(), agentTurns,
+        new FakeModelCatalogPort(FakeModelCatalogPort.QWEN), tools, inspector,
+        new FakeApprovalPort(), new FakeAgentEnginePort(), new RecordingTurnOutputPort(),
+        new TurnCancellation(), new InMemorySubAgentRecordPort(), agentMapper, 3);
+    return new NodeExecutor(agentTurns, subAgents, new AgentParallelLimit(4), tools, inspector,
+        Mappers.getMapper(WorkflowApplicationMapper.class), agentMapper);
   }
 
   /**

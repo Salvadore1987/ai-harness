@@ -12,6 +12,8 @@ import org.jspecify.annotations.Nullable;
  * @param call the tool call of {@code TOOL_CALL}
  * @param result the outcome of {@code TOOL_RESULT}
  * @param failure why the visit failed, for {@code FAILURE}
+ * @param subAgent the agent that did it, if the agent of the node called it; {@code null} for the
+ *     agent of the node itself
  */
 public record NodeEvent(
     String node,
@@ -20,7 +22,8 @@ public record NodeEvent(
     @Nullable String text,
     @Nullable ToolCall call,
     @Nullable ToolResult result,
-    @Nullable NodeFailure failure) {
+    @Nullable NodeFailure failure,
+    @Nullable SubAgentCall subAgent) {
 
   /** What an agent can do. */
   public enum Kind {

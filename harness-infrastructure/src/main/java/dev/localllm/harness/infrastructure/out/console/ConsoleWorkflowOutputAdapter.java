@@ -15,16 +15,21 @@ import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeState;
 import dev.localllm.harness.application.model.TokenUsage;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.WorkflowNode;
 import dev.localllm.harness.application.model.WorkflowRun;
 import dev.localllm.harness.application.model.WorkflowRunId;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.out.WorkflowOutputPort;
+import dev.localllm.harness.infrastructure.out.tools.JsonToolCallInspectorAdapter;
 import dev.localllm.harness.infrastructure.out.workflow.LogWorkflowOutputAdapter;
 
 /**
  * Prints a running workflow to the terminal in whole lines that start with the id of their node:
  * the start and the end of every visit, the answers, the tool calls and the first lines of their
- * results. Reasoning is only announced. On a non-interactive terminal all of it goes to stderr,
+ * results. The lines of an agent that the agent of a node called start with {@code [node>name]}.
+ * Reasoning is only announced. On a non-interactive terminal all of it goes to stderr,
  * so that stdout keeps only the result of the run. The states are also logged.
  */
 @Component
@@ -35,6 +40,8 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
   private static final AttributedStyle DONE_STYLE = AttributedStyle.BOLD;
 
   private final LabelledLines lines;
+  private final AgentLabels agents = new AgentLabels();
+  private final JsonToolCallInspectorAdapter inspector = new JsonToolCallInspectorAdapter();
   private final WorkflowOutputPort log;
 
   /**
@@ -89,23 +96,39 @@ public class ConsoleWorkflowOutputAdapter implements WorkflowOutputPort {
 
   @Override
   public synchronized void onNodeEvent(WorkflowRunId id, NodeEvent event) {
-    String node = event.node();
+    String label = event.subAgent() == null
+        ? event.node() : agents.of(event.subAgent(), event.node());
     switch (event.kind()) {
-      case THINKING -> lines.thinking(node);
-      case CONTENT -> lines.write(node, String.valueOf(event.text()));
+      case THINKING -> lines.thinking(label);
+      case CONTENT -> lines.write(label, String.valueOf(event.text()));
       case TOOL_CALL -> {
         if (event.call() != null) {
-          lines.call(node, event.call());
+          call(label, event.call());
         }
       }
       case TOOL_RESULT -> {
         if (event.result() != null) {
-          lines.result(node, event.result());
+          result(label, event.result());
         }
       }
       // onRunChanged prints the failure with its explanation.
-      case FAILURE -> lines.endLine(node);
+      case FAILURE -> lines.endLine(label);
     }
+  }
+
+  private void call(String label, ToolCall call) {
+    if (RunSubAgentUseCase.TOOL_NAME.equals(call.name())) {
+      inspector.agentTask(call).ifPresent(task -> agents.add(call.id(), label, task.agent()));
+    }
+    lines.call(label, call);
+  }
+
+  private void result(String label, ToolResult result) {
+    String agent = agents.remove(result.callId());
+    if (agent != null) {
+      lines.end(agent);
+    }
+    lines.result(label, result);
   }
 
   private static String details(NodeState state) {

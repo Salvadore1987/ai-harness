@@ -1,9 +1,11 @@
 package dev.localllm.harness.application.service;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -37,9 +39,16 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * Runs the agent of an {@code agent_run} call in a session of its own, which no list shows. It
  * sees only the task, gets every tool but those of the chat and works in the stricter of the mode
  * of the caller and its own. Whatever goes wrong is the result of the call, so the turn of the
- * caller goes on. The work of the agent is recorded for the chat.
+ * caller goes on.
+ *
+ * <p>The agent gets {@code agent_run} itself until the limit of the depth. An instance runs the
+ * agents of one caller: the bean those of the chat, whose work is recorded; for the callers below
+ * it and for the workflow nodes there are instances of their own.
  */
 public class RunSubAgentService implements RunSubAgentUseCase {
+
+  /** Largest limit of the depth. */
+  public static final int MAX_DEPTH = 5;
 
   private static final String CANCELLED = "Cancelled by the user";
 
@@ -48,12 +57,10 @@ public class RunSubAgentService implements RunSubAgentUseCase {
   private final ModelCatalogPort modelCatalogPort;
   private final ToolExecutorPort toolExecutorPort;
   private final ToolCallInspectorPort inspectorPort;
-  private final ApprovalPort approvalPort;
   private final AgentEnginePort agentEnginePort;
-  private final TurnOutputPort turnOutputPort;
-  private final TurnCancellation cancellation;
-  private final SubAgentRecordPort recordPort;
   private final AgentApplicationMapper mapper;
+  private final int maxDepth;
+  private final Caller caller;
 
   /**
    * Creates the service.
@@ -69,6 +76,7 @@ public class RunSubAgentService implements RunSubAgentUseCase {
    * @param cancellation cancellation of the turn of the chat
    * @param recordPort stores what the agent did
    * @param mapper builds the turn of the agent
+   * @param maxDepth levels of agents below the chat, from 1 to {@link #MAX_DEPTH}
    */
   public RunSubAgentService(
       SubAgentTool subAgentTool,
@@ -81,18 +89,60 @@ public class RunSubAgentService implements RunSubAgentUseCase {
       TurnOutputPort turnOutputPort,
       TurnCancellation cancellation,
       SubAgentRecordPort recordPort,
-      AgentApplicationMapper mapper) {
+      AgentApplicationMapper mapper,
+      int maxDepth) {
     this.subAgentTool = subAgentTool;
     this.agentTurns = agentTurns;
     this.modelCatalogPort = modelCatalogPort;
     this.toolExecutorPort = toolExecutorPort;
     this.inspectorPort = inspectorPort;
-    this.approvalPort = approvalPort;
     this.agentEnginePort = agentEnginePort;
-    this.turnOutputPort = turnOutputPort;
-    this.cancellation = cancellation;
-    this.recordPort = recordPort;
     this.mapper = mapper;
+    this.maxDepth = maxDepth;
+    this.caller = new Caller(0, null, null, approvalPort, turnOutputPort, cancellation,
+        (chat, callId) -> new SubAgentSession(recordPort, chat, callId));
+  }
+
+  private RunSubAgentService(RunSubAgentService shared, Caller caller) {
+    this.subAgentTool = shared.subAgentTool;
+    this.agentTurns = shared.agentTurns;
+    this.modelCatalogPort = shared.modelCatalogPort;
+    this.toolExecutorPort = shared.toolExecutorPort;
+    this.inspectorPort = shared.inspectorPort;
+    this.agentEnginePort = shared.agentEnginePort;
+    this.mapper = shared.mapper;
+    this.maxDepth = shared.maxDepth;
+    this.caller = caller;
+  }
+
+  /**
+   * Runs the agents that the agent of a workflow node calls. Their work is not recorded: the feed
+   * of the run keeps it.
+   *
+   * @param approvals answers the questions of a node
+   * @param output presentation of the visit
+   * @param cancellation cancellation of the visit
+   * @param place place of the agent of the node
+   * @return the runner of this visit
+   */
+  RunSubAgentService forNode(ApprovalPort approvals, TurnOutputPort output,
+      TurnCancellation cancellation, AgentPlace place) {
+    return new RunSubAgentService(this, new Caller(1, null, place, approvals, output,
+        cancellation, (ignored, callId) -> new NodeSession()));
+  }
+
+  /**
+   * Describes {@code agent_run} to the caller of this instance.
+   *
+   * @param workingDirectory directory of the session
+   * @return the tool; empty at the limit of the depth or without agents to run
+   */
+  Optional<ToolSpec> tool(Path workingDirectory) {
+    return tool(caller.level(), workingDirectory);
+  }
+
+  private Optional<ToolSpec> tool(int level, Path workingDirectory) {
+    return level < maxDepth ? subAgentTool.spec(workingDirectory) : Optional.empty();
   }
 
   @Override
@@ -120,7 +170,7 @@ public class RunSubAgentService implements RunSubAgentUseCase {
     }
     SessionId sessionId = SessionId.newId();
     TurnCancellation own =
-        cancellation.forSubAgent(() -> agentEnginePort.cancel(sessionId));
+        caller.cancellation().forSubAgent(() -> agentEnginePort.cancel(sessionId));
     try {
       return run(command, agent, mapper.toToolTurn(
           command, sessionId, mapper.toProfile(agent), task.task()), own);
@@ -129,7 +179,7 @@ public class RunSubAgentService implements RunSubAgentUseCase {
           : "The agent " + agent.name() + " failed: " + Objects.toString(e.getMessage(), "")
               .strip());
     } finally {
-      cancellation.release(own);
+      caller.cancellation().release(own);
     }
   }
 
@@ -137,22 +187,30 @@ public class RunSubAgentService implements RunSubAgentUseCase {
       TurnCancellation own) {
     long startedAt = System.nanoTime();
     List<ToolSpec> tools = NodeTools.forAgent(toolExecutorPort.available());
+    int level = caller.level() + 1;
+    tool(level, turn.workingDirectory()).ifPresent(tools::add);
     String refusal = refusal(Objects.requireNonNull(turn.profile()), turn, tools);
     if (refusal != null) {
       return ToolResult.rejected(command.call(), refusal);
     }
-    SubAgentCall subAgent = new SubAgentCall(command.call().id(), null, agent.name());
-    // The client knows the session of the chat, not that of the agent.
-    ApprovalPort approvals = request -> approvalPort.request(new ApprovalRequest(
+    SubAgentCall by = caller.call();
+    SubAgentCall subAgent = new SubAgentCall(
+        command.call().id(), by == null ? null : by.id(), agent.name());
+    // The client knows the session of the chat, not that of the agent. A question of an agent
+    // further down passes here too and keeps its name.
+    ApprovalPort approvals = request -> caller.approvals().request(new ApprovalRequest(
         command.sessionId(), request.workingDirectory(), request.call(), request.reason(),
-        request.alwaysRule(), subAgent));
+        request.alwaysRule(), Objects.requireNonNullElse(request.agent(), subAgent)));
     TurnOutputPort output =
-        turnOutputPort.subAgent(subAgent).orElse(SilentTurnOutput.INSTANCE);
-    try (WriteAccess writing = new WriteAccess(command.tree(), agent.name(), output, own);
-        AgentTurns.Session session =
-            agentTurns.open(tools, toolExecutorPort, approvals, output, own,
-                new SubAgentSession(recordPort, command.sessionId(), command.call().id()),
-                writing)) {
+        caller.output().subAgent(subAgent).orElse(SilentTurnOutput.INSTANCE);
+    try (AgentPlace place =
+            new AgentPlace(command.seat(), agent.name(), caller.place(), output, own);
+        AgentTurns.Session session = agentTurns.open(tools, toolExecutorPort, approvals, output,
+            own, caller.sessions().apply(command.sessionId(), command.call().id()),
+            new RunSubAgentService(this, new Caller(level, subAgent, place, approvals, output, own,
+                // All records belong to the chat, whichever agent makes the call.
+                (ignored, callId) -> caller.sessions().apply(command.sessionId(), callId))),
+            place)) {
       TurnResult last = session.runToAnswer(turn);
       return result(command.call(), agent.name(), last, session.completionTokens(),
           Duration.ofNanos(System.nanoTime() - startedAt));
@@ -191,5 +249,21 @@ public class RunSubAgentService implements RunSubAgentUseCase {
     return new ToolResult(call.id(), call.name(), last.content() + "\n\n[" + agent + ": "
         + last.promptTokens() + " prompt tokens, " + completionTokens + " completion tokens, "
         + elapsed.toSeconds() + " s]", false, false, elapsed);
+  }
+
+  /**
+   * Whose calls an instance runs.
+   *
+   * @param level 0 for the chat, 1 for the agents it calls and for those of the workflow nodes
+   * @param call call that runs the caller, {@code null} for the chat and a node
+   * @param place place of the caller, {@code null} for the chat
+   * @param approvals asks the user
+   * @param output presentation of the caller
+   * @param cancellation cancellation of the caller
+   * @param sessions opens the session of an agent by the session of the caller and the call id
+   */
+  private record Caller(int level, @Nullable SubAgentCall call, @Nullable AgentPlace place,
+      ApprovalPort approvals, TurnOutputPort output, TurnCancellation cancellation,
+      BiFunction<SessionId, String, NodeSession> sessions) {
   }
 }

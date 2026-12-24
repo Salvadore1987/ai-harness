@@ -49,6 +49,8 @@ harness:
     max-parse-failures: ${HARNESS_AGENT_MAX_PARSE_FAILURES:2}
     # Agents of one turn that work at the same time, 1 to 16.
     max-parallel: ${HARNESS_AGENT_MAX_PARALLEL:4}
+    # Levels of agents, 1 to 5: an agent on the last level calls no agents.
+    max-depth: ${HARNESS_AGENT_MAX_DEPTH:3}
     # Whether agents the model chose itself start without a question in a new session. An agent
     # the user names in the message always does.
     autostart: ${HARNESS_AGENT_AUTOSTART:false}

@@ -1,6 +1,7 @@
 package dev.localllm.harness.application.service;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -12,7 +13,10 @@ import dev.localllm.harness.application.exception.WorkflowNodeFailedException;
 import dev.localllm.harness.application.exception.WorkflowNodeFailedException.Reason;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
+import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentProfile;
+import dev.localllm.harness.application.model.AgentSeat;
+import dev.localllm.harness.application.model.AgentTree;
 import dev.localllm.harness.application.model.NodeResult;
 import dev.localllm.harness.application.model.NodeVisit;
 import dev.localllm.harness.application.model.TokenUsage;
@@ -34,6 +38,9 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * {@code workflow_outcome} and is reminded once if it did not. An agent that ends
  * its turn with an empty answer is reminded once to finish the task: an empty result would pass
  * on as success and send the run round its loop for nothing.
+ *
+ * <p>An agent of the library may call other agents; every visit has its own {@link AgentTree}. A
+ * node that names its model itself may not.
  */
 public class NodeExecutor {
 
@@ -42,6 +49,8 @@ public class NodeExecutor {
       new IllegalStateException("A workflow node asks no questions"));
 
   private final AgentTurns agentTurns;
+  private final RunSubAgentService subAgents;
+  private final AgentParallelLimit limit;
   private final ToolExecutorPort toolExecutorPort;
   private final ToolCallInspectorPort inspectorPort;
   private final WorkflowApplicationMapper workflowMapper;
@@ -51,6 +60,8 @@ public class NodeExecutor {
    * Creates the executor.
    *
    * @param agentTurns runs the turns of a node
+   * @param subAgents runs the agents that the agent of a node calls
+   * @param limit how many agents of one visit work at a time
    * @param toolExecutorPort all registered tools
    * @param inspectorPort reads the chosen outcome
    * @param workflowMapper builds the first turn of a node
@@ -58,11 +69,15 @@ public class NodeExecutor {
    */
   public NodeExecutor(
       AgentTurns agentTurns,
+      RunSubAgentService subAgents,
+      AgentParallelLimit limit,
       ToolExecutorPort toolExecutorPort,
       ToolCallInspectorPort inspectorPort,
       WorkflowApplicationMapper workflowMapper,
       AgentApplicationMapper agentMapper) {
     this.agentTurns = agentTurns;
+    this.subAgents = subAgents;
+    this.limit = limit;
     this.toolExecutorPort = toolExecutorPort;
     this.inspectorPort = inspectorPort;
     this.workflowMapper = workflowMapper;
@@ -84,15 +99,29 @@ public class NodeExecutor {
     NodeTools tools =
         new NodeTools(visit.node(), profile.tools(), toolExecutorPort, inspectorPort);
     ToolTurn turn = workflowMapper.toToolTurn(visit, profile, prompt(visit, tools.choices()));
-    List<ToolSpec> specs = tools.available();
+    AgentSeat seat = new AgentSeat(new AgentTree(limit.get()));
+    AgentDefinition agent = visit.agent();
+    try (AgentPlace place = new AgentPlace(
+        seat, agent == null ? "" : agent.name(), null, output, cancellation)) {
+      place.goOn();
+      RunSubAgentService called = subAgents.forNode(NOBODY, output, cancellation, place);
+      List<ToolSpec> specs = new ArrayList<>(tools.available());
+      if (agent != null) {
+        called.tool(visit.workingDirectory()).ifPresent(specs::add);
+      }
+      checkSize(turn, specs);
+      try (AgentTurns.Session session = agentTurns.open(specs, tools, NOBODY, output,
+          cancellation, new NodeSession(), called, place)) {
+        return run(turn, tools, session);
+      }
+    }
+  }
+
+  private void checkSize(ToolTurn turn, List<ToolSpec> specs) {
     agentTurns.tooLong(turn, specs).ifPresent(size -> {
       throw new WorkflowNodeFailedException(
           Reason.PROMPT_TOO_LONG, "The prompt of the node takes " + size);
     });
-    try (AgentTurns.Session session =
-        agentTurns.open(specs, tools, NOBODY, output, cancellation)) {
-      return run(turn, tools, session);
-    }
   }
 
   private static String prompt(NodeVisit visit, String choices) {

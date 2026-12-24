@@ -74,7 +74,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Agents that one turn calls at the same time. The id of a call is also the task of its agent.
+ * Agents that one turn calls at the same time, and those they call themselves. The id of a
+ * call is also the task of its agent.
  */
 @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ParallelAgentsTest {
@@ -109,7 +110,7 @@ class ParallelAgentsTest {
               new AgentPolicy(5, 2), Clock.systemUTC(), turnMapper),
           new FakeModelCatalogPort(FakeModelCatalogPort.QWEN), tools, inspector, user,
           new FakeAgentEnginePort(), output, cancellation, new InMemorySubAgentRecordPort(),
-          Mappers.getMapper(AgentApplicationMapper.class)), limit);
+          Mappers.getMapper(AgentApplicationMapper.class), 3), limit);
 
   @BeforeEach
   void setUp() {
@@ -321,13 +322,18 @@ class ParallelAgentsTest {
       coderWrote.countDown();
       awaitWait("coder");
       cancellation.request();
-      // The right and the seat are still taken: only the cancellation can end the waits.
+      // The right is still taken: only the cancellation can end the wait.
       awaitWait("");
       return ChatCompletion.cancelledBeforeStart();
     });
     model.on("b", () -> {
       await(coderWrote);
       return calls(new ToolCall("b1", "write_file", "b1"));
+    });
+    // It may get the seat of the tester, which waits.
+    model.on("c", () -> {
+      awaitWait("");
+      return ChatCompletion.cancelledBeforeStart();
     });
     chatCalls(agent("a", "coder"), agent("b", "tester"), agent("c", "reader"));
 
@@ -337,6 +343,87 @@ class ParallelAgentsTest {
     // Assert
     assertThat(tools.executed).containsExactly("a1");
     assertThat(results()).hasSize(3).allSatisfy(
+        result -> assertThat(result.content()).startsWith("Cancelled by the user"));
+    assertThat(output.results()).singleElement()
+        .satisfies(result -> assertThat(result.status()).isEqualTo(TurnStatus.CANCELLED));
+  }
+
+  @RepeatedTest(RUNS)
+  void run_ThreeLevelsWithOneSeat_ReachTheEnd() {
+    // Arrange
+    limit.set(1);
+    // The other writer waits for the right of the lead, and the called agents need its seat.
+    model.on("lead", () -> calls(new ToolCall("lead1", "write_file", "x")));
+    model.on("lead", () -> calls(agent("mid", "tester"), agent("side", "reader")));
+    model.on("lead", () -> answer("lead done"));
+    model.on("mid", () -> calls(agent("leaf", "reader")));
+    model.on("mid", () -> answer("mid done"));
+    model.on("leaf", () -> calls(new ToolCall("leaf1", "write_file", "x")));
+    model.on("leaf", () -> answer("leaf done"));
+    model.on("side", () -> answer("side done"));
+    model.on("other", () -> calls(new ToolCall("other1", "write_file", "x")));
+    model.on("other", () -> answer("other done"));
+    chatCalls(agent("lead", "coder"), agent("other", "tester"));
+
+    // Act
+    run(PermissionMode.AUTO);
+
+    // Assert
+    assertThat(results().getFirst().content()).startsWith("lead done");
+    assertThat(results().getLast().content()).startsWith("other done");
+    assertThat(tools.executed).containsExactly("lead1", "leaf1", "other1");
+    assertThat(model.mostAtATime.get()).isEqualTo(1);
+  }
+
+  @RepeatedTest(RUNS)
+  void run_CalledAgentsWrite_ShareTheRightOfTheirCallerOneByOne() {
+    // Arrange
+    CountDownLatch coderWrote = new CountDownLatch(1);
+    model.on("a", () -> calls(new ToolCall("a1", "write_file", "x")));
+    model.on("a", () -> {
+      coderWrote.countDown();
+      awaitWait("coder");
+      return calls(agent("c", "reader"), agent("d", "reader"));
+    });
+    model.on("a", () -> answer("done"));
+    for (String task : List.of("c", "d")) {
+      model.on(task, () -> calls(new ToolCall(task + "1", "write_file", "x")));
+      model.on(task, () -> calls(new ToolCall(task + "2", "write_file", "x")));
+      model.on(task, () -> answer("done"));
+    }
+    model.on("b", () -> {
+      await(coderWrote);
+      return calls(new ToolCall("b1", "write_file", "x"));
+    });
+    model.on("b", () -> answer("done"));
+    chatCalls(agent("a", "coder"), agent("b", "tester"));
+
+    // Act
+    run(PermissionMode.AUTO);
+
+    // Assert
+    assertThat(tools.executed).isIn(List.of("a1", "c1", "c2", "d1", "d2", "b1"),
+        List.of("a1", "d1", "d2", "c1", "c2", "b1"));
+  }
+
+  @RepeatedTest(RUNS)
+  void run_CancelledInACalledAgent_EndsTheWholeTree() {
+    // Arrange
+    limit.set(1);
+    model.on("a", () -> calls(agent("mid", "tester"), agent("late", "reader")));
+    model.on("mid", () -> calls(agent("leaf", "reader")));
+    model.on("leaf", () -> {
+      cancellation.request();
+      return calls(new ToolCall("leaf1", "write_file", "x"));
+    });
+    chatCalls(agent("a", "coder"));
+
+    // Act
+    run(PermissionMode.AUTO);
+
+    // Assert
+    assertThat(tools.executed).isEmpty();
+    assertThat(results()).singleElement().satisfies(
         result -> assertThat(result.content()).startsWith("Cancelled by the user"));
     assertThat(output.results()).singleElement()
         .satisfies(result -> assertThat(result.status()).isEqualTo(TurnStatus.CANCELLED));

@@ -1,10 +1,17 @@
 package dev.localllm.harness.application.service;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+import org.jspecify.annotations.Nullable;
+
 import dev.localllm.harness.application.dto.result.CompactionResult;
 import dev.localllm.harness.application.dto.result.MemoryChangeResult;
 import dev.localllm.harness.application.dto.result.TurnResult;
 import dev.localllm.harness.application.model.NodeEvent;
 import dev.localllm.harness.application.model.NodeEvent.Kind;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.WorkflowRunId;
@@ -13,7 +20,8 @@ import dev.localllm.harness.application.port.out.WorkflowOutputPort;
 import dev.localllm.harness.application.port.out.WorkflowRunPort;
 
 /**
- * Output of one visit: shows every fragment at once and stores the texts whole. Agent engines
+ * Output of one visit, or of an agent called during it: shows every fragment at once and
+ * stores the texts whole. Agent engines
  * call it from several threads.
  */
 class NodeFeed implements TurnOutputPort, AutoCloseable {
@@ -24,6 +32,10 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
   private final WorkflowRunPort runPort;
   private final WorkflowOutputPort outputPort;
   private final StringBuilder text = new StringBuilder();
+  /** The agent whose work this is, {@code null} for that of the node. */
+  private final @Nullable SubAgentCall subAgent;
+  /** Feeds of the called agents at work, by the id of the call. */
+  private final Map<String, NodeFeed> agents = new HashMap<>();
   private Kind textKind = Kind.CONTENT;
 
   /**
@@ -37,11 +49,17 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
    */
   NodeFeed(WorkflowRunId runId, String node, int visit, WorkflowRunPort runPort,
       WorkflowOutputPort outputPort) {
+    this(runId, node, visit, runPort, outputPort, null);
+  }
+
+  private NodeFeed(WorkflowRunId runId, String node, int visit, WorkflowRunPort runPort,
+      WorkflowOutputPort outputPort, @Nullable SubAgentCall subAgent) {
     this.runId = runId;
     this.node = node;
     this.visit = visit;
     this.runPort = runPort;
     this.outputPort = outputPort;
+    this.subAgent = subAgent;
   }
 
   @Override
@@ -56,12 +74,24 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
 
   @Override
   public synchronized void onToolCall(ToolCall call) {
-    add(new NodeEvent(node, visit, Kind.TOOL_CALL, null, call, null, null));
+    add(event(Kind.TOOL_CALL, null, call, null));
   }
 
   @Override
   public synchronized void onToolResult(ToolResult result) {
-    add(new NodeEvent(node, visit, Kind.TOOL_RESULT, null, null, result, null));
+    NodeFeed agent = agents.remove(result.callId());
+    if (agent != null) {
+      agent.close();
+    }
+    add(event(Kind.TOOL_RESULT, null, null, result));
+  }
+
+  /** The agents of one answer write at the same time, so each of them gets its own feed. */
+  @Override
+  public synchronized Optional<TurnOutputPort> subAgent(SubAgentCall agent) {
+    NodeFeed feed = new NodeFeed(runId, node, visit, runPort, outputPort, agent);
+    agents.put(agent.id(), feed);
+    return Optional.of(feed);
   }
 
   /** Ends a turn; a reminder of the outcome makes a second one. The runner takes the result. */
@@ -83,6 +113,7 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
   /** Stores the text an ended visit has left. */
   @Override
   public synchronized void close() {
+    agents.values().forEach(NodeFeed::close);
     flush();
   }
 
@@ -92,7 +123,12 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
       textKind = kind;
     }
     text.append(fragment);
-    outputPort.onNodeEvent(runId, new NodeEvent(node, visit, kind, fragment, null, null, null));
+    outputPort.onNodeEvent(runId, event(kind, fragment, null, null));
+  }
+
+  private NodeEvent event(Kind kind, @Nullable String fragment, @Nullable ToolCall call,
+      @Nullable ToolResult result) {
+    return new NodeEvent(node, visit, kind, fragment, call, result, null, subAgent);
   }
 
   private void add(NodeEvent event) {
@@ -105,7 +141,7 @@ class NodeFeed implements TurnOutputPort, AutoCloseable {
     if (!text.isEmpty()) {
       String whole = text.toString();
       text.setLength(0);
-      runPort.append(runId, new NodeEvent(node, visit, textKind, whole, null, null, null));
+      runPort.append(runId, event(textKind, whole, null, null));
     }
   }
 }

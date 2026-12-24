@@ -31,6 +31,7 @@ import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.StoredAgent;
 import dev.localllm.harness.application.model.StoredWorkflow;
 import dev.localllm.harness.application.model.TokenUsage;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.WorkflowDefinition;
@@ -158,24 +159,29 @@ class FileWorkflowRunAdapterTest {
     // Arrange
     WorkflowRunId id = WorkflowRunId.newId();
     NodeEvent thinking =
-        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "line\nbreak", null, null, null);
+        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "line\nbreak", null, null, null,
+            new SubAgentCall("s2", "s1", "researcher"));
     NodeEvent call = new NodeEvent("a", 1, NodeEvent.Kind.TOOL_CALL, null,
-        new ToolCall("c", "read_file", "{\"path\":\"a\"}"), null, null);
+        new ToolCall("c", "read_file", "{\"path\":\"a\"}"), null, null, null);
     NodeEvent result = new NodeEvent("a", 1, NodeEvent.Kind.TOOL_RESULT, null, null,
-        new ToolResult("c", "read_file", "текст", false, true, Duration.ofMillis(7)), null);
+        new ToolResult("c", "read_file", "текст", false, true, Duration.ofMillis(7)), null, null);
     NodeEvent failure = new NodeEvent("a", 1, NodeEvent.Kind.FAILURE, null, null, null,
-        new NodeFailure(Reason.VISIT_LIMIT, "The node may be visited 3 times"));
+        new NodeFailure(Reason.VISIT_LIMIT, "The node may be visited 3 times"), null);
+    NodeEvent old = new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null, null, null);
 
     // Act
     adapter.append(id, thinking);
     adapter.append(id, call);
     Files.write(home.resolve("workflow-runs/" + id + "/events.jsonl"),
         new byte[] {'\n', '{', '"', (byte) 0xD1}, StandardOpenOption.APPEND);
+    Files.writeString(home.resolve("workflow-runs/" + id + "/events.jsonl"),
+        "\n{\"node\":\"a\",\"visit\":1,\"kind\":\"CONTENT\",\"text\":\"x\"}\n",
+        StandardOpenOption.APPEND);
     adapter.append(id, result);
     adapter.append(id, failure);
 
     // Assert
-    assertThat(adapter.events(id)).containsExactly(thinking, call, result, failure);
+    assertThat(adapter.events(id)).containsExactly(thinking, call, old, result, failure);
   }
 
   @Test
@@ -202,7 +208,8 @@ class FileWorkflowRunAdapterTest {
     // Arrange
     WorkflowRun run = run(WorkflowRunStatus.COMPLETED);
     adapter.save(run);
-    adapter.append(run.id(), new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null, null));
+    adapter.append(run.id(), new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "x", null, null, null,
+        null));
 
     // Act & Assert
     assertThat(adapter.delete(run.id())).isTrue();

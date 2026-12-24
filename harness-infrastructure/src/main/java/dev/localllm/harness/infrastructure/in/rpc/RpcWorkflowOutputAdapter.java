@@ -55,7 +55,11 @@ public class RpcWorkflowOutputAdapter implements WorkflowOutputPort {
 
   @Override
   public void onNodeEvent(WorkflowRunId id, NodeEvent event) {
-    notifier.notify("workflow.run.event", mapper.toRunEvent(id, event));
+    // shortcut: the work of called agents is not sent, the client would take it for that of the
+    // node; send it once the protocol names the agent (4.2).
+    if (event.subAgent() == null) {
+      notifier.notify("workflow.run.event", mapper.toRunEvent(id, event));
+    }
   }
 
   /**

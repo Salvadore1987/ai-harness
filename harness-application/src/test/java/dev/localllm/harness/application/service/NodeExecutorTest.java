@@ -20,15 +20,14 @@ import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
+import dev.localllm.harness.application.fixture.InMemoryAgentCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryKnowledgeCatalogPort;
 import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.fixture.WorkflowFixtures;
-import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
-import dev.localllm.harness.application.mapper.WorkflowApplicationMapper;
 import dev.localllm.harness.application.model.AgentDefinition;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.model.ChatChunk;
@@ -40,6 +39,7 @@ import dev.localllm.harness.application.model.NodeVisit;
 import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.SessionId;
+import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.TokenUsage;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolSpec;
@@ -67,9 +67,11 @@ class NodeExecutorTest {
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65_536);
   private final InMemoryKnowledgeCatalogPort knowledge = new InMemoryKnowledgeCatalogPort();
   private final InMemorySkillCatalogPort skills = new InMemorySkillCatalogPort();
+  private final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   private final TurnCancellation cancellation = new TurnCancellation().forSingleTurn();
-  private final NodeExecutor executor = new NodeExecutor(new AgentTurns(inspector, settings,
+  private final NodeExecutor executor = WorkflowFixtures.nodeExecutor(
+      new AgentTurns(inspector, settings,
           chatModel,
           engine,
           new FakeProviderCatalogPort(
@@ -81,8 +83,7 @@ class NodeExecutorTest {
           new AgentPolicy(4, 2),
           Clock.systemUTC(),
           Mappers.getMapper(TurnApplicationMapper.class)),
-          registry, inspector, Mappers.getMapper(WorkflowApplicationMapper.class),
-          Mappers.getMapper(AgentApplicationMapper.class));
+          registry, agents);
 
   @Test
   void execute_SingleOutcome_OffersOnlyTheToolsOfTheNodeAndTakesTheOutcome() {
@@ -376,6 +377,41 @@ class NodeExecutorTest {
       assertThat(request.messages().getFirst().content())
           .contains("You review code.", "Read the diff.").doesNotContain("save_answer");
     });
+  }
+
+  @Test
+  void execute_AgentCallsAnother_RunsItWithoutAQuestionByTheRulesOfTheNode() {
+    // Arrange
+    agents.save(WorkflowFixtures.agentDefinition("researcher", null), null, null);
+    chatModel.thenCall(new ToolCall("s1", "agent_run", "researcher: Look"))
+        .thenCall(new ToolCall("c1", "run_command", "sudo reboot"),
+            new ToolCall("r1", "read_file", "a"))
+        .thenAnswer(new ChatChunk.Content("Found")).thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    NodeResult result = execute(agent("ollama", null), List.of("done"));
+
+    // Assert
+    assertThat(result.answer()).isEqualTo("ok");
+    assertThat(output.toolResults()).singleElement()
+        .satisfies(answer -> assertThat(answer.output()).startsWith("Found"));
+    assertThat(registry.executed()).extracting(ToolCall::name).containsExactly("read_file");
+    assertThat(output.subAgents().get(new SubAgentCall("s1", null, "researcher")).toolCalls())
+        .hasSize(2);
+  }
+
+  @Test
+  void execute_NodeWithoutAnAgent_IsOfferedNoAgents() {
+    // Arrange
+    agents.save(WorkflowFixtures.agentDefinition("researcher", null), null, null);
+    chatModel.thenAnswer(new ChatChunk.Content("ok"));
+
+    // Act
+    execute(node("ollama", List.of("done"), "read_file"), Map.of());
+
+    // Assert
+    assertThat(chatModel.requests().getFirst().tools()).extracting(ToolSpec::name)
+        .containsExactly("read_file");
   }
 
   @Test

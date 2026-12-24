@@ -192,8 +192,8 @@ class WorkflowRunnerTest {
         .containsExactly("RUNNING", "RUNNING a RUNNING", "COMPLETED a COMPLETED");
     assertThat(output.events()).extracting(NodeEvent::text).containsExactly("hm", "fi", "ne");
     assertThat(process.get.execute(new GetWorkflowRunCriteria(id)).events()).containsExactly(
-        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "hm", null, null, null),
-        new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "fine", null, null, null));
+        new NodeEvent("a", 1, NodeEvent.Kind.THINKING, "hm", null, null, null, null),
+        new NodeEvent("a", 1, NodeEvent.Kind.CONTENT, "fine", null, null, null, null));
   }
 
   @Test
@@ -817,7 +817,7 @@ class WorkflowRunnerTest {
         new WorkflowRunner(slot, nodeExecutor(), runs, output, Clock.systemUTC()), mapper);
 
     private NodeExecutor nodeExecutor() {
-      return new NodeExecutor(new AgentTurns(
+      return WorkflowFixtures.nodeExecutor(new AgentTurns(
           new FakeToolCallInspectorPort(), new InMemoryPermissionSettingsPort(),
           model,
           engine,
@@ -829,7 +829,7 @@ class WorkflowRunnerTest {
           new AgentPolicy(4, 2),
           Clock.systemUTC(),
           Mappers.getMapper(TurnApplicationMapper.class)),
-          tools, new FakeToolCallInspectorPort(), mapper, agentMapper);
+          tools, agents);
     }
   }
 

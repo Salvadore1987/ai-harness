@@ -44,7 +44,7 @@ public class WorkflowValidator {
   static final Set<String> CHAT_TOOLS = Set.of(SaveAnswerUseCase.TOOL_NAME,
       SaveModelMemoryUseCase.TOOL_NAME, ForgetModelMemoryUseCase.TOOL_NAME,
       TurnOutputPort.CREATE_CHAT_TOOL, ApprovalPort.PRESENT_PLAN_TOOL,
-      RunSubAgentUseCase.TOOL_NAME);
+      RunSubAgentUseCase.TOOL_NAME, "agent_create");
 
   private final AgentCatalog agentCatalog;
   private final AgentValidator agentValidator;
