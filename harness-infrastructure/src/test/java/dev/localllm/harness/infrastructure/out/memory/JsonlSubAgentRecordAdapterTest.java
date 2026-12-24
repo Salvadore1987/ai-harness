@@ -81,9 +81,11 @@ class JsonlSubAgentRecordAdapterTest {
   }
 
   @Test
-  void read_CallIdUsedTwice_ReturnsTheLatestRecord() {
+  void read_CallIdUsedTwice_ReturnsTheLatestRecord() throws InterruptedException {
     // Arrange
     record("c1", TASK);
+    // Ids of the same millisecond have no order.
+    Thread.sleep(2);
     record("c1", ANSWER);
 
     // Act
