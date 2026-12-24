@@ -6,14 +6,14 @@ body = f'''
 <section class="cover">
   <div class="mark">⊢•⊣ Harness</div>
   <h1>Harness CLI</h1>
-  <div class="sub">Правила INIT.md и команда /init, долговременная память, база знаний, skills, MCP-серверы и workflow из нескольких агентов: как это устроено, как настроить и как пользоваться.</div>
+  <div class="sub">Правила INIT.md и команда /init, долговременная память, база знаний, skills, MCP-серверы, workflow и агенты: как это устроено, как настроить и как пользоваться.</div>
   <div class="meta">harness 0.1.0 · Java 25, Spring AI, GraalVM native image · декабрь 2026</div>
 </section>
 
 <h2 class="first" style="break-before:page">Содержание</h2>
 <ol class="toc">
 <li>Обзор CLI и режимы агента</li><li>Что модель видит в каждом ходе</li><li>Правила INIT.md и /init</li>
-<li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>База знаний</li><li>Workflow: несколько агентов</li><li>Конфигурация</li><li>Шпаргалка команд</li>
+<li>Долговременная память</li><li>Skills</li><li>MCP-серверы</li><li>База знаний</li><li>Workflow: несколько агентов</li><li>Агенты</li><li>Конфигурация</li><li>Шпаргалка команд</li>
 </ol>
 <div class="note">Все терминальные фрагменты в документе — реальный вывод бинарника <code>harness</code>. Проект-пример — небольшой калькулятор на Java <code>~/projects/calc</code>, модель — <code>qwen3.5:27b</code> в Ollama; в разделе о Claude Code отвечает демо-<code>claude</code>.</div>
 
@@ -248,7 +248,26 @@ nodes:
 {term("workflow-runs", cmd="harness workflow runs")}
 <div class="warn">Узлы вызывают свои инструменты без вопросов; опасные команды и запись вне проекта отклоняются. Проектный workflow приходит с репозиторием — прочитайте его промпты и сводку перед запуском. Снимки и ленты запусков в <code>~/.harness/workflow-runs</code> содержат код проекта.</div>
 
-<h2>9. Конфигурация</h2>
+<h2>9. Агенты</h2>
+<p>Агент — именованная роль со своими моделью, скиллами, правами и памятью. Файл <code>&lt;имя&gt;.md</code> лежит в <code>.harness/agents</code> проекта или в <code>~/.harness/agents</code>; проектный скрывает общего с тем же именем. Формат — субагенты Claude Code с полями harness <code>provider</code> и <code>thinking</code>, тело файла — системный промпт:</p>
+<pre class="code">{html.escape(open(D + "/cli-fx/calc/.harness/agents/java-reviewer.md").read())}</pre>
+<p>Файл можно написать руками или командами <code>harness agents add</code> и <code>edit</code>. <code>permissionMode: plan</code> разрешает агенту только читать, <code>memory: user</code> или <code>project</code> даёт ему собственную память. <code>validate</code> проверяет модель, провайдера и скиллы:</p>
+{term("agents-list", cmd="harness agents list")}
+{term("agents-validate", cmd="harness agents validate")}
+<h3>Агенты в чате</h3>
+<p>Назовите агента в сообщении: модель передаст ему задачу и получит ответ. Переписку агент не видит. Несколько агентов работают одновременно (<code>HARNESS_AGENT_MAX_PARALLEL</code>, по умолчанию 4), их строки начинаются с имени; файлы меняет один агент за раз. Агент может вызвать других агентов, до трёх уровней.</p>
+{term("agents-run")}
+<div class="note">Называйте агента по имени. Выбрать его по описанию модель тоже может, но локальная модель с thinking часто берётся за задачу сама. О таком запуске harness спросит в любом режиме; вопрос убирает <code>/agents auto on</code>. Если памяти не хватает на параллельные запросы, поставьте <code>HARNESS_AGENT_MAX_PARALLEL=1</code>.</div>
+<p>Агента можно создать и просьбой. Файл появится только после согласия, которое спрашивается в любом режиме:</p>
+{term("agents-create")}
+<h3>Агент в узле workflow</h3>
+<p>Вместо <code>provider</code>, <code>model</code>, <code>thinking</code> и <code>tools</code> узел называет агента: <code>agent: java-reviewer</code>. Вопросов в запуске нет: вызов, о котором агент спросил бы в чате, отклоняется.</p>
+{term("agents-workflow", cmd="harness workflow run review -y -p 'Calc: ошибки и крайние случаи'")}
+<h3>Обмен с Claude Code</h3>
+<p><code>export</code> копирует файл агента, <code>import</code> создаёт агента из файла, в том числе из <code>.claude/agents</code>. Модель Ollama Claude Code не знает, поэтому для него нужен <code>--model-inherit</code>: настоящая модель останется в поле <code>harness-model</code>, и <code>import</code> её вернёт. <code>harness agents doc</code> описывает всех агентов одним документом.</p>
+{term("agents-export", cmd="harness agents export java-reviewer --model-inherit")}
+
+<h2>10. Конфигурация</h2>
 <p>Значения задаются переменными окружения или в <code>~/.harness/config.yml</code>.</p>
 <table>
 <tr><th>Переменная</th><th>По умолчанию</th><th>Назначение</th></tr>
@@ -261,6 +280,9 @@ nodes:
 <tr><td><code>HARNESS_SKILLS_MAX_CHARS</code></td><td>4000</td><td>Символов списка skills в промпте</td></tr>
 <tr><td><code>HARNESS_MCP_REQUEST_TIMEOUT</code></td><td><code>30s</code></td><td>Таймаут запроса к MCP-серверу</td></tr>
 <tr><td><code>HARNESS_AGENT_MAX_ITERATIONS</code></td><td>25</td><td>Запросов к модели в одном агентном ходе</td></tr>
+<tr><td><code>HARNESS_AGENT_MAX_PARALLEL</code></td><td>4</td><td>Агентов одновременно в одном ходе, от 1 до 16</td></tr>
+<tr><td><code>HARNESS_AGENT_MAX_DEPTH</code></td><td>3</td><td>Уровней вложенности агентов, от 1 до 5</td></tr>
+<tr><td><code>HARNESS_AGENT_AUTOSTART</code></td><td><code>false</code></td><td>Запускать без вопроса агентов, которых модель выбрала сама</td></tr>
 <tr><td><code>HARNESS_TOOLS_MAX_OUTPUT_CHARS</code></td><td>8000</td><td>Предел вывода инструмента для модели</td></tr>
 <tr><td><code>HARNESS_MASTER_KEY_STORE</code></td><td><code>auto</code></td><td>Где мастер-ключ хранилища API-ключей: Keychain или <code>~/.harness/vault.key</code> (<code>file</code>)</td></tr>
 </table>
@@ -280,7 +302,7 @@ nodes:
 {term("claude-code-turn", cmd="harness --provider claude-code -p 'Посмотри Calc.java: что может сломаться?'")}
 <p>Сессия держит один процесс <code>claude</code> и после перезапуска продолжается через <code>--resume</code>. <code>/compact</code> сжимает историю внутри Claude Code, <code>/context</code> показывает токены, окно и стоимость из последнего хода.</p>
 
-<h2>10. Шпаргалка команд</h2>
+<h2>11. Шпаргалка команд</h2>
 <table>
 <tr><th>Команда</th><th>Действие</th></tr>
 <tr><td colspan="2"><b>Правила</b></td></tr>
@@ -311,11 +333,16 @@ nodes:
 <tr><td><code>harness workflow run &lt;имя&gt; -p &lt;задача&gt; [-y]</code></td><td>Запуск; <code>-y</code> — без подтверждения сводки</td></tr>
 <tr><td><code>harness workflow runs</code></td><td>Запуски папки</td></tr>
 <tr><td><code>harness workflow resume &lt;id&gt; [--outcome &lt;исход&gt;] [--comment &lt;текст&gt;]</code></td><td>Продолжить запуск или принять решение</td></tr>
+<tr><td colspan="2"><b>Агенты</b></td></tr>
+<tr><td><code>/agents</code>, <code>/agents auto on|off</code></td><td>Агенты сессии; запуск без вопроса тех, кого выбрала модель</td></tr>
+<tr><td><code>harness agents list</code>, <code>validate [имя]</code></td><td>Агенты папки; их проблемы</td></tr>
+<tr><td><code>harness agents add|edit|remove &lt;имя&gt;</code></td><td>Создать, изменить, удалить</td></tr>
+<tr><td><code>harness agents export &lt;имя&gt;</code>, <code>import &lt;файл&gt;</code>, <code>doc</code></td><td>Выгрузить, загрузить, описать всех</td></tr>
 <tr><td colspan="2"><b>Инструменты и контекст</b></td></tr>
 <tr><td><code>/tools [префикс]</code></td><td>Инструменты агента, включая MCP (<code>/tools mcp</code>)</td></tr>
 <tr><td><code>/context</code></td><td>Сколько токенов занимают промпт, правила, skills, память и история</td></tr>
 <tr><td><code>/mode plan|manual|accept-edits|auto</code></td><td>Что агент делает без вопроса; без аргумента — текущий режим</td></tr>
-<tr><td><code>/export [файл] [--memory]</code></td><td>Сессия в Markdown, с <code>--memory</code> — и записи памяти</td></tr>
+<tr><td><code>/export [файл] [--memory] [--agents]</code></td><td>Сессия в Markdown, с <code>--memory</code> — и записи памяти, с <code>--agents</code> — работа агентов</td></tr>
 </table>
 '''
 open(f'{D}/build/harness-cli.html', 'w').write(page('Harness CLI — INIT.md, память, база знаний, skills и MCP', body))

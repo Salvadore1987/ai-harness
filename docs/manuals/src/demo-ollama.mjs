@@ -35,6 +35,55 @@ const tc = (name, args) => ({ tool_calls: [{ function: { name, arguments: args }
 
 /** Scenario: matched on the last user message, step = tool results since it. */
 const SCENARIOS = [
+  // Agents of the fixture: the tasks the chat gives them, then the chat itself.
+  {
+    match: (t) => t.startsWith('Проверь Calc.java') || t.startsWith('Проверь код по задаче'),
+    steps: [
+      tc('read_file', { path: 'src/main/java/demo/Calc.java' }),
+      {
+        content:
+          '1. **Блокирующее:** `divide` не проверяет делитель, при `b == 0` будет `ArithmeticException`.\n2. Мелкое: у `add` и `divide` нет Javadoc.',
+      },
+    ],
+  },
+  {
+    match: (t) => t.startsWith('Найди, где используется Calc'),
+    steps: [
+      tc('grep', { pattern: 'Calc' }),
+      { content: '`Calc` объявлен в `src/main/java/demo/Calc.java`, других обращений к нему в коде нет.' },
+    ],
+  },
+  {
+    match: (t) => t.includes('java-reviewer') && t.includes('researcher'),
+    steps: [
+      {
+        tool_calls: [
+          ...tc('agent_run', { agent: 'java-reviewer', task: 'Проверь Calc.java: ошибки и крайние случаи' }).tool_calls,
+          ...tc('agent_run', { agent: 'researcher', task: 'Найди, где используется Calc' }).tool_calls,
+        ],
+      },
+      {
+        content:
+          'Итог двух агентов:\n\n- **java-reviewer:** `Calc.divide` не проверяет делитель — это нужно исправить.\n- **researcher:** `Calc` больше нигде не используется, правка безопасна.',
+      },
+    ],
+  },
+  {
+    match: (t) => t.startsWith('Создай агента test-writer'),
+    steps: [
+      tc('agent_create', {
+        scope: 'project',
+        definition: {
+          name: 'test-writer',
+          description: 'Пишет тесты JUnit 5 по схеме AAA.',
+          provider: 'ollama',
+          model: MODEL,
+          systemPrompt: 'Пиши тесты JUnit 5 по схеме Arrange / Act / Assert. Код продукта не меняй.',
+        },
+      }),
+      { content: 'Агент `test-writer` создан, его можно вызвать со следующего сообщения.' },
+    ],
+  },
   // Nodes of the workflow `feature` of the fixture: matched on the start of their prompts.
   {
     match: (t) => t.startsWith('Составь план, файлы не меняй'),

@@ -1,6 +1,6 @@
 # Агенты
 
-Статус: спецификация, 2026-12-23. План реализации — [agents-plan.md](agents-plan.md).
+Статус: реализовано, 2026-12-24: все этапы [плана](agents-plan.md) выполнены, приёмка — в итоге A15.
 
 Связанные решения: [ADR-010](adr/ADR-010-project-rules-and-skills.md) (rules и skills),
 [ADR-013](adr/ADR-013-claude-code-agent-engine.md) (Claude Code),
