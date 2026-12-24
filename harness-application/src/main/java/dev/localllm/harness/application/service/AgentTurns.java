@@ -118,7 +118,22 @@ public class AgentTurns {
    */
   Session open(List<ToolSpec> tools, ToolExecutorPort toolExecutorPort, ApprovalPort approvalPort,
       TurnOutputPort output, TurnCancellation cancellation) {
-    NodeSession session = new NodeSession();
+    return open(tools, toolExecutorPort, approvalPort, output, cancellation, new NodeSession());
+  }
+
+  /**
+   * Opens a session that keeps its history itself.
+   *
+   * @param tools tools offered to the model
+   * @param toolExecutorPort executes the allowed calls
+   * @param approvalPort asks the user about the calls that need consent
+   * @param output presentation of the turns
+   * @param cancellation cancellation of these turns alone
+   * @param session the empty history
+   * @return the session, to be closed after the last turn
+   */
+  Session open(List<ToolSpec> tools, ToolExecutorPort toolExecutorPort, ApprovalPort approvalPort,
+      TurnOutputPort output, TurnCancellation cancellation, NodeSession session) {
     SessionRegistrar registrar = new SessionRegistrar(session, session, session, clock);
     ToolCallGuard guard = new ToolCallGuard(
         toolExecutorPort, inspectorPort, settingsPort, approvalPort, cancellation);

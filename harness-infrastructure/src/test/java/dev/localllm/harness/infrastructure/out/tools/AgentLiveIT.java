@@ -38,6 +38,7 @@ import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemorySubAgentRecordPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
@@ -301,7 +302,7 @@ class AgentLiveIT {
     RunSubAgentService subAgents = new RunSubAgentService(agents.tool(), agentTurns,
         new FakeModelCatalogPort(FakeModelCatalogPort.QWEN), tools, inspector, user,
         new FakeAgentEnginePort(), output, cancellation,
-        Mappers.getMapper(AgentApplicationMapper.class));
+        new InMemorySubAgentRecordPort(), Mappers.getMapper(AgentApplicationMapper.class));
     ToolLoop loop = new ToolLoop(conversation, registrar, chatModel,
         new ToolCallGuard(tools, inspector, settings, user, cancellation, subAgents),
         output,

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -112,7 +113,7 @@ class MarkdownTranscriptAdapterTest {
         message(new ChatMessage(Role.USER, "Вопрос")),
         message(new ChatMessage(Role.ASSISTANT, "Ответ"))));
     SessionTranscript transcript = new SessionTranscript(
-        base.session(), base.entries(), EXPORTED, List.of(global, project));
+        base.session(), base.entries(), EXPORTED, List.of(global, project), Map.of());
 
     // Act
     String markdown = adapter.render(transcript);
@@ -129,6 +130,55 @@ class MarkdownTranscriptAdapterTest {
         """);
   }
 
+  @Test
+  void render_WithAgents_PutsTheirWorkUnderTheCallAndEndsOnARepeatedCallId() {
+    // Arrange
+    ToolCall read = new ToolCall("c1", "read_file", "{\"path\":\"a\"}");
+    ToolCall agent = new ToolCall("a1", "agent_run", "{\"agent\":\"reviewer\"}");
+    ToolCall again = new ToolCall("a1", "agent_run", "{\"agent\":\"writer\"}");
+    SessionTranscript base = transcript("t", List.of(
+        message(ChatMessage.assistant("", List.of(agent, read))),
+        message(new ChatMessage(Role.TOOL_RESULT, "Done", List.of(), "a1", "agent_run"))));
+    SessionTranscript transcript = new SessionTranscript(base.session(), base.entries(),
+        EXPORTED, List.of(), Map.of("a1", List.of(
+            message(new ChatMessage(Role.USER, "Check a")),
+            new TranscriptEntry.Thinking("hm"),
+            message(ChatMessage.assistant("Reading", List.of(again))),
+            message(new ChatMessage(Role.ASSISTANT, "Done")))));
+
+    // Act
+    String markdown = adapter.render(transcript);
+
+    // Assert
+    assertThat(markdown).endsWith("""
+        ## Ассистент
+
+        - `agent_run(reviewer)` → `Done`
+
+        <details>
+        <summary>Работа агента</summary>
+
+        **Задача:** Check a
+
+        <details>
+        <summary>Размышления</summary>
+
+        hm
+
+        </details>
+
+        Reading
+
+        - `agent_run(writer)` → нет результата
+
+        Done
+
+        </details>
+
+        - `read_file(a)` → нет результата
+        """);
+  }
+
   private static TranscriptEntry message(ChatMessage message) {
     return new TranscriptEntry.Message(message);
   }
@@ -136,7 +186,7 @@ class MarkdownTranscriptAdapterTest {
   private static SessionTranscript transcript(String title, List<TranscriptEntry> entries) {
     SessionInfo session = new SessionInfo(SESSION_ID, Path.of("/work/app"), ProviderId.OLLAMA,
         "qwen3.5:27b", title, STARTED, entries.size());
-    return new SessionTranscript(session, entries, EXPORTED, List.of());
+    return new SessionTranscript(session, entries, EXPORTED, List.of(), Map.of());
   }
 
   private static String golden(String resource) throws IOException {

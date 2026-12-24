@@ -36,6 +36,7 @@ import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemorySubAgentRecordPort;
 import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
@@ -149,6 +150,7 @@ final class CliTestContext {
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
   final FakeSubAgents subAgents = new FakeSubAgents();
   final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
+  final InMemorySubAgentRecordPort subAgentRecords = new InMemorySubAgentRecordPort();
   final InMemorySessionTranscriptPort transcripts =
       new InMemorySessionTranscriptPort(conversation);
   final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
@@ -303,7 +305,8 @@ final class CliTestContext {
         new GetContextUsageQueryService(conversation, meter, promptBuilder, engineTurn(),
             applicationMapper),
         new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
-        new ExportSessionService(catalog, transcripts, new MarkdownTranscriptAdapter(),
+        new ExportSessionService(catalog, transcripts, subAgentRecords,
+            new MarkdownTranscriptAdapter(),
             answerFiles, memoryCatalog, CLOCK, applicationMapper),
         mapper, terminal.terminal());
   }

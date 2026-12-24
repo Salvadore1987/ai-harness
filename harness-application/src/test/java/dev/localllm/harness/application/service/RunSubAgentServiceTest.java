@@ -32,6 +32,7 @@ import dev.localllm.harness.application.fixture.InMemoryMemoryPort;
 import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemorySubAgentRecordPort;
 import dev.localllm.harness.application.fixture.RecordingTurnOutputPort;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
@@ -45,12 +46,14 @@ import dev.localllm.harness.application.model.PermissionMode;
 import dev.localllm.harness.application.model.PromptMode;
 import dev.localllm.harness.application.model.PromptPolicy;
 import dev.localllm.harness.application.model.ProviderId;
+import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
 import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
+import dev.localllm.harness.application.model.TranscriptEntry;
 import dev.localllm.harness.application.model.TurnStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,6 +77,7 @@ class RunSubAgentServiceTest {
   private final FakeApprovalPort user = new FakeApprovalPort();
   private final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
   private final TurnCancellation cancellation = new TurnCancellation();
+  private final InMemorySubAgentRecordPort records = new InMemorySubAgentRecordPort();
   private final FixedContextBudgetPort budget = new FixedContextBudgetPort(65_536);
   private final InMemoryConversationPort conversation = new InMemoryConversationPort();
   private final FakeSessionCatalogPort sessions = new FakeSessionCatalogPort();
@@ -91,7 +95,7 @@ class RunSubAgentServiceTest {
           new AgentPolicy(3, 2), Clock.systemUTC(), turnMapper),
       new FakeModelCatalogPort(FakeModelCatalogPort.QWEN, FakeModelCatalogPort.CODELLAMA)
           .withModels(ENGINE, FakeModelCatalogPort.CLAUDE),
-      tools, inspector, user, engine, output, cancellation,
+      tools, inspector, user, engine, output, cancellation, records,
       Mappers.getMapper(AgentApplicationMapper.class));
 
   @BeforeEach
@@ -262,6 +266,28 @@ class RunSubAgentServiceTest {
       assertThat(request.sessionId()).isNotEqualTo(sessionId);
       assertThat(engine.closed()).containsExactly(request.sessionId());
     });
+  }
+
+  @Test
+  void execute_AgentWithAToolCall_RecordsItsWorkForTheChat() {
+    // Arrange
+    ToolCall read = new ToolCall("r1", "read_file", "a");
+    chatModel.thenCall(read)
+        .thenAnswer(new ChatChunk.Thinking("Looks fine"), new ChatChunk.Content("Done"));
+    ToolCall call = call("reviewer: Check a");
+
+    // Act
+    service.execute(new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call));
+
+    // Assert
+    List<TranscriptEntry> work = records.read(sessionId, call.id());
+    assertThat(work).filteredOn(TranscriptEntry.Message.class::isInstance)
+        .extracting(entry -> ((TranscriptEntry.Message) entry).message().role())
+        .containsExactly(Role.USER, Role.ASSISTANT, Role.TOOL_RESULT, Role.ASSISTANT);
+    assertThat(work.getFirst()).isEqualTo(
+        new TranscriptEntry.Message(new ChatMessage(Role.USER, "Check a")));
+    assertThat(work).contains(new TranscriptEntry.Thinking("Looks fine"));
+    assertThat(conversation.history(sessionId)).isEmpty();
   }
 
   @Test

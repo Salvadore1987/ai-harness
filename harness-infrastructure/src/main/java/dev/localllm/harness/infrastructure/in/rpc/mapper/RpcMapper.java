@@ -373,6 +373,7 @@ public interface RpcMapper {
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
   @Mapping(target = "includeMemory",
       expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
+  @Mapping(target = "includeAgents", constant = "false")
   ExportSessionCommand toExportSessionCommand(SessionId sessionId, SessionExportParams params);
 
   /**
@@ -390,6 +391,7 @@ public interface RpcMapper {
       expression = "java(!Boolean.FALSE.equals(params.includeTools()))")
   @Mapping(target = "includeMemory",
       expression = "java(Boolean.TRUE.equals(params.includeMemory()))")
+  @Mapping(target = "includeAgents", constant = "false")
   ExportSessionCommand toExportSessionCommand(SessionState state, SessionExportParams params);
 
   /**

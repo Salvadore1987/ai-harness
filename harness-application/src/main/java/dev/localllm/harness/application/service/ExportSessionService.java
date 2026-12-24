@@ -2,8 +2,12 @@ package dev.localllm.harness.application.service;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import dev.localllm.harness.application.dto.command.ExportSessionCommand;
@@ -15,11 +19,14 @@ import dev.localllm.harness.application.model.MemoryEntry;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionInfo;
 import dev.localllm.harness.application.model.SessionTranscript;
+import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.TranscriptEntry;
 import dev.localllm.harness.application.port.in.ExportSessionUseCase;
+import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.out.AnswerFilePort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.SessionTranscriptPort;
+import dev.localllm.harness.application.port.out.SubAgentRecordPort;
 import dev.localllm.harness.application.port.out.TranscriptRendererPort;
 
 /**
@@ -34,6 +41,7 @@ public class ExportSessionService implements ExportSessionUseCase {
 
   private final SessionCatalogPort sessionCatalogPort;
   private final SessionTranscriptPort sessionTranscriptPort;
+  private final SubAgentRecordPort subAgentRecordPort;
   private final TranscriptRendererPort transcriptRendererPort;
   private final AnswerFilePort answerFilePort;
   private final MemoryCatalog memoryCatalog;
@@ -45,6 +53,7 @@ public class ExportSessionService implements ExportSessionUseCase {
    *
    * @param sessionCatalogPort session metadata
    * @param sessionTranscriptPort everything stored about the session
+   * @param subAgentRecordPort work of the agents for {@code includeAgents}
    * @param transcriptRendererPort turns the transcript into Markdown
    * @param answerFilePort writes the file
    * @param memoryCatalog selects the memory of the session for {@code includeMemory}
@@ -54,6 +63,7 @@ public class ExportSessionService implements ExportSessionUseCase {
   public ExportSessionService(
       SessionCatalogPort sessionCatalogPort,
       SessionTranscriptPort sessionTranscriptPort,
+      SubAgentRecordPort subAgentRecordPort,
       TranscriptRendererPort transcriptRendererPort,
       AnswerFilePort answerFilePort,
       MemoryCatalog memoryCatalog,
@@ -61,6 +71,7 @@ public class ExportSessionService implements ExportSessionUseCase {
       TurnApplicationMapper mapper) {
     this.sessionCatalogPort = sessionCatalogPort;
     this.sessionTranscriptPort = sessionTranscriptPort;
+    this.subAgentRecordPort = subAgentRecordPort;
     this.transcriptRendererPort = transcriptRendererPort;
     this.answerFilePort = answerFilePort;
     this.memoryCatalog = memoryCatalog;
@@ -80,13 +91,35 @@ public class ExportSessionService implements ExportSessionUseCase {
     List<MemoryEntry> memory = command.includeMemory()
         ? memoryCatalog.visible(session.workingDirectory()) : List.of();
     String markdown = transcriptRendererPort.render(
-        new SessionTranscript(session, entries, clock.instant(), memory));
+        new SessionTranscript(session, entries, clock.instant(), memory,
+            command.includeAgents() ? agents(entries, command) : Map.of()));
     Path file = ExportFiles.target(answerFilePort, session.workingDirectory(), command.path(),
         "session", clock.instant());
     if (file != null) {
       answerFilePort.write(file, markdown);
     }
     return mapper.toExportedSessionResult(markdown, file);
+  }
+
+  /** Work of the agents the session called, of the agents these called, and so on. */
+  private Map<String, List<TranscriptEntry>> agents(
+      List<TranscriptEntry> entries, ExportSessionCommand command) {
+    Map<String, List<TranscriptEntry>> agents = new HashMap<>();
+    Deque<TranscriptEntry> rest = new ArrayDeque<>(entries);
+    while (!rest.isEmpty()) {
+      if (rest.remove() instanceof TranscriptEntry.Message message) {
+        for (ToolCall call : message.message().toolCalls()) {
+          if (RunSubAgentUseCase.TOOL_NAME.equals(call.name())
+              && !agents.containsKey(call.id())) {
+            List<TranscriptEntry> work =
+                select(subAgentRecordPort.read(command.sessionId(), call.id()), command);
+            agents.put(call.id(), work);
+            rest.addAll(work);
+          }
+        }
+      }
+    }
+    return agents;
   }
 
   private static List<TranscriptEntry> select(

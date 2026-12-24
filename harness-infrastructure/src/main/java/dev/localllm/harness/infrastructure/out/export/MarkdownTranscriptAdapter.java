@@ -32,7 +32,8 @@ import dev.localllm.harness.application.port.out.TranscriptRendererPort;
  *
  * <p>Reasoning goes into a collapsed {@code <details>} block before the answer. Tool calls are a
  * list under the remark that requested them, {@code name(arguments)} with a one-line summary of
- * the result. A compaction is a note with its summary collapsed.
+ * the result. The work of an agent, when the transcript has it, is a collapsed block under its
+ * call. A compaction is a note with its summary collapsed.
  */
 @Component
 public class MarkdownTranscriptAdapter implements TranscriptRendererPort {
@@ -73,7 +74,7 @@ public class MarkdownTranscriptAdapter implements TranscriptRendererPort {
         }
         case TranscriptEntry.Message message when message.message().role() == Role.ASSISTANT -> {
           inAnswer = openAnswer(blocks, inAnswer);
-          assistant(blocks, message.message(), results);
+          assistant(blocks, message.message(), results, transcript.agents());
         }
         case TranscriptEntry.Message ignored -> {
           // tool results are shown next to their calls, system messages are not exported
@@ -141,15 +142,49 @@ public class MarkdownTranscriptAdapter implements TranscriptRendererPort {
     return true;
   }
 
-  private void assistant(List<String> blocks, ChatMessage message, Map<String, String> results) {
+  private void assistant(List<String> blocks, ChatMessage message, Map<String, String> results,
+      Map<String, List<TranscriptEntry>> agents) {
     if (!message.content().isBlank()) {
       blocks.add(message.content().strip());
     }
-    if (!message.toolCalls().isEmpty()) {
-      blocks.add(message.toolCalls().stream()
-          .map(call -> "- " + code(call(call)) + " → " + result(results.get(call.id())))
-          .collect(Collectors.joining("\n")));
+    List<String> calls = new ArrayList<>();
+    for (ToolCall call : message.toolCalls()) {
+      calls.add("- " + code(call(call)) + " → " + result(results.get(call.id())));
+      List<TranscriptEntry> work = agents.getOrDefault(call.id(), List.of());
+      if (!work.isEmpty()) {
+        blocks.add(String.join("\n", calls));
+        calls.clear();
+        // The ids come from models: an agent may repeat the id of the call that started it.
+        Map<String, List<TranscriptEntry>> others = new HashMap<>(agents);
+        others.remove(call.id());
+        blocks.add(collapsed("Работа агента", work(work, others)));
+      }
     }
+    if (!calls.isEmpty()) {
+      blocks.add(String.join("\n", calls));
+    }
+  }
+
+  /** What an agent did, without headings: they would end up in the outline of the session. */
+  private String work(List<TranscriptEntry> entries, Map<String, List<TranscriptEntry>> agents) {
+    Map<String, String> results = toolResults(entries);
+    List<String> blocks = new ArrayList<>();
+    for (TranscriptEntry entry : entries) {
+      switch (entry) {
+        case TranscriptEntry.Message message when message.message().role() == Role.USER ->
+            blocks.add("**Задача:** " + message.message().content().strip());
+        case TranscriptEntry.Message message when message.message().role() == Role.ASSISTANT ->
+            assistant(blocks, message.message(), results, agents);
+        case TranscriptEntry.Message ignored -> {
+          // tool results are shown next to their calls
+        }
+        case TranscriptEntry.Thinking thinking ->
+            blocks.add(collapsed("Размышления", thinking.content()));
+        case TranscriptEntry.Compaction compaction ->
+            blocks.add(compaction(compaction.summary()));
+      }
+    }
+    return String.join("\n\n", blocks);
   }
 
   private static String compaction(String summary) {

@@ -54,6 +54,30 @@ public interface JsonlLineMapper {
   JsonlLine toMetaLine(SessionInfo info);
 
   /**
+   * Builds the first line of the record of an agent.
+   *
+   * @param info session of the agent
+   * @param callId id of the {@code agent_run} call
+   * @return meta line
+   */
+  @Mapping(target = "type", constant = JsonlLine.META)
+  @Mapping(target = "cwd", source = "info.workingDirectory")
+  @Mapping(target = "sessionId", source = "info.sessionId")
+  @Mapping(target = "callId", source = "callId")
+  @Mapping(target = "role", ignore = true)
+  @Mapping(target = "content", ignore = true)
+  @Mapping(target = "summary", ignore = true)
+  @Mapping(target = "replacedCount", ignore = true)
+  @Mapping(target = "toolCalls", ignore = true)
+  @Mapping(target = "toolName", ignore = true)
+  @Mapping(target = "providerState", ignore = true)
+  @Mapping(target = "memoryEnabled", ignore = true)
+  @Mapping(target = "knowledgeEnabled", ignore = true)
+  @Mapping(target = "agentAutostart", ignore = true)
+  @Mapping(target = "toolError", ignore = true)
+  JsonlLine toAgentMetaLine(SessionInfo info, String callId);
+
+  /**
    * Restores session metadata from its meta line. A file written before providers existed has
    * no provider and belongs to Ollama; files of older versions name the provider in upper case,
    * such as {@code OLLAMA}, and are read as the id {@code ollama}.

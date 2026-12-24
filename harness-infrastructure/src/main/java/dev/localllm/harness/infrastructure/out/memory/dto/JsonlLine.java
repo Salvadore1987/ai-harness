@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <ul>
  *   <li>{@code meta} — {@code sessionId}, {@code cwd}, {@code provider}, {@code model},
- *       {@code title}; files written before providers have no {@code provider}</li>
+ *       {@code title}; files written before providers have no {@code provider}, the record of an
+ *       agent also has {@code callId}</li>
  *   <li>{@code message} — {@code role}, {@code content}; an assistant message may carry
  *       {@code toolCalls} and {@code providerState}, a {@code TOOL_RESULT} message carries
  *       {@code callId} and {@code toolName}</li>
@@ -30,7 +31,8 @@ import org.jspecify.annotations.Nullable;
  *     {@code TOOL_RESULT}
  * @param content message or reasoning text
  * @param toolCalls tool calls requested by an assistant message
- * @param callId tool call answered by a {@code TOOL_RESULT} message
+ * @param callId tool call answered by a {@code TOOL_RESULT} message, or the call that started
+ *     the agent of a record
  * @param toolName tool of the answered call
  * @param summary compaction summary, empty if messages were dropped without one
  * @param replacedCount number of leading messages replaced by the compaction

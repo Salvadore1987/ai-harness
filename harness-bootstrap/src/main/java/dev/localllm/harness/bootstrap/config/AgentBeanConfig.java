@@ -10,6 +10,7 @@ import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.AgentPolicy;
 import dev.localllm.harness.application.port.in.DeleteAgentUseCase;
 import dev.localllm.harness.application.port.in.GetAgentQuery;
+import dev.localllm.harness.application.port.in.GetSubAgentHistoryQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
 import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
@@ -25,6 +26,7 @@ import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.SessionSettingsPort;
+import dev.localllm.harness.application.port.out.SubAgentRecordPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -35,6 +37,7 @@ import dev.localllm.harness.application.service.AgentValidator;
 import dev.localllm.harness.application.service.ContextMeter;
 import dev.localllm.harness.application.service.DeleteAgentService;
 import dev.localllm.harness.application.service.GetAgentQueryService;
+import dev.localllm.harness.application.service.GetSubAgentHistoryQueryService;
 import dev.localllm.harness.application.service.ListAgentsQueryService;
 import dev.localllm.harness.application.service.RunSubAgentService;
 import dev.localllm.harness.application.service.SaveAgentService;
@@ -200,6 +203,7 @@ public class AgentBeanConfig {
    * @param agentEnginePort engines whose turn a cancellation interrupts
    * @param turnOutputPort presentation of the chat
    * @param cancellation cancellation of the turn of the chat
+   * @param recordPort stores what the agent did
    * @param mapper builds the turn of the agent
    * @return the bean
    */
@@ -208,9 +212,24 @@ public class AgentBeanConfig {
       SubAgentTool subAgentTool, AgentTurns agentTurns, ModelCatalogPort modelCatalogPort,
       ToolExecutorPort toolExecutorPort, ToolCallInspectorPort inspectorPort,
       ApprovalPort approvalPort, AgentEnginePort agentEnginePort, TurnOutputPort turnOutputPort,
-      TurnCancellation cancellation, AgentApplicationMapper mapper) {
+      TurnCancellation cancellation, SubAgentRecordPort recordPort,
+      AgentApplicationMapper mapper) {
     return new RunSubAgentService(subAgentTool, agentTurns, modelCatalogPort, toolExecutorPort,
-        inspectorPort, approvalPort, agentEnginePort, turnOutputPort, cancellation, mapper);
+        inspectorPort, approvalPort, agentEnginePort, turnOutputPort, cancellation,
+        recordPort, mapper);
+  }
+
+  /**
+   * Reads what an agent did for a chat.
+   *
+   * @param recordPort stored records
+   * @param mapper result mapper
+   * @return the query
+   */
+  @Bean
+  public GetSubAgentHistoryQuery getSubAgentHistoryQuery(SubAgentRecordPort recordPort,
+      TurnApplicationMapper mapper) {
+    return new GetSubAgentHistoryQueryService(recordPort, mapper);
   }
 
   /**

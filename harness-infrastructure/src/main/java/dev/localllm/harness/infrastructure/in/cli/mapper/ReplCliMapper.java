@@ -277,6 +277,7 @@ public interface ReplCliMapper {
    * @param includeThinking whether to include the stored reasoning
    * @param includeTools whether to include the tool calls
    * @param includeMemory whether to add the memory the session sees
+   * @param includeAgents whether to add the work of the agents
    * @return export command
    */
   @Mapping(target = "sessionId", source = "session.sessionId")
@@ -284,8 +285,10 @@ public interface ReplCliMapper {
   @Mapping(target = "includeThinking", source = "includeThinking")
   @Mapping(target = "includeTools", source = "includeTools")
   @Mapping(target = "includeMemory", source = "includeMemory")
+  @Mapping(target = "includeAgents", source = "includeAgents")
   ExportSessionCommand toExportSessionCommand(SessionState session, String path,
-      boolean includeThinking, boolean includeTools, boolean includeMemory);
+      boolean includeThinking, boolean includeTools, boolean includeMemory,
+      boolean includeAgents);
 
   /**
    * Builds the command that switches the model within the provider of the session.

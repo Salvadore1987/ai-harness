@@ -28,6 +28,7 @@ import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
 import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.application.port.out.ModelCatalogPort;
+import dev.localllm.harness.application.port.out.SubAgentRecordPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -36,7 +37,7 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * Runs the agent of an {@code agent_run} call in a session of its own, which no list shows. It
  * sees only the task, gets every tool but those of the chat and works in the stricter of the mode
  * of the caller and its own. Whatever goes wrong is the result of the call, so the turn of the
- * caller goes on.
+ * caller goes on. The work of the agent is recorded for the chat.
  */
 public class RunSubAgentService implements RunSubAgentUseCase {
 
@@ -51,6 +52,7 @@ public class RunSubAgentService implements RunSubAgentUseCase {
   private final AgentEnginePort agentEnginePort;
   private final TurnOutputPort turnOutputPort;
   private final TurnCancellation cancellation;
+  private final SubAgentRecordPort recordPort;
   private final AgentApplicationMapper mapper;
 
   /**
@@ -65,6 +67,7 @@ public class RunSubAgentService implements RunSubAgentUseCase {
    * @param agentEnginePort engines whose turn a cancellation interrupts
    * @param turnOutputPort presentation of the chat
    * @param cancellation cancellation of the turn of the chat
+   * @param recordPort stores what the agent did
    * @param mapper builds the turn of the agent
    */
   public RunSubAgentService(
@@ -77,6 +80,7 @@ public class RunSubAgentService implements RunSubAgentUseCase {
       AgentEnginePort agentEnginePort,
       TurnOutputPort turnOutputPort,
       TurnCancellation cancellation,
+      SubAgentRecordPort recordPort,
       AgentApplicationMapper mapper) {
     this.subAgentTool = subAgentTool;
     this.agentTurns = agentTurns;
@@ -87,6 +91,7 @@ public class RunSubAgentService implements RunSubAgentUseCase {
     this.agentEnginePort = agentEnginePort;
     this.turnOutputPort = turnOutputPort;
     this.cancellation = cancellation;
+    this.recordPort = recordPort;
     this.mapper = mapper;
   }
 
@@ -144,7 +149,8 @@ public class RunSubAgentService implements RunSubAgentUseCase {
     TurnOutputPort output =
         turnOutputPort.subAgent(subAgent).orElse(SilentTurnOutput.INSTANCE);
     try (AgentTurns.Session session =
-        agentTurns.open(tools, toolExecutorPort, approvals, output, own)) {
+        agentTurns.open(tools, toolExecutorPort, approvals, output, own,
+            new SubAgentSession(recordPort, command.sessionId(), command.call().id()))) {
       TurnResult last = session.runToAnswer(turn);
       return result(command.call(), agent.name(), last, session.completionTokens(),
           Duration.ofNanos(System.nanoTime() - startedAt));

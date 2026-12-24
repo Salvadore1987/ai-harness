@@ -40,6 +40,7 @@ import dev.localllm.harness.application.fixture.InMemoryPermissionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
 import dev.localllm.harness.application.fixture.InMemorySessionTranscriptPort;
 import dev.localllm.harness.application.fixture.InMemorySkillCatalogPort;
+import dev.localllm.harness.application.fixture.InMemorySubAgentRecordPort;
 import dev.localllm.harness.application.fixture.InMemoryVectorIndexPort;
 import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.mapper.AgentApplicationMapper;
@@ -448,8 +449,8 @@ final class RpcTestContext {
             connection, mapper),
         new SessionExportMethod(
             new ExportSessionService(catalog, new InMemorySessionTranscriptPort(conversation),
-                new MarkdownTranscriptAdapter(), answerFiles, memoryCatalog, CLOCK,
-                applicationMapper),
+                new InMemorySubAgentRecordPort(), new MarkdownTranscriptAdapter(), answerFiles,
+                memoryCatalog, CLOCK, applicationMapper),
             connection, mapper),
         new MemoryListMethod(new ListMemoryQueryService(memoryCatalog, applicationMapper), mapper),
         new SkillsListMethod(new ListSkillsQueryService(skills.catalog(), applicationMapper),

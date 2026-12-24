@@ -45,8 +45,18 @@ public class JsonlSessionTranscriptAdapter implements SessionTranscriptPort {
 
   @Override
   public List<TranscriptEntry> read(SessionId sessionId) {
+    return read(sessionId.toString());
+  }
+
+  /**
+   * Reads the entries of a file.
+   *
+   * @param conversationId id of a session or of the record of an agent
+   * @return transcript entries, empty for an unknown id
+   */
+  List<TranscriptEntry> read(String conversationId) {
     List<TranscriptEntry> entries = new ArrayList<>();
-    for (JsonlLine line : repository.readLines(sessionId.toString())) {
+    for (JsonlLine line : repository.readLines(conversationId)) {
       switch (line.type()) {
         case JsonlLine.MESSAGE -> entries.add(new TranscriptEntry.Message(
             messageMapper.toChatMessage(lineMapper.toMessage(line))));

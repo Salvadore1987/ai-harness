@@ -25,6 +25,8 @@ import dev.localllm.harness.application.model.ProviderKind;
 import dev.localllm.harness.application.model.Role;
 import dev.localllm.harness.application.model.SessionId;
 import dev.localllm.harness.application.model.SessionInfo;
+import dev.localllm.harness.application.model.ToolCall;
+import dev.localllm.harness.application.model.TranscriptEntry;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
 
@@ -119,6 +121,23 @@ class SlashCommandDispatcherTest {
   }
 
   @Test
+  void dispatch_ExportWithAgents_WritesTheirWork() {
+    // Arrange
+    registerCurrent();
+    context.conversation.append(session.getSessionId(), ChatMessage.assistant("",
+        List.of(new ToolCall("a1", "agent_run", "{\"agent\":\"reviewer\"}"))));
+    context.subAgentRecords.add(session.getSessionId(), "a1",
+        new TranscriptEntry.Message(new ChatMessage(Role.ASSISTANT, "Работа ревьюера")));
+
+    // Act
+    dispatcher.dispatch("/export out.md --agents", session);
+
+    // Assert
+    assertThat(context.answerFiles.files().values()).singleElement().asString()
+        .contains("Работа ревьюера");
+  }
+
+  @Test
   void dispatch_ExportWithUnknownFlag_PrintsUsageWithoutWriting() {
     // Act
     dispatcher.dispatch("/export --pdf", session);
@@ -126,7 +145,8 @@ class SlashCommandDispatcherTest {
     // Assert
     assertThat(context.answerFiles.files()).isEmpty();
     assertThat(context.terminal.plainText()).contains(
-        "Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools] [--memory]");
+        "Неизвестный флаг --pdf. Формат: /export [файл] [--thinking] [--no-tools] [--memory]"
+            + " [--agents]");
   }
 
   @Test

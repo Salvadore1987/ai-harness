@@ -79,6 +79,7 @@ import dev.localllm.harness.application.port.out.RunningModelsPort;
 import dev.localllm.harness.application.port.out.SessionCatalogPort;
 import dev.localllm.harness.application.port.out.SessionSettingsPort;
 import dev.localllm.harness.application.port.out.SessionTranscriptPort;
+import dev.localllm.harness.application.port.out.SubAgentRecordPort;
 import dev.localllm.harness.application.port.out.SkillCatalogPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
@@ -833,6 +834,7 @@ public class BeanConfig {
    *
    * @param sessionCatalogPort session metadata storage
    * @param sessionTranscriptPort everything stored about a session
+   * @param subAgentRecordPort work of the agents of a session
    * @param transcriptRendererPort renders the Markdown document
    * @param answerFilePort writes the file
    * @param memoryCatalog selects the memory of the session
@@ -842,11 +844,12 @@ public class BeanConfig {
    */
   @Bean
   public ExportSessionUseCase exportSessionUseCase(SessionCatalogPort sessionCatalogPort,
-      SessionTranscriptPort sessionTranscriptPort, TranscriptRendererPort transcriptRendererPort,
+      SessionTranscriptPort sessionTranscriptPort, SubAgentRecordPort subAgentRecordPort,
+      TranscriptRendererPort transcriptRendererPort,
       AnswerFilePort answerFilePort, MemoryCatalog memoryCatalog, Clock clock,
       TurnApplicationMapper mapper) {
     return new ExportSessionService(sessionCatalogPort, sessionTranscriptPort,
-        transcriptRendererPort, answerFilePort, memoryCatalog, clock, mapper);
+        subAgentRecordPort, transcriptRendererPort, answerFilePort, memoryCatalog, clock, mapper);
   }
 
   /**
