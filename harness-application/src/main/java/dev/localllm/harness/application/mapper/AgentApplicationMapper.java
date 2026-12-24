@@ -7,6 +7,8 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 import dev.localllm.harness.application.dto.command.RunSubAgentCommand;
+import dev.localllm.harness.application.dto.command.ToggleAgentAutostartCommand;
+import dev.localllm.harness.application.dto.result.AgentAutostartResult;
 import dev.localllm.harness.application.dto.result.AgentResult;
 import dev.localllm.harness.application.dto.result.AgentSummaryResult;
 import dev.localllm.harness.application.dto.result.SavedAgentResult;
@@ -79,12 +81,22 @@ public interface AgentApplicationMapper {
   @Mapping(target = "thinkingEnabled", source = "profile.thinking")
   @Mapping(target = "memoryEnabled", constant = "false")
   @Mapping(target = "knowledgeEnabled", constant = "false")
+  @Mapping(target = "userText", constant = "")
+  @Mapping(target = "agentAutostart", constant = "false")
   @Mapping(target = "mode", constant = "AGENT")
   @Mapping(target = "permissionMode",
       expression = "java(command.permissionMode().stricter(profile.permissionMode()))")
   @Mapping(target = "profile", source = "profile")
   ToolTurn toToolTurn(RunSubAgentCommand command, SessionId sessionId, AgentProfile profile,
       String text);
+
+  /**
+   * Describes the autostart switch after a change.
+   *
+   * @param command accepted change
+   * @return the switch
+   */
+  AgentAutostartResult toAgentAutostartResult(ToggleAgentAutostartCommand command);
 
   /**
    * Wraps the id of a provider.

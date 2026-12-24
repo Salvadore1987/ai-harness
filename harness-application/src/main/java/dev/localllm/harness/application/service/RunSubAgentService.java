@@ -91,6 +91,14 @@ public class RunSubAgentService implements RunSubAgentUseCase {
   }
 
   @Override
+  public boolean canRun(RunSubAgentCommand command) {
+    return inspectorPort.agentTask(command.call())
+        .filter(task -> subAgentTool.usable(command.workingDirectory()).stream()
+            .anyMatch(agent -> agent.name().equals(task.agent())))
+        .isPresent();
+  }
+
+  @Override
   public ToolResult execute(RunSubAgentCommand command) {
     ToolCall call = command.call();
     AgentTask task = inspectorPort.agentTask(call).orElse(null);

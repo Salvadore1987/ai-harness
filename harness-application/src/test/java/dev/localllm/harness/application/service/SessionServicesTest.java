@@ -12,6 +12,7 @@ import dev.localllm.harness.application.dto.command.DeleteSessionCommand;
 import dev.localllm.harness.application.dto.command.PurgeSessionsCommand;
 import dev.localllm.harness.application.dto.command.ResumeSessionCommand;
 import dev.localllm.harness.application.dto.command.StartSessionCommand;
+import dev.localllm.harness.application.dto.command.ToggleAgentAutostartCommand;
 import dev.localllm.harness.application.dto.command.ToggleKnowledgeCommand;
 import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.query.ListSessionsCriteria;
@@ -27,6 +28,7 @@ import dev.localllm.harness.application.fixture.FakeChatModelPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
 import dev.localllm.harness.application.fixture.InMemorySessionSettingsPort;
+import dev.localllm.harness.application.mapper.AgentApplicationMapper;
 import dev.localllm.harness.application.mapper.KnowledgeApplicationMapper;
 import dev.localllm.harness.application.mapper.TurnApplicationMapper;
 import dev.localllm.harness.application.model.ProviderId;
@@ -101,6 +103,24 @@ class SessionServicesTest {
 
     // Assert
     assertThat(result.memoryEnabled()).isNull();
+  }
+
+  @Test
+  void toggleAgentAutostart_StoredSession_IsReturnedOnResume() {
+    // Arrange
+    SessionInfo stored = register(CWD, "stored", "2026-10-29T10:00:00Z");
+    ToggleAgentAutostartService toggle = new ToggleAgentAutostartService(
+        catalog, settings, Mappers.getMapper(AgentApplicationMapper.class));
+    SessionId unstored = SessionId.newId();
+
+    // Act
+    toggle.execute(new ToggleAgentAutostartCommand(stored.sessionId(), true));
+    toggle.execute(new ToggleAgentAutostartCommand(unstored, true));
+
+    // Assert
+    SessionSummaryResult result = resume.execute(new ResumeSessionCommand(CWD, ""));
+    assertThat(result.agentAutostart()).isTrue();
+    assertThat(settings.agentAutostart(unstored)).isEmpty();
   }
 
   @Test

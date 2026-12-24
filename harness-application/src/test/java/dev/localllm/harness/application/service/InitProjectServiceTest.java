@@ -144,6 +144,6 @@ class InitProjectServiceTest {
   private InitProjectCommand command(Path workingDirectory, boolean toolsSupported,
       PermissionMode mode) {
     return new InitProjectCommand(sessionId, workingDirectory, ProviderId.OLLAMA, "qwen3.5:27b",
-        true, toolsSupported, true, true, mode);
+        true, toolsSupported, true, true, mode, false);
   }
 }

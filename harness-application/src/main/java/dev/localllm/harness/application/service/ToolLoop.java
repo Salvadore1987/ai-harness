@@ -169,7 +169,7 @@ public class ToolLoop {
     if (firstStep) {
       sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
           command.provider(), command.model(), command.text(), command.memoryEnabled(),
-          command.knowledgeEnabled());
+          command.knowledgeEnabled(), command.agentAutostart());
       conversationPort.append(command.sessionId(), progress.userMessage);
     }
     List<ToolCall> calls = completion.status() == TurnStatus.COMPLETED

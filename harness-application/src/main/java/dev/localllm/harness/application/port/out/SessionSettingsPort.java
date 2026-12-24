@@ -24,4 +24,20 @@ public interface SessionSettingsPort {
    * @param enabled whether the session uses the long-term memory
    */
   void saveMemoryEnabled(SessionId sessionId, boolean enabled);
+
+  /**
+   * Reads the last stored autostart switch of the agents of a session.
+   *
+   * @param sessionId session
+   * @return the switch; empty if it was never stored
+   */
+  Optional<Boolean> agentAutostart(SessionId sessionId);
+
+  /**
+   * Stores the autostart switch of the agents of a session.
+   *
+   * @param sessionId session
+   * @param enabled whether agents the model chose start without a question
+   */
+  void saveAgentAutostart(SessionId sessionId, boolean enabled);
 }

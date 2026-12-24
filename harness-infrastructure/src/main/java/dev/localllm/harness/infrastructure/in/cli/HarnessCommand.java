@@ -150,6 +150,7 @@ public class HarnessCommand implements Callable<Integer> {
     session.setProject(!session.getWorkingDirectory()
         .equals(properties.chatsDirectory().toAbsolutePath().normalize()));
     session.setMemoryDefault(properties.memory().enabled() && !noMemory);
+    session.setAgentAutostartDefault(properties.agent().autostart());
     session.setKnowledgeDefault(properties.knowledge().enabled() && !noKnowledge);
     displayOptions.setVerbose(verbose);
     if (!openSession(session)) {

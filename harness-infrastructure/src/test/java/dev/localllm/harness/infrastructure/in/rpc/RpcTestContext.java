@@ -26,6 +26,7 @@ import dev.localllm.harness.application.fixture.FakeModelCatalogPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.FakeSubAgents;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
@@ -287,15 +288,17 @@ final class RpcTestContext {
           Clock.systemUTC());
   final RpcApprovalAdapter approvals =
       new RpcApprovalAdapter(connection, notifier, notificationMapper, mapper);
+  final FakeSubAgents subAgents = new FakeSubAgents();
+  final InMemoryAgentCatalogPort agents = new InMemoryAgentCatalogPort();
   private final ToolCallGuard guard = new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
-      new InMemoryPermissionSettingsPort(), approvals, cancellation);
+      new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents);
   private final ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel,
       guard,
       turnOutput, compactor, promptBuilder, cancellation, new AgentPolicy(25, 2),
       applicationMapper);
   private final TurnTools turnTools = new TurnTools(tools, skills.catalog(),
             knowledge.catalog(), turnOutput,
-            new InMemoryAgentCatalogPort().tool());
+            agents.tool());
   private final AgentEngineTurn engineTurn = new AgentEngineTurn(
       new FakeProviderCatalogPort(), new FakeAgentEnginePort(),
       conversation, registrar,

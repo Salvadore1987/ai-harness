@@ -21,6 +21,7 @@ import dev.localllm.harness.application.dto.command.StartSessionCommand;
 import dev.localllm.harness.application.dto.command.StopModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchModelCommand;
 import dev.localllm.harness.application.dto.command.SwitchProviderCommand;
+import dev.localllm.harness.application.dto.command.ToggleAgentAutostartCommand;
 import dev.localllm.harness.application.dto.command.ToggleMemoryCommand;
 import dev.localllm.harness.application.dto.command.ToggleThinkingCommand;
 import dev.localllm.harness.application.dto.query.ContextUsageCriteria;
@@ -52,6 +53,7 @@ public interface ReplCliMapper {
    *
    * @param session CLI state with session, directory, model and thinking flag
    * @param text user message, with file mentions already expanded
+   * @param userText what the user typed
    * @return send command
    */
   @Mapping(target = "sessionId", source = "session.sessionId")
@@ -60,13 +62,16 @@ public interface ReplCliMapper {
   @Mapping(target = "model", source = "session.model")
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
-  SendMessageCommand toSendMessageCommand(SessionState session, String text);
+  @Mapping(target = "userText", source = "userText")
+  SendMessageCommand toSendMessageCommand(SessionState session, String text,
+      String userText);
 
   /**
    * Builds the command for an agent turn.
    *
    * @param session CLI state with session, directory, model and thinking flag
    * @param text user message, with file mentions already expanded
+   * @param userText what the user typed
    * @return agent command
    */
   @Mapping(target = "sessionId", source = "session.sessionId")
@@ -76,7 +81,21 @@ public interface ReplCliMapper {
   @Mapping(target = "thinkingEnabled", source = "session.thinkingEnabled")
   @Mapping(target = "text", source = "text")
   @Mapping(target = "permissionMode", source = "session.mode")
-  RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text);
+  @Mapping(target = "userText", source = "userText")
+  RunAgentTurnCommand toRunAgentTurnCommand(SessionState session, String text,
+      String userText);
+
+  /**
+   * Builds the command that switches the autostart of the agents.
+   *
+   * @param session CLI state with the session
+   * @param enabled new value
+   * @return toggle command
+   */
+  @Mapping(target = "sessionId", source = "session.sessionId")
+  @Mapping(target = "enabled", source = "enabled")
+  ToggleAgentAutostartCommand toToggleAgentAutostartCommand(SessionState session,
+      boolean enabled);
 
   /**
    * Builds the command that writes the project rules.

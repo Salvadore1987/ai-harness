@@ -109,7 +109,7 @@ public class SendMessageService implements SendMessageUseCase {
 
     sessionRegistrar.registerIfNew(command.sessionId(), command.workingDirectory(),
         command.provider(), command.model(), command.text(), command.memoryEnabled(),
-        command.knowledgeEnabled());
+        command.knowledgeEnabled(), command.agentAutostart());
     conversationPort.append(command.sessionId(), userMessage);
     conversationPort.append(command.sessionId(), ChatMessage.assistant(
         completion.historyContent(), List.of(), completion.providerState()));

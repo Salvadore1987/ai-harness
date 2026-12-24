@@ -22,6 +22,7 @@ import dev.localllm.harness.application.fixture.FakeProjectDirectoryPort;
 import dev.localllm.harness.application.fixture.FakeProviderCatalogPort;
 import dev.localllm.harness.application.fixture.FakeRunningModelsPort;
 import dev.localllm.harness.application.fixture.FakeSessionCatalogPort;
+import dev.localllm.harness.application.fixture.FakeSubAgents;
 import dev.localllm.harness.application.fixture.FakeToolExecutorPort;
 import dev.localllm.harness.application.fixture.FakeToolCallInspectorPort;
 import dev.localllm.harness.application.fixture.FixedContextBudgetPort;
@@ -93,6 +94,7 @@ import dev.localllm.harness.application.service.SwitchModelService;
 import dev.localllm.harness.application.service.SwitchProviderService;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
 import dev.localllm.harness.application.service.TextChunker;
+import dev.localllm.harness.application.service.ToggleAgentAutostartService;
 import dev.localllm.harness.application.service.ToggleKnowledgeService;
 import dev.localllm.harness.application.service.ToggleMemoryService;
 import dev.localllm.harness.application.service.ToggleThinkingService;
@@ -145,6 +147,7 @@ final class CliTestContext {
   final InMemoryMemoryPort memory = new InMemoryMemoryPort();
   private final MemoryCatalog memoryCatalog = memory.catalog();
   final FakeSessionCatalogPort catalog = new FakeSessionCatalogPort();
+  final FakeSubAgents subAgents = new FakeSubAgents();
   final InMemorySessionSettingsPort sessionSettings = new InMemorySessionSettingsPort();
   final InMemorySessionTranscriptPort transcripts =
       new InMemorySessionTranscriptPort(conversation);
@@ -225,7 +228,9 @@ final class CliTestContext {
         new ListAgentsQueryService(new AgentCatalog(agents, new FakeProjectDirectoryPort()),
             new AgentValidator(providers, skills.catalog()),
             Mappers.getMapper(AgentApplicationMapper.class)),
-        mapper, new AgentPrinter(terminal.terminal()));
+        new ToggleAgentAutostartService(
+            catalog, sessionSettings, Mappers.getMapper(AgentApplicationMapper.class)),
+        mapper, new AgentPrinter(terminal.terminal()), terminal.terminal());
   }
 
   SkillSlashCommands skillCommands() {
@@ -355,14 +360,14 @@ final class CliTestContext {
         new CliApprovalAdapter(prompt, displayOptions, terminal.terminal());
     ToolCallGuard guard = prompt.interactive()
         ? new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
-            new InMemoryPermissionSettingsPort(), approvals, cancellation)
+            new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents)
         : FakeApprovalPort.consentingGuard(tools, cancellation);
     ToolLoop toolLoop = new ToolLoop(conversation, registrar, chatModel, guard,
         output, compactor,
         promptBuilder, cancellation, new AgentPolicy(25, 2), applicationMapper);
     TurnTools turnTools = new TurnTools(tools, skills.catalog(),
             knowledge.catalog(), output,
-            new InMemoryAgentCatalogPort().tool());
+            agents.tool());
     AgentEngineTurn engineTurn = engineTurn();
     AgentLoopService agent =
         new AgentLoopService(toolLoop, engineTurn, turnTools, applicationMapper);

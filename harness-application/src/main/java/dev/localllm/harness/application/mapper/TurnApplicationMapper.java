@@ -178,6 +178,7 @@ public interface TurnApplicationMapper {
    */
   @Mapping(target = "memoryEnabled", ignore = true)
   @Mapping(target = "knowledgeEnabled", ignore = true)
+  @Mapping(target = "agentAutostart", ignore = true)
   SessionSummaryResult toSessionSummary(SessionInfo session);
 
   /**
@@ -186,12 +187,14 @@ public interface TurnApplicationMapper {
    * @param session session metadata
    * @param memoryEnabled stored memory switch, {@code null} if never stored
    * @param knowledgeEnabled stored knowledge base switch, {@code null} if never stored
+   * @param agentAutostart stored autostart switch, {@code null} if never stored
    * @return session summary
    */
   @Mapping(target = "memoryEnabled", source = "memoryEnabled")
   @Mapping(target = "knowledgeEnabled", source = "knowledgeEnabled")
+  @Mapping(target = "agentAutostart", source = "agentAutostart")
   SessionSummaryResult toResumedSession(SessionInfo session, @Nullable Boolean memoryEnabled,
-      @Nullable Boolean knowledgeEnabled);
+      @Nullable Boolean knowledgeEnabled, @Nullable Boolean agentAutostart);
 
   /**
    * Describes the memory switch after a change.
@@ -262,6 +265,8 @@ public interface TurnApplicationMapper {
   @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
   @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
   @Mapping(target = "knowledgeEnabled", source = "command.knowledgeEnabled")
+  @Mapping(target = "userText", source = "command.userText")
+  @Mapping(target = "agentAutostart", source = "command.agentAutostart")
   @Mapping(target = "mode", source = "mode")
   @Mapping(target = "permissionMode", source = "command.permissionMode")
   @Mapping(target = "profile", ignore = true)
@@ -282,6 +287,8 @@ public interface TurnApplicationMapper {
   @Mapping(target = "thinkingEnabled", source = "command.thinkingEnabled")
   @Mapping(target = "memoryEnabled", source = "command.memoryEnabled")
   @Mapping(target = "knowledgeEnabled", source = "command.knowledgeEnabled")
+  @Mapping(target = "userText", source = "command.userText")
+  @Mapping(target = "agentAutostart", source = "command.agentAutostart")
   @Mapping(target = "mode", source = "mode")
   // Chat turns get the context tools only, which no mode asks about.
   @Mapping(target = "permissionMode", constant = "MANUAL")
@@ -415,6 +422,9 @@ public interface TurnApplicationMapper {
   @Mapping(target = "text", source = "text")
   @Mapping(target = "permissionMode", source = "command.permissionMode",
       qualifiedByName = "writingMode")
+  // The request is written by the harness: the user has named no agent.
+  @Mapping(target = "userText", constant = "")
+  @Mapping(target = "agentAutostart", source = "command.agentAutostart")
   RunAgentTurnCommand toRunAgentTurnCommand(InitProjectCommand command, String text);
 
   /**

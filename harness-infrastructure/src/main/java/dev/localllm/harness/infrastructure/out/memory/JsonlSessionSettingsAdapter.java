@@ -36,6 +36,16 @@ public class JsonlSessionSettingsAdapter implements SessionSettingsPort, Knowled
   }
 
   @Override
+  public Optional<Boolean> agentAutostart(SessionId sessionId) {
+    return repository.latestAgentAutostart(sessionId.toString());
+  }
+
+  @Override
+  public void saveAgentAutostart(SessionId sessionId, boolean enabled) {
+    repository.appendAgentAutostart(sessionId.toString(), enabled);
+  }
+
+  @Override
   public Optional<Boolean> knowledgeEnabled(SessionId sessionId) {
     return repository.latestKnowledgeEnabled(sessionId.toString());
   }

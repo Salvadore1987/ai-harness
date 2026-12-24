@@ -58,6 +58,22 @@ class CliApprovalAdapterTest {
   }
 
   @Test
+  void request_AgentTheModelChose_ShowsItsNameAndTaskWithoutALastingConsent() {
+    // Arrange
+    ApprovalRequest request = new ApprovalRequest(SessionId.newId(), project,
+        new ToolCall("c", "agent_run", "{\"agent\":\"reviewer\",\"task\":\"Проверь A.java\"}"),
+        ApprovalReason.AGENT_RUN, null, null);
+
+    // Act
+    new CliApprovalAdapter(FakeConsolePrompt.answering("1"), displayOptions, terminal.terminal())
+        .request(request);
+
+    // Assert
+    assertThat(terminal.plainText()).contains("Модель выбрала агента. Запустить?",
+        "agent: reviewer", "task: Проверь A.java", "1 — разрешить · 3 [причина] — отклонить");
+  }
+
+  @Test
   void request_CallOfAnAgent_NamesTheAgent() {
     // Arrange
     ApprovalRequest request = new ApprovalRequest(SessionId.newId(), project, COMMAND,

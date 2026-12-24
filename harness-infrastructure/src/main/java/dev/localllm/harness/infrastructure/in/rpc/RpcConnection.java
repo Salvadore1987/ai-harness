@@ -42,6 +42,7 @@ public class RpcConnection {
     this.state =
         new SessionState(properties.model(), properties.thinking().enabled(), Path.of(""));
     this.state.setMemoryDefault(properties.memory().enabled());
+    this.state.setAgentAutostartDefault(properties.agent().autostart());
     this.state.setKnowledgeDefault(properties.knowledge().enabled());
   }
 

@@ -19,6 +19,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param knowledgeEnabled whether the session searches the knowledge base
  * @param permissionMode mode of the session; {@code PLAN} becomes {@code MANUAL}, because the
  *     turn has to write the file
+ * @param agentAutostart whether agents the model chose start without a question
  */
 public record InitProjectCommand(
     SessionId sessionId,
@@ -29,5 +30,6 @@ public record InitProjectCommand(
     boolean toolsSupported,
     boolean memoryEnabled,
     boolean knowledgeEnabled,
-    PermissionMode permissionMode) {
+    PermissionMode permissionMode,
+    boolean agentAutostart) {
 }

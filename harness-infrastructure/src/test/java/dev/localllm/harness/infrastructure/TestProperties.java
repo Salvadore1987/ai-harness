@@ -42,7 +42,7 @@ public final class TestProperties {
         new HarnessProperties.Thinking(true, HarnessProperties.ThinkingDisplay.STREAM,
             persistThinking),
         new HarnessProperties.Context(0.8, 0.25, 3.5),
-        new HarnessProperties.Agent(25, 2),
+        new HarnessProperties.Agent(25, 2, false),
         new HarnessProperties.Tools(MAX_OUTPUT_CHARS, "/bin/zsh", Duration.ofSeconds(120),
             Duration.ofSeconds(30)),
         new HarnessProperties.Mcp(Map.of()),

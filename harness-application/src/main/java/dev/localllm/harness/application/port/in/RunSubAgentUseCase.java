@@ -12,6 +12,15 @@ public interface RunSubAgentUseCase {
   String TOOL_NAME = "agent_run";
 
   /**
+   * Tells whether the session has the called agent and can use it. There is no reason to ask the
+   * user about another one: {@link #execute} answers such a call with an error.
+   *
+   * @param command the call and the turn it belongs to
+   * @return whether the agent can start
+   */
+  boolean canRun(RunSubAgentCommand command);
+
+  /**
    * Runs the agent in a session of its own until it has answered.
    *
    * @param command the call and the turn it belongs to

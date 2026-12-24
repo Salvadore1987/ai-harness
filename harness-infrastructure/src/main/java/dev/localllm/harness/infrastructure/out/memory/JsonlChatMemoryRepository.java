@@ -183,7 +183,8 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
    * @param enabled whether the session uses the long-term memory
    */
   public synchronized void appendMemoryEnabled(String conversationId, boolean enabled) {
-    appendSettings(conversationId, enabled, latestKnowledgeEnabled(conversationId).orElse(null));
+    appendSettings(conversationId, enabled, latestKnowledgeEnabled(conversationId).orElse(null),
+        latestAgentAutostart(conversationId).orElse(null));
   }
 
   /**
@@ -193,7 +194,19 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
    * @param enabled whether the session searches the knowledge base
    */
   public synchronized void appendKnowledgeEnabled(String conversationId, boolean enabled) {
-    appendSettings(conversationId, latestMemoryEnabled(conversationId).orElse(null), enabled);
+    appendSettings(conversationId, latestMemoryEnabled(conversationId).orElse(null), enabled,
+        latestAgentAutostart(conversationId).orElse(null));
+  }
+
+  /**
+   * Appends the autostart switch of the agents of a session.
+   *
+   * @param conversationId session identifier
+   * @param enabled whether agents the model chose start without a question
+   */
+  public synchronized void appendAgentAutostart(String conversationId, boolean enabled) {
+    appendSettings(conversationId, latestMemoryEnabled(conversationId).orElse(null),
+        latestKnowledgeEnabled(conversationId).orElse(null), enabled);
   }
 
   /**
@@ -216,11 +229,21 @@ public class JsonlChatMemoryRepository implements ChatMemoryRepository {
     return latestSettings(conversationId).map(JsonlLine::knowledgeEnabled);
   }
 
+  /**
+   * Returns the last stored autostart switch of the agents of a session.
+   *
+   * @param conversationId session identifier
+   * @return the switch, or empty if it was never stored
+   */
+  public synchronized Optional<Boolean> latestAgentAutostart(String conversationId) {
+    return latestSettings(conversationId).map(JsonlLine::agentAutostart);
+  }
+
   /** Every settings line holds all the switches, so that only the last one has to be kept. */
   private void appendSettings(String conversationId, @Nullable Boolean memoryEnabled,
-      @Nullable Boolean knowledgeEnabled) {
-    append(conversationId, List.of(
-        lineMapper.toSettingsLine(memoryEnabled, knowledgeEnabled, Instant.now(clock))));
+      @Nullable Boolean knowledgeEnabled, @Nullable Boolean agentAutostart) {
+    append(conversationId, List.of(lineMapper.toSettingsLine(
+        memoryEnabled, knowledgeEnabled, agentAutostart, Instant.now(clock))));
   }
 
   private Optional<JsonlLine> latestSettings(String conversationId) {

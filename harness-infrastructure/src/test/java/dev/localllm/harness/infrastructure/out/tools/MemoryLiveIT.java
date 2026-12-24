@@ -141,6 +141,6 @@ class MemoryLiveIT {
 
   private SendMessageCommand command(String text) {
     return new SendMessageCommand(sessionId, cwd, ProviderId.OLLAMA, OllamaTestSupport.MODEL,
-        text, false, true, true, true);
+        text, false, true, true, true, "", false);
   }
 }

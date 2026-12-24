@@ -119,7 +119,7 @@ class RunSubAgentServiceTest {
         output, new ConversationCompactor(conversation, chatModel, meter), prompt, cancellation,
         new AgentPolicy(4, 2), turnMapper);
     ToolTurn turn = new ToolTurn(sessionId, CWD, ProviderId.OLLAMA, MODEL,
-        "Let reviewer check the secret plan", false, true, true, PromptMode.AGENT,
+        "Let reviewer check the secret plan", false, true, true, "", false, PromptMode.AGENT,
         PermissionMode.AUTO, null);
 
     // Act
@@ -162,6 +162,15 @@ class RunSubAgentServiceTest {
     budget.setContextLength(10);
     assertFails("reviewer: x", "The prompt of the agent takes about");
     assertThat(chatModel.requests()).isEmpty();
+  }
+
+  @Test
+  void canRun_OnlyAgentsWithoutMistakes() {
+    // Act & Assert
+    assertThat(canRun("reviewer: x")).isTrue();
+    assertThat(canRun("broken: x")).isFalse();
+    assertThat(canRun("nobody: x")).isFalse();
+    assertThat(canRun("no arguments")).isFalse();
   }
 
   @Test
@@ -297,6 +306,11 @@ class RunSubAgentServiceTest {
     assertThat(result.output()).isEqualTo("Cancelled by the user");
     assertThat(question).isCancelled();
     assertThat(tools.executed()).isEmpty();
+  }
+
+  private boolean canRun(String arguments) {
+    return service.canRun(
+        new RunSubAgentCommand(sessionId, CWD, PermissionMode.AUTO, call(arguments)));
   }
 
   private void assertFails(String arguments, String... parts) {

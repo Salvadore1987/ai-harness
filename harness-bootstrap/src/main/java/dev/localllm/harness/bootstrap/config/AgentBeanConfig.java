@@ -13,6 +13,7 @@ import dev.localllm.harness.application.port.in.GetAgentQuery;
 import dev.localllm.harness.application.port.in.ListAgentsQuery;
 import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
 import dev.localllm.harness.application.port.in.SaveAgentUseCase;
+import dev.localllm.harness.application.port.in.ToggleAgentAutostartUseCase;
 import dev.localllm.harness.application.port.in.ValidateAgentQuery;
 import dev.localllm.harness.application.port.out.AgentCatalogPort;
 import dev.localllm.harness.application.port.out.AgentEnginePort;
@@ -22,6 +23,8 @@ import dev.localllm.harness.application.port.out.ModelCatalogPort;
 import dev.localllm.harness.application.port.out.PermissionSettingsPort;
 import dev.localllm.harness.application.port.out.ProjectDirectoryPort;
 import dev.localllm.harness.application.port.out.ProviderCatalogPort;
+import dev.localllm.harness.application.port.out.SessionCatalogPort;
+import dev.localllm.harness.application.port.out.SessionSettingsPort;
 import dev.localllm.harness.application.port.out.ToolCallInspectorPort;
 import dev.localllm.harness.application.port.out.ToolExecutorPort;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
@@ -38,6 +41,7 @@ import dev.localllm.harness.application.service.SaveAgentService;
 import dev.localllm.harness.application.service.SkillCatalog;
 import dev.localllm.harness.application.service.SubAgentTool;
 import dev.localllm.harness.application.service.SystemPromptBuilder;
+import dev.localllm.harness.application.service.ToggleAgentAutostartService;
 import dev.localllm.harness.application.service.TurnCancellation;
 import dev.localllm.harness.application.service.ValidateAgentQueryService;
 import dev.localllm.harness.application.service.WorkflowCatalog;
@@ -207,5 +211,20 @@ public class AgentBeanConfig {
       TurnCancellation cancellation, AgentApplicationMapper mapper) {
     return new RunSubAgentService(subAgentTool, agentTurns, modelCatalogPort, toolExecutorPort,
         inspectorPort, approvalPort, agentEnginePort, turnOutputPort, cancellation, mapper);
+  }
+
+  /**
+   * Autostart switch of the agents of a session.
+   *
+   * @param sessionCatalogPort tells whether the session is stored
+   * @param sessionSettingsPort stores the switch
+   * @param mapper result mapper
+   * @return the use case
+   */
+  @Bean
+  public ToggleAgentAutostartUseCase toggleAgentAutostartUseCase(
+      SessionCatalogPort sessionCatalogPort, SessionSettingsPort sessionSettingsPort,
+      AgentApplicationMapper mapper) {
+    return new ToggleAgentAutostartService(sessionCatalogPort, sessionSettingsPort, mapper);
   }
 }

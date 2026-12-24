@@ -68,6 +68,7 @@ public class SlashCommandDispatcher {
       /kb import <файл>     загрузить выгруженный архив
       /kb remove <имя>      удалить коллекцию; сами документы остаются
       /agents               агенты: общие и этого проекта
+      /agents auto on|off   запуск агентов, выбранных моделью, без вопроса
       /skills               skills: общие и этого проекта
       /<skill> [аргументы]  вызвать skill; /skill <имя> [аргументы] — если имя занято командой
       @путь                 приложить файл из рабочей директории (Tab — автодополнение)
@@ -134,7 +135,7 @@ public class SlashCommandDispatcher {
         Map.entry("/remember", memoryCommands::remember),
         Map.entry("/forget", memoryCommands::forget),
         Map.entry("/kb", knowledgeCommands::kb),
-        Map.entry("/agents", (session, argument) -> agentCatalogCommands.agents(session)),
+        Map.entry("/agents", agentCatalogCommands::agents),
         Map.entry("/skills", (session, argument) -> skillCommands.skills(session)),
         Map.entry("/skill", skillCommands::skill));
     this.skillCommands = skillCommands;
@@ -189,7 +190,7 @@ public class SlashCommandDispatcher {
 
   /**
    * Completions of the next argument of a command: the provider ids for {@code /provider}, the
-   * subcommands of {@code /kb} and the collection names after them.
+   * switch of {@code /agents}, the subcommands of {@code /kb} and the collection names after them.
    *
    * @param session CLI state
    * @param command the words before the argument, such as {@code /provider} or
@@ -202,7 +203,8 @@ public class SlashCommandDispatcher {
       case "/kb" -> KnowledgeSlashCommands.SUBCOMMANDS;
       case "/kb add", "/kb add --project", "/kb index", "/kb export", "/kb remove" ->
           knowledgeCommands.completions(session);
-      default -> List.of();
+      default -> AgentCatalogSlashCommands.ARGUMENTS.getOrDefault(
+          command.toLowerCase(Locale.ROOT), List.of());
     };
   }
 

@@ -37,6 +37,7 @@ import org.jspecify.annotations.Nullable;
  * @param providerState provider data of an assistant message; files written before it have none
  * @param memoryEnabled memory switch of a settings line
  * @param knowledgeEnabled knowledge base switch of a settings line
+ * @param agentAutostart autostart switch of the agents of a settings line
  * @param createdAt time the line was written
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -57,6 +58,7 @@ public record JsonlLine(
     @Nullable JsonlProviderState providerState,
     @Nullable Boolean memoryEnabled,
     @Nullable Boolean knowledgeEnabled,
+    @Nullable Boolean agentAutostart,
     @Nullable Boolean toolError,
     Instant createdAt) {
 

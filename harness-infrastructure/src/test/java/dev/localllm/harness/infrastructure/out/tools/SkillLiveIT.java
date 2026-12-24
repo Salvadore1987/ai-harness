@@ -96,7 +96,8 @@ class SkillLiveIT {
     // Act
     TurnResult result = service.execute(new SendMessageCommand(sessionId, cwd,
         ProviderId.OLLAMA, OllamaTestSupport.MODEL,
-        "Напиши сообщение коммита: добавил кеш моделей в ModelCatalog.", false, false, true, true));
+        "Напиши сообщение коммита: добавил кеш моделей в ModelCatalog.", false, false, true, true,
+        "", false));
 
     // Assert
     assertThat(result.status()).isEqualTo(TurnStatus.COMPLETED);

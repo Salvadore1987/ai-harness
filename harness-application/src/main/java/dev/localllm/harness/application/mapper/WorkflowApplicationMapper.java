@@ -81,6 +81,8 @@ public interface WorkflowApplicationMapper {
   @Mapping(target = "thinkingEnabled", source = "profile.thinking")
   @Mapping(target = "memoryEnabled", constant = "false")
   @Mapping(target = "knowledgeEnabled", constant = "false")
+  @Mapping(target = "userText", constant = "")
+  @Mapping(target = "agentAutostart", constant = "false")
   @Mapping(target = "mode", constant = "AGENT")
   @Mapping(target = "permissionMode",
       expression = "java(PermissionMode.AUTO.stricter(profile.permissionMode()))")

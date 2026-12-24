@@ -207,8 +207,10 @@ public record HarnessProperties(
    *
    * @param maxIterations model requests allowed in one agent turn
    * @param maxParseFailures consecutive steps with only unknown tool calls before the loop stops
+   * @param autostart whether agents the model chose start without a question in new sessions
    */
-  public record Agent(@Min(1) int maxIterations, @Min(1) int maxParseFailures) {
+  public record Agent(
+      @Min(1) int maxIterations, @Min(1) int maxParseFailures, boolean autostart) {
   }
 
   /**

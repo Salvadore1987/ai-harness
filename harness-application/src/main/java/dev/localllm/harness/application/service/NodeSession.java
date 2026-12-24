@@ -86,6 +86,16 @@ class NodeSession implements ConversationPort, SessionCatalogPort, SessionSettin
   }
 
   @Override
+  public Optional<Boolean> agentAutostart(SessionId sessionId) {
+    return Optional.empty();
+  }
+
+  @Override
+  public void saveAgentAutostart(SessionId sessionId, boolean enabled) {
+    // A node has no switches.
+  }
+
+  @Override
   public Optional<Boolean> knowledgeEnabled(SessionId sessionId) {
     return Optional.empty();
   }

@@ -79,7 +79,7 @@ class RpcMapperTest {
     SessionId id = SessionId.newId();
     SessionSummaryResult summary = new SessionSummaryResult(id, "Обзор ADR",
         ProviderId.ANTHROPIC, "claude-opus-5-5", Instant.parse("2026-10-29T10:00:00Z"), 4, null,
-        null);
+        null, null);
 
     // Act
     SessionListResult result = mapper.toSessionListResult(List.of(summary));

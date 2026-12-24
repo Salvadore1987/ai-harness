@@ -202,7 +202,7 @@ class AgentLiveIT {
     TurnResult result = service.execute(new RunAgentTurnCommand(SessionId.newId(), cwd,
         ProviderId.OLLAMA, OllamaTestSupport.MODEL,
         "Исправь метод add в Calc.java, чтобы он возвращал сумму a и b.", thinking, false, true,
-        PermissionMode.PLAN));
+        PermissionMode.PLAN, "", false));
 
     // Assert
     report("plan, thinking=" + thinking, result, output);
@@ -256,7 +256,7 @@ class AgentLiveIT {
     // Act
     InitProjectResult result = service.execute(new InitProjectCommand(SessionId.newId(), cwd,
         ProviderId.OLLAMA, OllamaTestSupport.MODEL, false, true, false, true,
-        PermissionMode.AUTO));
+        PermissionMode.AUTO, false));
 
     // Assert
     TurnResult turn = result.turn();
@@ -320,7 +320,7 @@ class AgentLiveIT {
 
   private RunAgentTurnCommand command(String text, boolean thinking) {
     return new RunAgentTurnCommand(SessionId.newId(), cwd, ProviderId.OLLAMA,
-        OllamaTestSupport.MODEL, text, thinking, false, true, PermissionMode.AUTO);
+        OllamaTestSupport.MODEL, text, thinking, false, true, PermissionMode.AUTO, "", false);
   }
 
   private void writeCalc() throws IOException {

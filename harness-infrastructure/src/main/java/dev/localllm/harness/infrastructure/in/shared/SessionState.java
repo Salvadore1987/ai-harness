@@ -32,6 +32,8 @@ public final class SessionState {
   private boolean memoryEnabled = true;
   private boolean knowledgeDefault = true;
   private boolean knowledgeEnabled = true;
+  private boolean agentAutostartDefault;
+  private boolean agentAutostart;
 
   /**
    * Creates the state before the first session is opened.
@@ -63,6 +65,8 @@ public final class SessionState {
     copy.memoryEnabled = memoryEnabled;
     copy.knowledgeDefault = knowledgeDefault;
     copy.knowledgeEnabled = knowledgeEnabled;
+    copy.agentAutostartDefault = agentAutostartDefault;
+    copy.agentAutostart = agentAutostart;
     return copy;
   }
 
@@ -111,6 +115,8 @@ public final class SessionState {
     this.memoryEnabled = storedMemory == null ? memoryDefault : storedMemory;
     Boolean storedKnowledge = resumed.knowledgeEnabled();
     this.knowledgeEnabled = storedKnowledge == null ? knowledgeDefault : storedKnowledge;
+    Boolean storedAutostart = resumed.agentAutostart();
+    this.agentAutostart = storedAutostart == null ? agentAutostartDefault : storedAutostart;
   }
 
   /**
@@ -123,6 +129,7 @@ public final class SessionState {
     this.title = null;
     this.memoryEnabled = memoryDefault;
     this.knowledgeEnabled = knowledgeDefault;
+    this.agentAutostart = agentAutostartDefault;
   }
 
   /**
@@ -245,6 +252,35 @@ public final class SessionState {
    */
   public void setKnowledgeEnabled(boolean knowledgeEnabled) {
     this.knowledgeEnabled = knowledgeEnabled;
+  }
+
+  /**
+   * Sets whether agents the model chose start without a question in new sessions, and switches
+   * the current one.
+   *
+   * @param enabled global value: {@code harness.agent.autostart}
+   */
+  public void setAgentAutostartDefault(boolean enabled) {
+    this.agentAutostartDefault = enabled;
+    this.agentAutostart = enabled;
+  }
+
+  /**
+   * Tells whether agents the model chose start without a question in this session.
+   *
+   * @return the switch of the session
+   */
+  public boolean isAgentAutostart() {
+    return agentAutostart;
+  }
+
+  /**
+   * Switches the autostart of the agents of this session.
+   *
+   * @param agentAutostart whether they start without a question
+   */
+  public void setAgentAutostart(boolean agentAutostart) {
+    this.agentAutostart = agentAutostart;
   }
 
   /**

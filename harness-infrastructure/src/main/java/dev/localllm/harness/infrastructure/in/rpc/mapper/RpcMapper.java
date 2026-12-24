@@ -397,6 +397,7 @@ public interface RpcMapper {
    *
    * @param state conversation with a session, as it was when the turn started
    * @param text user message with the mentioned files attached
+   * @param userText what the user typed
    * @return command
    */
   @Mapping(target = "sessionId", source = "state.sessionId")
@@ -405,13 +406,15 @@ public interface RpcMapper {
   @Mapping(target = "model", source = "state.model")
   @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
   @Mapping(target = "text", source = "text")
-  SendMessageCommand toSendMessageCommand(SessionState state, String text);
+  @Mapping(target = "userText", source = "userText")
+  SendMessageCommand toSendMessageCommand(SessionState state, String text, String userText);
 
   /**
    * Builds the command of an agent turn.
    *
    * @param state conversation with a session, as it was when the turn started
    * @param text user message with the mentioned files attached
+   * @param userText what the user typed
    * @return command
    */
   @Mapping(target = "sessionId", source = "state.sessionId")
@@ -421,7 +424,8 @@ public interface RpcMapper {
   @Mapping(target = "thinkingEnabled", source = "state.thinkingEnabled")
   @Mapping(target = "text", source = "text")
   @Mapping(target = "permissionMode", source = "state.mode")
-  RunAgentTurnCommand toRunAgentTurnCommand(SessionState state, String text);
+  @Mapping(target = "userText", source = "userText")
+  RunAgentTurnCommand toRunAgentTurnCommand(SessionState state, String text, String userText);
 
   /**
    * Builds the command that stops the running turn.

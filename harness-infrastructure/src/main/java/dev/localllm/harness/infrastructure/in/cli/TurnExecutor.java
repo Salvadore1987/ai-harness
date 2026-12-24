@@ -94,7 +94,7 @@ public class TurnExecutor {
    * @return the finished turn, or empty if it failed (the failure is already reported)
    */
   public Optional<TurnResult> execute(SessionState session, String text) {
-    return interruptible(session, () -> run(session, attach(session, text)));
+    return interruptible(session, () -> run(session, attach(session, text), text));
   }
 
   /**
@@ -108,7 +108,8 @@ public class TurnExecutor {
    */
   public Optional<TurnResult> executeSkill(SessionState session, String name, String arguments) {
     return interruptible(session, () -> run(session, expandSkillQuery.execute(
-        mapper.toExpandSkillCriteria(session, name, attach(session, arguments))).text()));
+        mapper.toExpandSkillCriteria(session, name, attach(session, arguments))).text(),
+        arguments));
   }
 
   private String attach(SessionState session, String text) {
@@ -118,10 +119,11 @@ public class TurnExecutor {
     return expansion.text();
   }
 
-  private TurnResult run(SessionState session, String text) {
+  private TurnResult run(SessionState session, String text, String userText) {
     TurnResult result = session.getMode() == SessionMode.CHAT
-        ? sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text))
-        : runAgentTurnUseCase.execute(mapper.toRunAgentTurnCommand(session, text));
+        ? sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text, userText))
+        : runAgentTurnUseCase.execute(
+            mapper.toRunAgentTurnCommand(session, text, userText));
     printStatsIfVerbose(result);
     return result;
   }

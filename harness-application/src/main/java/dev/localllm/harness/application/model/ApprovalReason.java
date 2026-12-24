@@ -12,6 +12,8 @@ public enum ApprovalReason {
   PERMISSION_SETTINGS,
   /** The command is on the list of dangerous commands. */
   DANGEROUS_COMMAND,
+  /** The model chose an agent the user has not named, and the session does not start it itself. */
+  AGENT_RUN,
   /** The call presents a plan, see {@link ApprovalDecision#planMode()}. */
   PLAN
 }

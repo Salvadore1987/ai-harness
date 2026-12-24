@@ -119,6 +119,7 @@ public class CliApprovalAdapter implements ApprovalPort {
       case OUTSIDE_PROJECT -> allow + " Файл вне папки проекта";
       case PERMISSION_SETTINGS -> allow + " Это настройки разрешений проекта";
       case DANGEROUS_COMMAND -> allow + " Опасная команда";
+      case AGENT_RUN -> asker(request) + "Модель выбрала агента. Запустить?";
       case PLAN -> asker(request) + "Выполнить план?";
     }, TITLE_STYLE);
     Optional<String> diff = EditPreview.diff(call, request.workingDirectory());

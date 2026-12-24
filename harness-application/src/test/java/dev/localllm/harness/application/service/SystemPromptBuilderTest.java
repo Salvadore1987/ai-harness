@@ -480,7 +480,7 @@ class SystemPromptBuilderTest {
     AgentProfile profile = new AgentProfile("ollama", "m", false, null, List.of(skillNames),
         role, new AgentName("reviewer"), null, null);
     ToolTurn turn = new ToolTurn(SessionId.newId(), CWD, ProviderId.OLLAMA, "m", "Task", false,
-        false, false, PromptMode.AGENT, mode, profile);
+        false, false, "", false, PromptMode.AGENT, mode, profile);
     return TurnTools.promptContext(turn, List.of(
         new ToolSpec("skill", "", "{}", ToolSource.BUILTIN, null),
         new ToolSpec("knowledge_search", "", "{}", ToolSource.BUILTIN, null)), null);

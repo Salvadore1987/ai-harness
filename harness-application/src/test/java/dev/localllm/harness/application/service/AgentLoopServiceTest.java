@@ -113,7 +113,8 @@ class AgentLoopServiceTest {
 
     // Act
     withMemoryTools.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true,
+        PermissionMode.AUTO, "", false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -131,7 +132,8 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true,
+        PermissionMode.AUTO, "", false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -148,7 +150,8 @@ class AgentLoopServiceTest {
 
     // Act
     withSkillTool.execute(new RunAgentTurnCommand(
-        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true, PermissionMode.AUTO));
+        sessionId, CWD, ProviderId.OLLAMA, MODEL, "Hi", true, false, true,
+        PermissionMode.AUTO, "", false));
 
     // Assert
     ChatRequest request = chatModel.requests().getFirst();
@@ -228,7 +231,7 @@ class AgentLoopServiceTest {
 
     // Act
     TurnResult result = service(shell).execute(new RunAgentTurnCommand(sessionId, CWD,
-        ProviderId.OLLAMA, MODEL, "Hi", true, true, true, PermissionMode.PLAN));
+        ProviderId.OLLAMA, MODEL, "Hi", true, true, true, PermissionMode.PLAN, "", false));
 
     // Assert
     assertThat(shell.executed()).isEmpty();
@@ -344,7 +347,7 @@ class AgentLoopServiceTest {
 
     // Act
     withPlanTool.execute(new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL,
-        "Fix it", false, false, false, PermissionMode.PLAN));
+        "Fix it", false, false, false, PermissionMode.PLAN, "", false));
 
     // Assert
     assertThat(chatModel.requests()).hasSize(2).allSatisfy(request ->
@@ -554,6 +557,6 @@ class AgentLoopServiceTest {
 
   private RunAgentTurnCommand command(String text) {
     return new RunAgentTurnCommand(sessionId, CWD, ProviderId.OLLAMA, MODEL, text,
-        true, true, true, PermissionMode.AUTO);
+        true, true, true, PermissionMode.AUTO, "", false);
   }
 }

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 
+import dev.localllm.harness.application.fixture.WorkflowFixtures;
 import dev.localllm.harness.application.model.ApprovalReason;
 import dev.localllm.harness.application.model.ApprovalRequest;
 import dev.localllm.harness.application.model.ChatChunk;
@@ -52,6 +53,42 @@ class RpcApprovalTest {
     assertThat(answer.path("accepted").asBoolean()).isTrue();
     assertThat(context.tools.executed()).hasSize(1);
     assertThat(context.notifications("session.modeChanged")).isEmpty();
+  }
+
+  @Test
+  void agentRun_AgentTheModelChose_StartsAfterConsent() {
+    // Arrange
+    callsReviewer("Проверь");
+    JsonNode question = context.await("approval.requested");
+    int startedBefore = context.subAgents.started().size();
+
+    // Act
+    respond(question, "allow", null);
+    context.await("turn.complete");
+
+    // Assert
+    assertThat(question.path("reason").asString()).isEqualTo("agent_run");
+    assertThat(question.has("alwaysRule")).isFalse();
+    assertThat(startedBefore).isZero();
+    assertThat(context.subAgents.started()).hasSize(1);
+  }
+
+  @Test
+  void agentRun_AgentNamedByTheUser_StartsWithoutAQuestion() {
+    // Act
+    callsReviewer("Пусть reviewer проверит");
+    context.await("turn.complete");
+
+    // Assert
+    assertThat(context.notifications("approval.requested")).isEmpty();
+    assertThat(context.subAgents.started()).hasSize(1);
+  }
+
+  private void callsReviewer(String text) {
+    context.agents.save(WorkflowFixtures.agentDefinition("reviewer", null), null, null);
+    context.chatModel.thenCall(new ToolCall("a1", "agent_run", "reviewer: check"))
+        .thenAnswer(new ChatChunk.Content("ok"));
+    context.result("turn.send", "{\"text\":\"" + text + "\"}");
   }
 
   @Test

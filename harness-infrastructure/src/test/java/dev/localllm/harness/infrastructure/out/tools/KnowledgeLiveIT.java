@@ -111,7 +111,8 @@ class KnowledgeLiveIT {
     // Act
     TurnResult result = service.execute(new SendMessageCommand(sessionId, cwd,
         ProviderId.OLLAMA, OllamaTestSupport.MODEL,
-        "Какое кодовое слово запускает сборку релиза Ласточки?", false, false, true, true));
+        "Какое кодовое слово запускает сборку релиза Ласточки?", false, false, true, true,
+        "", false));
 
     // Assert
     assertThat(result.status()).isEqualTo(TurnStatus.COMPLETED);

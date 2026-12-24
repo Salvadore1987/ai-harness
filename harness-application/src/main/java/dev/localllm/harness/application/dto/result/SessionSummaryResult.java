@@ -19,6 +19,7 @@ import dev.localllm.harness.application.model.SessionId;
  * @param memoryEnabled stored memory switch; filled only when the session is resumed, and
  *     {@code null} for a session that never stored it, which then gets the global default
  * @param knowledgeEnabled stored knowledge base switch, filled like {@code memoryEnabled}
+ * @param agentAutostart stored autostart switch of the agents, filled like {@code memoryEnabled}
  */
 public record SessionSummaryResult(
     SessionId sessionId,
@@ -28,5 +29,6 @@ public record SessionSummaryResult(
     Instant createdAt,
     int messageCount,
     @Nullable Boolean memoryEnabled,
-    @Nullable Boolean knowledgeEnabled) {
+    @Nullable Boolean knowledgeEnabled,
+    @Nullable Boolean agentAutostart) {
 }

@@ -47,6 +47,9 @@ harness:
   agent:
     max-iterations: ${HARNESS_AGENT_MAX_ITERATIONS:25}
     max-parse-failures: ${HARNESS_AGENT_MAX_PARSE_FAILURES:2}
+    # Whether agents the model chose itself start without a question in a new session. An agent
+    # the user names in the message always does.
+    autostart: ${HARNESS_AGENT_AUTOSTART:false}
   instructions:
     # Characters of ~/.harness/INIT.md and the project INIT.md together in the system prompt.
     max-chars: ${HARNESS_INSTRUCTIONS_MAX_CHARS:8000}

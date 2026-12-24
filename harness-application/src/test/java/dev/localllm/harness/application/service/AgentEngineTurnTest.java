@@ -186,7 +186,7 @@ class AgentEngineTurnTest {
 
     // Act
     agent.execute(new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, "Hi",
-        true, true, true, PermissionMode.PLAN));
+        true, true, true, PermissionMode.PLAN, "", false));
 
     // Assert
     assertThat(tools.executed()).isEmpty();
@@ -295,7 +295,7 @@ class AgentEngineTurnTest {
 
     // Act
     TurnResult result = chat.execute(new SendMessageCommand(
-        sessionId, CWD, CLAUDE_CODE, MODEL, "Привет", false, true, true, true));
+        sessionId, CWD, CLAUDE_CODE, MODEL, "Привет", false, true, true, true, "", false));
 
     // Assert
     assertThat(chatModel.requests()).isEmpty();
@@ -314,7 +314,7 @@ class AgentEngineTurnTest {
     // Act
     agent.execute(new RunAgentTurnCommand(
         sessionId, CWD, ProviderId.OLLAMA, "qwen3.5:27b", "Hi", false, false, true,
-        PermissionMode.AUTO));
+        PermissionMode.AUTO, "", false));
 
     // Assert
     assertThat(chatModel.requests()).hasSize(1);
@@ -323,7 +323,7 @@ class AgentEngineTurnTest {
 
   private RunAgentTurnCommand agentCommand(String text) {
     return new RunAgentTurnCommand(sessionId, CWD, CLAUDE_CODE, MODEL, text,
-        true, true, true, PermissionMode.AUTO);
+        true, true, true, PermissionMode.AUTO, "", false);
   }
 
   private static ProviderState state(String sessionData) {

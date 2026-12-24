@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -131,11 +132,15 @@ public class ToolCallGuard {
   private ToolResult run(ToolTurn turn, ToolSpec tool, ToolCall call) {
     if (subAgents != null && tool.source() == ToolSource.BUILTIN
         && RunSubAgentUseCase.TOOL_NAME.equals(tool.name())) {
-      // An approved plan has changed the mode inside the turn, and only the guard knows it.
-      return subAgents.execute(new RunSubAgentCommand(
-          turn.sessionId(), turn.workingDirectory(), mode(turn), call));
+      return subAgents.execute(subAgentCommand(turn, call));
     }
     return toolExecutorPort.execute(call, turn.sessionId(), turn.workingDirectory());
+  }
+
+  /** An approved plan has changed the mode inside the turn, and only the guard knows it. */
+  private RunSubAgentCommand subAgentCommand(ToolTurn turn, ToolCall call) {
+    return new RunSubAgentCommand(
+        turn.sessionId(), turn.workingDirectory(), mode(turn), call);
   }
 
   private Verdict verdict(ToolTurn turn, ToolSpec tool, ToolCall call) {
@@ -145,12 +150,20 @@ public class ToolCallGuard {
     if (!fetch && runsInEveryMode(known)) {
       return Verdict.RUN;
     }
+    if (RunSubAgentUseCase.TOOL_NAME.equals(known)) {
+      return agentVerdict(turn, call);
+    }
     if (ApprovalPort.PRESENT_PLAN_TOOL.equals(known)) {
       return planVerdict(turn, call);
     }
     if (mode(turn) == PermissionMode.PLAN && !fetch) {
       return Verdict.REFUSE;
     }
+    return changeVerdict(turn, tool, known, call);
+  }
+
+  /** Checks a call that may change something against the mode and the rules of the project. */
+  private Verdict changeVerdict(ToolTurn turn, ToolSpec tool, String known, ToolCall call) {
     if (EDIT_TOOLS.contains(known)) {
       return editVerdict(turn, call);
     }
@@ -162,8 +175,22 @@ public class ToolCallGuard {
 
   private static boolean runsInEveryMode(String tool) {
     return ReadingTools.NAMES.contains(tool) || TurnTools.MEMORY_TOOLS.contains(tool)
-        || TurnOutputPort.CREATE_CHAT_TOOL.equals(tool) || NodeTools.OUTCOME_TOOL.equals(tool)
-        || RunSubAgentUseCase.TOOL_NAME.equals(tool);
+        || TurnOutputPort.CREATE_CHAT_TOOL.equals(tool) || NodeTools.OUTCOME_TOOL.equals(tool);
+  }
+
+  /** Neither the permission mode nor a rule of the project replaces this consent. */
+  private Verdict agentVerdict(ToolTurn turn, ToolCall call) {
+    boolean ask = !turn.agentAutostart() && subAgents != null
+        && subAgents.canRun(subAgentCommand(turn, call))
+        && inspectorPort.agentTask(call)
+            .filter(task -> names(turn.userText(), task.agent())).isEmpty();
+    return ask ? Verdict.ask(ApprovalReason.AGENT_RUN, null) : Verdict.RUN;
+  }
+
+  /** Whether the text has the name as a word of its own, not as a part of a word or of a path. */
+  private static boolean names(String text, String agent) {
+    return Pattern.compile("(?<![\\p{L}\\p{N}_./\\\\-])" + Pattern.quote(agent)
+        + "(?![\\p{L}\\p{N}_/\\\\-]|\\.[\\p{L}\\p{N}])").matcher(text).find();
   }
 
   private Verdict planVerdict(ToolTurn turn, ToolCall call) {

@@ -28,7 +28,7 @@ public class SessionRegistrar {
    * Creates the registrar.
    *
    * @param sessionCatalogPort session metadata storage
-   * @param sessionSettingsPort storage of the memory switch
+   * @param sessionSettingsPort storage of the memory and the autostart switch
    * @param knowledgeSettingsPort storage of the knowledge base switch
    * @param clock source of the session creation time
    */
@@ -52,14 +52,17 @@ public class SessionRegistrar {
    * @param firstMessage text of the first user message
    * @param memoryEnabled memory switch of the session
    * @param knowledgeEnabled knowledge base switch of the session
+   * @param agentAutostart autostart switch of the agents of the session
    */
   public void registerIfNew(SessionId sessionId, Path workingDirectory, ProviderId provider,
-      String model, String firstMessage, boolean memoryEnabled, boolean knowledgeEnabled) {
+      String model, String firstMessage, boolean memoryEnabled, boolean knowledgeEnabled,
+      boolean agentAutostart) {
     if (sessionCatalogPort.find(sessionId).isEmpty()) {
       sessionCatalogPort.register(new SessionInfo(sessionId, workingDirectory, provider, model,
           title(firstMessage), Instant.now(clock), 0));
       sessionSettingsPort.saveMemoryEnabled(sessionId, memoryEnabled);
       knowledgeSettingsPort.saveKnowledgeEnabled(sessionId, knowledgeEnabled);
+      sessionSettingsPort.saveAgentAutostart(sessionId, agentAutostart);
     }
   }
 

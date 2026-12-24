@@ -640,7 +640,7 @@ class SlashCommandDispatcherTest {
     SessionInfo current = register("Current work");
     session.resume(new SessionSummaryResult(current.sessionId(), current.title(),
         current.provider(), current.model(), current.createdAt(), current.messageCount(),
-        null, null));
+        null, null, null));
 
     // Act
     dispatcher.dispatch("/purge", session);
@@ -1117,6 +1117,26 @@ class SlashCommandDispatcherTest {
     assertThat(context.terminal.plainText()).contains("Агентов нет", "harness agents add")
         .containsPattern("reviewer +общий +— +файл не читается: not YAML +/harness/agents/");
     assertThat(dispatcher.completions(session)).contains("/agents");
+  }
+
+  @Test
+  void dispatch_AgentsAuto_SwitchesTheAutostartOfTheSession() {
+    // Act
+    dispatcher.dispatch("/agents auto on", session);
+    boolean on = session.isAgentAutostart();
+    dispatcher.dispatch("/agents", session);
+    dispatcher.dispatch("/agents auto off", session);
+    dispatcher.dispatch("/agents auto", session);
+
+    // Assert
+    assertThat(on).isTrue();
+    assertThat(session.isAgentAutostart()).isFalse();
+    assertThat(context.terminal.plainText()).contains("Автозапуск агентов включён",
+        "Автозапуск включён", "Автозапуск агентов выключен",
+        "Использование: /agents [auto on|off]");
+    assertThat(dispatcher.argumentCompletions(session, "/agents")).containsExactly("auto");
+    assertThat(dispatcher.argumentCompletions(session, "/agents auto"))
+        .containsExactly("on", "off");
   }
 
   @Test

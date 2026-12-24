@@ -36,7 +36,7 @@ public class ResumeSessionService implements ResumeSessionUseCase {
    *
    * @param sessionCatalogPort stored session metadata
    * @param providerCatalogPort providers and their availability
-   * @param sessionSettingsPort stored memory switch of the session
+   * @param sessionSettingsPort stored memory and autostart switches of the session
    * @param knowledgeSettingsPort stored knowledge base switch of the session
    * @param mapper converts metadata into the result
    */
@@ -62,7 +62,8 @@ public class ResumeSessionService implements ResumeSessionUseCase {
     }
     return mapper.toResumedSession(session,
         sessionSettingsPort.memoryEnabled(session.sessionId()).orElse(null),
-        knowledgeSettingsPort.knowledgeEnabled(session.sessionId()).orElse(null));
+        knowledgeSettingsPort.knowledgeEnabled(session.sessionId()).orElse(null),
+        sessionSettingsPort.agentAutostart(session.sessionId()).orElse(null));
   }
 
   private Optional<SessionInfo> resolve(ResumeSessionCommand command, String reference) {
