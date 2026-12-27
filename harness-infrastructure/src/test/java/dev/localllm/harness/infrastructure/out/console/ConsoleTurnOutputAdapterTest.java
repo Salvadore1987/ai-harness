@@ -34,7 +34,7 @@ class ConsoleTurnOutputAdapterTest {
       "Отвечай кратко", Instant.parse("2026-12-18T10:00:00Z"),
       Instant.parse("2026-12-18T10:00:00Z"), null);
 
-  private static final String ERASE_LINE_ABOVE = "\u001b[A\u001b[J";
+  private static final String ERASE_LINE_ABOVE = "\u001b[A\u001b[K";
 
   private final ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
   private final DisplayOptions displayOptions = new DisplayOptions();
@@ -531,6 +531,93 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.plainText()).isEqualTo("● clock · time_now Europe/Moscow\n");
+  }
+
+  @Test
+  void startTurn_UntilTheAnswer_ShowsWhatGoesOnAndTheStatus() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    terminal.terminal().setSize(new Size(80, 20));
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+
+    // Act
+    adapter.startTurn(new StatusLine("manual", "qwen", 7));
+    String waiting = terminal.plainText();
+    adapter.onToolCall(new ToolCall("c1", "glob", "{}"));
+    adapter.changeMode("accept-edits");
+    adapter.endTurn();
+
+    // Assert
+    assertThat(waiting).contains("Думаю… 0 с · Ctrl+C остановить", "● manual", "контекст 7 %");
+    assertThat(terminal.plainText()).contains("Работаю…", "accept-edits");
+    assertThat(terminal.rawText()).contains("\u001b[1;18r").endsWith("\u001b[1;20r\u001b8");
+  }
+
+  @Test
+  void holdingOutput_DuringATurn_TakesTheRowsAwayForTheQuestion() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    terminal.terminal().setSize(new Size(80, 20));
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    adapter.startTurn(new StatusLine("manual", "qwen", null));
+
+    // Act
+    String during = adapter.holdingOutput(() -> {
+      int before = terminal.rawText().length();
+      sleepForFrames();
+      return terminal.rawText().substring(before);
+    });
+    int resumed = terminal.rawText().length();
+    sleepForFrames();
+    String after = terminal.rawText().substring(resumed);
+    adapter.endTurn();
+    int ended = terminal.rawText().length();
+    sleepForFrames();
+
+    // Assert
+    assertThat(during).isEmpty();
+    assertThat(after).isNotEmpty();
+    assertThat(terminal.rawText()).hasSize(ended).contains("\u001b[1;20r");
+  }
+
+  @Test
+  void endTurn_AfterAFailureInTheMiddleOfALine_EndsTheLine() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    // Too low a window for the rows.
+    terminal.terminal().setSize(new Size(80, 4));
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    adapter.startTurn(new StatusLine("manual", "qwen", null));
+    adapter.onContent("part");
+
+    // Act
+    adapter.endTurn();
+
+    // Assert
+    assertThat(terminal.plainText()).isEqualTo("part\n");
+  }
+
+  @Test
+  void startTurn_OnNonInteractiveTerminal_PrintsNothing() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.dumb();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+
+    // Act
+    adapter.startTurn(new StatusLine("manual", "qwen", 1));
+    adapter.endTurn();
+
+    // Assert
+    assertThat(terminal.rawText()).isEmpty();
+    assertThat(diagnostics.size()).isZero();
+  }
+
+  private static void sleepForFrames() {
+    try {
+      Thread.sleep(350);
+    } catch (InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private static ToolResult command(String output) {

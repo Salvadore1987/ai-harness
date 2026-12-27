@@ -22,6 +22,7 @@ import dev.localllm.harness.infrastructure.in.cli.mapper.ReplCliMapper;
 import dev.localllm.harness.infrastructure.in.shared.FileMentionExpander;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
+import dev.localllm.harness.infrastructure.out.console.ConsoleTurnOutputAdapter;
 
 /**
  * Runs one turn from the CLI as a chat or an agent turn, depending on the mode: Ctrl+C cancels
@@ -40,6 +41,8 @@ public class TurnExecutor {
   private final ExpandSkillQuery expandSkillQuery;
   private final CancelTurnUseCase cancelTurnUseCase;
   private final CliApprovalAdapter approvals;
+  private final ConsoleTurnOutputAdapter output;
+  private final SessionStatus sessionStatus;
   private final ReplCliMapper mapper;
   private final FileMentionExpander fileMentionExpander;
   private final CliErrorReporter errorReporter;
@@ -55,6 +58,8 @@ public class TurnExecutor {
    * @param expandSkillQuery builds the message of a skill call
    * @param cancelTurnUseCase cancels the running turn on Ctrl+C
    * @param approvals tells the mode the user chose during the turn
+   * @param output shows what goes on while the turn runs
+   * @param sessionStatus builds the status line
    * @param mapper builds commands from the CLI state
    * @param fileMentionExpander attaches files mentioned as {@code @path}
    * @param errorReporter prints failures
@@ -68,6 +73,8 @@ public class TurnExecutor {
       ExpandSkillQuery expandSkillQuery,
       CancelTurnUseCase cancelTurnUseCase,
       CliApprovalAdapter approvals,
+      ConsoleTurnOutputAdapter output,
+      SessionStatus sessionStatus,
       ReplCliMapper mapper,
       FileMentionExpander fileMentionExpander,
       CliErrorReporter errorReporter,
@@ -79,6 +86,8 @@ public class TurnExecutor {
     this.expandSkillQuery = expandSkillQuery;
     this.cancelTurnUseCase = cancelTurnUseCase;
     this.approvals = approvals;
+    this.output = output;
+    this.sessionStatus = sessionStatus;
     this.mapper = mapper;
     this.fileMentionExpander = fileMentionExpander;
     this.errorReporter = errorReporter;
@@ -120,10 +129,10 @@ public class TurnExecutor {
   }
 
   private TurnResult run(SessionState session, String text, String userText) {
-    TurnResult result = session.getMode() == SessionMode.CHAT
+    TurnResult result = live(session, () -> session.getMode() == SessionMode.CHAT
         ? sendMessageUseCase.execute(mapper.toSendMessageCommand(session, text, userText))
         : runAgentTurnUseCase.execute(
-            mapper.toRunAgentTurnCommand(session, text, userText));
+            mapper.toRunAgentTurnCommand(session, text, userText)));
     printStatsIfVerbose(result);
     return result;
   }
@@ -138,13 +147,23 @@ public class TurnExecutor {
   public Optional<InitProjectResult> init(SessionState session) {
     return interruptible(session, () -> {
       InitProjectResult result =
-          initProjectUseCase.execute(mapper.toInitProjectCommand(session));
+          live(session, () -> initProjectUseCase.execute(mapper.toInitProjectCommand(session)));
       TurnResult turn = result.turn();
       if (turn != null) {
         printStatsIfVerbose(turn);
       }
       return result;
     });
+  }
+
+  /** Nothing but the output of the turn may print meanwhile. */
+  private <T> T live(SessionState session, Supplier<T> turn) {
+    output.startTurn(sessionStatus.line(session));
+    try {
+      return turn.get();
+    } finally {
+      output.endTurn();
+    }
   }
 
   private <T> Optional<T> interruptible(SessionState session, Supplier<T> action) {

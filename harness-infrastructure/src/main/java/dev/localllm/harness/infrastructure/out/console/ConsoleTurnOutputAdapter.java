@@ -53,13 +53,14 @@ import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
  * turns it into {@code ✓} or {@code ✗} and adds the first lines of the output, all of them with
  * {@code --verbose}. The diff of an edit is shown up to 40 lines unless the user has seen it in a
  * question. On a non-interactive terminal calls go to stderr as {@code ⏺ name(arguments)} with
- * the first lines of the result. The work of an agent the model called is printed
+ * the first lines of the result. Between {@link #startTurn} and {@link #endTurn} the bottom rows
+ * tell what goes on. The work of an agent the model called is printed
  * in whole lines after its name,
  * {@code [name#2]} for the second call of the same agent in one answer and {@code [name>other]}
  * for an agent it called.
  */
 @Component
-public class ConsoleTurnOutputAdapter implements TurnOutputPort {
+public final class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   private static final double CHARS_PER_TOKEN = 3.5;
   private static final String THINKING_PREFIX = "✻ ";
@@ -71,6 +72,8 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
       AttributedStyle.DEFAULT.foreground(AttributedStyle.RED);
   private static final AttributedStyle TOOL_STYLE =
       AttributedStyle.DEFAULT.foreground(AttributedStyle.GREEN);
+  private static final String THINKING = "Думаю…";
+  private static final String WORKING = "Работаю…";
   private static final String TOOL_PREFIX = "⏺ ";
   private static final String RESULT_PREFIX = "  ⎿ ";
   private static final String RESULT_INDENT = "    ";
@@ -83,6 +86,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   private final DisplayOptions displayOptions;
   private final ToolCallFormatter formatter = new ToolCallFormatter();
   private final LabelledLines agentLines;
+  private final LiveRows rows;
   private final JsonToolCallInspectorAdapter inspector = new JsonToolCallInspectorAdapter();
   private final AgentLabels agents = new AgentLabels();
 
@@ -119,10 +123,52 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     this.holdable = new HoldableWriter(terminal.writer());
     this.writer = new PrintWriter(holdable);
     this.agentLines = new LabelledLines(terminal, writer, diagnostics);
+    this.rows = new LiveRows(terminal, this);
+  }
+
+  /**
+   * Shows what goes on and the status line at the bottom until {@link #endTurn()}; a
+   * non-interactive terminal shows nothing.
+   *
+   * @param line the status line
+   */
+  public synchronized void startTurn(StatusLine line) {
+    if (isInteractive()) {
+      rows.activity(THINKING);
+      rows.start(line);
+    }
+  }
+
+  /** Removes the bottom rows, also after a turn that failed in the middle of a line. */
+  public synchronized void endTurn() {
+    if (isInteractive()) {
+      rows.stop();
+      endLine();
+      forgetTurn();
+      writer().flush();
+    }
+  }
+
+  /**
+   * Shows the mode the user has chosen during the turn.
+   *
+   * @param mode label of the mode
+   */
+  public synchronized void changeMode(String mode) {
+    rows.change(line -> line.withMode(mode));
+  }
+
+  private void forgetTurn() {
+    phase = Phase.IDLE;
+    calls.clear();
+    answers.clear();
+    running = null;
+    notedCall = null;
   }
 
   @Override
   public synchronized void onThinking(String text) {
+    rows.activity(THINKING);
     if (phase == Phase.IDLE || phase == Phase.CALLING) {
       separateFromCalls();
       phase = Phase.THINKING;
@@ -140,6 +186,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   @Override
   public synchronized void onContent(String text) {
+    rows.activity(null);
     if (phase == Phase.THINKING) {
       finishThinking();
     }
@@ -150,6 +197,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   @Override
   public synchronized void onToolCall(ToolCall call) {
+    rows.activity(WORKING);
     if (phase == Phase.THINKING) {
       finishThinking();
     }
@@ -212,11 +260,17 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
    * @return the answer
    */
   public <T> T holdingOutput(Supplier<T> question) {
-    holdable.hold();
+    synchronized (this) {
+      rows.hide();
+      holdable.hold();
+    }
     try {
       return question.get();
     } finally {
-      holdable.release();
+      synchronized (this) {
+        holdable.release();
+        rows.show();
+      }
     }
   }
 
@@ -236,6 +290,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     String agent = endAgent(result.callId());
     if (isInteractive()) {
       showResult(result, agent);
+      rows.activity(calls.isEmpty() ? THINKING : WORKING);
     } else {
       logResult(result, agent);
     }
@@ -330,7 +385,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     if (line.changes() == holdable.changes() && line.width() == terminal.getWidth()) {
       // Through the writer: it may be kept back by a question.
       Curses.tputs(writer(), terminal.getStringCapability(Capability.cursor_up));
-      Curses.tputs(writer(), terminal.getStringCapability(Capability.clr_eos));
+      Curses.tputs(writer(), terminal.getStringCapability(Capability.clr_eol));
     }
   }
 
@@ -359,11 +414,8 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
         // the answer itself is the whole output
       }
     }
-    phase = Phase.IDLE;
-    calls.clear();
-    answers.clear();
-    running = null;
-    notedCall = null;
+    forgetTurn();
+    rows.activity(null);
     writer().flush();
   }
 

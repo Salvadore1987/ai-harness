@@ -90,7 +90,9 @@ public class CliApprovalAdapter implements ApprovalPort {
       PermissionMode mode = chosenMode(request, decision);
       if (mode != null) {
         chosenMode.set(mode);
-        println("Режим: " + SessionMode.valueOf(mode.name()).label(), HINT_STYLE);
+        String label = SessionMode.valueOf(mode.name()).label();
+        output.changeMode(label);
+        println("Режим: " + label, HINT_STYLE);
       }
       return CompletableFuture.completedFuture(decision);
     } catch (InputCancelledException e) {

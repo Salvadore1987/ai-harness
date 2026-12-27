@@ -1,5 +1,6 @@
 package dev.localllm.harness.infrastructure.in.cli.mapper;
 
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;
@@ -41,6 +42,7 @@ import dev.localllm.harness.application.model.ProviderId;
 import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
 import dev.localllm.harness.infrastructure.in.shared.SessionState;
+import dev.localllm.harness.infrastructure.out.console.StatusLine;
 
 /**
  * Builds use case commands and queries from REPL input and the CLI state.
@@ -385,6 +387,18 @@ public interface ReplCliMapper {
    * @return usage criteria
    */
   ContextUsageCriteria toContextUsageCriteria(SessionState session);
+
+  /**
+   * Builds the status line of the session.
+   *
+   * @param session CLI state with the mode and the model
+   * @param contextPercent used share of the context, {@code null} while it is not known
+   * @return the line
+   */
+  @Mapping(target = "mode", expression = "java(session.getMode().label())")
+  @Mapping(target = "model", source = "session.model")
+  @Mapping(target = "contextPercent", source = "contextPercent")
+  StatusLine toStatusLine(SessionState session, @Nullable Integer contextPercent);
 
   /**
    * Builds the query of the rules files of the working directory.

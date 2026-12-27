@@ -7,7 +7,6 @@ import org.jline.reader.Binding;
 import org.jline.reader.Completer;
 import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
-import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.Reference;
 import org.jline.reader.UserInterruptException;
 import org.jline.reader.impl.completer.AggregateCompleter;
@@ -38,6 +37,7 @@ public class ReplRunner {
   private final Terminal terminal;
   private final TurnExecutor turnExecutor;
   private final SlashCommandDispatcher dispatcher;
+  private final SessionStatus sessionStatus;
   private final Path historyFile;
 
   /**
@@ -46,16 +46,19 @@ public class ReplRunner {
    * @param terminal terminal to read from and print to
    * @param turnExecutor runs chat turns
    * @param dispatcher executes slash commands
+   * @param sessionStatus builds the status line under the input
    * @param properties harness settings with the home directory for the input history
    */
   public ReplRunner(
       Terminal terminal,
       TurnExecutor turnExecutor,
       SlashCommandDispatcher dispatcher,
+      SessionStatus sessionStatus,
       HarnessProperties properties) {
     this.terminal = terminal;
     this.turnExecutor = turnExecutor;
     this.dispatcher = dispatcher;
+    this.sessionStatus = sessionStatus;
     this.historyFile = properties.home().resolve("history");
   }
 
@@ -65,7 +68,7 @@ public class ReplRunner {
    * @param session CLI state
    */
   public void run(SessionState session) {
-    LineReader reader = createReader(session);
+    StatusLineReader reader = createReader(session);
     printBanner(session);
     for (String input = readInput(reader, session); input != null;
         input = readInput(reader, session)) {
@@ -75,7 +78,9 @@ public class ReplRunner {
     }
   }
 
-  private @Nullable String readInput(LineReader reader, SessionState session) {
+  private @Nullable String readInput(StatusLineReader reader, SessionState session) {
+    // Any turn or command may have changed the context, its size or the model.
+    sessionStatus.refresh(session, reader::refresh);
     boolean exitArmed = false;
     while (true) {
       try {
@@ -111,20 +116,18 @@ public class ReplRunner {
     return SlashOutcome.CONTINUE;
   }
 
-  private LineReader createReader(SessionState session) {
+  private StatusLineReader createReader(SessionState session) {
     DefaultParser parser = new DefaultParser();
     parser.setEofOnEscapedNewLine(true);
     parser.setEofOnUnclosedQuote(false);
     parser.setQuoteChars(new char[0]);
-    LineReader reader = LineReaderBuilder.builder()
-        .terminal(terminal)
-        .appName("harness")
-        .parser(parser)
-        .completer(completer(session))
-        .variable(LineReader.HISTORY_FILE, historyFile)
-        .variable(LineReader.SECONDARY_PROMPT_PATTERN, "  ")
-        .option(LineReader.Option.DISABLE_EVENT_EXPANSION, true)
-        .build();
+    StatusLineReader reader =
+        new StatusLineReader(terminal, "harness", () -> sessionStatus.line(session));
+    reader.setParser(parser);
+    reader.setCompleter(completer(session));
+    reader.setVariable(LineReader.HISTORY_FILE, historyFile);
+    reader.setVariable(LineReader.SECONDARY_PROMPT_PATTERN, "  ");
+    reader.option(LineReader.Option.DISABLE_EVENT_EXPANSION, true);
     reader.getWidgets().put(INSERT_NEWLINE_WIDGET, () -> {
       reader.getBuffer().write('\n');
       return true;

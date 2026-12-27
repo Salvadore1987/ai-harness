@@ -305,13 +305,21 @@ final class CliTestContext {
         new ListSessionsQueryService(catalog, applicationMapper),
         new PurgeSessionsService(catalog, applicationMapper),
         new CompactSessionService(compactor, engineTurn(), applicationMapper),
-        new GetContextUsageQueryService(conversation, meter, promptBuilder, engineTurn(),
-            applicationMapper),
+        contextUsage(),
         new SaveAnswerService(conversation, answerFiles, CLOCK, applicationMapper),
         new ExportSessionService(catalog, transcripts, subAgentRecords,
             new MarkdownTranscriptAdapter(),
             answerFiles, memoryCatalog, CLOCK, applicationMapper),
         mapper, terminal.terminal());
+  }
+
+  private GetContextUsageQueryService contextUsage() {
+    return new GetContextUsageQueryService(conversation, meter, promptBuilder, engineTurn(),
+        applicationMapper);
+  }
+
+  SessionStatus sessionStatus() {
+    return new SessionStatus(contextUsage(), mapper);
   }
 
   ModelSlashCommands modelCommands() {
@@ -362,10 +370,10 @@ final class CliTestContext {
 
   /** Consents to every call, unless the test has prepared answers in {@link #prompt}. */
   TurnExecutor turnExecutor() {
+    ConsoleTurnOutputAdapter console = new ConsoleTurnOutputAdapter(terminal.terminal(),
+        TestProperties.create(Path.of("build/harness-home"), false), displayOptions);
     CliApprovalAdapter approvals =
-        new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(),
-            new ConsoleTurnOutputAdapter(terminal.terminal(),
-                TestProperties.create(Path.of("build/harness-home"), false), displayOptions));
+        new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(), console);
     ToolCallGuard guard = prompt.interactive()
         ? new ToolCallGuard(tools, new FakeToolCallInspectorPort(),
             new InMemoryPermissionSettingsPort(), approvals, cancellation, subAgents,
@@ -388,7 +396,7 @@ final class CliTestContext {
             agent, applicationMapper),
         new ExpandSkillQueryService(skills.catalog(), applicationMapper),
         new CancelTurnService(chatModel, cancellation, new FakeAgentEnginePort()),
-        approvals,
+        approvals, console, sessionStatus(),
         mapper, new FileMentionExpander(), reporter, displayOptions, terminal.terminal());
   }
 
@@ -400,7 +408,8 @@ final class CliTestContext {
         new SwitchModelService(models, providers, applicationMapper),
         new SwitchProviderService(providers, applicationMapper),
         mapper, turnExecutor(),
-        new ReplRunner(terminal.terminal(), turnExecutor(), dispatcher(), properties),
+        new ReplRunner(terminal.terminal(), turnExecutor(), dispatcher(),
+            sessionStatus(), properties),
         reporter, properties, displayOptions);
   }
 

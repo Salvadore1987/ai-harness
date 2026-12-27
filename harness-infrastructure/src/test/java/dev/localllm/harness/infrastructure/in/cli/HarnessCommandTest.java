@@ -61,6 +61,16 @@ class HarnessCommandTest {
   }
 
   @Test
+  void execute_WithoutPrompt_ReadsInputUntilItEnds() {
+    // Act
+    int exitCode = new CommandLine(context.command()).execute();
+
+    // Assert
+    assertThat(exitCode).isZero();
+    assertThat(context.terminal.plainText()).contains("● manual спрашивает перед изменениями");
+  }
+
+  @Test
   void execute_WithoutMode_RunsAgentTurnInManualMode() {
     // Arrange
     context.chatModel.respondWith(new ChatChunk.Content("hi"));
