@@ -655,3 +655,4 @@ npm run dist   # dmg с бинарником harness внутри: harness-deskt
 - [Руководства в PDF](docs/manuals/README.md): Harness Desktop и CLI (INIT.md, память, база знаний, skills, MCP, workflow, агенты)
 - [Агенты](docs/agents.md): спецификация, [план](docs/agents-plan.md) и [ADR-016](docs/adr/ADR-016-agents.md)
 - [Мультиагентные workflow](docs/multi-agent-workflows/README.md): спецификация, план и ADR-014
+- [Файлы разных форматов](docs/file-attachments/README.md): спецификация вложений PDF, картинок и документов Office (не реализовано)
