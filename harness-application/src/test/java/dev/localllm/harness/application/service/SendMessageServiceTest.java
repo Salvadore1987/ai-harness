@@ -250,7 +250,8 @@ class SendMessageServiceTest {
     chatModel.respondWith(new ChatChunk.Content("ok"));
 
     // Act
-    service.execute(command("  Explain\n  the build  ", true));
+    service.execute(command(
+        "  Explain\n  the build  \n\n<file path=\"a.md\">\n# A\n</file>", true));
 
     // Assert
     assertThat(catalog.find(sessionId)).contains(

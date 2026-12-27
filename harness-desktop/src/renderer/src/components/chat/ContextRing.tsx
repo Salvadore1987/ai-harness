@@ -19,7 +19,12 @@ export function ContextRing({ usage }: { usage: ContextUsage | null }) {
       : `Контекст: ${numbers.format(usage.usedTokens)} из ${numbers.format(usage.budgetTokens)} токенов (${String(Math.round(percent))}%)`;
 
   return (
-    <span role="img" aria-label={text} title={text} className="grid size-7 place-items-center">
+    <span
+      role="img"
+      aria-label={text}
+      title={text}
+      className="grid size-7 flex-none place-items-center"
+    >
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
         <circle
           cx="9"

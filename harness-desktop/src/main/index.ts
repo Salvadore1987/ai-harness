@@ -42,6 +42,7 @@ import { HarnessProcess } from './harness-process';
 import { loginShellEnv } from './login-env';
 import { PrefsFile } from './prefs-file';
 import {
+  attachable,
   knowledgeSourceOf,
   listProjectFolder,
   readProjectFile,
@@ -173,6 +174,10 @@ function registerIpc(): void {
   ipcMain.handle(IpcChannel.STATUS, (event): HarnessStatus | null =>
     fromMainWindow(event) ? (harness?.status ?? { state: 'stopped' }) : null,
   );
+  ipcMain.handle(
+    IpcChannel.FULL_SCREEN,
+    (event): boolean => fromMainWindow(event) && mainWindow?.isFullScreen() === true,
+  );
   ipcMain.handle(IpcChannel.RESTART, async (event): Promise<void> => {
     if (fromMainWindow(event) && harness !== null) {
       await harness.restart();
@@ -282,8 +287,20 @@ function registerIpc(): void {
   ipcMain.handle(
     IpcChannel.PICK_FILES,
     async (event, value: unknown): Promise<PickedFiles | null> => {
-      const root = fromMainWindow(event) ? await projectRoot(value) : null;
-      if (root === null || mainWindow === null) {
+      if (!fromMainWindow(event) || mainWindow === null) {
+        return null;
+      }
+      if (value === null) {
+        // A chat has no project: files of any folder.
+        const result = await dialog.showOpenDialog(mainWindow, {
+          title: 'Приложить текстовые файлы',
+          buttonLabel: 'Приложить',
+          properties: ['openFile', 'multiSelections'],
+        });
+        return result.canceled ? null : attachable(result.filePaths);
+      }
+      const root = await projectRoot(value);
+      if (root === null) {
         return null;
       }
       const result = await dialog.showOpenDialog(mainWindow, {

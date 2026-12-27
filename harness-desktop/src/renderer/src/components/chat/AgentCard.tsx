@@ -30,7 +30,7 @@ export function AgentCard({ block }: { block: ToolBlock }) {
   };
 
   return (
-    <div className="my-2 overflow-hidden rounded-[10px] border border-border bg-raised">
+    <div className="my-2 overflow-hidden rounded-lg border border-border bg-raised">
       <button
         type="button"
         aria-expanded={open}
@@ -47,22 +47,22 @@ export function AgentCard({ block }: { block: ToolBlock }) {
         <span className="max-w-[40%] flex-none truncate text-[13px] text-fg">
           Агент {agent === '' ? 'без имени' : agent}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-muted">{task}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted">{task}</span>
         {writer !== null && (
-          <span role="status" className="flex-none text-[11.5px] text-accent">
+          <span role="status" className="flex-none text-xs text-accent">
             ждёт записи: {writer}
           </span>
         )}
         {totals !== null && (
           <span
             title={`${numbers.format(totals.promptTokens)} токенов на входе, ${numbers.format(totals.completionTokens)} на выходе`}
-            className="flex-none text-[11.5px] text-muted"
+            className="flex-none text-xs text-muted"
           >
             {numbers.format(totals.promptTokens + totals.completionTokens)} ток.
           </span>
         )}
         {duration !== null && (
-          <span className="flex-none text-[11.5px] text-muted">{formatDuration(duration)}</span>
+          <span className="flex-none text-xs text-muted">{formatDuration(duration)}</span>
         )}
         <ToolStatus block={block} />
       </button>
@@ -74,7 +74,7 @@ export function AgentCard({ block }: { block: ToolBlock }) {
             </Section>
           )}
           {work === null ? (
-            <p role="status" className="text-[12.5px] text-muted">
+            <p role="status" className="text-[13px] text-muted">
               Загрузка работы агента…
             </p>
           ) : work.length > 0 ? (
@@ -82,7 +82,7 @@ export function AgentCard({ block }: { block: ToolBlock }) {
               <AssistantBlocks blocks={work} live={result === null} />
             </section>
           ) : (
-            result === null && <p className="text-[12.5px] text-muted">Выполняется…</p>
+            result === null && <p className="text-[13px] text-muted">Выполняется…</p>
           )}
           {/* The feed ends with the answer: it is shown apart only without a feed. */}
           {result?.ok === true && work?.length === 0 && (

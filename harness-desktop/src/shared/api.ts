@@ -137,6 +137,8 @@ export interface HarnessApi {
   status(): Promise<HarnessStatus>;
   /** Subscribes to process state changes; returns the unsubscribe function. */
   onStatus(callback: (status: HarnessStatus) => void): () => void;
+  /** Tells whether the window is full screen, now and on every change; returns the unsubscribe. */
+  onFullScreen(callback: (fullScreen: boolean) => void): () => void;
   /** Restarts the harness process (the error screen's "Перезапустить"). */
   restart(): Promise<void>;
   /** Which harness binary is used and whether it exists. */
@@ -175,10 +177,11 @@ export interface HarnessApi {
     /** Asks where to save a file; `null` when the user cancels. */
     saveFile(options: SaveFileOptions): Promise<string | null>;
     /**
-     * Asks for files inside a project folder (the `+` of the composer); `null` when the user
-     * cancels. `root` must be one of the projects in the settings.
+     * Asks for files to attach (the `+` of the composer); `null` when the user cancels. `root` is
+     * one of the projects in the settings, or `null` in a chat, which takes text files from any
+     * folder.
      */
-    pickFiles(root: string): Promise<PickedFiles | null>;
+    pickFiles(root: string | null): Promise<PickedFiles | null>;
     /**
      * Asks for folders or files to index, or for an exported bundle to import.
      *
@@ -289,6 +292,9 @@ export type FilePreview =
     }
   | { ok: false; problem: FilePreviewProblem };
 
+/** The harness attaches files of at most this many bytes (`FileMentionExpander`). */
+export const ATTACH_LIMIT = 256 * 1024;
+
 /** The preview reads at most this many bytes of a file. */
 export const PREVIEW_LIMIT = 512 * 1024;
 
@@ -323,9 +329,12 @@ export interface FileEntry {
 }
 
 export interface PickedFiles {
-  /** Paths relative to the project, `/`-separated. */
+  /** Paths relative to the project, `/`-separated; absolute ones for a chat. */
   files: string[];
-  /** Absolute paths that cannot be mentioned: outside the project or with spaces in the name. */
+  /**
+   * Absolute paths that cannot be attached. In a project: outside it or with spaces in the name;
+   * in a chat: too large or not a text.
+   */
   skipped: string[];
 }
 
@@ -335,6 +344,8 @@ export const IpcChannel = {
   NOTIFICATION: 'harness:notification',
   STATUS: 'harness:status',
   STATUS_CHANGED: 'harness:status-changed',
+  FULL_SCREEN: 'window:full-screen',
+  FULL_SCREEN_CHANGED: 'window:full-screen-changed',
   RESTART: 'harness:restart',
   BINARY: 'harness:binary',
   MCP_SERVERS: 'harness:mcp-servers',

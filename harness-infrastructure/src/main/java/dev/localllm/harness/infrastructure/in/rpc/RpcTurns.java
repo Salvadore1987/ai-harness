@@ -1,5 +1,6 @@
 package dev.localllm.harness.infrastructure.in.rpc;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
@@ -105,24 +106,33 @@ public class RpcTurns {
    *
    * @param text user message; with a skill, the arguments of the call
    * @param skill skill to call, or {@code null}
+   * @param files absolute paths of the files the user attached
    * @return id of the turn
+   * @throws RpcProtocolException if one of the files cannot be attached
    * @throws dev.localllm.harness.application.exception.TurnInProgressException if a turn runs
    * @throws dev.localllm.harness.application.exception.SkillNotFoundException if the session
    *     sees no such skill
    * @throws NoActiveSessionException before {@code session.start} or {@code session.resume}
    */
-  public String prepare(String text, @Nullable String skill) {
+  public String prepare(String text, @Nullable String skill, List<String> files) {
     return connection.withSession("turn.send", state -> {
       FileMentionExpander.Expansion expansion =
           fileMentionExpander.expand(text, state.getWorkingDirectory());
-      String message = skill == null ? expansion.text()
+      FileMentionExpander.Expansion attached =
+          fileMentionExpander.attach(expansion.text(), files.stream().map(Path::of).toList());
+      if (!attached.problems().isEmpty()) {
+        throw new RpcProtocolException(RpcProtocol.INVALID_PARAMS,
+            "Не удалось приложить " + String.join("; ", attached.problems()), null);
+      }
+      String message = skill == null ? attached.text()
           : expandSkillQuery.execute(mapper.toExpandSkillCriteria(
-              state.getWorkingDirectory(), skill, expansion.text())).text();
+              state.getWorkingDirectory(), skill, attached.text())).text();
       String turnId = Generators.timeBasedEpochGenerator().generate().toString();
       connection.beginTurn(turnId);
       synchronized (this) {
         pending = new Turn(
-            turnId, state.copy(), message, text, expansion.problems(), false);
+            turnId, state.copy(), message, FileMentionExpander.typed(text),
+            expansion.problems(), false);
       }
       return turnId;
     });

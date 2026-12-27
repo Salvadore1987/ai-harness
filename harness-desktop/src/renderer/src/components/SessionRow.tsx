@@ -20,7 +20,7 @@ interface SessionRowProps {
   onDelete: () => void;
 }
 
-/** Session of a sidebar list: provider badge, title, `…` menu, inline rename. */
+/** Session of a sidebar list: title, `…` menu, inline rename. */
 export function SessionRow({
   session,
   showProject = false,
@@ -36,7 +36,6 @@ export function SessionRow({
   const [editing, setEditing] = useState(false);
   // Enter or Escape ends the edit; the blur that follows must not apply it again.
   const finished = useRef(false);
-  const ollama = session.provider === 'ollama';
   const project = showProject ? session.project : null;
 
   const startEdit = () => {
@@ -68,15 +67,6 @@ export function SessionRow({
         active ? 'bg-active text-fg' : 'text-fg-soft hover:bg-hover'
       }`}
     >
-      <span
-        title={session.provider}
-        aria-label={session.provider}
-        className={`grid size-[18px] flex-none place-items-center rounded-[5px] bg-active text-[10px] font-bold ${
-          ollama ? 'text-ollama' : 'text-accent'
-        }`}
-      >
-        {session.provider.charAt(0).toUpperCase()}
-      </span>
       {editing ? (
         <input
           autoFocus
@@ -85,14 +75,14 @@ export function SessionRow({
           onKeyDown={onEditKey}
           onBlur={(event) => finishEdit(event.currentTarget.value)}
           onFocus={(event) => event.currentTarget.select()}
-          className="min-w-0 flex-1 rounded border border-accent/60 bg-sidebar px-1.5 py-0.5 text-[13px] text-fg outline-none"
+          className="min-w-0 flex-1 rounded-md border border-accent/60 bg-sidebar px-1.5 py-0.5 text-[13px] text-fg outline-none"
         />
       ) : (
         <button
           type="button"
           onClick={onOpen}
           aria-current={active ? 'true' : undefined}
-          title={[session.title, project, relativeTime(session.createdAt)]
+          title={[session.title, project, session.provider, relativeTime(session.createdAt)]
             .filter((part) => part !== null)
             .join(' · ')}
           className="flex min-w-0 flex-1 items-baseline gap-1.5 py-1.5 text-left"

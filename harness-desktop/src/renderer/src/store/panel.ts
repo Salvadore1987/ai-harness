@@ -2,9 +2,11 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { FilePreview, HarnessApi } from '@shared/api';
 import { applyMcpStatus, type McpServerStatus } from '@shared/mcp';
 import type { ToolSummary } from '@shared/protocol';
-import type { WorkspaceStore } from './workspace';
+import { rightPanelShown, type WorkspaceStore } from './workspace';
 
 export type PreviewView = 'file' | 'diff';
+
+export type PanelTab = 'files' | 'context' | 'tools';
 
 export interface PreviewState {
   /** Path as the outputs list shows it: relative to the project or absolute. */
@@ -20,7 +22,10 @@ export interface PanelState {
   tools: ToolSummary[];
   mcpServers: McpServerStatus[];
   preview: PreviewState | null;
+  /** Open tab of a project session; a chat has only the context. */
+  tab: PanelTab;
 
+  setTab(tab: PanelTab): void;
   refreshTools(): Promise<void>;
   /** Opens a file of the project or of the knowledge base in the panel, showing the panel if it was hidden. */
   openFile(path: string, view?: PreviewView): Promise<void>;
@@ -45,6 +50,11 @@ export function createPanelStore(api: HarnessApi, workspace: WorkspaceStore): Pa
     tools: [],
     mcpServers: [],
     preview: null,
+    tab: 'context',
+
+    setTab(tab) {
+      set({ tab });
+    },
 
     async refreshTools() {
       if (!workspace.getState().connected) {
@@ -60,9 +70,10 @@ export function createPanelStore(api: HarnessApi, workspace: WorkspaceStore): Pa
 
     async openFile(path, view = 'file') {
       const ws = workspace.getState();
-      if (!ws.prefs.layout.rightVisible) {
-        ws.setLayout({ rightVisible: true }, true);
+      if (!rightPanelShown(ws)) {
+        ws.toggleRightPanel();
       }
+      set({ tab: 'files' });
       if (get().preview?.path === path) {
         set({ preview: { ...(get().preview as PreviewState), view } });
         await get().reloadPreview();

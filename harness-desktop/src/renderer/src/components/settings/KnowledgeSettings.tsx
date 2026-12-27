@@ -1,14 +1,4 @@
-import {
-  Download,
-  FilePlus,
-  FolderPlus,
-  Plus,
-  RefreshCw,
-  Square,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react';
+import { Download, FilePlus, FolderPlus, RefreshCw, Square, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KnowledgeCollection } from '@shared/protocol';
 import {
@@ -19,10 +9,10 @@ import {
 } from '../../lib/knowledge';
 import { knowledge, useKnowledge, useWorkspace, workspace } from '../../store';
 import type { IndexingProgress, KnowledgeExportOptions } from '../../store/knowledge';
-import { Switch } from '../Switch';
+import { Switch, SwitchRow } from '../Switch';
 
 const actionButton =
-  'flex h-7 items-center gap-1.5 rounded-lg border border-border-strong px-2 text-[12px] hover:bg-active disabled:opacity-50';
+  'flex h-7 items-center gap-1.5 rounded-lg border border-border-strong px-2 text-xs hover:bg-active disabled:opacity-50';
 const iconButton =
   'grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-active hover:text-danger disabled:opacity-50';
 
@@ -52,22 +42,17 @@ export function KnowledgeSettings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <Switch
-          label="Искать в базе знаний в новых сессиях"
-          checked={enabled}
-          onChange={(next) => void workspace.getState().setKnowledgeDefault(next)}
-        />
-        <span className="text-[12px] text-muted">
-          Модель находит в коллекциях фрагменты по смыслу и ссылается на них. В открытой сессии база
-          знаний переключается в шапке или на вкладке «Контекст».
-        </span>
-      </div>
+      <SwitchRow
+        label="Искать в базе знаний в новых сессиях"
+        hint="Модель находит в коллекциях фрагменты по смыслу и ссылается на них. В открытой сессии база знаний переключается на вкладке «Контекст»."
+        checked={enabled}
+        onChange={(next) => void workspace.getState().setKnowledgeDefault(next)}
+      />
 
       {(error ?? notice) !== null && (
         <p
           role={error === null ? 'status' : 'alert'}
-          className={`flex items-start gap-2 text-[12.5px] ${error === null ? 'text-ok' : 'text-danger'}`}
+          className={`flex items-start gap-2 text-[13px] ${error === null ? 'text-ok' : 'text-danger'}`}
         >
           <span className="min-w-0 flex-1 break-words">{error ?? notice}</span>
           <button
@@ -82,7 +67,7 @@ export function KnowledgeSettings() {
       )}
 
       {!loaded ? (
-        <p className="text-[12.5px] text-muted">{connected ? 'Загрузка…' : 'Harness не запущен'}</p>
+        <p className="text-[13px] text-muted">{connected ? 'Загрузка…' : 'Harness не запущен'}</p>
       ) : (
         groups.map((group) => (
           <GroupView key={group.project ?? ''} group={group} progress={progress} disabled={busy} />
@@ -134,12 +119,12 @@ function GroupView({
       <h3 className="flex items-baseline gap-2 text-xs text-subtle">
         <span className="font-medium text-fg-soft">{group.label}</span>
         {group.project !== null && (
-          <span className="truncate font-mono text-[11px] text-muted" title={group.project}>
+          <span className="truncate font-mono text-xs text-muted" title={group.project}>
             {group.project}
           </span>
         )}
       </h3>
-      {group.collections.length === 0 && <p className="text-[12.5px] text-muted">Коллекций нет</p>}
+      {group.collections.length === 0 && <p className="text-[13px] text-muted">Коллекций нет</p>}
       <ul className="flex flex-col gap-2">
         {group.collections.map((collection) => (
           <CollectionRow
@@ -164,15 +149,15 @@ function GroupView({
           placeholder="Новая коллекция, например docs"
           aria-label={`Новая коллекция: ${group.label}`}
           spellCheck={false}
-          className="min-w-0 flex-1 rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-1.5 text-[12.5px] text-fg outline-none focus:border-muted"
+          className="min-w-0 flex-1 rounded-lg border border-border-strong bg-sidebar px-2.5 py-1.5 text-[13px] text-fg outline-none focus:border-muted"
         />
         <button
           type="submit"
           aria-label={`Создать коллекцию: ${group.label}`}
           disabled={disabled || name.trim() === ''}
-          className="grid size-8 flex-none place-items-center rounded-lg border border-border-strong hover:bg-active disabled:opacity-50"
+          className="h-8 flex-none rounded-lg border border-border-strong px-3 text-[13px] hover:bg-active disabled:opacity-50"
         >
-          <Plus size={14} aria-hidden="true" />
+          Создать
         </button>
       </form>
     </section>
@@ -195,19 +180,18 @@ function CollectionRow({
   return (
     <li
       aria-label={name}
-      className="flex flex-col gap-2 rounded-lg border border-border bg-[#1b1b1b] px-3 py-2.5"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-sidebar px-3 py-2.5"
     >
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium">{name}</span>
-          <span className="block truncate text-[11.5px] text-muted">
+          <span className="block truncate text-xs text-muted">
             документов: {collection.documents} · {formatSize(collection.sizeBytes)} ·{' '}
             {collection.embeddingModel}
           </span>
         </span>
         <Switch
           label={`Искать в ${name}`}
-          showLabel={false}
           checked={collection.enabled}
           disabled={disabled}
           title={collection.enabled ? 'Поиск включён' : 'Поиск выключен'}
@@ -294,7 +278,7 @@ function Sources({ collection, disabled }: { collection: KnowledgeCollection; di
   const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
   const titles = useWorkspace((state) => state.prefs.titles);
   if (collection.sources.length === 0) {
-    return <p className="text-[12px] text-muted">Источников нет: добавьте папку или файл</p>;
+    return <p className="text-xs text-muted">Источников нет: добавьте папку или файл</p>;
   }
   return (
     <ul aria-label={`Источники ${collection.name}`} className="flex flex-col">
@@ -310,7 +294,7 @@ function Sources({ collection, disabled }: { collection: KnowledgeCollection; di
           <li key={`${kind} ${location}`} className="flex items-center gap-2">
             <span
               title={location}
-              className={`min-w-0 flex-1 truncate text-[12px] text-fg-soft ${kind === 'session' ? '' : 'font-mono'}`}
+              className={`min-w-0 flex-1 truncate text-xs text-fg-soft ${kind === 'session' ? '' : 'font-mono'}`}
             >
               {label}
             </span>
@@ -360,7 +344,7 @@ function ExportForm({
   return (
     <form
       aria-label={`Выгрузка ${collection.name}`}
-      className="flex flex-col gap-1.5 border-t border-border pt-2 text-[12.5px]"
+      className="flex flex-col gap-1.5 border-t border-border pt-2 text-[13px]"
       onSubmit={(event) => {
         event.preventDefault();
         void run();
@@ -376,7 +360,7 @@ function ExportForm({
             className="accent-accent"
           />
           {item.label}
-          <span className="text-[11.5px] text-muted">{item.hint}</span>
+          <span className="text-xs text-muted">{item.hint}</span>
         </label>
       ))}
       <label className="flex cursor-pointer items-center gap-2">
@@ -388,7 +372,7 @@ function ExportForm({
         />
         С векторами
       </label>
-      <p className="text-[12px] text-accent">
+      <p className="text-xs text-accent">
         Файл будет содержать текст документов: не отправляйте его тем, кому их нельзя видеть.
       </p>
       <button type="submit" disabled={disabled} className={`${actionButton} self-start`}>
@@ -413,7 +397,7 @@ function Progress({ label, value }: { label: string; value: IndexingProgress | u
       >
         <div className="h-full rounded-full bg-accent" style={{ width: `${String(percent)}%` }} />
       </div>
-      <span className="flex-none text-[11.5px] text-muted">
+      <span className="flex-none text-xs text-muted">
         {value === undefined ? 'подготовка…' : `${String(value.done)} из ${String(value.total)}`}
       </span>
     </div>

@@ -30,36 +30,36 @@ export function SkillsSettings() {
 
   const openFolder = async (target: string | null) => {
     const opened = await window.harness.harnessFiles.openSkills({ project: target });
-    setProblem(opened === null ? 'Не удалось открыть папку skills' : null);
+    setProblem(opened === null ? 'Не удалось открыть папку навыков' : null);
   };
 
   const button =
-    'flex h-8 items-center gap-2 rounded-lg border border-border-strong px-2.5 text-[12.5px] text-fg-soft hover:bg-active';
+    'flex h-8 items-center gap-2 rounded-lg border border-border-strong px-2.5 text-[13px] text-fg-soft hover:bg-active';
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-[12.5px] text-subtle">
-        Skill — папка с <span className="font-mono">SKILL.md</span>: в начале файла{' '}
+      <p className="text-[13px] text-subtle">
+        Навык — папка с <span className="font-mono">SKILL.md</span>: в начале файла{' '}
         <span className="font-mono">name</span> и <span className="font-mono">description</span>,
-        дальше инструкции. Модель видит список и загружает нужный skill сама; вызвать его можно
-        командой <span className="font-mono">/имя</span>. Skill проекта заменяет общий с тем же
-        именем. Skills из чужих репозиториев — инструкции для модели: читайте их перед работой.
+        дальше инструкции. Модель видит список и загружает нужный навык сама; вызвать его можно
+        командой <span className="font-mono">/имя</span>. Навык проекта заменяет общий с тем же
+        именем. Навыки из чужих репозиториев — инструкции для модели: читайте их перед работой.
       </p>
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={() => void openFolder(null)}>
           <FolderOpen size={14} aria-hidden="true" />
-          Общие skills
+          Общие навыки
         </button>
         {project !== null && (
           <button type="button" className={button} onClick={() => void openFolder(project)}>
             <FolderOpen size={14} aria-hidden="true" />
-            Skills проекта
+            Навыки проекта
           </button>
         )}
         <button
           type="button"
-          aria-label="Обновить список skills"
+          aria-label="Обновить список навыков"
           title="Обновить список"
           disabled={!connected}
           className={`${button} disabled:opacity-50`}
@@ -70,18 +70,18 @@ export function SkillsSettings() {
       </div>
 
       {(problem ?? error) !== null && (
-        <p role="alert" className="text-[12.5px] text-danger">
+        <p role="alert" className="text-[13px] text-danger">
           {problem ?? error}
         </p>
       )}
 
-      <section aria-label="Skills сессии" className="flex flex-col gap-1">
+      <section aria-label="Навыки сессии" className="flex flex-col gap-1">
         <span className="text-xs text-subtle">
-          {project === null ? 'Skills чата (только общие)' : 'Skills сессии проекта'}
+          {project === null ? 'Навыки чата (только общие)' : 'Навыки сессии проекта'}
         </span>
         {list.length === 0 ? (
-          <p className="rounded-lg bg-[#1b1b1b] px-3 py-2.5 text-[12.5px] text-muted">
-            Skills не найдены. Создайте папку с SKILL.md в{' '}
+          <p className="rounded-lg bg-sidebar px-3 py-2.5 text-[13px] text-muted">
+            Навыки не найдены. Создайте папку с SKILL.md в{' '}
             <span className="font-mono">~/.harness/skills</span>
             {project !== null && (
               <>
@@ -96,18 +96,18 @@ export function SkillsSettings() {
             {list.map((skill) => (
               <li
                 key={skill.name}
-                className="flex items-start gap-2.5 rounded-lg bg-[#1b1b1b] px-3 py-2"
+                className="flex items-start gap-2.5 rounded-lg bg-sidebar px-3 py-2"
               >
                 <Sparkles size={14} aria-hidden="true" className="mt-0.5 flex-none text-accent" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-2">
                     <span className="font-mono text-[13px] text-fg">/{skill.name}</span>
-                    <span className="rounded border border-border-strong px-1.5 text-[11px] text-muted">
+                    <span className="rounded-md border border-border-strong px-1.5 text-xs text-muted">
                       {SOURCE_LABEL[skill.source]}
                     </span>
                   </span>
-                  <span className="text-[12.5px] text-fg-soft">{skill.description}</span>
-                  <span className="truncate font-mono text-[11.5px] text-muted" title={skill.path}>
+                  <span className="text-[13px] text-fg-soft">{skill.description}</span>
+                  <span className="truncate font-mono text-xs text-muted" title={skill.path}>
                     {skill.path}
                   </span>
                 </span>

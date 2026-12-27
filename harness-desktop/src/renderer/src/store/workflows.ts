@@ -66,9 +66,9 @@ export interface WorkflowsState {
   run: WorkflowRun | null;
   /** What the agents of the open run did: stored events, then live fragments. */
   events: WorkflowRunEvent[];
-  /** Node whose feed the panel shows. */
+  /** Node the panel shows; `null` — no panel. */
   selected: string | null;
-  /** The panel of the failures of the open run is shown. */
+  /** The panel shows the failures of the selected node, when it has any, not its answer. */
   errorsOpen: boolean;
   /** The workflow being edited; kept while the screen is hidden, so no change is lost. */
   editor: WorkflowEditor | null;
@@ -98,8 +98,9 @@ export interface WorkflowsState {
   showRun(runId: string): Promise<void>;
   /** Reloads `live`. */
   loadLive(): Promise<void>;
-  select(nodeId: string): void;
-  /** Shows or hides the panel of the failures of the open run. */
+  /** `null` closes the panel of the node. */
+  select(nodeId: string | null): void;
+  /** Shows the failures of the selected node instead of its answer. */
   showErrors(open: boolean): void;
   decide(nodeId: string, outcome: string, comment: string): Promise<void>;
   cancel(): Promise<void>;
@@ -203,7 +204,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
       }
       workspace.getState().requestConfirm({
         title: 'Закрыть без сохранения?',
-        message: 'Изменения workflow не сохранены и будут потеряны.',
+        message: 'Изменения сценария не сохранены и будут потеряны.',
         confirmLabel: 'Не сохранять',
         danger: true,
         onConfirm: go,
@@ -532,7 +533,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
           ...agents.map((name) => `агент ${name}`),
         ].join(', ');
         workspace.getState().requestConfirm({
-          title: file ? 'Workflow изменён после старта' : 'Агент изменён после старта',
+          title: file ? 'Сценарий изменён после старта' : 'Агент изменён после старта',
           message:
             `После старта запуска правили: ${changed}. Продолжить по новой версии? ` +
             'Узлы, которые запуск уже прошёл, должны в ней остаться.',
@@ -687,7 +688,7 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
         }
         workspace.getState().requestConfirm({
           title: 'Закрыть без сохранения?',
-          message: 'Изменения workflow не сохранены и будут потеряны.',
+          message: 'Изменения сценария не сохранены и будут потеряны.',
           confirmLabel: 'Не сохранять',
           danger: true,
           onConfirm: close,
@@ -696,8 +697,8 @@ export function createWorkflowsStore(api: HarnessApi, workspace: WorkspaceStore)
 
       requestDeleteWorkflow({ name, scope }) {
         workspace.getState().requestConfirm({
-          title: 'Удалить workflow?',
-          message: `Файл ${name}.yml будет удалён. Запуски этого workflow останутся.`,
+          title: 'Удалить сценарий?',
+          message: `Файл ${name}.yml будет удалён. Запуски этого сценария останутся.`,
           confirmLabel: 'Удалить',
           danger: true,
           onConfirm: async () => {

@@ -151,6 +151,15 @@ const api: HarnessApi = {
     };
   },
 
+  onFullScreen(callback) {
+    const listener = (_event: IpcRendererEvent, fullScreen: boolean) => callback(fullScreen);
+    ipcRenderer.on(IpcChannel.FULL_SCREEN_CHANGED, listener);
+    void (ipcRenderer.invoke(IpcChannel.FULL_SCREEN) as Promise<boolean>).then(callback);
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.FULL_SCREEN_CHANGED, listener);
+    };
+  },
+
   restart: () => ipcRenderer.invoke(IpcChannel.RESTART) as Promise<void>,
   binary: () => ipcRenderer.invoke(IpcChannel.BINARY) as Promise<BinaryInfo>,
   mcpServers: () => ipcRenderer.invoke(IpcChannel.MCP_SERVERS) as Promise<McpServerStatus[]>,

@@ -18,10 +18,10 @@ export function WorkflowsScreen() {
   );
 
   return (
-    <main className="flex h-full min-w-0 flex-col" aria-label="Workflows">
+    <main className="flex h-full min-w-0 flex-col" aria-label="Сценарии">
       {run === null && editor === null ? (
         <header className="app-drag flex h-12 flex-none items-center gap-3 border-b border-border px-4">
-          <h1 className="font-semibold">Workflows</h1>
+          <h1 className="font-semibold">Сценарии</h1>
           <span className="rounded-md bg-active px-2 py-0.5 text-xs text-subtle">
             {project?.name ?? 'чаты'}
           </span>
@@ -29,9 +29,9 @@ export function WorkflowsScreen() {
           <button
             type="button"
             onClick={() => void workflows.getState().createWorkflow()}
-            className="h-8 rounded-[9px] bg-accent px-3 font-semibold text-surface hover:bg-[#ebb574]"
+            className="h-8 rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-accent-hover"
           >
-            Создать workflow
+            Создать сценарий
           </button>
           {busy && (
             <span className="text-xs text-muted" role="status">

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderDefinition, ProviderPreset } from '@shared/protocol';
 import {
+  baseUrlHost,
   editProviderForm,
   keyNeeded,
   newProviderForm,
@@ -196,5 +197,15 @@ describe('keyNeeded', () => {
     expect(signsInWithSubscription(subscription, CLAUDE_CODE)).toBe(true);
     expect(signsInWithSubscription(apiKey, CLAUDE_CODE)).toBe(false);
     expect(signsInWithSubscription(newProviderForm(DEEPSEEK, []), DEEPSEEK)).toBe(false);
+  });
+});
+
+describe('baseUrlHost', () => {
+  it('keeps the host with its port and a text that is no URL', () => {
+    // Act
+    const hosts = ['http://localhost:11434', 'https://api.openai.com/v1', 'свой'].map(baseUrlHost);
+
+    // Assert
+    expect(hosts).toEqual(['localhost:11434', 'api.openai.com', 'свой']);
   });
 });

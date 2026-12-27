@@ -1,6 +1,7 @@
-import { open, readdir, realpath, stat } from 'node:fs/promises';
+import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import {
+  ATTACH_LIMIT,
   PREVIEW_LIMIT,
   type FileEntry,
   type FilePreview,
@@ -62,6 +63,28 @@ export function relativeToProject(root: string, files: readonly string[]): Picke
     }
   }
   return picked;
+}
+
+/** Splits files chosen for a chat into the ones the harness can attach and the rest. */
+export async function attachable(files: readonly string[]): Promise<PickedFiles> {
+  const picked: PickedFiles = { files: [], skipped: [] };
+  for (const file of files) {
+    ((await isSmallText(file)) ? picked.files : picked.skipped).push(file);
+  }
+  return picked;
+}
+
+async function isSmallText(file: string): Promise<boolean> {
+  try {
+    const info = await stat(file);
+    if (!info.isFile() || info.size > ATTACH_LIMIT) {
+      return false;
+    }
+    const content = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(file));
+    return !content.includes('\0');
+  } catch {
+    return false;
+  }
 }
 
 /**

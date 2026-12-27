@@ -93,6 +93,22 @@ class AgentToolsTest {
         .endsWith("---\nYou review code.\nBe brief.");
   }
 
+  @ParameterizedTest
+  @CsvSource({"'', home/agents", "project, app/.harness/agents"})
+  void agentCreate_ScopeInsideTheDefinition_IsUsedUnlessTheCallHasOne(String scope,
+      String directory) {
+    // Arrange
+    ToolCall call = call(scope, REVIEWER.replaceFirst("\\{", "{\"scope\":\"global\","));
+
+    // Act
+    AgentFile shown = service.preview(new NewAgentCriteria(call, project));
+    ToolResult result = execute(call);
+
+    // Assert
+    assertThat(result.error()).as(result.output()).isFalse();
+    assertThat(shown.file()).isEqualTo(root.resolve(directory).resolve("reviewer.md")).exists();
+  }
+
   @Test
   void agentCreate_NameIsTaken_KeepsTheFile() throws IOException {
     // Arrange

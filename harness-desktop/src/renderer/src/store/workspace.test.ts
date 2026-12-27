@@ -15,6 +15,7 @@ import {
   createWorkspaceStore,
   isChatContext,
   isChatSession,
+  rightPanelShown,
   type WorkspaceStore,
 } from './workspace';
 
@@ -687,6 +688,19 @@ describe('workspace store', () => {
     expect(store.getState().session?.sessionId).not.toBe(before);
   });
 
+  it('switches to the chosen model of another provider', async () => {
+    // Arrange
+    await connectWithProject('/work/app');
+
+    // Act
+    store.getState().requestProviderSwitch('anthropic', 'claude-other');
+    await store.getState().resolveConfirm(true);
+
+    // Assert
+    expect(harness.calls.slice(-2)).toEqual(['provider anthropic', 'model claude-other']);
+    expect(store.getState().session?.model).toBe('claude-other');
+  });
+
   it('does not ask to switch to the provider already in use', async () => {
     // Arrange
     await connectWithProject('/work/app');
@@ -888,6 +902,23 @@ describe('workspace store', () => {
       // Assert
       expect(store.getState().prefs.layout.rightVisible).toBe(!visible);
       expect(harness.savedPrefs.at(-1)?.layout.rightVisible).toBe(!visible);
+    });
+
+    it('opens the panel of a narrow window over the chat and forgets it', () => {
+      // Arrange
+      const visible = store.getState().prefs.layout.rightVisible;
+      store.getState().setNarrow(true);
+      const closed = rightPanelShown(store.getState());
+
+      // Act
+      store.getState().toggleRightPanel();
+      const opened = rightPanelShown(store.getState());
+      store.getState().setNarrow(false);
+
+      // Assert
+      expect([closed, opened]).toEqual([false, true]);
+      expect(rightPanelShown(store.getState())).toBe(visible);
+      expect(store.getState().prefs.layout.rightVisible).toBe(visible);
     });
   });
 });

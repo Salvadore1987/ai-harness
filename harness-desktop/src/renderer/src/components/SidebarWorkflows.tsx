@@ -2,6 +2,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileCode,
+  Globe,
   Pencil,
   Play,
   Plus,
@@ -17,7 +18,7 @@ import { RowMenu } from './RowMenu';
 
 const ROW = 'flex min-h-8 items-center gap-1.5 rounded-lg pr-1.5 hover:bg-hover';
 const ICON_BUTTON =
-  'grid size-6 flex-none place-items-center rounded-md text-muted hover:bg-active hover:text-fg';
+  'grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-active hover:text-fg';
 
 /** The Workflows button with the workflows of the context and their working runs under it. */
 export function SidebarWorkflows() {
@@ -28,9 +29,25 @@ export function SidebarWorkflows() {
   const list = useWorkflows((state) => state.workflows);
   const live = useWorkflows((state) => state.live);
   const editor = useWorkflows((state) => (state.open && state.run === null ? state.editor : null));
-  const shownRun = useWorkflows((state) => (state.open ? state.run?.runId : undefined));
+  const run = useWorkflows((state) => (state.open ? state.run : null));
+  const shownRun = run?.runId;
   const actions = workflows.getState();
   const { shown, hidden, others } = sidebarWorkflows(list, live, folder);
+  const liveShown = live.some((item) => item.runId === shownRun);
+  // A finished run has no row of its own: its workflow stands for it.
+  const isCurrent = (workflow: WorkflowSummary): boolean =>
+    run === null
+      ? editor !== null &&
+        editor.revision !== null &&
+        editor.saved.name === workflow.name &&
+        editor.scope === workflow.scope
+      : !liveShown &&
+        run.cwd === folder &&
+        run.workflowName === workflow.name &&
+        (run.scope === undefined || run.scope === workflow.scope);
+  // One mark: the row of what is open, or the button when no row stands for the screen.
+  const marked =
+    open && !liveShown && (collapsed || !shown.some(({ workflow }) => isCurrent(workflow)));
 
   const runRow = (run: LiveRun, label: string, indent: string) => (
     <li key={run.runId}>
@@ -64,17 +81,17 @@ export function SidebarWorkflows() {
   return (
     <div className="flex flex-col gap-0.5">
       <div
-        className={`flex items-center rounded-lg pr-1 text-fg-soft hover:bg-hover ${open ? 'bg-active' : ''}`}
+        className={`flex items-center rounded-lg pr-1 text-fg-soft hover:bg-hover ${marked ? 'bg-active' : ''}`}
       >
         <button
           type="button"
           disabled={!connected}
-          aria-current={open ? 'page' : undefined}
+          aria-current={marked ? 'page' : undefined}
           onClick={() => (open ? actions.hide() : void actions.show())}
           className="flex flex-1 items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-50"
         >
           <Workflow size={16} aria-hidden="true" />
-          <span>Workflows</span>
+          <span>Сценарии</span>
           {collapsed && list.length > 0 && (
             <span className="text-xs text-muted">{list.length}</span>
           )}
@@ -82,8 +99,8 @@ export function SidebarWorkflows() {
         {connected && (
           <button
             type="button"
-            aria-label="Новый workflow"
-            title="Новый workflow"
+            aria-label="Новый сценарий"
+            title="Новый сценарий"
             onClick={() => actions.newWorkflow()}
             className={ICON_BUTTON}
           >
@@ -92,7 +109,7 @@ export function SidebarWorkflows() {
         )}
         <button
           type="button"
-          aria-label={collapsed ? 'Развернуть список workflow' : 'Свернуть список workflow'}
+          aria-label={collapsed ? 'Развернуть список сценариев' : 'Свернуть список сценариев'}
           aria-expanded={!collapsed}
           aria-controls="sidebar-workflows"
           onClick={() => workspace.getState().toggleWorkflows()}
@@ -113,7 +130,7 @@ export function SidebarWorkflows() {
           </ul>
         )
       ) : (
-        <ul id="sidebar-workflows" aria-label="Workflow" className="flex flex-col gap-0.5">
+        <ul id="sidebar-workflows" aria-label="Сценарии" className="flex flex-col gap-0.5">
           {connected && list.length === 0 && (
             <li>
               <button
@@ -122,21 +139,13 @@ export function SidebarWorkflows() {
                 className="flex w-full items-center gap-2 rounded-lg py-1.5 pr-2.5 pl-8 text-left text-[13px] text-muted hover:bg-hover hover:text-fg"
               >
                 <Plus size={13} aria-hidden="true" />
-                Создать workflow
+                Создать сценарий
               </button>
             </li>
           )}
           {shown.map(({ workflow, runs }) => (
             <li key={`${workflow.scope}:${workflow.name}`}>
-              <WorkflowRow
-                workflow={workflow}
-                current={
-                  editor !== null &&
-                  editor.revision !== null &&
-                  editor.saved.name === workflow.name &&
-                  editor.scope === workflow.scope
-                }
-              />
+              <WorkflowRow workflow={workflow} current={isCurrent(workflow)} />
               {runs.length > 0 && (
                 <ul
                   aria-label={`Идущие запуски ${workflow.name}`}
@@ -180,7 +189,7 @@ function WorkflowRow({ workflow, current }: { workflow: WorkflowSummary; current
         className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-8 text-left text-[13px] text-fg-soft disabled:text-muted"
       >
         <span className="min-w-0 flex-1 truncate">{workflow.name}</span>
-        {workflow.scope === 'global' && <span className="flex-none text-xs text-muted">глоб.</span>}
+        {workflow.scope === 'global' && <span className="sr-only">глобальный</span>}
         {broken ? (
           <span className="flex-none text-xs text-danger">не читается</span>
         ) : (
@@ -205,37 +214,46 @@ function WorkflowRow({ workflow, current }: { workflow: WorkflowSummary; current
           <Play size={13} aria-hidden="true" />
         </button>
       )}
-      <RowMenu
-        label={`Действия с ${workflow.name}`}
-        alwaysVisible={current}
-        items={[
-          ...(broken
-            ? []
-            : [
-                {
-                  label: 'Запустить…',
-                  icon: <Play size={14} />,
-                  onSelect: () => actions.startWorkflow(workflow),
-                },
-                {
-                  label: 'Открыть в редакторе',
-                  icon: <Pencil size={14} />,
-                  onSelect: () => actions.openWorkflow(workflow),
-                },
-                {
-                  label: 'Показать YAML',
-                  icon: <FileCode size={14} />,
-                  onSelect: () => actions.openWorkflow(workflow, 'yaml'),
-                },
-              ]),
-          {
-            label: 'Удалить…',
-            icon: <Trash2 size={14} />,
-            danger: true,
-            onSelect: () => actions.requestDeleteWorkflow(workflow),
-          },
-        ]}
-      />
+      <div className="relative flex-none">
+        {workflow.scope === 'global' && !current && (
+          <Globe
+            size={14}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 m-auto text-muted group-focus-within:opacity-0 group-hover:opacity-0"
+          />
+        )}
+        <RowMenu
+          label={`Действия с ${workflow.name}`}
+          alwaysVisible={current}
+          items={[
+            ...(broken
+              ? []
+              : [
+                  {
+                    label: 'Запустить…',
+                    icon: <Play size={14} />,
+                    onSelect: () => actions.startWorkflow(workflow),
+                  },
+                  {
+                    label: 'Открыть в редакторе',
+                    icon: <Pencil size={14} />,
+                    onSelect: () => actions.openWorkflow(workflow),
+                  },
+                  {
+                    label: 'Показать YAML',
+                    icon: <FileCode size={14} />,
+                    onSelect: () => actions.openWorkflow(workflow, 'yaml'),
+                  },
+                ]),
+            {
+              label: 'Удалить…',
+              icon: <Trash2 size={14} />,
+              danger: true,
+              onSelect: () => actions.requestDeleteWorkflow(workflow),
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 }

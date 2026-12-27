@@ -11,6 +11,15 @@ import {
 } from './prefs';
 
 describe('normalizePrefs', () => {
+  it('keeps the agents list of the sidebar collapsed, and open for settings without the field', () => {
+    // Act
+    const collapsed = normalizePrefs({ agentsCollapsed: true });
+    const old = normalizePrefs({ version: 1 });
+
+    // Assert
+    expect([collapsed.agentsCollapsed, old.agentsCollapsed]).toEqual([true, false]);
+  });
+
   it('keeps the memory and knowledge switches and turns them on for settings written before they existed', () => {
     // Act
     const off = normalizePrefs({ memoryEnabled: false, knowledgeEnabled: false });

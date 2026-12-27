@@ -8,11 +8,14 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react';
-import type { Mode, Provider, SkillSummary } from '@shared/protocol';
+import { ATTACH_LIMIT } from '@shared/api';
+import type { Mode, SkillSummary } from '@shared/protocol';
 import { useFolderEntries } from '../../hooks/useFolderEntries';
-import { shortModelName } from '../../lib/models';
+import { baseName } from '../../lib/outputs';
+import { MODE_LABEL } from '../../lib/modes';
 import { completeMention, insertMentions, matchEntries, mentionAt } from '../../lib/mention';
 import {
+  isBuiltinCommand,
   matchCommands,
   matchSkills,
   parseSlash,
@@ -23,6 +26,8 @@ import { chat, commands, skills, useChat, useSkills, useWorkspace, workspace } f
 import { isChatSession } from '../../store/workspace';
 import { ApprovalCard } from './ApprovalCard';
 import { ContextRing } from './ContextRing';
+import { FileChips } from './FileChips';
+import { ModelSelector } from './ModelSelector';
 import { Selector, type SelectorOption } from './Selector';
 import { SuggestionMenu, type Suggestion } from './SuggestionMenu';
 
@@ -40,8 +45,8 @@ const SOURCE_LABEL: Readonly<Record<SkillSummary['source'], string>> = {
 /**
  * Message field with the toolbar. Enter sends, Shift+Enter breaks the line, Esc stops a running
  * turn; `/` opens the commands and the skills, `@` completes project files, `+` attaches files.
- * Below the field:
- * mode, thinking, provider, model and the context ring. A chat has no project: no files, no mode.
+ * Below the field: mode, thinking, model and the context ring. A chat has no project: no mode and
+ * no `@`; `+` attaches text files of any folder, shown over the field.
  */
 export function Composer() {
   const [text, setText] = useState('');
@@ -49,6 +54,8 @@ export function Composer() {
   const [highlight, setHighlight] = useState({ key: '', index: 0 });
   // Text at which Esc closed the menu: it stays closed until the text changes.
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
+  // Absolute paths of the files attached to the message of a chat.
+  const [attached, setAttached] = useState<readonly string[]>([]);
   const field = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const menuId = useId();
@@ -61,6 +68,7 @@ export function Composer() {
   const ready = connected && session !== null;
   const idle = ready && !busy && !running;
   const command = parseSlash(text);
+  const files = inChat ? attached : [];
   const canSubmit = idle && text.trim() !== '';
 
   // Suggestions: `/name` at the start of the message, otherwise the `@path` at the caret.
@@ -139,9 +147,17 @@ export function Composer() {
     setText('');
     setCaret(0);
     if (command !== null) {
-      void commands.run(command);
+      void commands.run(command, files);
+      // The other commands send no message: the files wait for the next one.
+      const sends =
+        !isBuiltinCommand(command.name) ||
+        (['/skill', '/fork'].includes(command.name) && command.argument !== '');
+      if (sends) {
+        setAttached([]);
+      }
     } else {
-      void chat.getState().send(text);
+      void chat.getState().send(text, undefined, files);
+      setAttached([]);
     }
   };
 
@@ -226,12 +242,23 @@ export function Composer() {
   };
 
   const attach = async () => {
-    if (session === null || inChat) {
+    if (session === null) {
       return;
     }
-    const picked = await window.harness.dialog.pickFiles(session.cwd);
+    const picked = await window.harness.dialog.pickFiles(inChat ? null : session.cwd);
     if (picked === null) {
       field.current?.focus();
+      return;
+    }
+    if (inChat) {
+      setAttached((before) => [...new Set([...before, ...picked.files])]);
+      field.current?.focus();
+      if (picked.skipped.length > 0) {
+        chat.getState().notify({
+          tone: 'error',
+          text: `Не приложено: ${picked.skipped.map(baseName).join(', ')} — нужен текст в UTF-8 до ${String(ATTACH_LIMIT / 1024)} КБ`,
+        });
+      }
       return;
     }
     const position = field.current?.selectionStart ?? text.length;
@@ -248,65 +275,79 @@ export function Composer() {
   const placeholder = !ready
     ? 'Нет активной сессии'
     : inChat
-      ? 'Сообщение… / — команды'
+      ? 'Сообщение… / — команды, + — файлы'
       : session.mode === 'chat'
         ? 'Сообщение… / — команды, @ — файлы'
         : 'Задача для агента… / — команды, @ — файлы';
   const unasked = session === null ? undefined : UNASKED[session.mode];
 
   return (
-    <div className="mx-auto w-full max-w-3xl flex-none px-6 pb-5">
-      <ApprovalCard />
-      {session !== null && unasked !== undefined && (
-        <div
-          role="note"
-          className="mb-2 flex items-center gap-2 rounded-[10px] border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs text-[#f0c995]"
-        >
-          <ShieldExclamationPoint size={14} aria-hidden="true" className="flex-none" />
-          <span className="min-w-0">
-            Режим {session.mode}: модель без вопросов {unasked} в{' '}
-            <span className="font-mono break-all">{session.cwd}</span>
-          </span>
-        </div>
-      )}
-
-      <div className="relative rounded-2xl border border-border-strong bg-raised px-2 pt-2 pb-1.5 focus-within:border-[#4a4a4a]">
-        {menuOpen && (
-          <SuggestionMenu
-            id={menuId}
-            label={slash !== null ? 'Команды и skills' : 'Файлы проекта'}
-            items={suggestions}
-            active={active}
-            onHover={(index) => setHighlight({ key: menuKey, index })}
-            onPick={pick}
-          />
+    // The right padding stands for the scrollbar of the feed: both columns share one axis.
+    <div className="flex-none pr-2">
+      <div className="@container mx-auto w-full max-w-3xl px-6 pb-5">
+        <ApprovalCard />
+        {session !== null && unasked !== undefined && (
+          <div
+            role="note"
+            className="mb-2 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs text-fg-soft"
+          >
+            <ShieldExclamationPoint size={14} aria-hidden="true" className="flex-none" />
+            <span className="min-w-0">
+              Режим «{MODE_LABEL[session.mode]}»: модель без вопросов {unasked} в{' '}
+              <span className="font-mono break-all">{session.cwd}</span>
+            </span>
+          </div>
         )}
-        <textarea
-          ref={field}
-          aria-label="Сообщение"
-          role="combobox"
-          aria-expanded={menuOpen}
-          aria-controls={menuOpen ? menuId : undefined}
-          aria-autocomplete="list"
-          aria-activedescendant={menuOpen ? `${menuId}-${String(active)}` : undefined}
-          placeholder={placeholder}
-          disabled={!ready}
-          value={text}
-          rows={1}
-          onChange={onChange}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-          onKeyDown={onKeyDown}
-          className="thin-scroll field-sizing-content block max-h-60 min-h-8 w-full resize-none bg-transparent px-1.5 py-1.5 leading-relaxed text-fg outline-none placeholder:text-muted"
-        />
-        <Toolbar
-          ready={ready}
-          inChat={inChat}
-          locked={!idle}
-          running={running}
-          canSubmit={canSubmit}
-          onAttach={() => void attach()}
-          onSubmit={submit}
-        />
+
+        <div className="relative rounded-xl border border-border-strong bg-raised px-2 pt-2 pb-1.5 focus-within:border-muted">
+          {menuOpen && (
+            <SuggestionMenu
+              id={menuId}
+              label={slash !== null ? 'Команды и навыки' : 'Файлы проекта'}
+              items={suggestions}
+              active={active}
+              onHover={(index) => setHighlight({ key: menuKey, index })}
+              onPick={pick}
+            />
+          )}
+          {files.length > 0 && (
+            <div className="px-1 pb-1.5">
+              <FileChips
+                files={files}
+                onRemove={(file) => {
+                  setAttached(attached.filter((item) => item !== file));
+                  field.current?.focus();
+                }}
+              />
+            </div>
+          )}
+          <textarea
+            ref={field}
+            aria-label="Сообщение"
+            role="combobox"
+            aria-expanded={menuOpen}
+            aria-controls={menuOpen ? menuId : undefined}
+            aria-autocomplete="list"
+            aria-activedescendant={menuOpen ? `${menuId}-${String(active)}` : undefined}
+            placeholder={placeholder}
+            disabled={!ready}
+            value={text}
+            rows={1}
+            onChange={onChange}
+            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            onKeyDown={onKeyDown}
+            className="thin-scroll field-sizing-content block max-h-60 min-h-8 w-full resize-none bg-transparent px-1.5 py-1.5 leading-relaxed text-fg outline-none placeholder:text-muted"
+          />
+          <Toolbar
+            ready={ready}
+            inChat={inChat}
+            locked={!idle}
+            running={running}
+            canSubmit={canSubmit}
+            onAttach={() => void attach()}
+            onSubmit={submit}
+          />
+        </div>
       </div>
     </div>
   );
@@ -314,7 +355,7 @@ export function Composer() {
 
 interface ToolbarProps {
   ready: boolean;
-  /** The session is a chat: files cannot be attached and the mode stays `chat`. */
+  /** The session is a chat: files come from any folder and the mode stays `chat`. */
   inChat: boolean;
   /** A turn or a session change is in flight: settings cannot change now. */
   locked: boolean;
@@ -331,43 +372,21 @@ const UNASKED: Partial<Record<Mode, string>> = {
 };
 
 const AGENT_MODES: readonly SelectorOption<Mode>[] = [
-  { value: 'plan', label: 'plan', detail: 'только читает и составляет план' },
-  { value: 'manual', label: 'manual', detail: 'спрашивает перед каждым изменением' },
-  { value: 'accept-edits', label: 'accept-edits', detail: 'правит файлы проекта без вопросов' },
-  { value: 'auto', label: 'auto', detail: 'спрашивает только об опасном' },
+  { value: 'plan', label: MODE_LABEL.plan, detail: 'только читает и составляет план' },
+  { value: 'manual', label: MODE_LABEL.manual, detail: 'спрашивает перед каждым изменением' },
+  { value: 'accept-edits', label: MODE_LABEL['accept-edits'], detail: 'сам правит файлы проекта' },
+  { value: 'auto', label: MODE_LABEL.auto, detail: 'спрашивает только об опасном' },
 ];
 /** A project has the `chat` mode only with a model that cannot call tools. */
 const CHAT_ONLY: readonly SelectorOption<Mode>[] = [
-  { value: 'chat', label: 'chat', detail: 'модель без инструментов' },
+  { value: 'chat', label: MODE_LABEL.chat, detail: 'модель без инструментов' },
 ];
 
 function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit }: ToolbarProps) {
   const session = useWorkspace((state) => state.session);
-  const providers = useWorkspace((state) => state.providers);
-  const models = useWorkspace((state) => state.models);
   const contextUsage = useWorkspace((state) => state.contextUsage);
   const actions = workspace.getState();
 
-  const providerOptions: SelectorOption<Provider>[] = providers.map((item) => ({
-    value: item.provider,
-    label: item.displayName,
-    detail: item.available ? `по умолчанию ${shortModelName(item.defaultModel)}` : 'недоступен',
-    title: `${item.provider} · ${item.defaultModel}`,
-    disabled: !item.available,
-  }));
-  const modelOptions: SelectorOption<string>[] = models.map((model) => ({
-    value: model.name,
-    label: shortModelName(model.name),
-    title: model.name,
-    detail: [
-      model.parameterSize,
-      model.quantization,
-      model.toolsSupported ? 'tools' : '',
-      model.thinkingSupported ? 'thinking' : '',
-    ]
-      .filter((trait) => trait !== '')
-      .join(' · '),
-  }));
   const thinkingOn = session?.thinkingEnabled === true;
   const thinkingTitle =
     session?.thinkingSupported === true
@@ -378,11 +397,11 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
     <div className="mt-1 flex items-center gap-0.5">
       <button
         type="button"
-        aria-label="Приложить файлы проекта"
-        title={inChat ? 'Файлы прикладываются в сессиях проектов' : 'Приложить файлы (@)'}
-        disabled={!ready || inChat}
+        aria-label={inChat ? 'Приложить файлы' : 'Приложить файлы проекта'}
+        title={inChat ? 'Приложить текстовые файлы' : 'Приложить файлы (@)'}
+        disabled={!ready}
         onClick={onAttach}
-        className="grid size-7 place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg disabled:opacity-50"
+        className="grid size-7 flex-none place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg disabled:opacity-50"
       >
         <Plus size={16} aria-hidden="true" />
       </button>
@@ -391,7 +410,7 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
           {!inChat && (
             <Selector
               label="Режим"
-              display={session.mode}
+              display={MODE_LABEL[session.mode]}
               value={session.mode}
               options={session.toolsSupported ? AGENT_MODES : CHAT_ONLY}
               disabled={locked}
@@ -405,12 +424,12 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
             title={thinkingTitle}
             disabled={locked || !session.thinkingSupported}
             onClick={() => void actions.setThinking(!thinkingOn)}
-            className={`flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs hover:bg-hover disabled:opacity-50 disabled:hover:bg-transparent ${
+            className={`flex h-7 flex-none items-center gap-1.5 rounded-lg px-2 text-xs hover:bg-hover disabled:opacity-50 disabled:hover:bg-transparent ${
               thinkingOn ? 'text-accent' : 'text-subtle hover:text-fg'
             }`}
           >
             <Brain size={14} aria-hidden="true" />
-            thinking
+            <span className="@max-[540px]:hidden">Размышления</span>
           </button>
         </>
       )}
@@ -419,28 +438,7 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
 
       {session !== null && (
         <>
-          <Selector
-            label="Провайдер"
-            align="end"
-            display={session.provider}
-            value={session.provider}
-            options={providerOptions}
-            disabled={locked}
-            onOpen={() => void actions.refreshProviders()}
-            onSelect={(provider) => actions.requestProviderSwitch(provider)}
-          />
-          <Selector
-            label="Модель"
-            align="end"
-            display={<span className="font-mono">{shortModelName(session.model)}</span>}
-            tooltip={`Модель: ${session.model}`}
-            value={session.model}
-            options={modelOptions}
-            emptyText="Загрузка моделей…"
-            disabled={locked}
-            onOpen={() => void actions.refreshModels()}
-            onSelect={(model) => void actions.switchModel(model)}
-          />
+          <ModelSelector disabled={locked} />
           <ContextRing usage={contextUsage} />
         </>
       )}
@@ -451,7 +449,7 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
           aria-label="Остановить ход"
           title="Остановить (Esc)"
           onClick={() => void chat.getState().cancel()}
-          className="ml-1 grid size-8 flex-none place-items-center rounded-[9px] bg-fg text-surface hover:bg-white"
+          className="ml-1 grid size-8 flex-none place-items-center rounded-lg bg-fg text-surface hover:bg-white"
         >
           <Square size={12} aria-hidden="true" fill="currentColor" />
         </button>
@@ -462,7 +460,7 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
           title="Отправить (Enter)"
           disabled={!canSubmit}
           onClick={onSubmit}
-          className="ml-1 grid size-8 flex-none place-items-center rounded-[9px] bg-accent text-surface hover:bg-[#ebb574] disabled:bg-[#3a3a3a] disabled:text-muted"
+          className="ml-1 grid size-8 flex-none place-items-center rounded-lg bg-accent text-surface hover:bg-accent-hover disabled:bg-active disabled:text-muted"
         >
           <ArrowUp size={16} aria-hidden="true" />
         </button>

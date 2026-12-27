@@ -1,9 +1,9 @@
-import { Check, FileDown, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, FileDown, Pencil, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MemoryEntry } from '@shared/protocol';
 import { memory, useMemory, useWorkspace, workspace } from '../../store';
 import { memoryGroups, type MemoryGroup } from '../../store/memory';
-import { Switch } from '../Switch';
+import { SwitchRow } from '../Switch';
 
 const dates = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium' });
 
@@ -39,20 +39,15 @@ export function MemorySettings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <Switch
-          label="Использовать память в новых сессиях"
-          checked={enabled}
-          onChange={(next) => void workspace.getState().setMemoryDefault(next)}
-        />
-        <span className="text-[12px] text-muted">
-          Модель видит эти факты в каждом ходе и сама сохраняет новые. В открытой сессии память
-          переключается в шапке или на вкладке «Контекст».
-        </span>
-      </div>
+      <SwitchRow
+        label="Использовать память в новых сессиях"
+        hint="Модель видит эти факты в каждом ходе и сама сохраняет новые. В открытой сессии память переключается на вкладке «Контекст»."
+        checked={enabled}
+        onChange={(next) => void workspace.getState().setMemoryDefault(next)}
+      />
 
       {error !== null && (
-        <p role="alert" className="flex items-start gap-2 text-[12.5px] text-danger">
+        <p role="alert" className="flex items-start gap-2 text-[13px] text-danger">
           <span className="flex-1">{error}</span>
           <button
             type="button"
@@ -66,7 +61,7 @@ export function MemorySettings() {
       )}
 
       {!loaded ? (
-        <p className="text-[12.5px] text-muted">{connected ? 'Загрузка…' : 'Harness не запущен'}</p>
+        <p className="text-[13px] text-muted">{connected ? 'Загрузка…' : 'Harness не запущен'}</p>
       ) : (
         groups.map((group) => (
           <MemoryGroupView
@@ -84,14 +79,14 @@ export function MemorySettings() {
             type="button"
             disabled={busy || !loaded}
             onClick={() => void memory.getState().exportMarkdown()}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-[12.5px] hover:bg-active disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-[13px] hover:bg-active disabled:opacity-50"
           >
             <FileDown size={14} aria-hidden="true" />
             Markdown
           </button>
         </div>
         {savedPath !== null && (
-          <span role="status" className="break-all text-[12px] text-ok">
+          <span role="status" className="break-all text-xs text-ok">
             Сохранено: {savedPath}
           </span>
         )}
@@ -116,12 +111,12 @@ function MemoryGroupView({ group, disabled }: { group: MemoryGroup; disabled: bo
       <h3 className="flex items-baseline gap-2 text-xs text-subtle">
         <span className="font-medium text-fg-soft">{group.label}</span>
         {group.project !== null && (
-          <span className="truncate font-mono text-[11px] text-muted" title={group.project}>
+          <span className="truncate font-mono text-xs text-muted" title={group.project}>
             {group.project}
           </span>
         )}
       </h3>
-      {group.entries.length === 0 && <p className="text-[12.5px] text-muted">Записей нет</p>}
+      {group.entries.length === 0 && <p className="text-[13px] text-muted">Записей нет</p>}
       <ul className="flex flex-col gap-1">
         {group.entries.map((entry) => (
           <MemoryRow key={entry.id} entry={entry} disabled={disabled} />
@@ -142,15 +137,15 @@ function MemoryGroupView({ group, disabled }: { group: MemoryGroup; disabled: bo
             onChange={(event) => setDraft(event.target.value)}
             placeholder={group.project === null ? 'Новый общий факт' : 'Новый факт проекта'}
             aria-label={`Новый факт: ${group.label}`}
-            className="min-w-0 flex-1 rounded-lg border border-border-strong bg-[#1b1b1b] px-2.5 py-1.5 text-[12.5px] text-fg outline-none focus:border-muted"
+            className="min-w-0 flex-1 rounded-lg border border-border-strong bg-sidebar px-2.5 py-1.5 text-[13px] text-fg outline-none focus:border-muted"
           />
           <button
             type="submit"
             aria-label={`Добавить: ${group.label}`}
             disabled={disabled || draft.trim() === ''}
-            className="grid size-8 flex-none place-items-center rounded-lg border border-border-strong hover:bg-active disabled:opacity-50"
+            className="h-8 flex-none rounded-lg border border-border-strong px-3 text-[13px] hover:bg-active disabled:opacity-50"
           >
-            <Plus size={14} aria-hidden="true" />
+            Добавить
           </button>
         </form>
       )}
@@ -195,7 +190,7 @@ function MemoryRow({ entry, disabled }: { entry: MemoryEntry; disabled: boolean 
               }
             }}
             aria-label={`Текст записи ${entry.shortId}`}
-            className="min-w-0 flex-1 rounded-lg border border-muted bg-[#1b1b1b] px-2.5 py-1.5 text-[12.5px] text-fg outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-muted bg-sidebar px-2.5 py-1.5 text-[13px] text-fg outline-none"
           />
           <button type="submit" aria-label="Сохранить" disabled={disabled} className={iconButton}>
             <Check size={14} aria-hidden="true" />
@@ -213,10 +208,10 @@ function MemoryRow({ entry, disabled }: { entry: MemoryEntry; disabled: boolean 
     );
   }
   return (
-    <li className="group flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-[#1b1b1b]">
-      <span className="min-w-0 flex-1 text-[12.5px]">
+    <li className="group flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-sidebar">
+      <span className="min-w-0 flex-1 text-[13px]">
         <span className="break-words">{entry.text}</span>
-        <span className="block font-mono text-[11px] text-muted">
+        <span className="block font-mono text-xs text-muted">
           {entry.shortId} · {dates.format(new Date(entry.updatedAt))}
         </span>
       </span>

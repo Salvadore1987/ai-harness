@@ -17,10 +17,10 @@ export function AgentsScreen() {
   const actions = agents.getState();
 
   return (
-    <main className="flex h-full min-w-0 flex-col" aria-label="Agents">
+    <main className="flex h-full min-w-0 flex-col" aria-label="Агенты">
       {editor === null && (
         <header className="app-drag flex min-h-12 flex-none flex-wrap items-center gap-3 border-b border-border px-4 py-2">
-          <h1 className="font-semibold">Agents</h1>
+          <h1 className="font-semibold">Агенты</h1>
           <span className="rounded-md bg-active px-2 py-0.5 text-xs text-subtle">
             {project?.name ?? 'чаты'}
           </span>
@@ -49,7 +49,7 @@ export function AgentsScreen() {
           <button
             type="button"
             onClick={() => void actions.createAgent()}
-            className="h-8 rounded-[9px] bg-accent px-3 font-semibold text-surface hover:bg-[#ebb574]"
+            className="h-8 rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-accent-hover"
           >
             Создать агента
           </button>

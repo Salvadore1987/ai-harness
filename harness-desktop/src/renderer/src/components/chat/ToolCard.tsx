@@ -56,7 +56,7 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const file = outputPath(block, cwd);
 
   return (
-    <div className="my-2 overflow-hidden rounded-[10px] border border-border bg-raised">
+    <div className="my-2 overflow-hidden rounded-lg border border-border bg-raised">
       <div className="flex items-center hover:bg-hover">
         <button
           type="button"
@@ -74,17 +74,15 @@ export function ToolCard({ block }: { block: ToolBlock }) {
           <span title={block.name} className="flex-none text-[13px] text-fg">
             {toolLabel(block.name)}
           </span>
-          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
-            {argument}
-          </span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{argument}</span>
           {stats !== null && (
-            <span className="flex-none font-mono text-[11.5px]">
+            <span className="flex-none font-mono text-xs">
               <span className="text-ok">+{stats.added}</span>{' '}
               <span className="text-danger">−{stats.removed}</span>
             </span>
           )}
           {result?.durationMs != null && (
-            <span className="flex-none text-[11.5px] text-muted">
+            <span className="flex-none text-xs text-muted">
               {formatDuration(result.durationMs)}
             </span>
           )}
@@ -143,7 +141,7 @@ function ToolDetails({ block }: { block: ToolBlock }) {
         </Section>
       )}
       {result === null ? (
-        <p className="text-[12.5px] text-muted">Выполняется…</p>
+        <p className="text-[13px] text-muted">Выполняется…</p>
       ) : result.diff !== null ? (
         <Section title={result.output}>
           <DiffView diff={result.diff} />
@@ -151,14 +149,14 @@ function ToolDetails({ block }: { block: ToolBlock }) {
       ) : (
         <Section title={result.ok ? 'Результат' : 'Ошибка'}>
           {result.output === '' ? (
-            <p className="text-[12.5px] text-muted">Нет вывода</p>
+            <p className="text-[13px] text-muted">Нет вывода</p>
           ) : (
             <Output text={result.output} />
           )}
         </Section>
       )}
       {result?.truncated === true && (
-        <p className="text-[12px] text-muted">Вывод обрезан: модель получила только его начало.</p>
+        <p className="text-xs text-muted">Вывод обрезан: модель получила только его начало.</p>
       )}
     </>
   );
@@ -167,7 +165,7 @@ function ToolDetails({ block }: { block: ToolBlock }) {
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
-      <h4 className="truncate text-[11.5px] font-medium text-muted">{title}</h4>
+      <h4 className="truncate text-xs font-medium text-muted">{title}</h4>
       {children}
     </section>
   );
@@ -175,7 +173,7 @@ export function Section({ title, children }: { title: string; children: React.Re
 
 export function Output({ text }: { text: string }) {
   return (
-    <pre className="thin-scroll max-h-80 overflow-auto rounded-md bg-[#181818] px-3 py-2 font-mono text-[12px] leading-[1.55] whitespace-pre-wrap break-words text-fg-soft">
+    <pre className="thin-scroll max-h-80 overflow-auto rounded-md bg-sidebar px-3 py-2 font-mono text-xs leading-[1.55] whitespace-pre-wrap break-words text-fg-soft">
       {text}
     </pre>
   );

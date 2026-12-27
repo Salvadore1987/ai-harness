@@ -3,16 +3,20 @@ import {
   Background,
   BackgroundVariant,
   BaseEdge,
+  EdgeLabelRenderer,
   Handle,
   Position,
   ReactFlow,
+  getBezierPath,
+  useReactFlow,
   type Edge,
   type EdgeProps,
+  type FitViewOptions,
   type Node,
   type NodeChangeset,
   type NodeProps,
 } from '@xyflow/react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import type { WorkflowDefinition, WorkflowNodeState, WorkflowProblem } from '@shared/protocol';
 import { formatDuration } from '../../lib/tools';
 import {
@@ -57,15 +61,16 @@ const KIND: Record<StepData['kind'], string> = {
 
 const FRAME = {
   ok: 'border-ok',
-  run: 'border-accent bg-[#2d261c]',
-  bad: 'border-danger bg-[#30211d]',
-  muted: 'border-[#4a4a4a]',
+  run: 'border-accent bg-accent-soft',
+  bad: 'border-danger bg-danger-soft',
+  muted: 'border-border-strong',
 };
 
 const NOTE = { ok: 'text-ok', run: 'text-accent', bad: 'text-danger', muted: 'text-muted' };
 
 /** Width of the pill of `join` and `end`; it is centred in the column of the other nodes. */
 const PILL = { join: 130, end: 90 };
+const PILL_HEIGHT = 32;
 
 /** `готово · 6,3 с`: how long a finished agent took, or that the decision was yours. */
 function timed(state: WorkflowNodeState | undefined, kind: StepData['kind'], text: string): string {
@@ -97,7 +102,6 @@ function Step({ data }: NodeProps<StepNode>) {
     note = status.text;
     tone = data.state === undefined ? 'muted' : status.tone;
   }
-  const noteTone = editing && data.problems === 0 ? 'run' : tone;
   // A node a run has not reached yet is dashed, as in the mockup.
   const waiting = data.run && data.state === undefined;
   const width = pill ? PILL[data.kind as 'join' | 'end'] : NODE_WIDTH;
@@ -107,7 +111,7 @@ function Step({ data }: NodeProps<StepNode>) {
       <Handle
         type="target"
         position={Position.Top}
-        className={editing ? '!size-2.5 !bg-border-strong' : '!opacity-0'}
+        className="!size-2.5 !opacity-0"
         isConnectable={editing}
       />
       <Handle
@@ -124,14 +128,14 @@ function Step({ data }: NodeProps<StepNode>) {
         onClick={() => data.onSelect(data.id)}
         style={{
           width,
-          height: pill ? 32 : NODE_HEIGHT,
+          height: pill ? PILL_HEIGHT : NODE_HEIGHT,
           marginLeft: side,
           marginRight: side,
         }}
         // React Flow takes the mouse away from the nodes of a read-only graph.
         className={`pointer-events-auto flex flex-col border bg-raised text-left ${FRAME[tone]} ${
           waiting ? 'border-dashed text-muted' : 'text-fg'
-        } ${pill ? 'items-center justify-center rounded-full text-[13px]' : 'justify-center rounded-[10px] px-3'} ${
+        } ${pill ? 'items-center justify-center rounded-full text-[13px]' : 'justify-center rounded-lg px-3'} ${
           data.selected ? 'ring-2 ring-fg' : ''
         }`}
       >
@@ -148,7 +152,7 @@ function Step({ data }: NodeProps<StepNode>) {
               {/* A new element per status: Chromium could keep painting the old text on the canvas. */}
               <small
                 key={note}
-                className={`ml-auto text-xs font-normal whitespace-nowrap ${NOTE[noteTone]}`}
+                className={`ml-auto text-xs font-normal whitespace-nowrap ${NOTE[tone]}`}
               >
                 {editing ? note : timed(data.state, data.kind, note)}
               </small>
@@ -175,10 +179,10 @@ function Step({ data }: NodeProps<StepNode>) {
               position={Position.Bottom}
               title={`Исход ${outcome}: протяните к узлу`}
               style={{ left }}
-              className="!size-2.5 !bg-accent"
+              className="!size-2.5 !rounded-full !bg-muted"
             >
               {all.length > 1 && (
-                <span className="pointer-events-none absolute left-1/2 top-2.5 -translate-x-1/2 whitespace-nowrap text-[10px] text-subtle">
+                <span className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-md bg-active px-1.5 text-xs leading-4 whitespace-nowrap text-fg-soft">
                   {outcome}
                 </span>
               )}
@@ -190,25 +194,108 @@ function Step({ data }: NodeProps<StepNode>) {
   );
 }
 
-/** A line back to an earlier node: around the right side, so it crosses no node. */
-function BackEdge({ sourceX, sourceY, targetX, targetY, label, markerEnd, style }: EdgeProps) {
-  const right = Math.max(sourceX + NODE_WIDTH / 2, targetX) + 30;
-  const below = sourceY + 16;
-  const path = `M${sourceX},${sourceY} L${sourceX},${below} L${right},${below} L${right},${targetY} L${targetX},${targetY}`;
+/** Name of an outcome on a plate, so it is readable over the canvas and the lines. */
+function OutcomePlate({
+  x,
+  y,
+  centred,
+  text,
+}: {
+  x: number;
+  y: number;
+  centred: boolean;
+  text: ReactNode;
+}) {
+  return (
+    <EdgeLabelRenderer>
+      <span
+        style={{
+          transform: `translate(${centred ? '-50%' : '0'}, -50%) translate(${String(x)}px, ${String(y)}px)`,
+        }}
+        className="absolute rounded-md bg-active px-2 py-0.5 text-xs whitespace-nowrap text-fg-soft"
+      >
+        {text}
+      </span>
+    </EdgeLabelRenderer>
+  );
+}
+
+/** A line to a later node, its outcome beside it. */
+function ForwardEdge({ label, markerEnd, style, ...ends }: EdgeProps) {
+  const [path, x, y] = getBezierPath(ends);
   return (
     <>
       <BaseEdge path={path} {...(markerEnd === undefined ? {} : { markerEnd })} style={style} />
-      {label !== undefined && (
-        <text x={right + 8} y={below + 14} fill="#d4d4d4" fontSize={12}>
-          {label}
-        </text>
-      )}
+      {label !== undefined && <OutcomePlate x={x + 12} y={y} centred={false} text={label} />}
     </>
   );
 }
 
+/** Space between a node and the first line back, and between two such lines, px. */
+const BACK_GAP = 44;
+const LANE_GAP = 18;
+const CORNER = 10;
+
+/** A line back to an earlier node: around the right side, so it crosses no node. */
+function BackEdge({
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  label,
+  markerEnd,
+  style,
+  data,
+}: EdgeProps) {
+  const { lane = 0, fromSide = 0 } = (data ?? {}) as { lane?: number; fromSide?: number };
+  const right = Math.max(sourceX + NODE_WIDTH / 2, targetX) + BACK_GAP + lane * LANE_GAP;
+  // A run starts the line at the right side of the node, the editor at the point of the outcome.
+  const y = fromSide > 0 ? sourceY - fromSide / 2 : sourceY + 16;
+  const start =
+    fromSide > 0
+      ? `M${String(sourceX + NODE_WIDTH / 2)},${String(y)}`
+      : `M${String(sourceX)},${String(sourceY)} L${String(sourceX)},${String(y)}`;
+  const path = `${start} L${String(right - CORNER)},${String(y)} Q${String(right)},${String(y)} ${String(right)},${String(y - CORNER)} L${String(right)},${String(targetY + CORNER)} Q${String(right)},${String(targetY)} ${String(right - CORNER)},${String(targetY)} L${String(targetX)},${String(targetY)}`;
+  return (
+    <>
+      <BaseEdge path={path} {...(markerEnd === undefined ? {} : { markerEnd })} style={style} />
+      {label !== undefined && <OutcomePlate x={right} y={(y + targetY) / 2} centred text={label} />}
+    </>
+  );
+}
+
+/** Keeps a read-only graph whole when the panel beside it or the window changes its size. */
+function FitOnResize({
+  canvas,
+  options,
+}: {
+  canvas: RefObject<HTMLDivElement | null>;
+  options: FitViewOptions;
+}) {
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    if (canvas.current === null) {
+      return;
+    }
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      // After React Flow has measured the same change.
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => void fitView(options));
+    });
+    observer.observe(canvas.current);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [canvas, fitView, options]);
+  return null;
+}
+
 const NODE_TYPES = { step: Step };
-const EDGE_TYPES = { back: BackEdge };
+const EDGE_TYPES = { forward: ForwardEdge, back: BackEdge };
+// Not a CSS variable: React Flow builds the id of the arrow from the colour.
+const EDGE_COLOR = '#7a7a7a';
 
 /** What the editor does with the canvas; the same changes are made in the node form. */
 export interface GraphEditing {
@@ -240,25 +327,49 @@ export function WorkflowGraph({
   onSelect,
   label,
 }: WorkflowGraphProps) {
+  const canvasRef = useRef<HTMLDivElement>(null);
   const points = useMemo(() => layout(definition), [definition]);
-  const edges = useMemo<Edge[]>(
-    () =>
-      graphEdges(definition).map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        sourceHandle: editing === undefined ? null : edge.outcome,
-        ...(edge.back ? { type: 'back', targetHandle: 'back' } : {}),
-        // The editor names outcomes at their handles instead.
-        ...(edge.label === null || editing !== undefined ? {} : { label: edge.label }),
-        data: { outcome: edge.outcome },
-        deletable: editing !== undefined,
-        style: { stroke: edge.back ? '#b98a50' : '#777', strokeWidth: 1.5 },
-        markerEnd: { type: 'arrowclosed' as const, color: edge.back ? '#b98a50' : '#9a9a9a' },
-        labelStyle: { fill: '#d4d4d4', fontSize: 12 },
-        labelBgStyle: { fill: '#1f1f1f' },
-      })),
-    [definition, editing],
+  const edges = useMemo<Edge[]>(() => {
+    const all = graphEdges(definition);
+    const lanes = all.filter((edge) => edge.back).map((edge) => edge.id);
+    return all.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      sourceHandle: editing === undefined ? null : edge.outcome,
+      ...(edge.back ? { type: 'back', targetHandle: 'back' } : { type: 'forward' }),
+      // The editor names outcomes at their handles instead.
+      ...(edge.label === null || editing !== undefined ? {} : { label: edge.label }),
+      data: {
+        outcome: edge.outcome,
+        lane: lanes.indexOf(edge.id),
+        fromSide:
+          editing !== undefined
+            ? 0
+            : definition.nodes[edge.source]?.type === 'join'
+              ? PILL_HEIGHT
+              : NODE_HEIGHT,
+      },
+      deletable: editing !== undefined,
+      style: { stroke: EDGE_COLOR, strokeWidth: 1.5 },
+      markerEnd: { type: 'arrowclosed' as const, color: EDGE_COLOR },
+    }));
+  }, [definition, editing]);
+  const backs = edges.filter((edge) => edge.type === 'back').length;
+  const editable = editing !== undefined;
+  const fit = useMemo<FitViewOptions>(
+    () => ({
+      maxZoom: 1.25,
+      // The lines back and their names stand to the right of the nodes `fitView` measures.
+      // In the editor the buttons that add nodes stand over the top of the canvas.
+      padding: {
+        left: 32,
+        bottom: 32,
+        top: editable ? 64 : 32,
+        right: backs === 0 ? 32 : BACK_GAP * 2 + backs * LANE_GAP,
+      },
+    }),
+    [backs, editable],
   );
   const ids = graphNodes(definition);
   // The editor always shows `end`, so an outcome can be led there.
@@ -306,36 +417,44 @@ export function WorkflowGraph({
   }
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={NODE_TYPES}
-      edgeTypes={EDGE_TYPES}
-      fitView
-      fitViewOptions={{ maxZoom: 1.25 }}
-      nodesDraggable={editing !== undefined}
-      nodesConnectable={editing !== undefined}
-      elementsSelectable={editing !== undefined}
-      edgesFocusable={false}
-      deleteKeyCode={editing === undefined ? null : ['Backspace', 'Delete']}
-      onNodesChange={changeNodes}
-      onConnect={({ source, sourceHandle, target }) => {
-        if (sourceHandle !== null) {
-          editing?.onConnect(source, sourceHandle, target);
-        }
-      }}
-      onEdgesDelete={(deleted) => {
-        for (const edge of deleted) {
-          const outcome = (edge.data as { outcome?: string } | undefined)?.outcome;
-          if (outcome !== undefined) {
-            editing?.onDisconnect(edge.source, outcome, edge.target);
+    <div ref={canvasRef} className="h-full">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        fitView
+        fitViewOptions={fit}
+        nodesDraggable={editing !== undefined}
+        nodesConnectable={editing !== undefined}
+        elementsSelectable={editing !== undefined}
+        edgesFocusable={false}
+        deleteKeyCode={editing === undefined ? null : ['Backspace', 'Delete']}
+        onNodesChange={changeNodes}
+        onConnect={({ source, sourceHandle, target }) => {
+          if (sourceHandle !== null) {
+            editing?.onConnect(source, sourceHandle, target);
           }
-        }
-      }}
-      proOptions={{ hideAttribution: true }}
-      aria-label={label}
-    >
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#333" />
-    </ReactFlow>
+        }}
+        onEdgesDelete={(deleted) => {
+          for (const edge of deleted) {
+            const outcome = (edge.data as { outcome?: string } | undefined)?.outcome;
+            if (outcome !== undefined) {
+              editing?.onDisconnect(edge.source, outcome, edge.target);
+            }
+          }
+        }}
+        proOptions={{ hideAttribution: true }}
+        aria-label={label}
+      >
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1}
+          color="var(--color-border-strong)"
+        />
+        {editing === undefined && <FitOnResize canvas={canvasRef} options={fit} />}
+      </ReactFlow>
+    </div>
   );
 }

@@ -22,7 +22,7 @@ const PROBLEMS: Readonly<Record<FilePreviewProblem, string>> = {
 
 interface FilePreviewPaneProps {
   preview: PreviewState;
-  /** The file's row in «Результаты»; it carries the diff and the revision. */
+  /** The file's row in «Файлы»; it carries the diff and the revision. */
   output: SessionOutput | null;
 }
 
@@ -47,7 +47,7 @@ export function FilePreviewPane({ preview, output }: FilePreviewPaneProps) {
           <ArrowLeft size={16} aria-hidden="true" />
         </button>
         <span
-          className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-fg"
+          className="min-w-0 flex-1 truncate font-mono text-[13px] text-fg"
           title={preview.path}
         >
           {baseName(preview.path)}
@@ -61,14 +61,14 @@ export function FilePreviewPane({ preview, output }: FilePreviewPaneProps) {
               .reveal(preview.path)
               .then((shown) => setRevealFailed(!shown))
           }
-          className="flex h-8 flex-none items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-[12px] text-fg-soft hover:bg-active disabled:opacity-50 disabled:hover:bg-transparent"
+          className="flex h-8 flex-none items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-xs text-fg-soft hover:bg-active disabled:opacity-50 disabled:hover:bg-transparent"
         >
           <FolderOpen size={14} aria-hidden="true" />
           Открыть в Finder
         </button>
       </div>
       {revealFailed && (
-        <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
+        <p role="alert" className="px-3 pt-2 text-xs text-danger">
           Файл не найден.
         </p>
       )}
@@ -125,7 +125,7 @@ function ViewTab({
       role="tab"
       aria-selected={selected}
       onClick={onSelect}
-      className={`h-7 rounded-md px-2.5 text-[12.5px] ${
+      className={`h-7 rounded-md px-2.5 text-[13px] ${
         selected ? 'bg-active text-fg' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
@@ -158,7 +158,7 @@ function FileBody({
   return (
     <>
       {file.truncated && (
-        <p className="mb-2 text-[12px] text-muted">
+        <p className="mb-2 text-xs text-muted">
           Показано начало файла: {kilobytes.format(PREVIEW_LIMIT / 1024)} из{' '}
           {kilobytes.format(file.size / 1024)} КБ.
         </p>
@@ -170,7 +170,7 @@ function FileBody({
       ) : file.content.length <= HIGHLIGHT_LIMIT ? (
         <CodeBlock code={file.content} language={format.language} live={false} />
       ) : (
-        <pre className="font-mono text-[12px] leading-[1.55] whitespace-pre text-fg-soft">
+        <pre className="font-mono text-xs leading-[1.55] whitespace-pre text-fg-soft">
           {file.content}
         </pre>
       )}

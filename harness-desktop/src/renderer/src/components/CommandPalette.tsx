@@ -13,7 +13,7 @@ import {
   useWorkspace,
   workspace,
 } from '../store';
-import { isChatSession } from '../store/workspace';
+import { isChatSession, rightPanelShown } from '../store/workspace';
 
 const isMac = navigator.userAgent.includes('Macintosh');
 
@@ -24,6 +24,7 @@ function usePaletteEntries(): PaletteEntry[] {
     state.session === null || isChatSession(state) ? null : state.session.cwd,
   );
   const prefs = useWorkspace((state) => state.prefs);
+  const panelShown = useWorkspace(rightPanelShown);
   const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
   const chatsDirectory = useWorkspace((state) => state.chatsDirectory);
   const connected = useWorkspace((state) => state.connected);
@@ -71,8 +72,8 @@ function usePaletteEntries(): PaletteEntry[] {
       entries.push({
         id: 'agents',
         group: 'Команды',
-        label: 'Agents',
-        keywords: 'агенты создать импортировать роль',
+        label: 'Агенты',
+        keywords: 'agents агенты создать импортировать роль',
         run: () => void agents.getState().show(),
       });
       entries.push({
@@ -97,14 +98,14 @@ function usePaletteEntries(): PaletteEntry[] {
       {
         id: 'skills-settings',
         group: 'Команды',
-        label: 'Skills: список и папки',
-        keywords: 'skills настройки skill.md',
+        label: 'Навыки: список и папки',
+        keywords: 'skills навыки настройки skill.md',
         run: () => actions.setSettingsOpen(true, 'skills'),
       },
       {
         id: 'toggle-panel',
         group: 'Команды',
-        label: prefs.layout.rightVisible ? 'Скрыть правую панель' : 'Показать правую панель',
+        label: panelShown ? 'Скрыть правую панель' : 'Показать правую панель',
         hint: isMac ? '⌘B' : 'Ctrl+B',
         keywords: 'панель результаты контекст',
         run: () => actions.toggleRightPanel(),
@@ -129,7 +130,7 @@ function usePaletteEntries(): PaletteEntry[] {
       for (const skill of sessionSkills) {
         entries.push({
           id: `skill:${skill.name}`,
-          group: 'Skills',
+          group: 'Навыки',
           label: `/${skill.name}`,
           detail: skill.description,
           hint: skill.source === 'project' ? 'проект' : 'общий',
@@ -167,7 +168,16 @@ function usePaletteEntries(): PaletteEntry[] {
       });
     }
     return entries;
-  }, [prefs, sessionsByCwd, chatsDirectory, connected, sessionId, sessionSkills, projectCwd]);
+  }, [
+    prefs,
+    panelShown,
+    sessionsByCwd,
+    chatsDirectory,
+    connected,
+    sessionId,
+    sessionSkills,
+    projectCwd,
+  ]);
 }
 
 export function CommandPalette() {
@@ -233,9 +243,9 @@ function PaletteDialog() {
         aria-modal="true"
         aria-label="Поиск и команды"
         onKeyDown={onKeyDown}
-        className="flex max-h-[60vh] w-full max-w-xl flex-col self-start overflow-hidden rounded-[14px] border border-border-strong bg-raised shadow-2xl shadow-black/50"
+        className="flex max-h-[60vh] w-full max-w-xl flex-col self-start overflow-hidden rounded-xl border border-border-strong bg-raised shadow-2xl shadow-black/50"
       >
-        <div className="flex items-center gap-2.5 border-b border-[#2f2f2f] px-3.5 py-3">
+        <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-3">
           <Search size={16} className="flex-none text-subtle" aria-hidden="true" />
           <input
             autoFocus
@@ -244,7 +254,7 @@ function PaletteDialog() {
             aria-controls="palette-results"
             aria-activedescendant={activeId}
             aria-label="Поиск сессий и команд"
-            placeholder="Сессия, проект, команда или skill…"
+            placeholder="Сессия, проект, команда или навык…"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -258,7 +268,7 @@ function PaletteDialog() {
           id="palette-results"
           role="listbox"
           aria-label="Результаты"
-          className="thin-scroll flex-1 overflow-y-auto p-2 text-[13.5px]"
+          className="thin-scroll flex-1 overflow-y-auto p-2 text-sm"
         >
           {results.length === 0 && <li className="px-2 py-3 text-muted">Ничего не найдено</li>}
           {results.map((entry, index) => {
@@ -281,11 +291,11 @@ function PaletteDialog() {
                   onPointerMove={() => setSelected(index)}
                   onClick={() => runEntry(entry)}
                   className={`flex cursor-default items-center gap-2.5 rounded-lg px-2 py-[7px] ${
-                    index === selected ? 'bg-[#2f2f2f]' : ''
+                    index === selected ? 'bg-active' : ''
                   }`}
                 >
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className={`truncate ${entry.group === 'Skills' ? 'font-mono' : ''}`}>
+                    <span className={`truncate ${entry.group === 'Навыки' ? 'font-mono' : ''}`}>
                       {entry.label}
                     </span>
                     {entry.detail !== undefined && (
@@ -306,7 +316,7 @@ function PaletteDialog() {
             );
           })}
         </ul>
-        <div className="flex gap-4 border-t border-[#2f2f2f] px-3.5 py-2 text-xs text-subtle">
+        <div className="flex gap-4 border-t border-border px-3.5 py-2 text-xs text-subtle">
           <span>↑↓ выбор</span>
           <span>Enter выполнить</span>
           <span>Esc закрыть</span>

@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { WorkflowDefinition, WorkflowNodeType } from '@shared/protocol';
 import {
@@ -13,16 +13,17 @@ import {
 } from '../../lib/workflowEditor';
 import { providers, useWorkflows, useWorkspace, workflows } from '../../store';
 import { unsaved, type WorkflowEditor as Editor } from '../../store/workflows';
+import { BackButton } from '../BackButton';
+import { RowMenu } from '../RowMenu';
 import { SelectBox } from '../SelectBox';
 import { NodeForm } from './NodeForm';
 import { WorkflowGraph, type GraphEditing } from './WorkflowGraph';
 
 const button =
-  'h-8 rounded-lg border border-border-strong bg-raised px-3 hover:bg-active disabled:opacity-40';
+  'h-8 flex-none rounded-lg border border-border-strong bg-raised px-3 hover:bg-active disabled:opacity-40';
 const mainButton =
-  'h-8 rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-[#f0b56c] disabled:opacity-40';
-const field =
-  'rounded-lg border border-border-strong bg-[#181818] px-2.5 py-1.5 text-[13px] text-fg';
+  'h-8 flex-none rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-accent-hover disabled:opacity-40';
+const field = 'rounded-lg border border-border-strong bg-sidebar px-2.5 py-1.5 text-[13px] text-fg';
 const label = 'flex flex-col gap-1 text-xs text-muted';
 
 const ADD: { type: WorkflowNodeType; text: string }[] = [
@@ -44,7 +45,7 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
   const dirty = unsaved(editor);
   const launchHint =
     isNew || dirty
-      ? 'Сначала сохраните workflow'
+      ? 'Сначала сохраните сценарий'
       : problems.length > 0
         ? 'Сначала исправьте проблемы'
         : null;
@@ -89,54 +90,27 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
         }
       }}
     >
-      <header className="app-drag flex min-h-12 flex-none flex-wrap items-center gap-2.5 border-b border-border px-4 py-2">
-        <button type="button" onClick={() => actions.closeEditor()} className={button}>
-          Назад
-        </button>
-        <h1 className="truncate font-semibold">{isNew ? 'Новый workflow' : definition.name}</h1>
-        <span className="rounded-md bg-active px-2 py-0.5 text-xs text-subtle">
+      <header className="app-drag flex h-12 flex-none items-center gap-2.5 border-b border-border px-4">
+        <BackButton onClick={() => actions.closeEditor()} />
+        <h1 className="min-w-0 truncate font-semibold">
+          {isNew ? 'Новый сценарий' : definition.name}
+        </h1>
+        <span className="flex-none rounded-md bg-active px-2 py-0.5 text-xs text-subtle">
           {editor.scope === 'project' ? 'проект' : 'глобальный'}
         </span>
-        <span role="status" className="text-xs text-muted">
+        <span role="status" className="flex-none text-xs text-muted">
           {dirty ? 'не сохранено' : 'сохранено'}
         </span>
         {nameError !== null && (
           <button
             type="button"
             onClick={() => actions.selectNode(null)}
-            className="text-xs text-danger hover:underline"
+            className="min-w-0 truncate text-xs text-danger hover:underline"
           >
             {nameError}
           </button>
         )}
         <span className="flex-1" />
-        {ADD.map(({ type, text }) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => add(type)}
-            className={`${button} flex items-center gap-1`}
-          >
-            <Plus size={14} aria-hidden="true" />
-            {text}
-          </button>
-        ))}
-        {!isNew && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              actions.requestDeleteWorkflow({
-                name: definition.name,
-                scope: editor.scope,
-                problems: problems.length,
-              })
-            }
-            className={button}
-          >
-            Удалить
-          </button>
-        )}
         <button
           type="button"
           disabled={busy || nameError !== null}
@@ -161,24 +135,58 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
         >
           Запустить
         </button>
+        {!isNew && (
+          <RowMenu
+            label="Действия со сценарием"
+            alwaysVisible
+            items={[
+              {
+                label: 'Удалить…',
+                icon: <Trash2 size={14} />,
+                danger: true,
+                onSelect: () =>
+                  actions.requestDeleteWorkflow({
+                    name: definition.name,
+                    scope: editor.scope,
+                    problems: problems.length,
+                  }),
+              },
+            ]}
+          />
+        )}
       </header>
       {editor.comments && (
         <p
           role="note"
-          className="mx-4 mt-2 rounded-[10px] border border-accent/40 px-3 py-2 text-[13px]"
+          className="mx-4 mt-2 rounded-lg border border-accent/40 px-3 py-2 text-[13px]"
         >
           В файле есть комментарии YAML. Редактор сохраняет файл целиком, и комментарии пропадут.
         </p>
       )}
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
+          {view === 'graph' && (
+            <div className="absolute top-3 left-3 z-10 flex gap-1.5 text-[13px]">
+              {ADD.map(({ type, text }) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => add(type)}
+                  className={`${button} flex items-center gap-1`}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
           {view === 'graph' ? (
             <WorkflowGraph
               definition={definition}
               editing={editing}
               selected={selected}
               onSelect={(id) => actions.selectNode(id)}
-              label="Граф workflow"
+              label="Граф сценария"
             />
           ) : (
             <YamlView definition={definition} />
@@ -200,7 +208,7 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
                 role="tab"
                 aria-selected={view === value}
                 onClick={() => actions.setView(value)}
-                className={`rounded-md px-3 py-1 ${
+                className={`rounded-md px-3 py-1.5 ${
                   view === value ? 'bg-active text-fg' : 'text-muted hover:text-fg'
                 }`}
               >
@@ -221,7 +229,7 @@ export function WorkflowEditor({ editor }: { editor: Editor }) {
             <ul
               aria-live="polite"
               aria-label="Проблемы"
-              className="flex flex-col gap-1 rounded-[10px] border border-border bg-raised px-3 py-2 text-[13px] text-danger"
+              className="flex flex-col gap-1 rounded-lg border border-border bg-raised px-3 py-2 text-[13px] text-danger"
             >
               {problems.map((problem, index) => (
                 <li key={index}>
@@ -266,7 +274,7 @@ function WorkflowFields({
   const isNew = editor.revision === null;
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="font-semibold">Workflow</h2>
+      <h2 className="font-semibold">Сценарий</h2>
       <label className={label}>
         Имя
         <input
@@ -351,11 +359,11 @@ function YamlView({ definition }: { definition: WorkflowDefinition }) {
   return (
     <div className="flex h-full flex-col">
       <textarea
-        aria-label="YAML workflow"
+        aria-label="YAML сценария"
         value={draft.text}
         spellCheck={false}
         onChange={(event) => change(event.target.value)}
-        className="thin-scroll min-h-0 flex-1 resize-none bg-[#181818] px-4 py-3 pb-14 font-mono text-[13px] leading-5 text-fg outline-none"
+        className="thin-scroll min-h-0 flex-1 resize-none bg-sidebar px-4 py-3 pb-14 font-mono text-[13px] leading-5 text-fg outline-none"
       />
       {error !== null && (
         <p role="alert" className="border-t border-border px-4 py-2 pr-40 text-xs text-danger">

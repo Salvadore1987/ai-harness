@@ -43,7 +43,7 @@ export function normalizeName(text: string): string {
 /** Why a workflow cannot take this name; `null` when it can. */
 export function workflowNameError(name: string): string | null {
   if (name === '') {
-    return 'Введите имя workflow';
+    return 'Введите имя сценария';
   }
   if (name.length > 64) {
     return 'Имя длиннее 64 символов';

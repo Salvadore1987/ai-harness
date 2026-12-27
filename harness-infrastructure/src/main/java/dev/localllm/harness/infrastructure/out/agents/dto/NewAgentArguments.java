@@ -18,6 +18,7 @@ import org.springframework.ai.tool.annotation.ToolParam;
  * @param skills names of the skills
  * @param permissionMode value of the field in the file
  * @param memory value of the field in the file
+ * @param scope scope of the call: models also put it here instead of next to the definition
  */
 public record NewAgentArguments(
     @ToolParam(description = "Lower-case Latin letters, digits and hyphens, for example "
@@ -38,5 +39,7 @@ public record NewAgentArguments(
         + "changes), acceptEdits or auto; leave out to work in the mode of the chat")
     @Nullable String permissionMode,
     @ToolParam(required = false, description = "Own long-term memory of the agent: user (for "
-        + "all projects) or project; leave out for none") @Nullable String memory) {
+        + "all projects) or project; leave out for none") @Nullable String memory,
+    @ToolParam(required = false, description = "Same as scope of the call; leave out if it is "
+        + "given there") @Nullable String scope) {
 }

@@ -31,7 +31,7 @@ export function Welcome({ info }: { info: InitializeResult }) {
   const project = prefs.activeProject ?? prefs.projects[0]?.path ?? null;
 
   return (
-    <div className="thin-scroll flex min-h-0 flex-1 flex-col items-center justify-center gap-9 overflow-y-auto px-12 pb-12">
+    <div className="thin-scroll flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-9 overflow-y-auto px-12 py-8 [@media(max-height:700px)]:gap-6">
       <div className="flex flex-col items-center gap-3.5 text-center">
         <HarnessMark size={48} />
         <h1 className="text-[26px] font-semibold">Добро пожаловать в Harness</h1>
@@ -62,7 +62,7 @@ export function Welcome({ info }: { info: InitializeResult }) {
         />
         <StartCard
           icon={<Workflow size={20} />}
-          title="Workflows"
+          title="Сценарии"
           text="Граф из нескольких агентов на одной задаче."
           onClick={() => void workflows.getState().show()}
         />

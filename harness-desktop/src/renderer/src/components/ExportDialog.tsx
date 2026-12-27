@@ -47,7 +47,7 @@ export function ExportDialog() {
             actions.close();
           }
         }}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
+        className="flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
       >
         <div className="flex flex-col gap-1">
           <h2 id="export-title" className="text-base font-semibold">
@@ -110,7 +110,7 @@ export function ExportDialog() {
             type="button"
             onClick={() => actions.close()}
             disabled={busy}
-            className="h-9 rounded-[9px] border border-[#3a3a3a] px-3.5 hover:bg-active disabled:opacity-50"
+            className="h-8 rounded-lg border border-border-strong px-3.5 hover:bg-active disabled:opacity-50"
           >
             Отмена
           </button>
@@ -118,7 +118,7 @@ export function ExportDialog() {
             type="submit"
             autoFocus
             disabled={busy}
-            className="h-9 rounded-[9px] bg-accent px-3.5 font-semibold text-surface hover:bg-[#ebb574] disabled:opacity-60"
+            className="h-8 rounded-lg bg-accent px-3.5 font-semibold text-surface hover:bg-accent-hover disabled:opacity-60"
           >
             {busy ? 'Экспорт…' : 'Экспортировать…'}
           </button>

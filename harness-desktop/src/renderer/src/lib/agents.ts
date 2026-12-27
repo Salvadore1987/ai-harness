@@ -1,4 +1,5 @@
 import type { AgentDefinition, AgentProblem, ProviderKind } from '@shared/protocol';
+import { MODE_LABEL } from './modes';
 import { workflowNameError } from './workflowEditor';
 
 /** Fields of the form that show their problems themselves. */
@@ -24,10 +25,10 @@ const FIELD_OF_KIND: Record<string, AgentField> = {
 
 /** Permission modes with the names of the mode switch of the chat. */
 export const AGENT_MODES: Record<NonNullable<AgentDefinition['permissionMode']>, string> = {
-  plan: 'plan: только читает',
-  default: 'manual: спрашивает перед каждым изменением',
-  acceptEdits: 'accept-edits: правит файлы проекта без вопросов',
-  auto: 'auto: спрашивает только об опасном',
+  plan: `${MODE_LABEL.plan}: только читает`,
+  default: `${MODE_LABEL.manual}: спрашивает перед каждым изменением`,
+  acceptEdits: `${MODE_LABEL['accept-edits']}: правит файлы проекта сам`,
+  auto: `${MODE_LABEL.auto}: спрашивает только об опасном`,
 };
 
 export const AGENT_MEMORY: Record<NonNullable<AgentDefinition['memory']>, string> = {

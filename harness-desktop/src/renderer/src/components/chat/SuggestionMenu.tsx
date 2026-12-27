@@ -7,7 +7,7 @@ export interface Suggestion {
   label: string;
   /** Argument syntax of a command. */
   detail?: string;
-  /** Right-hand description. */
+  /** What it does, beside the label; may take several lines. */
   hint?: string;
   /** Small label after the description, e.g. where a skill comes from. */
   badge?: string;
@@ -43,7 +43,7 @@ export function SuggestionMenu({ id, label, items, active, onHover, onPick }: Su
       id={id}
       role="listbox"
       aria-label={label}
-      className="thin-scroll absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-xl border border-border-strong bg-raised p-1 shadow-xl shadow-black/40"
+      className="thin-scroll absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-x-hidden overflow-y-auto rounded-xl border border-border-strong bg-raised p-1 shadow-xl shadow-black/40"
     >
       {items.map((item, index) => {
         const Icon = ICONS[item.icon];
@@ -63,17 +63,23 @@ export function SuggestionMenu({ id, label, items, active, onHover, onPick }: Su
             }`}
           >
             <Icon size={14} aria-hidden="true" className="flex-none text-muted" />
-            <span className="flex-none font-mono text-[13px] text-fg">{item.label}</span>
-            {item.detail !== undefined && item.detail !== '' && (
-              <span className="flex-none font-mono text-xs text-muted">{item.detail}</span>
-            )}
+            <span
+              className={`min-w-0 font-mono text-[13px] break-words text-fg ${
+                item.hint === undefined ? 'flex-1' : 'w-40 flex-none'
+              }`}
+            >
+              {item.label}
+            </span>
             {item.hint !== undefined && (
-              <span className="ml-auto min-w-0 truncate pl-3 text-xs text-subtle" title={item.hint}>
+              <span className="min-w-0 flex-1 text-xs text-subtle">
                 {item.hint}
+                {item.detail !== undefined && item.detail !== '' && (
+                  <span className="ml-2 font-mono break-words text-muted">{item.detail}</span>
+                )}
               </span>
             )}
             {item.badge !== undefined && (
-              <span className="flex-none rounded border border-border-strong px-1.5 text-[11px] text-muted">
+              <span className="flex-none rounded-md border border-border-strong px-1.5 text-xs text-muted">
                 {item.badge}
               </span>
             )}

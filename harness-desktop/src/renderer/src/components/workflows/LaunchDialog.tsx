@@ -66,7 +66,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
             void actions.launchRun(input.trim(), project);
           }
         }}
-        className="flex w-full max-w-lg flex-col gap-3 rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
+        className="flex w-full max-w-lg flex-col gap-3 rounded-xl border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
       >
         <h2 id="launch-title" className="text-base font-semibold">
           Запустить {workflow.name}
@@ -75,8 +75,8 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
           <span aria-hidden="true">Проект</span>
           <div className="flex gap-2">
             {choices.length === 0 ? (
-              <span role="alert" className="flex-1 self-center text-accent">
-                Нет проекта: workflow работает в папке проекта
+              <span role="alert" className="flex-1 self-center text-danger">
+                Нет проекта: сценарий работает в папке проекта
               </span>
             ) : (
               <SelectBox
@@ -107,14 +107,14 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
                       }
                     })
                 }
-                className="h-9 flex-none rounded-[9px] border border-[#3a3a3a] px-3 text-sm text-fg hover:bg-active"
+                className="h-8 flex-none rounded-lg border border-border-strong px-3 text-sm text-fg hover:bg-active"
               >
                 Новый проект…
               </button>
             )}
           </div>
           {workflow.scope === 'project' && choices.length > 0 && (
-            <span className="text-xs text-muted">Workflow проекта запускается только в нём</span>
+            <span className="text-xs text-muted">Сценарий проекта запускается только в нём</span>
           )}
         </div>
         <label className="flex flex-col gap-1.5 text-[13px] text-subtle">
@@ -125,19 +125,19 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
             rows={3}
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            className="rounded-[9px] border border-border-strong bg-surface p-2 text-sm text-fg"
+            className="rounded-lg border border-border-strong bg-surface p-2 text-sm text-fg"
           />
         </label>
-        <section className="rounded-[10px] border border-border p-3" aria-labelledby="launch-data">
+        <section className="rounded-lg border border-border p-3" aria-labelledby="launch-data">
           <h3 id="launch-data" className="mb-1 text-[13px] font-semibold">
             Куда уйдут данные проекта
           </h3>
           {summary.providers.length === 0 && (
-            <p className="text-[13px] text-muted">Никуда: в workflow нет агентов</p>
+            <p className="text-[13px] text-muted">Никуда: в сценарии нет агентов</p>
           )}
           {summary.providers.map(({ provider, nodes }) => (
             <p key={provider} className="text-[13px]">
-              <span className="text-accent">{provider}</span>: {nodes.join(', ')}
+              <b className="font-semibold">{provider}</b>: {nodes.join(', ')}
             </p>
           ))}
           {usesAgents && (
@@ -146,7 +146,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
             </p>
           )}
         </section>
-        <section className="rounded-[10px] border border-border p-3" aria-labelledby="launch-write">
+        <section className="rounded-lg border border-border p-3" aria-labelledby="launch-write">
           <h3 id="launch-write" className="mb-1 text-[13px] font-semibold">
             Кто может менять файлы и выполнять команды
           </h3>
@@ -154,7 +154,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
             <p className="text-[13px] text-muted">Никто: узлы только читают</p>
           ) : (
             summary.writers.map(({ node, tools }) => (
-              <p key={node} className="text-[13px] text-accent">
+              <p key={node} className="text-[13px]">
                 {node}: {tools.length === 0 && 'все инструменты'}
                 {tools.map((tool, index) => (
                   <span key={tool} title={tool}>
@@ -167,7 +167,7 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
           )}
         </section>
         {warnings.map((problem) => (
-          <p key={`${problem.kind}:${problem.node ?? ''}`} className="text-[13px] text-accent">
+          <p key={`${problem.kind}:${problem.node ?? ''}`} className="text-[13px] text-danger">
             {problem.node === undefined ? '' : `${problem.node}: `}
             {problem.message}
           </p>
@@ -180,14 +180,14 @@ export function LaunchDialog({ workflow }: { workflow: Workflow }) {
           <button
             type="button"
             onClick={() => actions.closeLaunch()}
-            className="h-9 rounded-[9px] border border-[#3a3a3a] px-3.5 hover:bg-active"
+            className="h-8 rounded-lg border border-border-strong px-3.5 hover:bg-active"
           >
             Отмена
           </button>
           <button
             type="submit"
             disabled={busy || reading || input.trim() === '' || project === ''}
-            className="h-9 rounded-[9px] bg-accent px-3.5 font-semibold text-surface hover:bg-[#ebb574] disabled:opacity-40"
+            className="h-8 rounded-lg bg-accent px-3.5 font-semibold text-surface hover:bg-accent-hover disabled:opacity-40"
           >
             Запустить
           </button>

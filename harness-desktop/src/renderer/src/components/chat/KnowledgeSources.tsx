@@ -43,7 +43,7 @@ function SourceCard({ hit }: { hit: KnowledgeSourceHit }) {
       disabled={busy || (!file && session === null)}
       title={`${hit.source}\nКоллекция ${hit.collection}, сходство ${hit.score.toFixed(2)}`}
       onClick={open}
-      className="flex max-w-full items-center gap-2 rounded-lg border border-border bg-raised px-2.5 py-1.5 text-left text-[12px] enabled:hover:bg-hover"
+      className="flex max-w-full items-center gap-2 rounded-lg border border-border bg-raised px-2.5 py-1.5 text-left text-xs enabled:hover:bg-hover"
     >
       <Icon size={13} aria-hidden="true" className="flex-none text-subtle" />
       <span className="truncate text-fg-soft">{session?.title ?? baseName(hit.source)}</span>

@@ -42,7 +42,7 @@ const LABELS: Readonly<Record<string, string>> = {
   save_answer: 'Сохранение ответа в файл',
   memory_save: 'Запись в память',
   memory_forget: 'Удаление из памяти',
-  skill: 'Загрузка skill',
+  skill: 'Загрузка навыка',
   knowledge_search: 'Поиск по базе знаний',
   chat_create: 'Создание чата',
   agent_run: 'Запуск агента',
@@ -50,6 +50,29 @@ const LABELS: Readonly<Record<string, string>> = {
   present_plan: 'Показ плана',
   workflow_outcome: 'Выбор исхода',
 };
+
+const GROUPS: readonly { title: string; names: readonly string[] }[] = [
+  {
+    title: 'Файлы',
+    names: ['read_file', 'edit_file', 'write_file', 'list_dir', 'glob', 'grep', 'save_answer'],
+  },
+  { title: 'Команды и сеть', names: ['run_command', 'http_fetch'] },
+  { title: 'Память и знания', names: ['memory_save', 'memory_forget', 'knowledge_search'] },
+];
+
+/** Built-in tools by what they work with; the rest steer the agent itself. */
+export function groupTools<T extends { name: string }>(
+  tools: readonly T[],
+): { title: string; tools: T[] }[] {
+  const named = GROUPS.flatMap((group) => group.names);
+  return [
+    ...GROUPS.map(({ title, names }) => ({
+      title,
+      tools: tools.filter((tool) => names.includes(tool.name)),
+    })),
+    { title: 'Агент', tools: tools.filter((tool) => !named.includes(tool.name)) },
+  ].filter((group) => group.tools.length > 0);
+}
 
 /** Tools that only read; as `ReadingTools` on the server. */
 const READ_TOOLS = new Set([

@@ -15,16 +15,16 @@ export function CodeBlock({ code, language, live }: CodeBlockProps) {
   const tokens = useHighlight(code, language, !live && language !== '');
 
   return (
-    <div className="my-3 overflow-hidden rounded-[10px] border border-border bg-[#181818]">
-      <div className="flex h-8 items-center justify-between border-b border-border pr-1.5 pl-3 text-xs text-muted">
+    <div className="my-3 overflow-hidden rounded-lg border border-border bg-sidebar">
+      <div className="flex h-8 items-center justify-between border-b border-border pr-1 pl-3 text-xs text-muted">
         <span className="font-mono">{language === '' ? 'text' : language}</span>
         <CopyButton
           onCopy={() => chat.getState().copyText(code)}
           label="Копировать код"
-          className="h-6 px-1.5"
+          className="size-7 justify-center"
         />
       </div>
-      <pre className="thin-scroll overflow-x-auto px-3 py-2.5 font-mono text-[12.5px] leading-[1.55] text-fg-soft">
+      <pre className="thin-scroll overflow-x-auto px-3 py-2.5 font-mono text-[13px] leading-[1.55] text-fg-soft">
         <code>
           {tokens === null
             ? code

@@ -2,14 +2,35 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PREVIEW_LIMIT } from '../shared/api';
+import { ATTACH_LIMIT, PREVIEW_LIMIT } from '../shared/api';
 import {
+  attachable,
   knowledgeSourceOf,
   listProjectFolder,
   readProjectFile,
   relativeToProject,
 } from './project-files';
 import type { KnowledgeCollection } from '../shared/protocol';
+
+describe('attachable', () => {
+  it('takes small UTF-8 texts and skips the rest', async () => {
+    // Arrange
+    const base = await mkdtemp(join(tmpdir(), 'harness-attach-'));
+    const path = (name: string) => join(base, name);
+    await writeFile(path('мои заметки.md'), 'Привет');
+    await writeFile(path('big.txt'), 'a'.repeat(ATTACH_LIMIT + 1));
+    await writeFile(path('cp1251.txt'), Buffer.from([0xcf, 0xf0, 0xe8]));
+    await writeFile(path('zero.bin'), Buffer.from([0x61, 0x00]));
+    const skipped = ['big.txt', 'cp1251.txt', 'zero.bin', 'missing.txt'].map(path);
+
+    // Act
+    const picked = await attachable([path('мои заметки.md'), ...skipped, base]);
+
+    // Assert
+    expect(picked).toEqual({ files: [path('мои заметки.md')], skipped: [...skipped, base] });
+    await rm(base, { recursive: true, force: true });
+  });
+});
 
 describe('listProjectFolder', () => {
   let base: string;

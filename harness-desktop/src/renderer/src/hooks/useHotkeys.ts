@@ -6,7 +6,7 @@ const isMac = navigator.userAgent.includes('Macintosh');
 /**
  * App-wide shortcuts. Matched by physical key (`event.code`), so they work in any keyboard
  * layout: ⌘N — new session, ⌘K — palette, ⌘B — right panel, ⌘, — settings, ⌘⇧E — export of the
- * session. Esc stops a running turn unless a dialog, the palette
+ * session. Esc closes the panel over the chat, else stops a running turn, unless a dialog, the palette
  * or a menu took it first.
  */
 export function useHotkeys(): void {
@@ -19,11 +19,15 @@ export function useHotkeys(): void {
           state.confirm === null &&
           !state.paletteOpen &&
           !state.settingsOpen &&
-          exporter.getState().target === null &&
-          chat.getState().activeKey !== null
+          exporter.getState().target === null
         ) {
-          event.preventDefault();
-          void chat.getState().cancel();
+          if (state.overlayOpen) {
+            event.preventDefault();
+            state.toggleRightPanel();
+          } else if (chat.getState().activeKey !== null) {
+            event.preventDefault();
+            void chat.getState().cancel();
+          }
         }
         return;
       }

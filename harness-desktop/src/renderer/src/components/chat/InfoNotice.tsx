@@ -8,15 +8,15 @@ export function InfoNotice({ entry }: { entry: InfoEntry }) {
   return (
     <div
       role={error ? 'alert' : 'note'}
-      className={`rounded-[10px] border px-3 py-2 text-[13px] ${
+      className={`rounded-lg border px-3 py-2 text-[13px] ${
         error
-          ? 'border-danger/40 bg-danger/10 text-[#f5b3a4]'
-          : 'border-border bg-[#1b1b1b] text-fg-soft'
+          ? 'border-danger/40 bg-danger/10 text-danger'
+          : 'border-border bg-sidebar text-fg-soft'
       }`}
     >
       <div className="flex items-center gap-2">
-        <Icon size={14} aria-hidden="true" className={error ? '' : 'text-muted'} />
-        <span>{entry.title}</span>
+        <Icon size={14} aria-hidden="true" className={`flex-none ${error ? '' : 'text-muted'}`} />
+        <span className="min-w-0">{entry.title}</span>
       </div>
       {entry.lines.length > 0 && (
         <pre className="thin-scroll mt-1.5 overflow-x-auto pl-[22px] font-mono text-xs leading-relaxed whitespace-pre text-subtle">

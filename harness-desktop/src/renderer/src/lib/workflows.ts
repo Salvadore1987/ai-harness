@@ -206,12 +206,12 @@ function applyEvent(blocks: AssistantBlock[], event: WorkflowRunEvent): Assistan
 }
 
 const RUN_STATUS: Record<WorkflowRunStatus, string> = {
-  running: 'выполняется',
-  waiting: 'ждёт вашего решения',
-  completed: 'готово',
-  failed: 'остановлен из-за ошибки',
-  cancelled: 'отменён',
-  interrupted: 'прерван',
+  running: 'Выполняется',
+  waiting: 'Ждёт вашего решения',
+  completed: 'Готово',
+  failed: 'Остановлен из-за ошибки',
+  cancelled: 'Отменён',
+  interrupted: 'Прерван',
 };
 
 /** Text colour of a run status. */
@@ -225,19 +225,20 @@ export const RUN_TONE: Record<WorkflowRunStatus, string> = {
 };
 
 /**
- * Where a run is: the nodes it works on now and the share of nodes done. A node sent back for
- * rework counts as not done again, so the share may go down; a completed run is 100%.
+ * Where a run is: the nodes it works on now and how many nodes are done. A node sent back for
+ * rework counts as not done again, so the number may go down; a completed run has all of them.
  */
 export function runProgress(run: Pick<WorkflowRun, 'status' | 'active' | 'nodes' | 'definition'>): {
   stages: string[];
-  percent: number;
+  done: number;
+  total: number;
 } {
   const ids = Object.keys(run.definition.nodes);
   const done = ids.filter((id) => run.nodes[id]?.status === 'completed').length;
   return {
     stages: run.active.filter((id) => run.definition.nodes[id] !== undefined),
-    percent:
-      run.status === 'completed' || ids.length === 0 ? 100 : Math.round((done * 100) / ids.length),
+    done: run.status === 'completed' ? ids.length : done,
+    total: ids.length,
   };
 }
 
@@ -246,6 +247,19 @@ const PLURAL = new Intl.PluralRules('ru');
 /** `1 раз`, `3 раза`, `5 раз`. */
 export function times(count: number): string {
   return `${String(count)} ${PLURAL.select(count) === 'few' ? 'раза' : 'раз'}`;
+}
+
+/** `1 из 2 этапов`, `1 из 1 этапа`. */
+export function stagesText(done: number, total: number): string {
+  return `${String(done)} из ${String(total)} ${PLURAL.select(total) === 'one' ? 'этапа' : 'этапов'}`;
+}
+
+/** `Продолжить с review`, `Продолжить со spec`: `со` before a hissing sound and a consonant. */
+export function resumeText(nodeId: string | undefined): string {
+  if (nodeId === undefined) {
+    return 'Продолжить';
+  }
+  return `Продолжить ${/^[szсзшж][^aeiouyаеёиоуыэюя\d_-]/iu.test(nodeId) ? 'со' : 'с'} ${nodeId}`;
 }
 
 /** The node whose failure stopped the run; `undefined` when none failed. */
@@ -268,7 +282,7 @@ const FAILURES: Record<string, { title: string; hint: string }> = {
   },
   empty_answer: {
     title: 'Агент закончил ход пустым ответом даже после напоминания',
-    hint: 'Выключите thinking у узла или возьмите другую модель.',
+    hint: 'Выключите размышления у узла или возьмите другую модель.',
   },
   prompt_too_long: {
     title: 'Промпт узла не помещается в окно контекста модели',
