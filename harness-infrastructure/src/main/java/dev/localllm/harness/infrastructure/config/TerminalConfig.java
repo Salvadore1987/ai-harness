@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
+import org.jline.utils.InfoCmp.Capability;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,13 +33,18 @@ public class TerminalConfig {
   @Bean(destroyMethod = "close")
   public Terminal terminal() {
     try {
-      return TerminalBuilder.builder()
+      Terminal terminal = TerminalBuilder.builder()
           .name("harness")
           .system(true)
           .provider(TerminalBuilder.PROP_PROVIDER_FFM)
           .systemOutput(TerminalBuilder.SystemOutput.SysOut)
           .dumb(true)
           .build();
+      // JLine draws lines such as ─ with the alternate charset but never enables it: tmux and
+      // screen would show the letters q and x instead.
+      terminal.puts(Capability.ena_acs);
+      terminal.flush();
+      return terminal;
     } catch (IOException e) {
       throw new UncheckedIOException("Cannot open the terminal", e);
     }
