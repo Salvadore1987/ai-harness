@@ -76,7 +76,7 @@ public interface AgentFileMapper {
   /**
    * Builds the command of {@code agent_create}.
    *
-   * @param scope {@code project}, {@code global} or {@code null}
+   * @param scope {@code project}, {@code global} or {@code null} for the one in the definition
    * @param definition the agent as the model described it
    * @param workingDirectory working directory of the call
    * @return create command
@@ -84,7 +84,8 @@ public interface AgentFileMapper {
    */
   default CreateAgentCommand toCreateCommand(@Nullable String scope, NewAgentArguments definition,
       Path workingDirectory) {
-    return new CreateAgentCommand(toDefinition(definition), toScope(scope), workingDirectory);
+    String given = scope == null || scope.isBlank() ? definition.scope() : scope;
+    return new CreateAgentCommand(toDefinition(definition), toScope(given), workingDirectory);
   }
 
   /**
