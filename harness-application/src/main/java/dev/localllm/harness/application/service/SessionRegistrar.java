@@ -66,8 +66,9 @@ public class SessionRegistrar {
     }
   }
 
+  /** Attached files do not belong to the title. */
   private static String title(String text) {
-    String singleLine = text.strip().replaceAll("\\s+", " ");
+    String singleLine = text.split("\n\n<file path=\"", 2)[0].strip().replaceAll("\\s+", " ");
     return singleLine.length() <= TITLE_LENGTH ? singleLine : singleLine.substring(0, TITLE_LENGTH);
   }
 }

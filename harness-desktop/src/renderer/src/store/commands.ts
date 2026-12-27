@@ -25,8 +25,9 @@ const numbers = new Intl.NumberFormat('ru-RU');
 export interface CommandRunner {
   /**
    * Runs a slash command, or calls the skill it names; output and errors go to the chat feed.
+   * `files` go with the message of a skill, `/skill` or `/fork`.
    */
-  run(input: SlashInput): Promise<void>;
+  run(input: SlashInput, files?: readonly string[]): Promise<void>;
   /**
    * «Инициализировать (INIT.md)» of a project: runs `/init` in the current session of that
    * project, or in a new one.
@@ -72,7 +73,10 @@ export function createCommandRunner(
   const fail = (title: string, lines: readonly string[] = []) =>
     chat.getState().addInfo(title, lines, 'error');
 
-  const handlers: Record<string, (argument: string) => Promise<void> | void> = {
+  const handlers: Record<
+    string,
+    (argument: string, files?: readonly string[]) => Promise<void> | void
+  > = {
     '/help': () => {
       info(
         'Команды',
@@ -82,12 +86,12 @@ export function createCommandRunner(
       );
     },
     '/clear': () => ws().newSession(),
-    '/fork': async (argument) => {
+    '/fork': async (argument, files) => {
       if (argument === '') {
         fail('С чего начать новый чат? /fork <сообщение>');
         return;
       }
-      await chat.getState().fork(argument);
+      await chat.getState().fork(argument, files);
     },
     '/sessions': () => ws().setPaletteOpen(true),
     '/purge': () => ws().requestPurge(),
@@ -344,13 +348,13 @@ export function createCommandRunner(
         ),
       );
     },
-    '/skill': async (argument) => {
+    '/skill': async (argument, files) => {
       const call = skillCall({ name: '/skill', argument }, skills.getState().skills);
       if (call === null) {
         fail('Укажите навык: /skill <имя> [аргументы]; список — /skills');
         return;
       }
-      await chat.getState().send(call.text, call.skill);
+      await chat.getState().send(call.text, call.skill, files);
     },
     '/tools': async (argument) => {
       const { tools } = await api.tools.list(argument === '' ? {} : { prefix: argument });
@@ -439,7 +443,7 @@ export function createCommandRunner(
   }
 
   /** Calls the skill a slash input names, listing the skills again when it is not known yet. */
-  async function callSkill(input: SlashInput): Promise<boolean> {
+  async function callSkill(input: SlashInput, files?: readonly string[]): Promise<boolean> {
     let call = skillCall(input, skills.getState().skills);
     if (call === null) {
       await skills.getState().refresh();
@@ -448,7 +452,7 @@ export function createCommandRunner(
     if (call === null) {
       return false;
     }
-    await chat.getState().send(call.text, call.skill);
+    await chat.getState().send(call.text, call.skill, files);
     return true;
   }
 
@@ -519,13 +523,13 @@ export function createCommandRunner(
   }
 
   return {
-    async run(input) {
+    async run(input, files) {
       const { name, argument } = input;
       try {
         const handler = handlers[name];
         if (handler !== undefined) {
-          await handler(argument);
-        } else if (!(await callSkill(input))) {
+          await handler(argument, files);
+        } else if (!(await callSkill(input, files))) {
           fail(`Неизвестная команда ${name}`, ['Список команд — /help, навыки — /skills']);
         }
       } catch (error) {

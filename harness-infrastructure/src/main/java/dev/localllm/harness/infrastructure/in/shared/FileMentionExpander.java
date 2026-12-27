@@ -16,17 +16,19 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Appends the files mentioned as {@code @path} to the user message.
+ * Appends files to the user message: the ones mentioned as {@code @path} and the ones the user
+ * chose in a dialog.
  *
- * <p>Only regular text files inside the working directory are attached, each at most
- * {@value #MAX_FILE_BYTES} bytes. The mention itself stays in the text so the model knows what
- * the user referred to; problems are reported back instead of failing the turn.
+ * <p>Only regular text files are attached, each at most {@value #MAX_FILE_BYTES} bytes; a
+ * mentioned one must be inside the working directory. The mention itself stays in the text so the
+ * model knows what the user referred to; problems are reported back instead of failing the turn.
  */
 @Component
 public class FileMentionExpander {
 
   static final int MAX_FILE_BYTES = 256 * 1024;
 
+  private static final String BLOCK_START = "\n\n<file path=\"";
   private static final Pattern MENTION = Pattern.compile("(?<![\\w@])@([^\\s@]+)");
 
   /**
@@ -39,7 +41,40 @@ public class FileMentionExpander {
   }
 
   /**
-   * Attaches the mentioned files.
+   * What the user typed: the message without the files already attached to it. A message sent
+   * again from the history carries them.
+   *
+   * @param text user message
+   * @return text before the first attached file
+   */
+  public static String typed(String text) {
+    int start = text.indexOf(BLOCK_START);
+    return start < 0 ? text : text.substring(0, start);
+  }
+
+  /**
+   * Attaches the files chosen by the user, wherever they are. The model sees only their names.
+   *
+   * @param text user message
+   * @param files absolute paths
+   * @return message with the files and problems
+   */
+  public Expansion attach(String text, List<Path> files) {
+    StringBuilder expanded = new StringBuilder(text);
+    List<String> problems = new ArrayList<>();
+    for (Path file : files) {
+      String name = file.getFileName() == null ? file.toString() : file.getFileName().toString();
+      String problem = append(expanded, file, name.replace('"', '\''));
+      if (problem != null) {
+        problems.add(name + ": " + problem);
+      }
+    }
+    return new Expansion(expanded.toString(), problems);
+  }
+
+  /**
+   * Attaches the mentioned files. Files already attached to the message are neither searched for
+   * mentions nor attached again.
    *
    * @param text user message
    * @param workingDirectory directory mentions are resolved against
@@ -47,7 +82,7 @@ public class FileMentionExpander {
    */
   public Expansion expand(String text, Path workingDirectory) {
     Set<String> mentions = new LinkedHashSet<>();
-    Matcher matcher = MENTION.matcher(text);
+    Matcher matcher = MENTION.matcher(typed(text));
     while (matcher.find()) {
       mentions.add(matcher.group(1));
     }
@@ -59,32 +94,44 @@ public class FileMentionExpander {
     Path root = workingDirectory.toAbsolutePath().normalize();
     for (String mention : mentions) {
       Path file = root.resolve(mention).normalize();
-      String problem = check(file, root);
-      if (problem != null) {
-        problems.add("@" + mention + ": " + problem);
+      if (!file.startsWith(root)) {
+        problems.add("@" + mention + ": файл вне рабочей директории " + root);
         continue;
       }
-      try {
-        String content = Files.readString(file, StandardCharsets.UTF_8);
-        expanded.append("\n\n<file path=\"").append(root.relativize(file)).append("\">\n")
-            .append(content);
-        if (!content.endsWith("\n")) {
-          expanded.append('\n');
-        }
-        expanded.append("</file>");
-      } catch (MalformedInputException e) {
-        problems.add("@" + mention + ": не текстовый файл (не UTF-8)");
-      } catch (IOException e) {
-        problems.add("@" + mention + ": не удалось прочитать (" + e.getMessage() + ")");
+      String path = root.relativize(file).toString();
+      if (text.contains(BLOCK_START + path + "\">\n")) {
+        continue;
+      }
+      String problem = append(expanded, file, path);
+      if (problem != null) {
+        problems.add("@" + mention + ": " + problem);
       }
     }
     return new Expansion(expanded.toString(), problems);
   }
 
-  private static @Nullable String check(Path file, Path root) {
-    if (!file.startsWith(root)) {
-      return "файл вне рабочей директории " + root;
+  /** Appends the file as a block, or tells why it cannot be attached. */
+  private static @Nullable String append(StringBuilder message, Path file, String path) {
+    String problem = check(file);
+    if (problem != null) {
+      return problem;
     }
+    try {
+      String content = Files.readString(file, StandardCharsets.UTF_8);
+      message.append(BLOCK_START).append(path).append("\">\n").append(content);
+      if (!content.endsWith("\n")) {
+        message.append('\n');
+      }
+      message.append("</file>");
+      return null;
+    } catch (MalformedInputException e) {
+      return "не текстовый файл (не UTF-8)";
+    } catch (IOException e) {
+      return "не удалось прочитать (" + e.getMessage() + ")";
+    }
+  }
+
+  private static @Nullable String check(Path file) {
     if (!Files.isRegularFile(file)) {
       return "файл не найден";
     }

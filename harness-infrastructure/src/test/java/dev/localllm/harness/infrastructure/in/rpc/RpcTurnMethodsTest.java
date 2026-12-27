@@ -80,6 +80,28 @@ class RpcTurnMethodsTest {
   }
 
   @Test
+  void send_WithFiles_AttachesThemAndRefusesTheTurnWhenOneIsMissing() throws IOException {
+    // Arrange
+    Path outside = Files.createTempFile("harness-notes", ".md");
+    Files.writeString(outside, "# Заметки", StandardCharsets.UTF_8);
+    start();
+    context.chatModel.respondWith(new ChatChunk.Content("ok"));
+
+    // Act
+    JsonNode refused = context.error("turn.send",
+        "{\"text\":\"Объясни\",\"files\":[\"" + outside + "\",\"/nope/gone.md\"]}");
+    context.result("turn.send", "{\"text\":\"Объясни\",\"files\":[\"" + outside + "\"]}");
+    context.await("turn.complete");
+    Files.delete(outside);
+
+    // Assert
+    assertThat(refused.path("message").asString()).contains("gone.md: файл не найден");
+    assertThat(context.chatModel.requests()).hasSize(1);
+    assertThat(context.chatModel.requests().getFirst().messages().getLast().content())
+        .isEqualTo("Объясни\n\n<file path=\"" + outside.getFileName() + "\">\n# Заметки\n</file>");
+  }
+
+  @Test
   void send_AgentTurn_ReportsToolCallAndResult() {
     // Arrange
     start();

@@ -5,7 +5,7 @@
  * harness-infrastructure/.../in/rpc/dto.
  */
 
-export const PROTOCOL_VERSION = '4.2';
+export const PROTOCOL_VERSION = '4.3';
 
 /** Major part of a protocol version: the client and the harness must agree on it. */
 export function protocolMajor(version: string): string {
@@ -644,8 +644,14 @@ export interface RequestMap {
   'session.delete': { params: { sessionId: string }; result: { sessionId: string } };
   'session.compact': { params: undefined; result: Compaction };
   'session.export': { params: SessionExportParams; result: SessionExport };
-  /** With `skill`, the text holds the arguments of the call and may be empty. */
-  'turn.send': { params: { text: string; skill?: string }; result: { turnId: string } };
+  /**
+   * With `skill`, the text holds the arguments of the call and may be empty. `files` are absolute
+   * paths of text files to attach; the turn does not start if one cannot be read.
+   */
+  'turn.send': {
+    params: { text: string; skill?: string; files?: string[] };
+    result: { turnId: string };
+  };
   'turn.cancel': { params: { turnId: string }; result: { cancelled: boolean } };
   /** `accepted: false` — the question is no longer open. The comment is for `reject`. */
   'approval.respond': {

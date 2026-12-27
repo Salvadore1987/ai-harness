@@ -94,7 +94,7 @@ export function RightPanel() {
             {shown === 'tools' && <ToolsSection mode={session.mode} />}
             {inChat && (
               <p role="note" className="px-3.5 text-xs text-muted">
-                Файлы и инструменты доступны в сессиях проекта.
+                Папка проекта и инструменты доступны в сессиях проекта.
               </p>
             )}
           </div>

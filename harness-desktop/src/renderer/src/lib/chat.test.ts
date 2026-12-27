@@ -122,6 +122,27 @@ describe('settleTools', () => {
 });
 
 describe('historyToEntries', () => {
+  it('shows attached files by name and keeps the stored text for a retry', () => {
+    // Arrange
+    const stored =
+      'Сравни с @src/A.java\n\n<file path="src/A.java">\nclass A {}\n</file>' +
+      '\n\n<file path="мои заметки.md">\n# Заметки\n</file>';
+
+    // Act
+    const entries = historyToEntries([message('user', stored), message('assistant', 'Готово.')]);
+
+    // Assert
+    expect(entries[0]).toMatchObject({
+      text: 'Сравни с @src/A.java',
+      files: ['мои заметки.md'],
+    });
+    expect(requestOf(entries, entries[1]?.key ?? '')).toEqual({
+      kind: 'message',
+      text: stored,
+      skill: null,
+    });
+  });
+
   it('groups assistant messages and tool results of a turn into one entry', () => {
     // Arrange
     const messages = [

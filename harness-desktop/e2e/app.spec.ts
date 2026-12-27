@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
@@ -208,10 +209,54 @@ test('starts a chat without a project: an answer in chat mode, only the chat, ag
   expect((await stat(join(harnessHome, 'chats'))).isDirectory()).toBe(true);
   await expect(page.getByRole('listbox', { name: 'Файлы проекта' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Приложить файлы проекта' })).toBeDisabled();
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
-  await expect(panel.getByText('Файлы и инструменты доступны в сессиях проекта.')).toBeVisible();
+  await expect(
+    panel.getByText('Папка проекта и инструменты доступны в сессиях проекта.'),
+  ).toBeVisible();
   await expect(page.getByRole('region', { name: 'Чаты' }).getByText('Привет')).toBeVisible();
+});
+
+test('attaches files of any folder to a message of a chat', async ({ launch, ollama }) => {
+  // Arrange
+  const { app, page } = await launch({ withProject: false });
+  const folder = await mkdtemp(join(tmpdir(), 'harness-attach-'));
+  const files = ['мои заметки.md', 'extra.txt', 'photo.png'].map((name) => join(folder, name));
+  await writeFile(files[0] ?? '', '# План на @неделю');
+  await writeFile(files[1] ?? '', 'лишнее');
+  await writeFile(files[2] ?? '', Buffer.from([0x89, 0x50, 0x00]));
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+  await app.evaluate(({ dialog }, filePaths) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths });
+  }, files);
+  const chips = page.getByRole('list', { name: 'Приложенные файлы' });
+
+  // Act
+  await page.getByRole('button', { name: 'Приложить файлы', exact: true }).click();
+  await expect(chips.getByRole('listitem')).toHaveText(['мои заметки.md', 'extra.txt']);
+  await expect(page.getByRole('alert')).toContainText('Не приложено: photo.png');
+  await page.getByRole('button', { name: 'Убрать файл extra.txt' }).click();
+  await message.fill('Разбери файл');
+  await message.press('Enter');
+  await expect(page.getByText(ANSWER)).toBeVisible();
+
+  // Assert
+  await expect(chips).toHaveCount(1);
+  await expect(chips).toHaveText('мои заметки.md');
+  expect(ollama.chats.at(-1)?.messages?.at(-1)?.content).toBe(
+    'Разбери файл\n\n<file path="мои заметки.md">\n# План на @неделю\n</file>',
+  );
+
+  // The stored message looks the same, and its title has no text of the file.
+  await page.getByRole('button', { name: 'Новый чат' }).first().click();
+  await expect(chips).toHaveCount(0);
+  await page
+    .getByRole('region', { name: 'Чаты' })
+    .getByText('Разбери файл', { exact: true })
+    .click();
+  await expect(chips).toHaveText('мои заметки.md');
+  await expect(page.getByText('План на')).toHaveCount(0);
+  await rm(folder, { recursive: true, force: true });
 });
 
 test('opens another chat when the model is asked to, and with /fork', async ({

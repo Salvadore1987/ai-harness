@@ -8,11 +8,14 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react';
+import { ATTACH_LIMIT } from '@shared/api';
 import type { Mode, SkillSummary } from '@shared/protocol';
 import { useFolderEntries } from '../../hooks/useFolderEntries';
+import { baseName } from '../../lib/outputs';
 import { MODE_LABEL } from '../../lib/modes';
 import { completeMention, insertMentions, matchEntries, mentionAt } from '../../lib/mention';
 import {
+  isBuiltinCommand,
   matchCommands,
   matchSkills,
   parseSlash,
@@ -23,6 +26,7 @@ import { chat, commands, skills, useChat, useSkills, useWorkspace, workspace } f
 import { isChatSession } from '../../store/workspace';
 import { ApprovalCard } from './ApprovalCard';
 import { ContextRing } from './ContextRing';
+import { FileChips } from './FileChips';
 import { ModelSelector } from './ModelSelector';
 import { Selector, type SelectorOption } from './Selector';
 import { SuggestionMenu, type Suggestion } from './SuggestionMenu';
@@ -41,8 +45,8 @@ const SOURCE_LABEL: Readonly<Record<SkillSummary['source'], string>> = {
 /**
  * Message field with the toolbar. Enter sends, Shift+Enter breaks the line, Esc stops a running
  * turn; `/` opens the commands and the skills, `@` completes project files, `+` attaches files.
- * Below the field:
- * mode, thinking, model and the context ring. A chat has no project: no files, no mode.
+ * Below the field: mode, thinking, model and the context ring. A chat has no project: no mode and
+ * no `@`; `+` attaches text files of any folder, shown over the field.
  */
 export function Composer() {
   const [text, setText] = useState('');
@@ -50,6 +54,8 @@ export function Composer() {
   const [highlight, setHighlight] = useState({ key: '', index: 0 });
   // Text at which Esc closed the menu: it stays closed until the text changes.
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
+  // Absolute paths of the files attached to the message of a chat.
+  const [attached, setAttached] = useState<readonly string[]>([]);
   const field = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const menuId = useId();
@@ -62,6 +68,7 @@ export function Composer() {
   const ready = connected && session !== null;
   const idle = ready && !busy && !running;
   const command = parseSlash(text);
+  const files = inChat ? attached : [];
   const canSubmit = idle && text.trim() !== '';
 
   // Suggestions: `/name` at the start of the message, otherwise the `@path` at the caret.
@@ -140,9 +147,17 @@ export function Composer() {
     setText('');
     setCaret(0);
     if (command !== null) {
-      void commands.run(command);
+      void commands.run(command, files);
+      // The other commands send no message: the files wait for the next one.
+      const sends =
+        !isBuiltinCommand(command.name) ||
+        (['/skill', '/fork'].includes(command.name) && command.argument !== '');
+      if (sends) {
+        setAttached([]);
+      }
     } else {
-      void chat.getState().send(text);
+      void chat.getState().send(text, undefined, files);
+      setAttached([]);
     }
   };
 
@@ -227,12 +242,23 @@ export function Composer() {
   };
 
   const attach = async () => {
-    if (session === null || inChat) {
+    if (session === null) {
       return;
     }
-    const picked = await window.harness.dialog.pickFiles(session.cwd);
+    const picked = await window.harness.dialog.pickFiles(inChat ? null : session.cwd);
     if (picked === null) {
       field.current?.focus();
+      return;
+    }
+    if (inChat) {
+      setAttached((before) => [...new Set([...before, ...picked.files])]);
+      field.current?.focus();
+      if (picked.skipped.length > 0) {
+        chat.getState().notify({
+          tone: 'error',
+          text: `Не приложено: ${picked.skipped.map(baseName).join(', ')} — нужен текст в UTF-8 до ${String(ATTACH_LIMIT / 1024)} КБ`,
+        });
+      }
       return;
     }
     const position = field.current?.selectionStart ?? text.length;
@@ -249,7 +275,7 @@ export function Composer() {
   const placeholder = !ready
     ? 'Нет активной сессии'
     : inChat
-      ? 'Сообщение… / — команды'
+      ? 'Сообщение… / — команды, + — файлы'
       : session.mode === 'chat'
         ? 'Сообщение… / — команды, @ — файлы'
         : 'Задача для агента… / — команды, @ — файлы';
@@ -283,6 +309,17 @@ export function Composer() {
               onHover={(index) => setHighlight({ key: menuKey, index })}
               onPick={pick}
             />
+          )}
+          {files.length > 0 && (
+            <div className="px-1 pb-1.5">
+              <FileChips
+                files={files}
+                onRemove={(file) => {
+                  setAttached(attached.filter((item) => item !== file));
+                  field.current?.focus();
+                }}
+              />
+            </div>
           )}
           <textarea
             ref={field}
@@ -318,7 +355,7 @@ export function Composer() {
 
 interface ToolbarProps {
   ready: boolean;
-  /** The session is a chat: files cannot be attached and the mode stays `chat`. */
+  /** The session is a chat: files come from any folder and the mode stays `chat`. */
   inChat: boolean;
   /** A turn or a session change is in flight: settings cannot change now. */
   locked: boolean;
@@ -360,9 +397,9 @@ function Toolbar({ ready, inChat, locked, running, canSubmit, onAttach, onSubmit
     <div className="mt-1 flex items-center gap-0.5">
       <button
         type="button"
-        aria-label="Приложить файлы проекта"
-        title={inChat ? 'Файлы прикладываются в сессиях проектов' : 'Приложить файлы (@)'}
-        disabled={!ready || inChat}
+        aria-label={inChat ? 'Приложить файлы' : 'Приложить файлы проекта'}
+        title={inChat ? 'Приложить текстовые файлы' : 'Приложить файлы (@)'}
+        disabled={!ready}
         onClick={onAttach}
         className="grid size-7 flex-none place-items-center rounded-lg text-subtle hover:bg-hover hover:text-fg disabled:opacity-50"
       >

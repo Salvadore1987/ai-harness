@@ -484,7 +484,7 @@ interface SessionSummary {        // SessionSummaryResult
 | `session.purge` | `{cwd}` | `{deletedCount}` | `PurgeSessionsUseCase` (текущая сессия сохраняется) |
 | `session.delete` | `{sessionId}` | `{sessionId}` | `DeleteSessionUseCase` (текущую сессию удалить нельзя — `300006`) |
 | `session.compact` | — | `Compaction` | `CompactSessionUseCase` |
-| `turn.send` | `{text}` | `{turnId}` | chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`; `@путь` разворачивает `FileMentionExpander` |
+| `turn.send` | `{text, skill?, files?}` | `{turnId}` | chat → `SendMessageUseCase`, agent → `RunAgentTurnUseCase`; `@путь` разворачивает `FileMentionExpander`, он же прикладывает `files` — абсолютные пути из любой папки (протокол `4.3`) |
 | `turn.cancel` | `{turnId}` | `{cancelled: boolean}` | `CancelTurnUseCase` |
 | `provider.list` | — | `{providers: ProviderSummary[]}` | `ListProvidersQuery` |
 | `provider.switch` | `{provider}` | `SessionState` (новая сессия) | `SwitchProviderUseCase` + `StartSessionUseCase` |

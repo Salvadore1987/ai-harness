@@ -55,8 +55,8 @@ export type AssistantBlock = TextBlock | ToolBlock | MemoryBlock;
 
 /** What a user entry asked the harness for, so that the answer can be asked again. */
 export type TurnRequest =
-  /** `turn.send`; with a skill, `text` holds the arguments of the call. */
-  | { kind: 'message'; text: string; skill: string | null }
+  /** `turn.send`; with a skill, `text` holds the arguments of the call. `files` are paths. */
+  | { kind: 'message'; text: string; skill: string | null; files?: readonly string[] }
   /** `project.init`. */
   | { kind: 'init' };
 
@@ -65,6 +65,8 @@ export interface UserEntry {
   key: string;
   /** As shown in the feed: the message, or the command (`/init`, `/<skill> …`). */
   text: string;
+  /** Names of the files attached to the message, without the ones its `@path` names. */
+  files?: readonly string[];
   /** Absent for a plain message of `text`, as the history restores it. */
   request?: TurnRequest;
 }
@@ -222,7 +224,7 @@ export function historyToEntries(messages: readonly HistoryMessage[]): ChatEntry
       entries.push({
         kind: 'user',
         key: `history-${String(entries.length)}`,
-        text: message.content,
+        ...splitFiles(message.content),
       });
     } else if (message.role === 'assistant') {
       const entry = current();
@@ -248,6 +250,24 @@ export function historyToEntries(messages: readonly HistoryMessage[]): ChatEntry
   }
   flush();
   return entries;
+}
+
+const FILE_BLOCK = '\n\n<file path="';
+
+/**
+ * A message as the user wrote it. The harness stores the attached files as `<file>` blocks after
+ * the text (`FileMentionExpander`): the feed shows their names, a retry sends the stored text.
+ */
+export function splitFiles(content: string): Pick<UserEntry, 'text' | 'files' | 'request'> {
+  const start = content.indexOf(FILE_BLOCK);
+  if (start === -1) {
+    return { text: content };
+  }
+  const text = content.slice(0, start);
+  const files = [...content.slice(start).matchAll(/\n\n<file path="([^"\n]*)">\n/gu)]
+    .map((match) => match[1] ?? '')
+    .filter((name) => !text.includes(`@${name}`));
+  return { text, files, request: { kind: 'message', text: content, skill: null } };
 }
 
 /** The stored work of an agent as one feed; the task it starts with is shown by the card. */

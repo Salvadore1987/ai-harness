@@ -109,7 +109,7 @@ class ServeAgentsIT {
         stdout.add("<stdout closed: " + e.getMessage() + ">");
       }
     });
-    request("initialize", "{\"protocolVersion\":\"4.2\",\"client\":\"it\"}");
+    request("initialize", "{\"protocolVersion\":\"4.3\",\"client\":\"it\"}");
     saveAgent("reader", "Ты читатель.");
     saveAgent("writer", "Ты писатель.");
   }

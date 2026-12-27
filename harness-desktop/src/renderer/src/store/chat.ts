@@ -19,6 +19,7 @@ import {
   outcomeOf,
   requestOf,
   settleTools,
+  splitFiles,
   type AssistantBlock,
   type AssistantEntry,
   type ChatEntry,
@@ -27,6 +28,7 @@ import {
   type TurnRequest,
 } from '../lib/chat';
 import { AGENT_TOOL, chatMessage, CREATE_CHAT_TOOL } from '../lib/tools';
+import { baseName } from '../lib/outputs';
 import { isChatSession, type WorkspaceStore } from './workspace';
 
 export interface ChatNotice {
@@ -50,9 +52,9 @@ export interface ChatState {
 
   /**
    * Sends a turn. With a skill the text holds the arguments of the call and may be empty; the
-   * feed shows the call as `/<skill> <text>`.
+   * feed shows the call as `/<skill> <text>`. `files` are absolute paths to attach.
    */
-  send(text: string, skill?: string): Promise<void>;
+  send(text: string, skill?: string, files?: readonly string[]): Promise<void>;
   /**
    * `/init`: writes `INIT.md` of the project. A model with tools gets an agent turn that shows
    * as any answer; without tools the harness answers at once and the feed gets a note.
@@ -73,7 +75,7 @@ export interface ChatState {
    * Opens a new session next to the current one, a chat or one of the same project, and sends
    * the message there; does nothing when the session could not be started.
    */
-  fork(text: string): Promise<void>;
+  fork(text: string, files?: readonly string[]): Promise<void>;
   addInfo(title: string, lines?: readonly string[], tone?: InfoEntry['tone']): void;
   /** Adds the note of a manual compaction (`session.compact`). */
   addCompaction(compaction: Compaction): void;
@@ -112,21 +114,24 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     approval: null,
     notice: null,
 
-    async send(text, skill) {
+    async send(text, skill, files = []) {
       const trimmed = text.trim();
       if (trimmed === '' && skill === undefined) {
         return;
       }
       const shown = skill === undefined ? trimmed : `/${skill} ${trimmed}`.trim();
-      await startTurn(shown, { kind: 'message', text: trimmed, skill: skill ?? null }, async () => {
-        const { turnId } = await api.turn.send(
-          skill === undefined ? { text: trimmed } : { text: trimmed, skill },
-        );
+      const request = { kind: 'message', text: trimmed, skill: skill ?? null, files } as const;
+      await startTurn(shown, request, async () => {
+        const { turnId } = await api.turn.send({
+          text: trimmed,
+          ...(skill === undefined ? {} : { skill }),
+          ...(files.length === 0 ? {} : { files: [...files] }),
+        });
         return turnId;
       });
     },
 
-    fork: (text) => openChat(text, false),
+    fork: (text, files) => openChat(text, false, files),
 
     async initProject() {
       await startTurn('/init', { kind: 'init' }, async () => {
@@ -186,7 +191,7 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
       if (request?.kind === 'init') {
         await get().initProject();
       } else if (request !== null) {
-        await get().send(request.text, request.skill ?? undefined);
+        await get().send(request.text, request.skill ?? undefined, request.files);
       }
     },
 
@@ -297,10 +302,12 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
       return;
     }
     const assistantKey = newKey('turn');
+    const { text, files = [] } = splitFiles(shown);
+    const attached = request.kind === 'message' ? (request.files ?? []).map(baseName) : [];
     set({
       entries: [
         ...get().entries,
-        { kind: 'user', key: newKey('user'), text: shown, request },
+        { kind: 'user', key: newKey('user'), text, files: [...files, ...attached], request },
         {
           kind: 'assistant',
           key: assistantKey,
@@ -396,7 +403,11 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     }));
   }
 
-  async function openChat(text: string, byModel: boolean): Promise<void> {
+  async function openChat(
+    text: string,
+    byModel: boolean,
+    files?: readonly string[],
+  ): Promise<void> {
     const before = workspace.getState().session;
     if (before === null) {
       return;
@@ -408,7 +419,7 @@ export function createChatStore(api: HarnessApi, workspace: WorkspaceStore): Cha
     if (opened?.cwd !== before.cwd || opened.sessionId === before.sessionId) {
       return;
     }
-    const sending = get().send(text);
+    const sending = get().send(text, undefined, files);
     if (byModel) {
       modelAskedKey = get().activeKey;
     }

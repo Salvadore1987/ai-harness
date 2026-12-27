@@ -19,6 +19,7 @@ type Listener = (params: never) => void;
 class FakeHarness {
   readonly listeners = new Map<string, Set<Listener>>();
   readonly sent: string[] = [];
+  readonly sentFiles: (string[] | undefined)[] = [];
   readonly cancelled: string[] = [];
   readonly copied: string[] = [];
   readonly answers: object[] = [];
@@ -51,7 +52,8 @@ class FakeHarness {
       return () => set.delete(callback);
     },
     turn: {
-      send: async ({ text, skill }: { text: string; skill?: string }) => {
+      send: async ({ text, skill, files }: { text: string; skill?: string; files?: string[] }) => {
+        this.sentFiles.push(files);
         this.sent.push(skill === undefined ? text : `${skill}: ${text}`);
         const turnId = `t${String(this.nextTurn++)}`;
         if (this.holdSend) {
@@ -608,6 +610,19 @@ describe('chat store', () => {
 
     // Assert
     expect(harness.sent).toEqual(['again?', 'again?']);
+  });
+
+  it('sends the attached files, shows their names and sends them again on a retry', async () => {
+    // Arrange
+    await chat.getState().send('Разбери', undefined, ['/home/me/notes.md']);
+    harness.emit('turn.error', { turnId: 't1', code: -32602, message: 'Сбой' });
+
+    // Act
+    await chat.getState().retry(assistant(chat).key);
+
+    // Assert
+    expect(harness.sentFiles).toEqual([['/home/me/notes.md'], ['/home/me/notes.md']]);
+    expect(chat.getState().entries[0]).toMatchObject({ text: 'Разбери', files: ['notes.md'] });
   });
 
   it('sends a skill call with its arguments and shows it as a command', async () => {
