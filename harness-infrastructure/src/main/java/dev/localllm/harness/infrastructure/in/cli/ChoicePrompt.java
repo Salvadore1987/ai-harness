@@ -17,20 +17,19 @@ import org.jline.utils.AttributedStyle;
 import org.jline.utils.InfoCmp.Capability;
 import org.jspecify.annotations.Nullable;
 
+import dev.localllm.harness.infrastructure.out.console.ConsoleText;
+
 /**
  * A list to pick an item from: arrows or a digit select, Enter confirms. The list is erased after
  * the answer.
  */
 final class ChoicePrompt {
 
-  private static final int DEFAULT_WIDTH = 80;
   private static final int MAX_DIGIT = 9;
   private static final char CTRL_C = 3;
   private static final long TYPED_BEFORE_MILLIS = 20;
   /** How long a lone Esc waits for the rest of an escape sequence (ADR-018). */
   private static final long ESCAPE_MILLIS = 100;
-  /** The amber of the harness, see docs/cli-design-plan.md. */
-  private static final AttributedStyle MARK_STYLE = AttributedStyle.DEFAULT.foreground(215);
   private static final AttributedStyle SELECTED_STYLE = AttributedStyle.DEFAULT.bold();
   private static final AttributedStyle HINT_STYLE = AttributedStyle.DEFAULT.faint();
 
@@ -73,17 +72,6 @@ final class ChoicePrompt {
       terminal.writer().flush();
       terminal.setAttributes(before);
     }
-  }
-
-  /**
-   * Replaces the characters that could hide a part of a text of the model: escape sequences,
-   * carriage returns, changes of the writing direction.
-   *
-   * @param text one line of text
-   * @return the text as it is safe to print
-   */
-  static String visible(String text) {
-    return text.replace("\t", "  ").replaceAll("[\\p{Cc}\\p{Cf}]", "�");
   }
 
   /** What was typed earlier cannot confirm what the person had not seen. */
@@ -172,9 +160,9 @@ final class ChoicePrompt {
     erase();
     List<AttributedString> lines = new ArrayList<>();
     for (int i = 0; i < choices.size(); i++) {
-      String label = (i + 1) + "  " + visible(choices.get(i));
+      String label = (i + 1) + "  " + ConsoleText.visible(choices.get(i));
       lines.add(fit(new AttributedStringBuilder()
-          .append(i == selected ? "  › " : "    ", MARK_STYLE)
+          .append(i == selected ? "  › " : "    ", ConsoleText.MARK_STYLE)
           .append(label, i == selected ? SELECTED_STYLE : AttributedStyle.DEFAULT)
           .toAttributedString()));
     }
@@ -189,8 +177,9 @@ final class ChoicePrompt {
       return;
     }
     // A window made narrower since then has wrapped the lines.
+    int width = ConsoleText.width(terminal);
     int rows = drawn.stream()
-        .mapToInt(line -> Math.max(1, Math.ceilDiv(line.columnLength(), width()))).sum();
+        .mapToInt(line -> Math.max(1, Math.ceilDiv(line.columnLength(), width))).sum();
     terminal.writer().print('\r');
     for (int i = 0; i < rows; i++) {
       terminal.puts(Capability.cursor_up);
@@ -201,13 +190,7 @@ final class ChoicePrompt {
 
   private AttributedString fit(AttributedString line) {
     // The last column stays free: some terminals wrap as soon as it is filled.
-    int columns = Math.max(2, width() - 1);
-    return line.columnLength() <= columns ? line : new AttributedStringBuilder()
-        .append(line.columnSubSequence(0, columns - 1)).append("…").toAttributedString();
-  }
-
-  private int width() {
-    return terminal.getWidth() > 0 ? terminal.getWidth() : DEFAULT_WIDTH;
+    return ConsoleText.fit(line, ConsoleText.width(terminal) - 1);
   }
 
   private enum Key { UP, DOWN, DIGIT, ENTER, ESCAPE, CANCEL, OTHER_CSI, OTHER_SS3 }

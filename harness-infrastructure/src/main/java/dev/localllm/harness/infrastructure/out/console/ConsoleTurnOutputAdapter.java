@@ -4,16 +4,21 @@ import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.jline.terminal.Terminal;
 import org.jline.utils.AttributedString;
+import org.jline.utils.AttributedStringBuilder;
 import org.jline.utils.AttributedStyle;
+import org.jline.utils.Curses;
 import org.jline.utils.InfoCmp.Capability;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -27,13 +32,14 @@ import dev.localllm.harness.application.model.MemoryScope;
 import dev.localllm.harness.application.model.SubAgentCall;
 import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.model.ToolResult;
+import dev.localllm.harness.application.port.in.ForgetModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.RunSubAgentUseCase;
+import dev.localllm.harness.application.port.in.SaveModelMemoryUseCase;
 import dev.localllm.harness.application.port.in.SearchKnowledgeQuery;
 import dev.localllm.harness.application.port.out.TurnOutputPort;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.config.HarnessProperties.ThinkingDisplay;
 import dev.localllm.harness.infrastructure.config.HarnessProperties;
-import dev.localllm.harness.infrastructure.out.tools.EditDiff;
 import dev.localllm.harness.infrastructure.out.tools.JsonToolCallInspectorAdapter;
 import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
 
@@ -43,10 +49,12 @@ import dev.localllm.harness.infrastructure.out.tools.KnowledgeTools;
  * <p>Reasoning is shown dim with a {@code ✻} prefix ({@code stream} display) or as one summary
  * line ({@code summary} display). On a non-interactive terminal, for example {@code harness -p}
  * with redirected output, only the answer goes to stdout and the reasoning summary goes to stderr.
- * Tool calls are shown as {@code ⏺ name(arguments)} followed by the first lines of the result,
- * or the whole result with {@code --verbose}; on a non-interactive terminal they go to stderr.
- * The diff of {@code edit_file} is shown in full up to 40 lines, added lines green and removed
- * lines red. The work of an agent the model called is printed in whole lines after its name,
+ * A tool call is one line with its name and main argument, {@code ●} while it runs; the result
+ * turns it into {@code ✓} or {@code ✗} and adds the first lines of the output, all of them with
+ * {@code --verbose}. The diff of an edit is shown up to 40 lines unless the user has seen it in a
+ * question. On a non-interactive terminal calls go to stderr as {@code ⏺ name(arguments)} with
+ * the first lines of the result. The work of an agent the model called is printed
+ * in whole lines after its name,
  * {@code [name#2]} for the second call of the same agent in one answer and {@code [name>other]}
  * for an agent it called.
  */
@@ -63,13 +71,6 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
       AttributedStyle.DEFAULT.foreground(AttributedStyle.RED);
   private static final AttributedStyle TOOL_STYLE =
       AttributedStyle.DEFAULT.foreground(AttributedStyle.GREEN);
-  private static final AttributedStyle TOOL_OUTPUT_STYLE = AttributedStyle.DEFAULT.faint();
-  private static final AttributedStyle ADDED_STYLE =
-      AttributedStyle.DEFAULT.foreground(AttributedStyle.GREEN);
-  private static final AttributedStyle REMOVED_STYLE =
-      AttributedStyle.DEFAULT.foreground(AttributedStyle.RED);
-  private static final AttributedStyle HUNK_STYLE =
-      AttributedStyle.DEFAULT.foreground(AttributedStyle.CYAN);
   private static final String TOOL_PREFIX = "⏺ ";
   private static final String RESULT_PREFIX = "  ⎿ ";
   private static final String RESULT_INDENT = "    ";
@@ -89,6 +90,12 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   private long thinkingStartedAt;
   private int thinkingChars;
   private boolean atLineStart = true;
+  private final Map<String, ToolCall> calls = new HashMap<>();
+  /** Whether the user allowed the calls they were asked about, by the id of the call. */
+  private final Map<String, Boolean> answers = new HashMap<>();
+  private @Nullable RunningLine running;
+  /** The memory call whose note says all there is to say. */
+  private @Nullable String notedCall;
 
   /**
    * Creates the adapter.
@@ -116,7 +123,8 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
 
   @Override
   public synchronized void onThinking(String text) {
-    if (phase == Phase.IDLE) {
+    if (phase == Phase.IDLE || phase == Phase.CALLING) {
+      separateFromCalls();
       phase = Phase.THINKING;
       thinkingStartedAt = System.nanoTime();
       thinkingChars = 0;
@@ -135,6 +143,7 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     if (phase == Phase.THINKING) {
       finishThinking();
     }
+    separateFromCalls();
     phase = Phase.ANSWERING;
     print(text);
   }
@@ -145,19 +154,31 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
       finishThinking();
     }
     nameAgent(call, "");
-    String formatted = formatter.call(call);
     if (isInteractive()) {
       endLine();
       if (phase == Phase.ANSWERING) {
         println("");
       }
-      println(styled(TOOL_PREFIX, TOOL_STYLE) + formatted);
+      calls.put(call.id(), call);
+      println(callLine("● ", ConsoleText.MARK_STYLE, call, AttributedString.EMPTY));
       writer().flush();
+      running = new RunningLine(call.id(), holdable.changes(), terminal.getWidth());
     } else {
-      diagnostics.println(TOOL_PREFIX + formatted);
+      diagnostics.println(TOOL_PREFIX + formatter.call(call));
       diagnostics.flush();
     }
-    phase = Phase.IDLE;
+    phase = Phase.CALLING;
+  }
+
+  /**
+   * Remembers the answer to a question about a call of the chat: what the user has seen in it is
+   * not printed again with the result.
+   *
+   * @param call the call
+   * @param allowed whether it may run
+   */
+  public synchronized void onAnswer(ToolCall call, boolean allowed) {
+    answers.put(call.id(), allowed);
   }
 
   @Override
@@ -213,47 +234,111 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   @Override
   public synchronized void onToolResult(ToolResult result) {
     String agent = endAgent(result.callId());
-    boolean verbose = displayOptions.isVerbose();
-    boolean isKnowledge =
-        SearchKnowledgeQuery.TOOL_NAME.equals(result.toolName()) && !result.error();
-    if (isKnowledge) {
-      printNote(knowledgeSummary(KnowledgeTools.foundCollections(result)));
+    if (isInteractive()) {
+      showResult(result, agent);
+    } else {
+      logResult(result, agent);
     }
-    if (isKnowledge && !verbose) {
-      endResult();
+  }
+
+  private void showResult(ToolResult result, String agent) {
+    ToolCall call = calls.remove(result.callId());
+    Boolean allowed = answers.remove(result.callId());
+    boolean noted = result.callId().equals(notedCall);
+    notedCall = null;
+    if (noted && !result.error()) {
       return;
+    }
+    ToolResultView view = Boolean.FALSE.equals(allowed) ? ToolResultView.rejected()
+        : ToolResultView.of(result, allowed != null, displayOptions.isVerbose());
+    endLine();
+    eraseRunning(result.callId());
+    println(callLine(view.failed() ? "✗ " : "✓ ", view.failed() ? ERROR_STYLE : TOOL_STYLE,
+        call == null ? new ToolCall(result.callId(), result.toolName(), "{}") : call,
+        view.detail()));
+    printLines(result, view, agent);
+    writer().flush();
+    phase = Phase.CALLING;
+  }
+
+  private void printLines(ToolResult result, ToolResultView view, String agent) {
+    boolean verbose = displayOptions.isVerbose();
+    List<DiffView.Line> lines = new ArrayList<>(view.lines());
+    if (verbose) {
+      lines.add(new DiffView.Line(duration(result), AttributedStyle.DEFAULT.faint()));
+    }
+    for (int i = 0; i < lines.size(); i++) {
+      DiffView.Line line = lines.get(i);
+      String prefix = view.diff() ? "  " : resultPrefix(i) + (i == 0 ? agent : "");
+      AttributedString text = new AttributedStringBuilder().append(prefix)
+          .append(ConsoleText.visible(line.text()), line.style()).toAttributedString();
+      println((verbose ? text : ConsoleText.fit(text, columns())).toAnsi(terminal));
+    }
+  }
+
+  private void logResult(ToolResult result, String agent) {
+    boolean verbose = displayOptions.isVerbose();
+    if (SearchKnowledgeQuery.TOOL_NAME.equals(result.toolName()) && !result.error()) {
+      printNote(knowledgeSummary(KnowledgeTools.foundCollections(result)));
+      if (!verbose) {
+        return;
+      }
     }
     List<String> lines = new ArrayList<>(formatter.outputLines(result, verbose));
     lines.set(0, agent + lines.getFirst());
     if (verbose) {
-      lines.add(String.format(Locale.ROOT, "%.1f с%s", result.duration().toMillis() / 1000.0,
-          result.truncated() ? " · вывод обрезан" : ""));
+      lines.add(duration(result));
     }
-    if (isInteractive()) {
-      printStyledResult(result, lines);
-    } else {
-      for (int i = 0; i < lines.size(); i++) {
-        diagnostics.println(resultPrefix(i) + lines.get(i));
-      }
-      diagnostics.flush();
-    }
-  }
-
-  private void endResult() {
-    if (isInteractive()) {
-      println("");
-      writer().flush();
-    }
-  }
-
-  private void printStyledResult(ToolResult result, List<String> lines) {
-    AttributedStyle style = result.error() ? ERROR_STYLE : TOOL_OUTPUT_STYLE;
-    boolean diff = EditDiff.isDiff(result);
     for (int i = 0; i < lines.size(); i++) {
-      String line = lines.get(i);
-      println(resultPrefix(i) + styled(line, diff && i > 0 ? diffStyle(line) : style));
+      diagnostics.println(resultPrefix(i) + lines.get(i));
     }
-    endResult();
+    diagnostics.flush();
+  }
+
+  private static String duration(ToolResult result) {
+    return String.format(Locale.ROOT, "%.1f с%s", result.duration().toMillis() / 1000.0,
+        result.truncated() ? " · вывод обрезан" : "");
+  }
+
+  /** The line of a call; a long argument is cut so that the detail stays visible. */
+  private String callLine(
+      String mark, AttributedStyle style, ToolCall call, AttributedString detail) {
+    AttributedStringBuilder end = new AttributedStringBuilder();
+    if (!detail.isEmpty()) {
+      end.append("  ").append(detail);
+    }
+    AttributedString start = new AttributedStringBuilder().append(mark, style)
+        .append(ToolTitle.of(call)).toAttributedString();
+    return new AttributedStringBuilder()
+        .append(ConsoleText.fit(start, columns() - end.columnLength())).append(end)
+        .toAttributedString().toAnsi(terminal);
+  }
+
+  /** The last column stays free: some terminals wrap as soon as it is filled. */
+  private int columns() {
+    return ConsoleText.width(terminal) - 1;
+  }
+
+  /** Erases the line of a running call unless something was printed after it. */
+  private void eraseRunning(String callId) {
+    RunningLine line = running;
+    if (line == null || !line.callId().equals(callId)) {
+      return;
+    }
+    running = null;
+    // A window of another width may have wrapped the line.
+    if (line.changes() == holdable.changes() && line.width() == terminal.getWidth()) {
+      // Through the writer: it may be kept back by a question.
+      Curses.tputs(writer(), terminal.getStringCapability(Capability.cursor_up));
+      Curses.tputs(writer(), terminal.getStringCapability(Capability.clr_eos));
+    }
+  }
+
+  private void separateFromCalls() {
+    if (phase == Phase.CALLING && isInteractive()) {
+      endLine();
+      println("");
+    }
   }
 
   private static String resultPrefix(int index) {
@@ -275,6 +360,10 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
       }
     }
     phase = Phase.IDLE;
+    calls.clear();
+    answers.clear();
+    running = null;
+    notedCall = null;
     writer().flush();
   }
 
@@ -294,22 +383,6 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     endLine();
     println(styled(message, result.compacted() ? THINKING_STYLE : WARNING_STYLE));
     writer().flush();
-  }
-
-  /**
-   * Style of a line of a unified diff.
-   *
-   * @param line the line with its marker
-   * @return green for added, red for removed lines
-   */
-  public static AttributedStyle diffStyle(String line) {
-    if (line.startsWith("+")) {
-      return ADDED_STYLE;
-    }
-    if (line.startsWith("-")) {
-      return REMOVED_STYLE;
-    }
-    return line.startsWith("@@") ? HUNK_STYLE : TOOL_OUTPUT_STYLE;
   }
 
   private void finishThinking() {
@@ -374,12 +447,17 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
   private enum Phase {
     IDLE,
     THINKING,
-    ANSWERING
+    ANSWERING,
+    CALLING
+  }
+
+  /** The line of the last call and how the terminal was right after it. */
+  private record RunningLine(String callId, long changes, int width) {
   }
 
   /**
-   * Prints the change between the tool call and its result, like {@code /remember} and
-   * {@code /forget} do.
+   * Prints the change like {@code /remember} and {@code /forget} do; the note takes the place of
+   * the line of the tool call.
    */
   @Override
   public synchronized void onMemoryChanged(MemoryChangeResult change) {
@@ -388,6 +466,12 @@ public class ConsoleTurnOutputAdapter implements TurnOutputPort {
     String message = (change.action() == MemoryChangeAction.SAVED
         ? "Запомнено (" + scope + "): " : "Забыто: ")
         + entry.shortId() + "  " + entry.text().replace("\n", " ");
+    ToolCall call = running == null ? null : calls.get(running.callId());
+    if (call != null && (SaveModelMemoryUseCase.TOOL_NAME.equals(call.name())
+        || ForgetModelMemoryUseCase.TOOL_NAME.equals(call.name()))) {
+      eraseRunning(call.id());
+      notedCall = call.id();
+    }
     printNote(message);
   }
 

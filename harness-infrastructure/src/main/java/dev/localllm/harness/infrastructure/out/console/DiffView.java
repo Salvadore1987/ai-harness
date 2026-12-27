@@ -48,7 +48,9 @@ public record DiffView(List<Line> lines, int added, int removed) {
     int added = 0;
     int removed = 0;
     boolean inHunk = false;
-    for (String line : unified.lines().toList()) {
+    for (String text : unified.lines().toList()) {
+      // A lone carriage return or a cut output leaves a line without its marker.
+      String line = text.isEmpty() ? " " : text;
       if (!inHunk) {
         Matcher hunk = HUNK.matcher(line);
         if (hunk.matches()) {

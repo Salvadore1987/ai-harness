@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.jline.terminal.Terminal;
 import org.jline.utils.AttributedString;
+import org.jline.utils.AttributedStringBuilder;
 import org.jline.utils.AttributedStyle;
 
 import dev.localllm.harness.application.model.ToolCall;
@@ -77,7 +78,14 @@ class LabelledLines {
 
   synchronized void call(String label, ToolCall call) {
     endLine(label);
-    println(prefix(label) + styled("⏺ ", TOOL_STYLE) + formatter.call(call));
+    if (interactive()) {
+      println(ConsoleText.fit(new AttributedStringBuilder()
+          .append("[" + label + "] ", FAINT_STYLE).append("⏺ ", TOOL_STYLE)
+          .append(ToolTitle.of(call)).toAttributedString(), ConsoleText.width(terminal) - 1)
+          .toAnsi(terminal));
+    } else {
+      println(prefix(label) + "⏺ " + formatter.call(call));
+    }
   }
 
   synchronized void result(String label, ToolResult result) {

@@ -12,6 +12,7 @@ final class HoldableWriter extends Writer {
   private final PrintWriter target;
   private final StringBuilder held = new StringBuilder();
   private boolean holding;
+  private long changes;
 
   /**
    * Creates the writer.
@@ -25,6 +26,12 @@ final class HoldableWriter extends Writer {
   /** Keeps the following output back. */
   synchronized void hold() {
     holding = true;
+    changes++;
+  }
+
+  /** Changes with every output and every question, so equal numbers mean nothing came between. */
+  synchronized long changes() {
+    return changes;
   }
 
   /** Writes what was kept back and goes on writing at once. */
@@ -37,6 +44,7 @@ final class HoldableWriter extends Writer {
 
   @Override
   public synchronized void write(char[] text, int offset, int length) {
+    changes++;
     if (holding) {
       held.append(text, offset, length);
     } else {

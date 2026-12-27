@@ -28,8 +28,10 @@ import dev.localllm.harness.application.model.ToolCall;
 import dev.localllm.harness.application.port.out.ApprovalPort;
 import dev.localllm.harness.infrastructure.config.DisplayOptions;
 import dev.localllm.harness.infrastructure.in.shared.SessionMode;
+import dev.localllm.harness.infrastructure.out.console.ConsoleText;
 import dev.localllm.harness.infrastructure.out.console.ConsoleTurnOutputAdapter;
 import dev.localllm.harness.infrastructure.out.console.DiffView;
+import dev.localllm.harness.infrastructure.out.console.ToolTitle;
 import dev.localllm.harness.infrastructure.out.tools.EditPreview;
 
 /**
@@ -82,6 +84,9 @@ public class CliApprovalAdapter implements ApprovalPort {
     show(request);
     try {
       ApprovalDecision decision = answer(request);
+      if (request.agent() == null) {
+        output.onAnswer(request.call(), decision.answer() != ApprovalDecision.Answer.REJECT);
+      }
       PermissionMode mode = chosenMode(request, decision);
       if (mode != null) {
         chosenMode.set(mode);
@@ -187,12 +192,12 @@ public class CliApprovalAdapter implements ApprovalPort {
       return "Запустить команду?";
     }
     return EditPreview.diff(request).isPresent()
-        ? "Применить правку?" : "Разрешить " + request.call().name() + "?";
+        ? "Применить правку?" : "Разрешить вызов «" + ToolTitle.name(request.call().name()) + "»?";
   }
 
   private void showDiff(String file, DiffView diff, boolean complete) {
     print(new AttributedStringBuilder()
-        .append(INDENT + ChoicePrompt.visible(file) + "  ")
+        .append(INDENT + ConsoleText.visible(file) + "  ")
         .append("+" + diff.added(), DiffView.ADDED_STYLE)
         .append(" ")
         .append("−" + diff.removed(), DiffView.REMOVED_STYLE)
@@ -239,7 +244,7 @@ public class CliApprovalAdapter implements ApprovalPort {
   }
 
   private void println(String text, AttributedStyle style) {
-    print(new AttributedString(ChoicePrompt.visible(text), style));
+    print(new AttributedString(ConsoleText.visible(text), style));
   }
 
   private void print(AttributedString line) {

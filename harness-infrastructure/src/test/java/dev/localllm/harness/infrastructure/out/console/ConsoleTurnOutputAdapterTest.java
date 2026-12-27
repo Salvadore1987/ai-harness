@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 
+import org.jline.terminal.Size;
 import org.junit.jupiter.api.Test;
 
 import dev.localllm.harness.application.dto.result.CompactionResult;
@@ -32,6 +33,8 @@ class ConsoleTurnOutputAdapterTest {
       "01940000-0000-7000-8000-0000000000aa", "000000aa", MemoryScope.GLOBAL, null,
       "Отвечай кратко", Instant.parse("2026-12-18T10:00:00Z"),
       Instant.parse("2026-12-18T10:00:00Z"), null);
+
+  private static final String ERASE_LINE_ABOVE = "\u001b[A\u001b[J";
 
   private final ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
   private final DisplayOptions displayOptions = new DisplayOptions();
@@ -74,8 +77,8 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.plainText().lines().skip(1)).containsExactly(
-        "[reviewer] ✻ размышляет…", "[reviewer] ⏺ read_file(A.java)",
-        "[reviewer]   ⎿ class A", "[reviewer] One", "[reviewer] Two", "  ⎿ failed", "");
+        "[reviewer] ✻ размышляет…", "[reviewer] ⏺ Чтение A.java",
+        "[reviewer]   ⎿ class A", "[reviewer] One", "[reviewer] Two", "✗ Агент", "  ⎿ failed");
   }
 
   @Test
@@ -100,8 +103,8 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.plainText().lines().skip(2)).containsExactly(
-        "[seeker#2] ⏸ ждёт записи: seeker", "  ⎿ [seeker#2] two", "", "  ⎿ [seeker] one", "",
-        "⏺ agent_run(seeker, x)", "[seeker] Again");
+        "[seeker#2] ⏸ ждёт записи: seeker", "✗ Агент seeker: y", "  ⎿ [seeker#2] two",
+        "✗ Агент seeker: x", "  ⎿ [seeker] one", "● Агент seeker: x", "[seeker] Again");
   }
 
   @Test
@@ -126,8 +129,9 @@ class ConsoleTurnOutputAdapterTest {
     // Assert
     assertThat(label).isEqualTo("lead>seeker#2");
     assertThat(terminal.plainText().lines().skip(1)).containsExactly(
-        "[lead] ⏺ agent_run(seeker, y)", "[lead] ⏺ agent_run(seeker, z)",
-        "[lead>seeker#2] Found", "[lead>seeker#2] Rest", "[lead]   ⎿ two", "  ⎿ one", "");
+        "[lead] ⏺ Агент seeker: y", "[lead] ⏺ Агент seeker: z",
+        "[lead>seeker#2] Found", "[lead>seeker#2] Rest", "[lead]   ⎿ two",
+        "✓ Агент lead: x", "  ⎿ one");
   }
 
   @Test
@@ -219,7 +223,7 @@ class ConsoleTurnOutputAdapterTest {
   }
 
   @Test
-  void onToolCall_AfterAnswerText_PrintsCallWithArgumentValuesAndResultPreview() {
+  void onToolCall_AfterAnswerText_ReplacesTheRunningCallWithTheFinishedOne() {
     // Arrange
     TestTerminals.Captured terminal = TestTerminals.interactive();
     ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
@@ -228,20 +232,18 @@ class ConsoleTurnOutputAdapterTest {
     adapter.onContent("Reading");
     adapter.onToolCall(new ToolCall("c1", "read_file",
         "{\"path\":\"src/Calc.java\",\"offset\":10,\"limit\":null}"));
-    adapter.onToolResult(new ToolResult("c1", "read_file", "l1\nl2\nl3\nl4\nl5",
+    adapter.onToolResult(new ToolResult("c1", "read_file",
+        "    10\tl1\n    11\tl2\n[lines 10-11 of 40; use offset to read more]\n",
         false, false, Duration.ofMillis(12)));
 
     // Assert
     assertThat(terminal.plainText()).isEqualTo("""
         Reading
 
-        ⏺ read_file(src/Calc.java, 10)
-          ⎿ l1
-            l2
-            l3
-            … ещё 2 строк (--verbose — полностью)
-
+        ● Чтение src/Calc.java
+        ✓ Чтение src/Calc.java  2 строки
         """);
+    assertThat(terminal.rawText()).containsOnlyOnce(ERASE_LINE_ABOVE);
   }
 
   @Test
@@ -258,7 +260,7 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.plainText())
-        .contains("⏺ glob(**/*.java)\n  ⎿ a\n    b\n    c\n    d\n    e\n")
+        .contains("✓ Поиск **/*.java\n  ⎿ a\n    b\n    c\n    d\n    e\n")
         .contains("1.5 с · вывод обрезан");
   }
 
@@ -276,7 +278,7 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.plainText()).isEqualTo(
-        "✻ need the file\n\n⏺ list_dir()\n  ⎿ (пустой вывод)\n\n✻ next");
+        "✻ need the file\n\n● Чтение\n✗ Чтение\n\n✻ next");
   }
 
   @Test
@@ -298,21 +300,21 @@ class ConsoleTurnOutputAdapterTest {
   }
 
   @Test
-  void onToolResult_WithNumberedLines_KeepsIndentAndReplacesTabs() {
+  void onToolResult_WithControlCharacters_KeepsIndentAndShowsThemAsText() {
     // Arrange
     TestTerminals.Captured terminal = TestTerminals.interactive();
     ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
 
     // Act
-    adapter.onToolResult(new ToolResult("c1", "read_file", "     1\tclass A {}\n",
+    adapter.onToolResult(new ToolResult("c1", "grep", "     1\tclass A\u202e {}\n",
         false, false, Duration.ZERO));
 
     // Assert
-    assertThat(terminal.plainText()).isEqualTo("  ⎿      1  class A {}\n\n");
+    assertThat(terminal.plainText()).isEqualTo("✓ Поиск\n  ⎿      1  class A� {}\n");
   }
 
   @Test
-  void onToolResult_OfEditFile_ShowsWholeDiffColored() {
+  void onToolResult_OfAnEditNobodyWasAskedAbout_ShowsTheDiff() {
     // Arrange
     TestTerminals.Captured terminal = TestTerminals.interactive();
     ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
@@ -323,8 +325,7 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.plainText()).isEqualTo(
-        "  ⎿ Edited A.java\n    @@ -1,3 +1,3 @@\n     a\n    -b\n    +c\n     d\n\n");
-    assertThat(terminal.rawText()).contains("32m+c").contains("31m-b");
+        "✓ Правка  +1 −1\n     1   a\n     2 - b\n     2 + c\n     3   d\n");
   }
 
   @Test
@@ -337,7 +338,7 @@ class ConsoleTurnOutputAdapterTest {
     adapter.onToolCall(new ToolCall("c1", "grep", "not json"));
 
     // Assert
-    assertThat(terminal.plainText()).isEqualTo("⏺ grep(not json)\n");
+    assertThat(terminal.plainText()).isEqualTo("● Поиск not json\n");
   }
 
   private ConsoleTurnOutputAdapter adapter(
@@ -399,8 +400,8 @@ class ConsoleTurnOutputAdapterTest {
         "Nothing found in the knowledge base.", false, false, Duration.ZERO));
 
     // Assert
-    assertThat(terminal.plainText()).isEqualTo("◆ База знаний: фрагментов — 3 (docs, notes)\n\n"
-        + "◆ База знаний: ничего не найдено\n\n");
+    assertThat(terminal.plainText()).isEqualTo("✓ База знаний  фрагментов — 3 (docs, notes)\n"
+        + "✓ База знаний  ничего не найдено\n");
   }
 
   @Test
@@ -429,5 +430,110 @@ class ConsoleTurnOutputAdapterTest {
 
     // Assert
     assertThat(terminal.rawText()).isEmpty();
+  }
+
+  @Test
+  void onToolResult_AfterAQuestion_DoesNotRepeatTheDiffAndKeepsTheQuestion() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    ToolCall edit = new ToolCall("c1", "edit_file", "{\"path\":\"A.java\",\"oldText\":\"b\"}");
+    adapter.onToolCall(edit);
+    adapter.holdingOutput(() -> "yes");
+    adapter.onAnswer(edit, true);
+
+    // Act
+    adapter.onToolResult(new ToolResult("c1", "edit_file",
+        "Edited A.java\n@@ -1,1 +1,1 @@\n-b\n+c\n", false, false, Duration.ZERO));
+    adapter.onContent("Done");
+
+    // Assert
+    assertThat(terminal.plainText())
+        .isEqualTo("● Правка A.java\n✓ Правка A.java  +1 −1\n\nDone");
+    assertThat(terminal.rawText()).doesNotContain(ERASE_LINE_ABOVE);
+  }
+
+  @Test
+  void onToolResult_Rejected_HidesTheTextForTheModel() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    ToolCall plan = new ToolCall("p1", "present_plan", "{\"plan\":\"# Steps\"}");
+    adapter.onToolCall(plan);
+    adapter.onAnswer(plan, false);
+
+    // Act
+    adapter.onToolResult(ToolResult.rejected(plan, "Stay in plan mode"));
+
+    // Assert
+    assertThat(terminal.plainText()).isEqualTo("● План\n✗ План  отклонено\n");
+  }
+
+  @Test
+  void onToolResult_OfACommand_ShowsTheOutputAndOnlyAFailedExitCode() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+
+    // Act
+    adapter.onToolResult(command("exit code: 0\nstdout:\n\u001b[32mok\u001b[0m\n"));
+    adapter.onToolResult(command("exit code: 0\n"));
+    adapter.onToolResult(command("exit code: 2\nstderr:\nno file\n"));
+
+    // Assert
+    assertThat(terminal.plainText()).isEqualTo("✓ Команда\n  ⎿ ok\n✓ Команда\n"
+        + "✗ Команда  exit code: 2\n  ⎿ stderr:\n    no file\n");
+  }
+
+  @Test
+  void onToolCall_LongArgument_IsCutToTheWindowAndKeepsTheDetail() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    terminal.terminal().setSize(new Size(40, 20));
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    adapter.onToolCall(new ToolCall("c1", "read_file", "{\"path\":\"" + "a".repeat(90) + "\"}"));
+
+    // Act
+    adapter.onToolResult(
+        new ToolResult("c1", "read_file", "     1\tx\n", false, false, Duration.ZERO));
+
+    // Assert
+    assertThat(terminal.plainText().lines()).allMatch(line -> line.length() == 39)
+        .last().asString().endsWith("a…  1 строка");
+  }
+
+  @Test
+  void onMemoryChanged_ByATool_TakesThePlaceOfTheCall() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+    ConsoleTurnOutputAdapter adapter = adapter(terminal, ThinkingDisplay.STREAM);
+    adapter.onToolCall(new ToolCall("m1", "memory_save", "{\"text\":\"Отвечай кратко\"}"));
+
+    // Act
+    adapter.onMemoryChanged(new MemoryChangeResult(MemoryChangeAction.SAVED, MEMORY_ENTRY));
+    adapter.onToolResult(
+        new ToolResult("m1", "memory_save", "Saved", false, false, Duration.ZERO));
+
+    // Assert
+    assertThat(terminal.plainText()).isEqualTo(
+        "● Память Отвечай кратко\n◆ Запомнено (общая): 000000aa  Отвечай кратко\n");
+    assertThat(terminal.rawText()).containsOnlyOnce(ERASE_LINE_ABOVE);
+  }
+
+  @Test
+  void onToolCall_OfAnMcpServer_NamesTheServerAndTheTool() {
+    // Arrange
+    TestTerminals.Captured terminal = TestTerminals.interactive();
+
+    // Act
+    adapter(terminal, ThinkingDisplay.STREAM)
+        .onToolCall(new ToolCall("c1", "mcp__clock__time_now", "{\"zone\":\"Europe/Moscow\"}"));
+
+    // Assert
+    assertThat(terminal.plainText()).isEqualTo("● clock · time_now Europe/Moscow\n");
+  }
+
+  private static ToolResult command(String output) {
+    return new ToolResult("c1", "run_command", output, false, false, Duration.ZERO);
   }
 }
