@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { BrowserWindow, dialog, session, shell } from 'electron';
+import { IpcChannel } from '../shared/api';
 import { DEV_CSP } from '../shared/csp';
 
 /** Opens http(s) links in the system browser; everything else is dropped. */
@@ -50,6 +51,13 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
   });
 
   window.once('ready-to-show', () => window.show());
+  // Full screen has no window buttons: the headers take their place.
+  window.on('enter-full-screen', () =>
+    window.webContents.send(IpcChannel.FULL_SCREEN_CHANGED, true),
+  );
+  window.on('leave-full-screen', () =>
+    window.webContents.send(IpcChannel.FULL_SCREEN_CHANGED, false),
+  );
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     openExternally(url);
@@ -63,7 +71,7 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
       defaultId: 1,
       cancelId: 1,
       message: 'Есть несохранённые изменения',
-      detail: 'Изменения в открытом workflow или агенте будут потеряны.',
+      detail: 'Изменения в открытом сценарии или агенте будут потеряны.',
     });
     if (choice === 0) {
       event.preventDefault();

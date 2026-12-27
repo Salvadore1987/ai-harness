@@ -6,7 +6,7 @@ export function ErrorBanner({ error, onDismiss }: { error: string | null; onDism
     error !== null && (
       <div
         role="alert"
-        className="mx-4 mt-3 flex items-start gap-3 rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-[#f5b3a4]"
+        className="mx-4 mt-3 flex items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-danger"
       >
         <span className="flex-1">{error}</span>
         <button

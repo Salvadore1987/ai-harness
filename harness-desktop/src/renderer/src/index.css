@@ -4,18 +4,30 @@
   --color-surface: #1f1f1f;
   --color-sidebar: #181818;
   --color-raised: #232323;
+  --color-card: #272727;
   --color-hover: #242424;
   --color-active: #2a2a2a;
   --color-border: #2c2c2c;
   --color-border-strong: #343434;
   --color-fg: #ececec;
   --color-fg-soft: #d4d4d4;
-  --color-muted: #8f8f8f;
-  --color-subtle: #a3a3a3;
+  --color-muted: #9a9a9a;
+  --color-subtle: #a8a8a8;
   --color-accent: #e5a65a;
+  --color-accent-hover: #ebb574;
+  --color-accent-soft: #2d261c;
   --color-ok: #6cc08b;
   --color-danger: #f08a73;
+  --color-danger-hover: #f39d89;
+  --color-danger-soft: #30211d;
   --color-ollama: #9cc4f2;
+  --color-switch-off: #5a5a5a;
+  --color-context-skills: #8fb7e8;
+  --color-context-memory: #9ccf8f;
+  --color-context-knowledge: #c792c9;
+  --color-context-history: #7fa6b8;
+  /* Three radii: `md` 6 px for tags, `lg` 8 px for controls and rows, `xl` for cards and windows. */
+  --radius-xl: 14px;
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 }
@@ -30,6 +42,8 @@ body {
   @apply bg-surface font-sans text-sm text-fg antialiased;
   margin: 0;
   overflow: hidden;
+  /* A long word or path breaks instead of making its page scroll sideways. */
+  overflow-wrap: break-word;
   user-select: none;
 }
 
@@ -52,17 +66,26 @@ code {
   -webkit-app-region: no-drag;
 }
 
-/* Without the sidebar the window buttons and «Показать панель» sit over the headers. */
-.sidebar-hidden header.app-drag {
-  padding-left: 124px;
+/* Without the sidebar its button and, in a window, the window buttons sit over the headers. */
+.header-inset header.app-drag {
+  padding-left: 128px;
+}
+
+.header-toggle header.app-drag {
+  padding-left: 52px;
 }
 
 .thin-scroll::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
+}
+
+.thin-scroll::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .thin-scroll::-webkit-scrollbar-thumb {
-  background: #333;
+  background: var(--color-switch-off);
   border-radius: 4px;
 }
 
@@ -153,9 +176,9 @@ code {
 
 .markdown :not(pre) > code {
   font-family: var(--font-mono);
-  font-size: 0.88em;
-  background: #2b2b2b;
-  border-radius: 5px;
+  font-size: 12px;
+  background: var(--color-active);
+  border-radius: 6px;
   padding: 0.1em 0.35em;
 }
 

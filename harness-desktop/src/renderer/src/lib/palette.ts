@@ -1,6 +1,6 @@
 export interface PaletteEntry {
   id: string;
-  group: 'Команды' | 'Skills' | 'Проекты' | 'Сессии';
+  group: 'Команды' | 'Навыки' | 'Проекты' | 'Сессии';
   label: string;
   /** Right-hand hint: a shortcut, a slash command, a date or where a skill comes from. */
   hint?: string;
@@ -11,7 +11,7 @@ export interface PaletteEntry {
   run: () => void;
 }
 
-const GROUP_ORDER: readonly PaletteEntry['group'][] = ['Команды', 'Skills', 'Проекты', 'Сессии'];
+const GROUP_ORDER: readonly PaletteEntry['group'][] = ['Команды', 'Навыки', 'Проекты', 'Сессии'];
 
 /**
  * Entries whose label or keywords contain every word of the query, case- and `ё`-insensitive.

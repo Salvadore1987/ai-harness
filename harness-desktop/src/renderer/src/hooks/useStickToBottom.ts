@@ -35,10 +35,14 @@ export function useStickToBottom(): StickToBottom {
     if (element === null || content === null) {
       return;
     }
+    let last = { top: element.scrollTop, height: element.clientHeight };
     const onScroll = () => {
-      const bottom = element.scrollHeight - element.scrollTop - element.clientHeight <= THRESHOLD;
-      pinned.current = bottom;
-      setAtBottom(bottom);
+      const { scrollTop: top, clientHeight: height, scrollHeight } = element;
+      // Only the user unpins: a card that takes height from the feed also moves it off the bottom.
+      const byHand = top < last.top && height === last.height;
+      last = { top, height };
+      pinned.current = scrollHeight - top - height <= THRESHOLD || (pinned.current && !byHand);
+      setAtBottom(pinned.current);
     };
     const observer = new ResizeObserver(() => {
       if (pinned.current) {

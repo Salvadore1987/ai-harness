@@ -58,12 +58,17 @@ function fakeWorkspace(): WorkspaceStore {
   const store = createStore<{
     connected: boolean;
     prefs: Prefs;
+    narrow: boolean;
     setLayout: (patch: Partial<Layout>, persist: boolean) => void;
+    toggleRightPanel: () => void;
   }>()((set, get) => ({
     connected: false,
+    narrow: false,
     prefs: { ...defaultPrefs(), activeProject: '/work/app' },
     setLayout: (patch) =>
       set({ prefs: { ...get().prefs, layout: { ...get().prefs.layout, ...patch } } }),
+    toggleRightPanel: () =>
+      get().setLayout({ rightVisible: !get().prefs.layout.rightVisible }, true),
   }));
   return store as unknown as WorkspaceStore;
 }
@@ -152,6 +157,7 @@ describe('panel store', () => {
       file: file('README.md'),
       loading: false,
     });
+    expect(panel.getState().tab).toBe('files');
     expect(workspace.getState().prefs.layout.rightVisible).toBe(true);
   });
 

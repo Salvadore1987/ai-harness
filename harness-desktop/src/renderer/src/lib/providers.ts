@@ -238,3 +238,12 @@ function orNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed === '' ? null : trimmed;
 }
+
+/** The address a user recognises: the host without the path; a text that is no URL as it is. */
+export function baseUrlHost(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+}

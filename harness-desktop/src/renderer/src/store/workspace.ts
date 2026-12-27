@@ -21,6 +21,7 @@ import {
   type SessionSummary,
   type ProviderSummary,
 } from '@shared/protocol';
+import { shortModelName } from '../lib/models';
 import { listedDirectories, prunePins } from '../lib/sessions';
 
 export interface ConfirmRequest {
@@ -64,6 +65,10 @@ export interface WorkspaceState {
   busy: boolean;
   error: string | null;
   paletteOpen: boolean;
+  /** The window is too narrow for three columns: the right panel lies over the chat. */
+  narrow: boolean;
+  /** The right panel of a narrow window is open; it starts closed and is not remembered. */
+  overlayOpen: boolean;
   settingsOpen: boolean;
   /** Section the settings window opens on. */
   settingsTab: SettingsTab;
@@ -106,8 +111,11 @@ export interface WorkspaceState {
   refreshModels(): Promise<void>;
   refreshContext(): Promise<void>;
 
-  /** Asks to confirm, then switches the provider in a new session (`provider.switch`). */
-  requestProviderSwitch(provider: Provider): void;
+  /**
+   * Asks to confirm, then switches the provider in a new session (`provider.switch`), with its
+   * default model or the given one.
+   */
+  requestProviderSwitch(provider: Provider, model?: string): void;
   /** Shows the confirmation dialog for an action of another store. */
   requestConfirm(request: ConfirmRequest): void;
   switchModel(model: string): Promise<void>;
@@ -133,6 +141,7 @@ export interface WorkspaceState {
   setLayout(patch: Partial<Layout>, persist: boolean): void;
   /** Shows or hides the right panel (⌘B). */
   toggleRightPanel(): void;
+  setNarrow(narrow: boolean): void;
   /** Hides or shows the sidebar (⌘\). */
   toggleLeftPanel(): void;
   setPaletteOpen(open: boolean): void;
@@ -149,6 +158,11 @@ export interface WorkspaceState {
 export type WorkspaceStore = StoreApi<WorkspaceState>;
 
 export type SettingsTab = 'general' | 'providers' | 'memory' | 'knowledge' | 'skills';
+
+/** Whether the right panel is shown, as a column or over the chat. */
+export function rightPanelShown(state: WorkspaceState): boolean {
+  return state.narrow ? state.overlayOpen : state.prefs.layout.rightVisible;
+}
 
 type ContextState = Pick<WorkspaceState, 'prefs' | 'chatsDirectory'>;
 
@@ -331,6 +345,8 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       busy: false,
       error: null,
       paletteOpen: false,
+      narrow: false,
+      overlayOpen: false,
       settingsOpen: false,
       settingsTab: 'general',
       confirm: null,
@@ -526,7 +542,7 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         }
       },
 
-      requestProviderSwitch(provider) {
+      requestProviderSwitch(provider, model) {
         const session = get().session;
         if (session === null || session.provider === provider) {
           return;
@@ -534,8 +550,9 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
         set({
           confirm: {
             title: `Переключиться на ${providerName(get().providers, provider)}?`,
-            message:
-              'Смена провайдера начинает новую сессию с его моделью по умолчанию. Текущая сессия сохранится в списке.',
+            message: `Смена провайдера начинает новую сессию с ${
+              model === undefined ? 'его моделью по умолчанию' : `моделью ${shortModelName(model)}`
+            }. Текущая сессия сохранится в списке.`,
             confirmLabel: 'Переключить',
             danger: false,
             onConfirm: async () => {
@@ -544,7 +561,12 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
               }
               await serial(async () => {
                 set({ models: [] });
-                await openSession(await api.provider.switch({ provider }));
+                const next = await api.provider.switch({ provider });
+                await openSession(next);
+                if (model !== undefined && next.model !== model) {
+                  set({ session: await api.model.switch({ model }) });
+                  await get().refreshContext();
+                }
               });
             },
           },
@@ -717,7 +739,15 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
       },
 
       toggleRightPanel() {
-        get().setLayout({ rightVisible: !get().prefs.layout.rightVisible }, true);
+        if (get().narrow) {
+          set({ overlayOpen: !get().overlayOpen });
+        } else {
+          get().setLayout({ rightVisible: !get().prefs.layout.rightVisible }, true);
+        }
+      },
+
+      setNarrow(narrow) {
+        set({ narrow, overlayOpen: false });
       },
 
       toggleLeftPanel() {

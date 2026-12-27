@@ -28,19 +28,19 @@ export function ConfirmDialog() {
             resolve(false);
           }
         }}
-        className="flex w-full max-w-sm flex-col gap-3 rounded-[14px] border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
+        className="flex w-full max-w-sm flex-col gap-3 rounded-xl border border-border-strong bg-raised p-5 shadow-2xl shadow-black/50"
       >
         <h2 id="confirm-title" className="text-base font-semibold">
           {request.title}
         </h2>
-        <p id="confirm-message" className="text-[#b5b5b5]">
+        <p id="confirm-message" className="text-subtle">
           {request.message}
         </p>
         <div className="mt-1 flex justify-end gap-2">
           <button
             type="button"
             onClick={() => resolve(false)}
-            className="h-9 rounded-[9px] border border-[#3a3a3a] px-3.5 hover:bg-active"
+            className="h-8 rounded-lg border border-border-strong px-3.5 hover:bg-active"
           >
             Отмена
           </button>
@@ -51,7 +51,7 @@ export function ConfirmDialog() {
                 resolve(false);
                 void request.alternative?.onChoose();
               }}
-              className="h-9 rounded-[9px] border border-[#3a3a3a] px-3.5 hover:bg-active"
+              className="h-8 rounded-lg border border-border-strong px-3.5 hover:bg-active"
             >
               {request.alternative.label}
             </button>
@@ -60,8 +60,8 @@ export function ConfirmDialog() {
             type="button"
             autoFocus
             onClick={() => resolve(true)}
-            className={`h-9 rounded-[9px] px-3.5 font-semibold text-surface ${
-              request.danger ? 'bg-danger hover:bg-[#f39d89]' : 'bg-accent hover:bg-[#ebb574]'
+            className={`h-8 rounded-lg px-3.5 font-semibold text-surface ${
+              request.danger ? 'bg-danger hover:bg-danger-hover' : 'bg-accent hover:bg-accent-hover'
             }`}
           >
             {request.confirmLabel}

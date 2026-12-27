@@ -349,7 +349,7 @@ describe('slash command runner', () => {
     expect(fixture.infos).toEqual([
       {
         title: 'Неизвестная команда /frobnicate',
-        lines: ['Список команд — /help, skills — /skills'],
+        lines: ['Список команд — /help, навыки — /skills'],
         tone: 'error',
       },
     ]);
@@ -421,7 +421,7 @@ describe('slash command runner', () => {
     expect(fixture.actions).toEqual(['mode chat']);
     expect(fixture.infos).toEqual([
       {
-        title: 'В чате режим auto недоступен',
+        title: 'В чате режим «Всё без вопроса» недоступен',
         lines: ['Инструменты и файлы работают в сессиях проектов: начните сессию в проекте'],
         tone: 'error',
       },

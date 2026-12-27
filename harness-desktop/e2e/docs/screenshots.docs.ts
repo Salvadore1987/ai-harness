@@ -156,6 +156,7 @@ test('manual screenshots', async () => {
     .first()
     .click();
   await page.waitForTimeout(300);
+  await panel.getByRole('tab', { name: /^Файлы/ }).click();
   await shot(page, '05-agent');
   await panel
     .getByRole('button', { name: /Calc\.java/ })
@@ -172,7 +173,7 @@ test('manual screenshots', async () => {
   await page.waitForTimeout(400);
   await message.fill('/mode plan');
   await message.press('Enter');
-  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('plan');
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('Сначала план');
   await message.fill('Спланируй проверку делителя в Calc');
   await message.press('Enter');
   await expect(page.getByRole('region', { name: 'Выполнить план?' })).toBeVisible();
@@ -197,6 +198,7 @@ test('manual screenshots', async () => {
   await shot(page, '07-memory-skill');
   await send(page, 'Сколько времени в Москве?', /по Москве/, 1);
   await shot(page, '08-mcp');
+  await panel.getByRole('tab', { name: 'Инструменты' }).click();
   await panel.screenshot({ path: join(SHOTS, '09-panel-tools.png') });
 
   // Slash menu and palette
@@ -220,7 +222,7 @@ test('manual screenshots', async () => {
   await settings.getByRole('tab', { name: 'Память' }).click();
   await page.waitForTimeout(500);
   await shot(page, '14-settings-memory');
-  await settings.getByRole('tab', { name: 'Skills' }).click();
+  await settings.getByRole('tab', { name: 'Навыки' }).click();
   await page.waitForTimeout(500);
   await shot(page, '15-settings-skills');
   await settings.getByRole('tab', { name: 'Провайдеры' }).click();
@@ -247,7 +249,7 @@ test('manual screenshots', async () => {
   await expect(claudeForm.getByRole('status', { name: 'claude' })).toContainText('Claude Code');
   await page.waitForTimeout(300);
   await shot(page, '22-claude-code-form');
-  await claudeForm.getByRole('button', { name: 'К списку' }).click();
+  await settings.getByRole('button', { name: 'К списку' }).click();
   await page.keyboard.press('Escape');
 
   // Knowledge base: a folder outside the project, a question about it, the found file
@@ -297,15 +299,15 @@ test('manual screenshots', async () => {
   await shot(page, '18-session-menu');
   await page.keyboard.press('Escape');
 
-  // Workflows: the list, the editor, the start, a decision and a finished run
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  const flows = page.getByRole('main', { name: 'Workflows' });
+  // Сценарии: the list, the editor, the start, a decision and a finished run
+  await page.getByRole('button', { name: 'Сценарии' }).click();
+  const flows = page.getByRole('main', { name: 'Сценарии' });
   await expect(flows.getByRole('button', { name: /^feature/ })).toBeVisible();
   await page.waitForTimeout(300);
   await shot(page, '27-workflows');
   await flows.getByRole('button', { name: /^feature/ }).click();
   await flows
-    .getByLabel('Граф workflow')
+    .getByLabel('Граф сценария')
     .getByRole('button', { name: /^code(:|$)/ })
     .press('Enter');
   await expect(flows.getByText('Проблем нет, можно запускать')).toBeVisible();
@@ -317,14 +319,16 @@ test('manual screenshots', async () => {
   await page.waitForTimeout(300);
   await shot(page, '29-workflow-launch');
   await launch.getByRole('button', { name: 'Запустить', exact: true }).click();
-  await expect(flows.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  await expect(flows.getByRole('status')).toHaveText(/^Ждёт вашего решения/, {
+    timeout: 30_000,
+  });
   await flows
     .getByRole('textbox', { name: 'Комментарий (необязательно)' })
     .fill('Тест назови по схеме AAA');
   await page.waitForTimeout(300);
   await shot(page, '30-workflow-decision');
   await flows.getByRole('button', { name: 'approved' }).click();
-  await expect(flows.getByRole('status')).toHaveText('готово', { timeout: 30_000 });
+  await expect(flows.getByRole('status')).toHaveText('Готово', { timeout: 30_000 });
   await flows
     .getByLabel('Граф запуска')
     .getByRole('button', { name: /^code:/ })
@@ -333,8 +337,8 @@ test('manual screenshots', async () => {
   await shot(page, '31-workflow-run');
 
   // Agents: the list, the form, two agents at work and an agent created by the model
-  await page.getByRole('button', { name: 'Agents', exact: true }).click();
-  const agents = page.getByRole('main', { name: 'Agents' });
+  await page.getByRole('button', { name: 'Агенты', exact: true }).click();
+  const agents = page.getByRole('main', { name: 'Агенты' });
   await expect(agents.getByRole('button', { name: /^java-reviewer/ })).toBeVisible();
   await page.waitForTimeout(300);
   await shot(page, '32-agents');

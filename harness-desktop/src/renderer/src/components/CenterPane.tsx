@@ -1,7 +1,9 @@
-import { FileDown, PanelRightOpen, X } from 'lucide-react';
+import { FileDown, PanelRight, X } from 'lucide-react';
 import { useConnection } from '../store/connection';
 import { exporter, useWorkspace, workspace } from '../store';
 import { shortModelName } from '../lib/models';
+import { MODE_LABEL } from '../lib/modes';
+import { rightPanelShown } from '../store/workspace';
 import { ChatView } from './chat/ChatView';
 import { Composer } from './chat/Composer';
 import { ConnectionStatus } from './ConnectionStatus';
@@ -17,13 +19,18 @@ export function CenterPane() {
   const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
   const error = useWorkspace((state) => state.error);
   const busy = useWorkspace((state) => state.busy);
-  const panelVisible = useWorkspace((state) => state.prefs.layout.rightVisible);
+  const panelVisible = useWorkspace((state) => rightPanelShown(state));
 
   const stored =
     session === null
       ? undefined
       : sessionsByCwd[session.cwd]?.find((item) => item.sessionId === session.sessionId);
   const project = prefs.projects.find((item) => item.path === prefs.activeProject);
+  const providerName = useWorkspace(
+    (state) =>
+      state.providers.find((item) => item.provider === session?.provider)?.displayName ??
+      session?.provider,
+  );
   const title =
     (session?.sessionId != null ? prefs.titles[session.sessionId] : undefined) ??
     stored?.title ??
@@ -36,10 +43,10 @@ export function CenterPane() {
         {session !== null && <h1 className="truncate font-semibold">{title}</h1>}
         {session !== null && project !== undefined && (
           <span
-            className="truncate rounded-md bg-[#262626] px-2 py-0.5 font-mono text-xs text-subtle"
+            className="max-w-48 flex-none truncate rounded-md bg-active px-2 py-0.5 text-xs text-subtle"
             title={project.path}
           >
-            {project.path}
+            {project.name}
           </span>
         )}
         <span className="flex-1" />
@@ -54,9 +61,9 @@ export function CenterPane() {
             aria-label="Экспорт сессии"
             title={`Экспорт сессии (${isMac ? '⌘⇧E' : 'Ctrl+Shift+E'})`}
             onClick={() => exporter.getState().openCurrent()}
-            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
+            className="grid size-8 place-items-center rounded-lg text-fg-soft hover:bg-active hover:text-fg"
           >
-            <FileDown size={16} aria-hidden="true" />
+            <FileDown size={18} aria-hidden="true" />
           </button>
         )}
         {!panelVisible && session !== null && (
@@ -65,9 +72,9 @@ export function CenterPane() {
             aria-label="Показать панель"
             title="Показать панель (⌘B)"
             onClick={() => workspace.getState().toggleRightPanel()}
-            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
+            className="grid size-8 place-items-center rounded-lg text-fg-soft hover:bg-active hover:text-fg"
           >
-            <PanelRightOpen size={16} aria-hidden="true" />
+            <PanelRight size={18} aria-hidden="true" />
           </button>
         )}
       </header>
@@ -75,14 +82,14 @@ export function CenterPane() {
       {error !== null && (
         <div
           role="alert"
-          className="mx-4 mt-3 flex items-start gap-3 rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-[#f5b3a4]"
+          className="mx-4 mt-3 flex items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-danger"
         >
           <span className="flex-1">{error}</span>
           <button
             type="button"
             aria-label="Скрыть ошибку"
             onClick={() => workspace.getState().dismissError()}
-            className="grid size-6 flex-none place-items-center rounded-md hover:bg-danger/20"
+            className="grid size-7 flex-none place-items-center rounded-md hover:bg-danger/20"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -111,7 +118,7 @@ export function CenterPane() {
                 <span className="font-mono text-fg-soft" title={session.model}>
                   {shortModelName(session.model)}
                 </span>{' '}
-                через {session.provider}, режим {session.mode}.
+                через {providerName}, режим «{MODE_LABEL[session.mode]}».
               </>
             }
           />

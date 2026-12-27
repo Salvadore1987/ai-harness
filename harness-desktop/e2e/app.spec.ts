@@ -78,7 +78,7 @@ test('asks in a project session before it writes a file', async ({ launch, proje
   const { page } = await launch();
   const message = page.getByRole('combobox', { name: 'Сообщение' });
   await expect(message).toBeEnabled({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('manual');
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('Вручную');
   const question = page.getByRole('region', { name: 'Разрешить «Запись файлов»?' });
 
   // Act
@@ -95,6 +95,7 @@ test('asks in a project session before it writes a file', async ({ launch, proje
   expect(await readFile(join(project, NOTE_PATH), 'utf-8')).toContain('Создано агентом');
 
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+  await panel.getByRole('tab', { name: 'Файлы 1' }).click();
   await panel.getByRole('button', { name: /notes\.md/ }).click();
   await expect(panel.getByRole('heading', { name: 'Заметки' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Открыть в Finder' })).toBeEnabled();
@@ -119,8 +120,8 @@ test('a stopped turn takes its question away, and auto mode does not ask', async
   await expect(question).toBeHidden();
   const writtenAfterStop = existsSync(join(project, NOTE_PATH));
   await page.getByRole('button', { name: 'Режим' }).click();
-  await page.getByRole('option', { name: /^auto/ }).click();
-  await expect(page.getByText(/Режим auto: модель без вопросов/)).toBeVisible();
+  await page.getByRole('option', { name: /^Всё без вопроса/ }).click();
+  await expect(page.getByText(/Режим «Всё без вопроса»: модель без вопросов/)).toBeVisible();
   await send(page, 'создай заметку');
 
   // Assert
@@ -136,7 +137,7 @@ test('shows a plan for approval and goes on in the chosen mode', async ({ launch
   await expect(message).toBeEnabled({ timeout: 30_000 });
   await message.fill('/mode plan');
   await message.press('Enter');
-  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('plan');
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('Сначала план');
   const question = page.getByRole('region', { name: 'Выполнить план?' });
 
   // Act
@@ -147,7 +148,7 @@ test('shows a plan for approval and goes on in the chosen mode', async ({ launch
 
   // Assert
   await expect(page.getByText(NOTE_DONE)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('accept-edits');
+  await expect(page.getByRole('button', { name: 'Режим' })).toHaveText('Правки без вопроса');
   expect(existsSync(join(project, NOTE_PATH))).toBe(true);
 });
 
@@ -209,9 +210,7 @@ test('starts a chat without a project: an answer in chat mode, only the chat, ag
   await expect(page.getByRole('button', { name: 'Режим' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Приложить файлы проекта' })).toBeDisabled();
   const panel = page.getByRole('complementary', { name: 'Панель сессии' });
-  await expect(
-    panel.getByText(/Файлы, инструменты и режимы агента — в сессиях проектов/),
-  ).toBeVisible();
+  await expect(panel.getByText('Файлы и инструменты доступны в сессиях проекта.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Чаты' }).getByText('Привет')).toBeVisible();
 });
 
@@ -405,15 +404,15 @@ test('shows the project rules in the context and calls a project skill from the 
 
   // Act
   await message.fill('/rev');
-  const menu = page.getByRole('listbox', { name: 'Команды и skills' });
+  const menu = page.getByRole('listbox', { name: 'Команды и навыки' });
   await menu.getByRole('option', { name: /\/review.*Ревью изменений проекта/ }).click();
   await message.pressSequentially('src/main');
   await message.press('Enter');
 
   // Assert
-  await expect(panel.getByRole('list', { name: 'Файлы правил' })).toContainText('Проект');
+  await expect(panel.getByText('Правила проекта')).toBeVisible();
   await expect(
-    panel.getByRole('button', { name: `Открыть ${join(project, 'INIT.md')}` }),
+    panel.getByRole('button', { name: `Открыть файл ${join(project, 'INIT.md')}` }),
   ).toBeVisible();
   // The call shows in several places of the window, the user message among them.
   await expect(page.getByText('/review src/main').first()).toBeVisible();
@@ -511,7 +510,7 @@ test('/init writes INIT.md and its rule reaches the next request', async ({
 
   // Assert
   expect(await readFile(join(project, 'INIT.md'), 'utf-8')).toContain(INIT_RULE);
-  await expect(panel.getByRole('list', { name: 'Файлы правил' })).toContainText('Проект');
+  await expect(panel.getByRole('button', { name: /^Открыть файл .*INIT\.md$/ })).toBeVisible();
   expect(systemPrompt(ollama)).toContain(INIT_RULE);
   await expect(
     page
@@ -519,6 +518,42 @@ test('/init writes INIT.md and its rule reaches the next request', async ({
       .first()
       .getByRole('button', { name: /Запись файлов/ }),
   ).toBeVisible();
+});
+
+test('long words do not make the settings and the feed scroll sideways', async ({
+  launch,
+  harnessHome,
+}) => {
+  // Arrange
+  const long = 'длинное_слово_без_пробелов_'.repeat(6);
+  await mkdir(join(harnessHome, 'skills', 'review'), { recursive: true });
+  await writeFile(
+    join(harnessHome, 'skills', 'review', 'SKILL.md'),
+    `---\nname: review\ndescription: ${long}\n---\nТекст\n`,
+  );
+  const { page } = await launch();
+  const message = page.getByRole('combobox', { name: 'Сообщение' });
+  await expect(message).toBeEnabled({ timeout: 30_000 });
+
+  // Act
+  await message.fill(`/remember ${long}`);
+  await message.press('Enter');
+  await expect(page.getByRole('note').filter({ hasText: long })).toBeVisible();
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  const settings = page.getByRole('dialog', { name: 'Настройки' });
+
+  // Assert
+  for (const tab of ['Память', 'Навыки']) {
+    await settings.getByRole('tab', { name: tab }).click();
+    await expect(settings.getByText(long)).toBeVisible();
+    const wide = await page
+      .locator('.thin-scroll')
+      .evaluateAll(
+        (areas: { scrollWidth: number; clientWidth: number }[]) =>
+          areas.filter((area) => area.scrollWidth > area.clientWidth).length,
+      );
+    expect(wide, tab).toBe(0);
+  }
 });
 
 test('adds an OpenAI-compatible provider in the settings and talks to it', async ({
@@ -552,7 +587,7 @@ test('adds an OpenAI-compatible provider in the settings and talks to it', async
   await message.fill('/provider work');
   await message.press('Enter');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Переключить' }).click();
-  await expect(page.getByRole('button', { name: 'Провайдер' })).toHaveText(/work/);
+  await expect(page.getByRole('button', { name: 'Модель' })).toHaveText(/DeepSeek ·/);
   await send(page, 'Привет');
 
   // Assert
@@ -610,7 +645,7 @@ test('adds a Claude Code provider: finds claude, and its turn calls the harness 
   await message.fill('/provider claude-code');
   await message.press('Enter');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Переключить' }).click();
-  await expect(page.getByRole('button', { name: 'Провайдер' })).toHaveText(/claude-code/);
+  await expect(page.getByRole('button', { name: 'Модель' })).toHaveText(/Claude Code ·/);
   await send(page, `прочитай ${CLAUDE_READ_TRIGGER}`);
 
   // Assert
@@ -654,25 +689,22 @@ test('without a project, a workflow starts only after «Новый проект�
   }, project);
 
   // Act
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  await page
-    .getByRole('main', { name: 'Workflows' })
-    .getByRole('button', { name: /^solo/ })
-    .click();
+  await page.getByRole('button', { name: 'Сценарии' }).click();
+  await page.getByRole('main', { name: 'Сценарии' }).getByRole('button', { name: /^solo/ }).click();
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить solo' });
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Задача');
 
   // Assert
   await expect(dialog.getByRole('alert')).toHaveText(
-    'Нет проекта: workflow работает в папке проекта',
+    'Нет проекта: сценарий работает в папке проекта',
   );
   await expect(dialog.getByRole('button', { name: 'Запустить' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Новый проект…' }).click();
   await expect(dialog.getByRole('combobox', { name: 'Проект' })).toHaveValue(project);
   await dialog.getByRole('button', { name: 'Запустить' }).click();
   await expect(
-    page.getByRole('main', { name: 'Workflows' }).getByRole('heading', { level: 1 }),
+    page.getByRole('main', { name: 'Сценарии' }).getByRole('heading', { level: 1 }),
   ).toHaveText('solo');
 });
 
@@ -713,48 +745,39 @@ test('explains a node that ran out of visits and names the node that sent it bac
   });
 
   // Act
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  await page
-    .getByRole('main', { name: 'Workflows' })
-    .getByRole('button', { name: /^loop/ })
-    .click();
+  await page.getByRole('button', { name: 'Сценарии' }).click();
+  await page.getByRole('main', { name: 'Сценарии' }).getByRole('button', { name: /^loop/ }).click();
   await page.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить loop' });
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка');
   await dialog.getByRole('button', { name: 'Запустить' }).click();
-  const screen = page.getByRole('main', { name: 'Workflows' });
-  await expect(screen.getByRole('status')).toHaveText('остановлен из-за ошибки', {
+  const screen = page.getByRole('main', { name: 'Сценарии' });
+  await expect(screen.getByRole('status')).toHaveText('Остановлен на spec', {
     timeout: 30_000,
   });
   // The failed node is selected by itself.
 
   // Assert
-  await expect(
-    screen.getByRole('button', { name: 'spec: Узел исчерпал лимит посещений' }),
-  ).toBeVisible();
-  const errors = screen.getByRole('region', { name: 'Ошибки' });
-  const failure = errors.getByRole('alert');
+  const node = screen.getByRole('region', { name: 'Узел' });
+  const failure = node.getByRole('alert');
+  await expect(node.getByRole('tab', { name: 'Ошибка' })).toHaveAttribute('aria-selected', 'true');
   await expect(failure).toContainText('Узел исчерпал лимит посещений');
-  await expect(failure).toContainText('spec выполнялся 1 раз, лимит maxVisits — 1.');
+  await expect(failure).toContainText('Узел выполнялся 1 раз, лимит maxVisits равен 1.');
   await expect(failure).toContainText('Последним его вернул review с исходом invalid');
-  await expect(screen.getByRole('region', { name: 'Узел' })).toContainText(
-    'Ошибка — в панели справа',
-  );
   await failure.getByRole('button', { name: 'Открыть review' }).click();
-  await expect(screen.getByRole('region', { name: 'Узел' }).getByRole('heading')).toContainText(
-    'review',
-  );
-  await expect(errors).toBeVisible();
+  await expect(node.getByRole('heading', { level: 2 })).toHaveText('review');
+  await expect(node.getByRole('tab')).toHaveCount(0);
 
   // A resume gives spec one more visit, and review sends it back again.
-  await failure.getByRole('button', { name: 'Продолжить с spec' }).click();
-  await expect(errors.getByRole('alert', { name: 'spec, посещение 2' })).toBeVisible({
+  await screen.getByRole('button', { name: 'Продолжить со spec' }).click();
+  await expect(node.getByRole('alert', { name: 'spec, посещение 2' })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(errors.getByRole('article', { name: 'spec, посещение 1' })).toContainText(
+  await expect(node.getByRole('article', { name: 'spec, посещение 1' })).toContainText(
     'пройдено продолжением',
   );
-  await expect(screen.getByRole('button', { name: 'Ошибки: 2' })).toBeVisible();
+  await node.getByRole('tab', { name: 'Ответ' }).click();
+  await expect(node.getByRole('alert')).toHaveCount(0);
 });
 
 test('runs a workflow file, takes a decision and continues the run after a restart', async ({
@@ -797,9 +820,9 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   await expect(first.page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
     timeout: 30_000,
   });
-  await first.page.getByRole('button', { name: 'Workflows' }).click();
+  await first.page.getByRole('button', { name: 'Сценарии' }).click();
   await first.page
-    .getByRole('main', { name: 'Workflows' })
+    .getByRole('main', { name: 'Сценарии' })
     .getByRole('button', { name: /^feature/ })
     .click();
   await first.page.getByRole('button', { name: 'Запустить', exact: true }).click();
@@ -807,19 +830,20 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   await expect(dialog.getByText('ollama: plan, code')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка выхода');
   await dialog.getByRole('button', { name: 'Запустить' }).click();
-  const screen = first.page.getByRole('main', { name: 'Workflows' });
-  await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  const screen = first.page.getByRole('main', { name: 'Сценарии' });
+  await expect(screen.getByRole('status')).toHaveText('Ждёт вашего решения: approve', {
+    timeout: 30_000,
+  });
   // The sidebar shows the working run on any screen and opens it again.
   const liveRuns = first.page.getByRole('list', { name: 'Идущие запуски feature' });
   await expect(liveRuns).toContainText('Кнопка выхода');
   await expect(liveRuns).toContainText('ждёт решения');
-  await first.page.getByRole('button', { name: 'Workflows' }).click();
+  await first.page.getByRole('button', { name: 'Сценарии' }).click();
   await expect(screen).toHaveCount(0);
   await liveRuns.getByRole('button', { name: /^Кнопка выхода/ }).click();
   // The header shows the stage and the progress, not the task.
   await expect(screen.getByRole('heading', { level: 1 })).toHaveText('feature');
-  await expect(screen.getByText('Этап:')).toBeVisible();
-  await expect(screen.getByRole('progressbar', { name: 'Выполнено' })).toHaveText('33%');
+  await expect(screen.getByRole('progressbar', { name: 'Выполнено' })).toHaveText('1 из 3 этапов');
   await expect(screen.getByRole('region', { name: 'Узел' }).getByText(ANSWER)).toBeVisible();
   await screen.getByRole('textbox', { name: 'Комментарий (необязательно)' }).fill('Короче');
   await screen.getByRole('button', { name: 'rework' }).click();
@@ -827,7 +851,9 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   await expect
     .poll(() => ollama.chats.at(-1)?.messages?.at(-1)?.content, { timeout: 30_000 })
     .toContain('Замечания: Короче');
-  await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  await expect(screen.getByRole('status')).toHaveText('Ждёт вашего решения: approve', {
+    timeout: 30_000,
+  });
 
   // Act
   await first.app.close();
@@ -837,23 +863,23 @@ test('runs a workflow file, takes a decision and continues the run after a resta
   });
   await page
     .getByRole('navigation', { name: 'Действия' })
-    .getByRole('button', { name: 'Workflows' })
+    .getByRole('button', { name: 'Сценарии' })
     .click();
   await page
-    .getByRole('main', { name: 'Workflows' })
+    .getByRole('main', { name: 'Сценарии' })
     .getByRole('button', { name: /^Кнопка выхода/ })
     .click();
-  const run = page.getByRole('main', { name: 'Workflows' });
-  await expect(run.getByRole('status')).toHaveText('ждёт вашего решения');
+  const run = page.getByRole('main', { name: 'Сценарии' });
+  await expect(run.getByRole('status')).toHaveText('Ждёт вашего решения: approve');
   await run.getByRole('button', { name: 'approved' }).click();
 
   // Assert
-  await expect(run.getByRole('status')).toHaveText('готово', { timeout: 30_000 });
+  await expect(run.getByRole('status')).toHaveText('Готово', { timeout: 30_000 });
   await expect(run.getByRole('button', { name: 'code: готово' })).toBeVisible();
   await expect(run.getByRole('heading', { name: 'Результат' })).toBeVisible();
   expect(ollama.chats.at(-1)?.messages?.at(-1)?.content).toContain('Реализуй план');
   await run.getByRole('button', { name: 'Назад', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Запуски' }).getByText('готово')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Запуски' }).getByText(/^Готово/)).toBeVisible();
 });
 
 test('builds the workflow of the spec in the editor, saves it, opens it again and runs it', async ({
@@ -865,11 +891,11 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
     timeout: 30_000,
   });
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  const screen = page.getByRole('main', { name: 'Workflows' });
+  await page.getByRole('button', { name: 'Сценарии' }).click();
+  const screen = page.getByRole('main', { name: 'Сценарии' });
   const properties = screen.getByRole('complementary', { name: 'Свойства' });
   const form = properties.getByRole('form');
-  const graph = screen.getByLabel('Граф workflow');
+  const graph = screen.getByLabel('Граф сценария');
   const agent = { provider: 'ollama', model: FAKE_MODEL };
   const nodes: {
     id: string;
@@ -915,7 +941,7 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   ];
 
   // Act
-  await screen.getByRole('button', { name: 'Создать workflow' }).click();
+  await screen.getByRole('button', { name: 'Создать сценарий' }).click();
   await screen.getByRole('textbox', { name: 'Имя', exact: true }).fill('feature');
   await screen.getByRole('textbox', { name: 'Описание' }).fill('План, код и ревью');
   for (const node of nodes) {
@@ -928,7 +954,7 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
       await form.getByRole('combobox', { name: 'Провайдер' }).selectOption(agent.provider);
       await form.getByRole('combobox', { name: 'Модель' }).selectOption(agent.model);
       for (const tool of node.tools ?? []) {
-        await form.getByRole('checkbox', { name: tool, exact: true }).check();
+        await form.getByRole('checkbox', { name: new RegExp(`^${tool}`) }).check();
       }
     }
     if (node.prompt !== undefined) {
@@ -973,14 +999,16 @@ test('builds the workflow of the spec in the editor, saves it, opens it again an
   expect(reopened).toContain('type: join');
   expect(reopened).toContain('changes_requested');
   await screen.getByRole('tab', { name: 'YAML' }).click();
-  await expect(screen.getByRole('textbox', { name: 'YAML workflow' })).toContainText('start: plan');
+  await expect(screen.getByRole('textbox', { name: 'YAML сценария' })).toContainText('start: plan');
   await screen.getByRole('tab', { name: 'Граф' }).click();
   await screen.getByRole('button', { name: 'Запустить', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Запустить feature' });
   await expect(dialog.getByText('ollama: plan, code, bugs, style, review')).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Задача' }).fill('Кнопка выхода');
   await dialog.getByRole('button', { name: 'Запустить' }).click();
-  await expect(screen.getByRole('status')).toHaveText('ждёт вашего решения', { timeout: 30_000 });
+  await expect(screen.getByRole('status')).toHaveText('Ждёт вашего решения: approve', {
+    timeout: 30_000,
+  });
   await expect(screen.getByRole('button', { name: 'plan: готово' })).toBeVisible();
 });
 
@@ -1023,11 +1051,11 @@ test('runs a workflow with an agent in a node, from the editor to the end', asyn
   await page.keyboard.press('Escape');
 
   // Act: a node that starts with a model and gets an agent instead
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  const screen = page.getByRole('main', { name: 'Workflows' });
+  await page.getByRole('button', { name: 'Сценарии' }).click();
+  const screen = page.getByRole('main', { name: 'Сценарии' });
   const properties = screen.getByRole('complementary', { name: 'Свойства' });
   const form = properties.getByRole('form');
-  await screen.getByRole('button', { name: 'Создать workflow' }).click();
+  await screen.getByRole('button', { name: 'Создать сценарий' }).click();
   await screen.getByRole('textbox', { name: 'Имя', exact: true }).fill('check');
   await screen.getByRole('button', { name: 'Агент', exact: true }).click();
   await form.getByRole('combobox', { name: 'Провайдер' }).selectOption('ollama');
@@ -1050,7 +1078,7 @@ test('runs a workflow with an agent in a node, from the editor to the end', asyn
 
   // Assert: the feed of the node has the card of the agent its agent called
   // The first status is that of the run: a working agent has one of its own.
-  await expect(screen.getByRole('status').first()).toHaveText('готово', { timeout: 30_000 });
+  await expect(screen.getByRole('status').first()).toHaveText('Готово', { timeout: 30_000 });
   const panel = screen.getByRole('region', { name: 'Узел', exact: true });
   await expect(panel.getByText('агент lead')).toBeVisible();
   await panel.getByRole('button', { name: /^Агент reader/ }).click();
@@ -1063,7 +1091,7 @@ test('runs a workflow with an agent in a node, from the editor to the end', asyn
   const again = (await launch()).page;
   await again
     .getByRole('navigation', { name: 'Действия' })
-    .getByRole('button', { name: 'Workflows' })
+    .getByRole('button', { name: 'Сценарии' })
     .click({ timeout: 30_000 });
   await again
     .getByRole('list', { name: 'Запуски' })
@@ -1086,9 +1114,9 @@ test('leads an agent from the form to a file, the CLI, an import and a deletion'
   await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({
     timeout: 30_000,
   });
-  const screen = page.getByRole('main', { name: 'Agents' });
+  const screen = page.getByRole('main', { name: 'Агенты' });
   const form = screen.getByRole('form', { name: 'Агент' });
-  const list = screen.getByRole('list', { name: 'Агенты' });
+  const list = screen.getByRole('list', { name: 'В проекте' });
   const file = join(project, '.harness', 'agents', 'reviewer.md');
   const exported = join(project, 'exported.md');
   const workflows = join(project, '.harness', 'workflows');
@@ -1155,8 +1183,8 @@ test('leads an agent from the form to a file, the CLI, an import and a deletion'
   expect(cli.stdout).toContain('reviewer');
   expect(await readFile(exported, 'utf-8')).toContain(`harness-model: ollama/${FAKE_MODEL}`);
   expect(replaced).toContain('Проверяет тесты');
-  await page.getByRole('button', { name: 'Workflows' }).click();
-  await expect(page.getByRole('main', { name: 'Workflows' })).toBeVisible();
+  await page.getByRole('button', { name: 'Сценарии' }).click();
+  await expect(page.getByRole('main', { name: 'Сценарии' })).toBeVisible();
   await expect(screen).toHaveCount(0);
 });
 
@@ -1307,4 +1335,45 @@ test('starts a new chat with the default provider and model of the settings', as
   // Assert
   await expect(page.getByText(ANSWER)).toBeVisible();
   expect(ollama.chats.at(-1)?.model).toBe(FAKE_MODEL);
+});
+
+test('a narrow window opens the panel over the chat, full screen moves the logo up', async ({
+  launch,
+}) => {
+  // Arrange
+  const { app, page } = await launch();
+  await expect(page.getByRole('combobox', { name: 'Сообщение' })).toBeEnabled({ timeout: 30_000 });
+  const panel = page.getByRole('complementary', { name: 'Панель сессии' });
+  const resize = (width: number) =>
+    app.evaluate(({ BrowserWindow }, w) => {
+      BrowserWindow.getAllWindows()[0]?.setSize(w, 700);
+    }, width);
+
+  // Act and assert: hidden by default, opens over the chat, Esc closes it
+  await resize(980);
+  await expect(panel).toHaveCount(0);
+  const chat = await page.getByRole('main').boundingBox();
+  await page.getByRole('button', { name: 'Показать панель' }).click();
+  await expect(panel).toBeVisible();
+  expect((await page.getByRole('main').boundingBox())?.width).toBe(chat?.width);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+
+  // Act and assert: the button of the sidebar keeps its place, the logo joins its row
+  await resize(1300);
+  await expect(panel).toBeVisible();
+  const toggle = page.getByRole('button', { name: 'Скрыть боковую панель' });
+  const logo = page.getByText('Harness', { exact: true });
+  const before = { toggle: await toggle.boundingBox(), logo: await logo.boundingBox() };
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setFullScreen(true);
+  });
+  if (process.platform === 'darwin') {
+    await expect.poll(async () => (await logo.boundingBox())?.y).toBeLessThan(before.logo?.y ?? 0);
+  }
+  expect(await toggle.boundingBox()).toEqual(before.toggle);
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setFullScreen(false);
+  });
+  await expect.poll(async () => (await logo.boundingBox())?.y).toBe(before.logo?.y);
 });

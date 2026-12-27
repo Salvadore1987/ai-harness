@@ -164,7 +164,7 @@ describe('workflow editor', () => {
     // Assert
     expect(typed).toBe('my-flow-one');
     expect(workflowNameError(typed)).toBeNull();
-    expect(workflowNameError('')).toBe('Введите имя workflow');
+    expect(workflowNameError('')).toBe('Введите имя сценария');
     expect(workflowNameError('план-1')).toContain('п л а н');
   });
 

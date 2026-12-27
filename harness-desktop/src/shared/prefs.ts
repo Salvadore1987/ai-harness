@@ -70,7 +70,7 @@ export interface Prefs {
 }
 
 export const LEFT_WIDTH = { min: 200, max: 420, initial: 264 } as const;
-export const RIGHT_WIDTH = { min: 260, max: 560, initial: 340 } as const;
+export const RIGHT_WIDTH = { min: 310, max: 560, initial: 340 } as const;
 
 /** Limits the harness accepts, and its default. */
 export const AGENT_PARALLEL = { min: 1, max: 16, initial: 4 } as const;

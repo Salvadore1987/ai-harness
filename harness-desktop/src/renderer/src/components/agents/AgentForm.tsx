@@ -12,16 +12,17 @@ import {
 import { normalizeName } from '../../lib/workflowEditor';
 import { agents, providers, useAgents, useWorkspace } from '../../store';
 import { renamedAgent, unsavedAgent, type AgentEditor } from '../../store/agents';
+import { BackButton } from '../BackButton';
 import { ProviderModelFields } from '../ProviderModelFields';
 import { SelectBox } from '../SelectBox';
-import { Switch } from '../Switch';
+import { Switch, SwitchRow } from '../Switch';
 
 const button =
-  'h-8 rounded-lg border border-border-strong bg-raised px-3 hover:bg-active disabled:opacity-40';
+  'h-8 flex-none rounded-lg border border-border-strong bg-raised px-3 hover:bg-active disabled:opacity-40';
 const mainButton =
-  'h-8 rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-[#f0b56c] disabled:opacity-40';
+  'h-8 flex-none rounded-lg bg-accent px-3 font-semibold text-surface hover:bg-accent-hover disabled:opacity-40';
 const input =
-  'rounded-lg border border-border-strong bg-[#181818] px-2.5 py-1.5 text-[13px] text-fg aria-invalid:border-danger';
+  'rounded-lg border border-border-strong bg-sidebar px-2.5 py-1.5 text-[13px] text-fg aria-invalid:border-danger';
 
 interface ControlProps {
   id: string;
@@ -138,15 +139,15 @@ export function AgentForm({ editor }: { editor: AgentEditor }) {
         }
       }}
     >
-      <header className="app-drag flex min-h-12 flex-none flex-wrap items-center gap-2.5 border-b border-border px-4 py-2">
-        <button type="button" onClick={() => actions.closeEditor()} className={button}>
-          Назад
-        </button>
-        <h1 className="truncate font-semibold">{isNew ? 'Новый агент' : editor.saved.name}</h1>
-        <span className="rounded-md bg-active px-2 py-0.5 text-xs text-subtle">
+      <header className="app-drag flex h-12 flex-none items-center gap-2.5 border-b border-border px-4">
+        <BackButton onClick={() => actions.closeEditor()} />
+        <h1 className="min-w-0 truncate font-semibold">
+          {isNew ? 'Новый агент' : editor.saved.name}
+        </h1>
+        <span className="flex-none rounded-md bg-active px-2 py-0.5 text-xs text-subtle max-[1100px]:hidden">
           {editor.scope === 'project' ? 'проект' : 'глобальный'}
         </span>
-        <span role="status" className="text-xs text-muted">
+        <span role="status" className="flex-none text-xs text-muted">
           {isNew || dirty ? 'не сохранено' : 'сохранено'}
         </span>
         <span className="flex-1" />
@@ -155,14 +156,10 @@ export function AgentForm({ editor }: { editor: AgentEditor }) {
             {foreign && (
               <label
                 title="Claude Code не знает модель агента: в файл пойдёт model: inherit, а сама модель — в поле harness-model"
-                className="flex items-center gap-1.5 text-xs text-muted"
+                className="flex flex-none items-center gap-1.5 text-xs text-muted"
               >
-                <input
-                  type="checkbox"
-                  checked={compatible}
-                  onChange={(event) => setCompatible(event.target.checked)}
-                />
-                Совместимо с Claude Code
+                Для Claude Code
+                <Switch label="Для Claude Code" checked={compatible} onChange={setCompatible} />
               </label>
             )}
             <button
@@ -195,7 +192,7 @@ export function AgentForm({ editor }: { editor: AgentEditor }) {
           {others.length > 0 && (
             <ul
               aria-label="Проблемы"
-              className="rounded-[10px] border border-border bg-raised px-3 py-2 text-[13px] text-danger"
+              className="rounded-lg border border-border bg-raised px-3 py-2 text-[13px] text-danger"
             >
               {others.map((text) => (
                 <li key={text}>{text}</li>
@@ -241,25 +238,26 @@ export function AgentForm({ editor }: { editor: AgentEditor }) {
             providerProblems={fieldProblems(problems, 'provider')}
             modelProblems={fieldProblems(problems, 'model')}
           />
-          <Switch
-            label="Рассуждения (thinking)"
+          <SwitchRow
+            label="Размышления"
             checked={definition.thinking}
             onChange={(thinking) => edit({ thinking })}
           />
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-xs text-muted">
-              Скиллы, текст которых агент получает сразу
+              Навыки, текст которых агент получает сразу
             </legend>
-            {skillNames.length === 0 && <p className="text-xs text-muted">Скиллов нет</p>}
+            {skillNames.length === 0 && <p className="text-xs text-muted">Навыков нет</p>}
             <div className="flex flex-wrap gap-1.5">
               {skillNames.map((name) => (
                 <label
                   key={name}
                   title={skills.find((skill) => skill.name === name)?.description}
-                  className="flex items-center gap-1.5 rounded-[7px] border border-border-strong px-2 py-1 font-mono text-xs text-subtle"
+                  className="flex items-center gap-1.5 rounded-md border border-border-strong px-2 py-1 font-mono text-xs text-subtle"
                 >
                   <input
                     type="checkbox"
+                    className="accent-accent"
                     checked={definition.skills.includes(name)}
                     onChange={(event) =>
                       edit({
@@ -323,7 +321,7 @@ function renameHint({ saved, workflows }: AgentEditor): string {
   const file = `При сохранении файл ${saved.name} переименуется`;
   return workflows.length === 0
     ? file
-    : `${file}; старое имя останется в workflow: ${workflows.join(', ')}`;
+    : `${file}; старое имя останется в сценариях: ${workflows.join(', ')}`;
 }
 
 /** Where a new agent is saved; a stored one stays where it is. */

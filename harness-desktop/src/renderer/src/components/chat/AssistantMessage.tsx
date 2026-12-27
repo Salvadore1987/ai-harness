@@ -35,7 +35,7 @@ export function AssistantMessage({ entry, turnRunning, canSave }: AssistantMessa
       {entry.phase === 'failed' && (
         <div
           role="alert"
-          className="my-2 flex items-start gap-2 rounded-[10px] border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-[#f5b3a4]"
+          className="my-2 flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[13px] text-danger"
         >
           <AlertCircle size={15} aria-hidden="true" className="mt-px flex-none" />
           <span>{entry.error ?? 'Ход завершился ошибкой'}</span>

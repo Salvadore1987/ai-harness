@@ -1,9 +1,19 @@
 import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 
 export interface SelectorOption<T extends string> {
   value: T;
   label: string;
+  /** Heading over the options that share it; they stand together. */
+  group?: string;
   /** Second line, e.g. model size or why the option is off. */
   detail?: string;
   /** Tooltip, e.g. the full name behind a shortened label. */
@@ -109,7 +119,7 @@ export function Selector<T extends string>({
   };
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative min-w-0">
       <button
         ref={button}
         type="button"
@@ -120,7 +130,7 @@ export function Selector<T extends string>({
         title={tooltip ?? label}
         disabled={disabled}
         onClick={toggle}
-        className="flex h-7 max-w-52 items-center gap-1.5 rounded-lg px-2 text-xs text-subtle hover:bg-hover hover:text-fg disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-subtle"
+        className="flex h-7 max-w-full items-center gap-1.5 rounded-lg px-2 text-xs text-subtle hover:bg-hover hover:text-fg disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-subtle"
       >
         {icon}
         <span className="truncate">{display}</span>
@@ -135,35 +145,41 @@ export function Selector<T extends string>({
           tabIndex={-1}
           aria-activedescendant={options.length > 0 ? `${listId}-${String(active)}` : undefined}
           onKeyDown={onKeyDown}
-          className={`thin-scroll absolute bottom-full ${align === 'end' ? 'right-0' : 'left-0'} z-30 mb-2 max-h-72 w-max min-w-44 max-w-80 overflow-y-auto rounded-[10px] border border-border-strong bg-raised p-1 shadow-xl shadow-black/40 outline-none`}
+          className={`thin-scroll absolute bottom-full ${align === 'end' ? 'right-0' : 'left-0'} z-30 mb-2 max-h-72 w-max min-w-44 max-w-80 overflow-x-hidden overflow-y-auto rounded-lg border border-border-strong bg-raised p-1 shadow-xl shadow-black/40 outline-none`}
         >
           {options.length === 0 && (
             <li className="px-2.5 py-1.5 text-xs text-muted">{emptyText}</li>
           )}
           {options.map((option, index) => (
-            <li
-              key={option.value}
-              id={`${listId}-${String(index)}`}
-              role="option"
-              aria-selected={option.value === value}
-              aria-disabled={option.disabled === true}
-              title={option.title}
-              onPointerEnter={() => setActive(index)}
-              onClick={() => choose(option)}
-              className={`flex cursor-default items-start gap-2 rounded-md px-2.5 py-1.5 ${
-                index === active ? 'bg-active' : ''
-              } ${option.disabled === true ? 'opacity-45' : ''}`}
-            >
-              <span className="mt-0.5 w-3.5 flex-none">
-                {option.value === value && <Check size={13} aria-hidden="true" />}
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] text-fg">{option.label}</span>
-                {option.detail !== undefined && (
-                  <span className="block truncate text-[11px] text-muted">{option.detail}</span>
-                )}
-              </span>
-            </li>
+            <Fragment key={option.value}>
+              {option.group !== undefined && option.group !== options[index - 1]?.group && (
+                <li role="presentation" className="px-2.5 pt-2 pb-1 text-xs text-muted">
+                  {option.group}
+                </li>
+              )}
+              <li
+                id={`${listId}-${String(index)}`}
+                role="option"
+                aria-selected={option.value === value}
+                aria-disabled={option.disabled === true}
+                title={option.title}
+                onPointerEnter={() => setActive(index)}
+                onClick={() => choose(option)}
+                className={`flex cursor-default items-start gap-2 rounded-md px-2.5 py-1.5 ${
+                  index === active ? 'bg-active' : ''
+                } ${option.disabled === true ? 'opacity-45' : ''}`}
+              >
+                <span className="mt-0.5 w-3.5 flex-none">
+                  {option.value === value && <Check size={13} aria-hidden="true" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] text-fg">{option.label}</span>
+                  {option.detail !== undefined && (
+                    <span className="block truncate text-xs text-muted">{option.detail}</span>
+                  )}
+                </span>
+              </li>
+            </Fragment>
           ))}
         </ul>
       )}

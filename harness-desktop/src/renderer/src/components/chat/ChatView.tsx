@@ -34,12 +34,12 @@ export function ChatView({ intro }: ChatViewProps) {
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={scrollRef} className="thin-scroll h-full overflow-y-auto">
+      <div ref={scrollRef} className="thin-scroll h-full overflow-y-auto [scrollbar-gutter:stable]">
         <div ref={contentRef} className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-6">
           {entries.length === 0 && !loading && (
             <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3.5 text-center">
               <HarnessMark size={40} />
-              <h2 className="text-xl font-semibold">С чего начнём?</h2>
+              <h2 className="text-[26px] font-semibold">С чего начнём?</h2>
               <p className="max-w-sm text-subtle">{intro}</p>
             </div>
           )}
@@ -73,9 +73,9 @@ export function ChatView({ intro }: ChatViewProps) {
       {notice !== null && (
         <div
           role={notice.tone === 'error' ? 'alert' : 'status'}
-          className={`absolute inset-x-0 bottom-3 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-[10px] border px-3 py-1.5 text-[13px] shadow-lg ${
+          className={`absolute inset-x-0 bottom-3 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] shadow-lg ${
             notice.tone === 'error'
-              ? 'border-danger/40 bg-[#3a2420] text-[#f5b3a4]'
+              ? 'border-danger/40 bg-danger-soft text-danger'
               : 'border-border-strong bg-raised text-fg-soft'
           }`}
         >
@@ -84,7 +84,7 @@ export function ChatView({ intro }: ChatViewProps) {
             type="button"
             aria-label="Скрыть"
             onClick={() => chat.getState().dismissNotice()}
-            className="grid size-6 flex-none place-items-center rounded-md hover:bg-hover"
+            className="grid size-7 flex-none place-items-center rounded-md hover:bg-hover"
           >
             <X size={13} aria-hidden="true" />
           </button>

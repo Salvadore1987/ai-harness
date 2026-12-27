@@ -15,7 +15,7 @@ import {
   type DraftPlacement,
   type SessionItem,
 } from '../lib/sessions';
-import { commands, exporter, useWorkspace, workspace } from '../store';
+import { commands, exporter, useAgents, useWorkflows, useWorkspace, workspace } from '../store';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
@@ -26,13 +26,18 @@ import { SidebarWorkflows } from './SidebarWorkflows';
 const isMac = navigator.userAgent.includes('Macintosh');
 const MOD = isMac ? '⌘' : 'Ctrl+';
 
-export function Sidebar() {
+/** `inset`: the window buttons take the left of the top row, so the logo goes under it. */
+export function Sidebar({ inset }: { inset: boolean }) {
   const prefs = useWorkspace((state) => state.prefs);
   const sessionsByCwd = useWorkspace((state) => state.sessionsByCwd);
   const chatsDirectory = useWorkspace((state) => state.chatsDirectory);
   const current = useWorkspace((state) => state.session);
   const requestedDraft = useWorkspace((state) => state.requestedDraft);
   const connected = useWorkspace((state) => state.connected);
+  // Another screen covers the session: the sidebar marks that screen instead.
+  const workflowsOpen = useWorkflows((state) => state.open);
+  const agentsOpen = useAgents((state) => state.open);
+  const sessionShown = !workflowsOpen && !agentsOpen;
   const actions = workspace.getState();
 
   const groups = useMemo(
@@ -51,7 +56,7 @@ export function Sidebar() {
       key={item.sessionId}
       session={item}
       showProject={showProject}
-      active={current?.sessionId === item.sessionId && current.cwd === item.cwd}
+      active={sessionShown && current?.sessionId === item.sessionId && current.cwd === item.cwd}
       onOpen={() => void actions.resumeSession(item.sessionId, item.cwd)}
       onTogglePin={() => actions.togglePin(item.sessionId, item.cwd)}
       onRename={(title) => actions.renameSession(item.sessionId, title)}
@@ -66,9 +71,12 @@ export function Sidebar() {
 
   return (
     <aside className="flex h-full min-h-0 flex-col bg-sidebar" aria-label="Чаты и проекты">
-      <div className="app-drag flex items-center gap-2.5 px-4 pt-9 pb-2.5">
-        <HarnessMark size={22} />
-        <span className="text-[15px] font-semibold tracking-wide">Harness</span>
+      {inset && <div className="app-drag h-12 flex-none" />}
+      <div
+        className={`app-drag flex flex-none items-center gap-3 px-[18px] ${inset ? 'h-9' : 'h-12'}`}
+      >
+        <HarnessMark size={20} />
+        <span className="text-base font-semibold">Harness</span>
       </div>
 
       <nav className="flex flex-col gap-0.5 px-2 pt-1 pb-2" aria-label="Действия">
@@ -103,7 +111,7 @@ export function Sidebar() {
           <h2 id="sidebar-chats" className="px-2.5 py-1 text-xs font-normal text-muted">
             Чаты
           </h2>
-          {chatDraft !== null && <DraftRow draft={chatDraft} />}
+          {chatDraft !== null && <DraftRow draft={chatDraft} active={sessionShown} />}
           {groups.chats.length === 0 && chatDraft === null ? (
             <p className="px-2.5 py-1 text-[13px] text-muted">Чатов пока нет</p>
           ) : (
@@ -121,7 +129,7 @@ export function Sidebar() {
               aria-label="Добавить папку проекта"
               title="Добавить папку проекта"
               onClick={() => void actions.addProject()}
-              className="grid size-6 place-items-center rounded-md text-muted hover:bg-active hover:text-fg"
+              className="grid size-7 place-items-center rounded-md text-muted hover:bg-active hover:text-fg"
             >
               <Plus size={14} aria-hidden="true" />
             </button>
@@ -142,6 +150,7 @@ export function Sidebar() {
               expanded={prefs.expandedProjects.includes(project.path)}
               active={project.path === prefs.activeProject}
               connected={connected}
+              sessionShown={sessionShown}
               sessions={groups.projects[project.path] ?? []}
               draft={draft?.project === project.path ? draft : null}
               hasPinned={groups.pinned.some((item) => item.cwd === project.path)}
@@ -174,6 +183,7 @@ interface ProjectGroupProps {
   /** The current session belongs to this project. */
   active: boolean;
   connected: boolean;
+  sessionShown: boolean;
   /** Sessions of the project that are not pinned. */
   sessions: SessionItem[];
   /** The open session of this project before its first message. */
@@ -188,6 +198,7 @@ function ProjectGroup({
   expanded,
   active,
   connected,
+  sessionShown,
   sessions,
   draft,
   hasPinned,
@@ -223,7 +234,7 @@ function ProjectGroup({
           title={`Новая сессия в ${project.name}`}
           disabled={!connected}
           onClick={() => void actions.newProjectSession(project.path)}
-          className="grid size-6 flex-none place-items-center rounded-md text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-active hover:text-fg focus-visible:opacity-100 disabled:hidden"
+          className="grid size-7 flex-none place-items-center rounded-md text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-active hover:text-fg focus-visible:opacity-100 disabled:hidden"
         >
           <Plus size={14} aria-hidden="true" />
         </button>
@@ -254,7 +265,7 @@ function ProjectGroup({
           aria-label={`Сессии ${project.name}`}
           className="ml-3 flex flex-col gap-0.5 border-l border-border pl-1.5"
         >
-          {draft !== null && <DraftRow draft={draft} />}
+          {draft !== null && <DraftRow draft={draft} active={sessionShown} />}
           {sessions.length === 0 && draft === null ? (
             <p className="px-2.5 py-1 text-[13px] text-muted">
               {hasPinned ? 'Остальные сессии закреплены' : 'Сессий пока нет'}
@@ -269,11 +280,13 @@ function ProjectGroup({
 }
 
 /** The open session that the harness has not stored yet; it becomes a real row after a reply. */
-function DraftRow({ draft }: { draft: DraftPlacement }) {
+function DraftRow({ draft, active }: { draft: DraftPlacement; active: boolean }) {
   return (
     <div
-      aria-current="true"
-      className="flex min-h-8 items-center gap-2.5 rounded-lg bg-active pr-1.5 pl-2.5 text-fg"
+      aria-current={active ? 'true' : undefined}
+      className={`flex min-h-8 items-center gap-2.5 rounded-lg pr-1.5 pl-2.5 ${
+        active ? 'bg-active text-fg' : 'text-fg-soft'
+      }`}
     >
       <SquarePen size={14} aria-hidden="true" className="flex-none text-subtle" />
       <span className="truncate py-1.5">{draft.title}</span>

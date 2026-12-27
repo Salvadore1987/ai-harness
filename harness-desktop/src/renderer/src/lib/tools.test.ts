@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  groupTools,
   agentAnswer,
   agentCall,
   diffLines,
@@ -181,5 +182,22 @@ describe('changesFiles', () => {
 
     // Assert
     expect(changes).toBe(expected);
+  });
+});
+
+describe('groupTools', () => {
+  it('puts tools of no group with the agent ones and drops empty groups', () => {
+    // Arrange
+    const tools = ['present_plan', 'grep', 'read_file', 'run_command'].map((name) => ({ name }));
+
+    // Act
+    const groups = groupTools(tools);
+
+    // Assert
+    expect(groups).toEqual([
+      { title: 'Файлы', tools: [{ name: 'grep' }, { name: 'read_file' }] },
+      { title: 'Команды и сеть', tools: [{ name: 'run_command' }] },
+      { title: 'Агент', tools: [{ name: 'present_plan' }] },
+    ]);
   });
 });

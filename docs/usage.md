@@ -360,7 +360,7 @@ HARNESS_ANTHROPIC_EFFORT=medium harness --provider anthropic            # быс
 `INIT.md` видны на вкладке «Контекст», `/init` есть в меню проекта; память — в настройках,
 раздел «Память», и switch «Память» в шапке сессии; база знаний — в разделе «База знаний», под
 своим switch и в командах `/kb`, `/kb search`, `/kb index`; skills — в меню `/`, палитре `⌘K` и
-разделе настроек «Skills». Команды `/init`, `/memory`, `/remember`, `/forget`, `/skills` и
+разделе настроек «Навыки». Команды `/init`, `/memory`, `/remember`, `/forget`, `/skills` и
 `/<skill>` работают в поле ввода так же, как в REPL.
 
 ## 9. Workflow: несколько агентов

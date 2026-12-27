@@ -8,7 +8,9 @@ import {
   layout,
   nodeFeed,
   runFailures,
+  resumeText,
   runProgress,
+  stagesText,
   sidebarWorkflows,
   times,
 } from './workflows';
@@ -229,6 +231,31 @@ describe('nodeFeed with agents', () => {
   });
 });
 
+describe('texts of a run', () => {
+  it('declines the number of stages', () => {
+    // Act
+    const texts = [stagesText(1, 2), stagesText(0, 1), stagesText(3, 21)];
+
+    // Assert
+    expect(texts).toEqual(['1 из 2 этапов', '0 из 1 этапа', '3 из 21 этапа']);
+  });
+
+  it('names the node a run continues from with the right preposition', () => {
+    // Act
+    const texts = ['spec', 'review', 'security', 'сборка', 'схема', undefined].map(resumeText);
+
+    // Assert
+    expect(texts).toEqual([
+      'Продолжить со spec',
+      'Продолжить с review',
+      'Продолжить с security',
+      'Продолжить со сборка',
+      'Продолжить со схема',
+      'Продолжить',
+    ]);
+  });
+});
+
 describe('runProgress', () => {
   const definition: WorkflowDefinition = {
     name: 'flow',
@@ -255,15 +282,15 @@ describe('runProgress', () => {
     });
 
     // Assert
-    expect(progress).toEqual({ stages: ['approve'], percent: 50 });
+    expect(progress).toEqual({ stages: ['approve'], done: 2, total: 4 });
   });
 
-  it('is 100% for a completed run', () => {
+  it('counts every node of a completed run as done', () => {
     // Act
     const progress = runProgress({ status: 'completed', definition, active: [], nodes: {} });
 
     // Assert
-    expect(progress).toEqual({ stages: [], percent: 100 });
+    expect(progress).toEqual({ stages: [], done: 4, total: 4 });
   });
 });
 

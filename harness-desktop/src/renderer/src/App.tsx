@@ -1,5 +1,5 @@
 import { PanelLeft } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { LEFT_WIDTH, RIGHT_WIDTH, type Layout } from '@shared/prefs';
 import { AgentsScreen } from './components/agents/AgentsScreen';
 import { CenterPane } from './components/CenterPane';
@@ -16,12 +16,15 @@ import { unsavedAgent } from './store/agents';
 import { unsaved } from './store/workflows';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen';
 import { useConnection } from './store/connection';
+import { rightPanelShown } from './store/workspace';
 
 const isMac = navigator.userAgent.includes('Macintosh');
+/** Below this width the right panel lies over the chat instead of squeezing it. */
+const NARROW = '(max-width: 1099px)';
 
 /**
  * Three columns: sidebar, chat, right panel; side widths are dragged and remembered. The sidebar
- * may be hidden; the right panel shows only with a session.
+ * may be hidden; the right panel shows only with a session, over the chat in a narrow window.
  */
 export function App() {
   const prefsLoaded = useWorkspace((state) => state.prefsLoaded);
@@ -29,7 +32,11 @@ export function App() {
   const workflowsOpen = useWorkflows((state) => state.open);
   const agentsOpen = useAgents((state) => state.open);
   const hasSession = useWorkspace((state) => state.session !== null);
+  const narrow = useWorkspace((state) => state.narrow);
+  const panelShown = useWorkspace(rightPanelShown);
+  const fullScreen = useFullScreen();
   useHotkeys();
+  useNarrowWindow();
   useHarnessConnection();
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent): void => {
@@ -47,12 +54,17 @@ export function App() {
   const setLayout = (patch: Partial<Layout>, persist: boolean) =>
     workspace.getState().setLayout(patch, persist);
 
+  // The window buttons stand in the top left corner.
+  const inset = isMac && !fullScreen;
+  // The right corner of the sidebar; without it, after the window buttons.
+  const toggleLeft = layout.leftVisible ? layout.leftWidth - 40 : inset ? 84 : 8;
+
   return (
-    <div className="relative flex h-full">
+    <div className="relative flex h-full overflow-hidden">
       {layout.leftVisible && (
         <>
           <div style={{ width: layout.leftWidth }} className="h-full flex-none">
-            <Sidebar />
+            <Sidebar inset={inset} />
           </div>
           <ResizeHandle
             side="left"
@@ -64,26 +76,33 @@ export function App() {
           />
         </>
       )}
-      <div className={`h-full min-w-0 flex-1 ${layout.leftVisible ? '' : 'sidebar-hidden'}`}>
+      <div
+        className={`h-full min-w-0 flex-1 ${layout.leftVisible ? '' : inset ? 'header-inset' : 'header-toggle'}`}
+      >
         {workflowsOpen ? <WorkflowsScreen /> : agentsOpen ? <AgentsScreen /> : <CenterPane />}
       </div>
       {/* The panel shows the chat session; the other screens have none of it. */}
-      {layout.rightVisible && !workflowsOpen && !agentsOpen && hasSession && (
+      {panelShown && !workflowsOpen && !agentsOpen && hasSession && (
         <>
-          <ResizeHandle
-            side="right"
-            label="Ширина правой панели"
-            width={layout.rightWidth}
-            min={RIGHT_WIDTH.min}
-            max={RIGHT_WIDTH.max}
-            onResize={(rightWidth, persist) => setLayout({ rightWidth }, persist)}
-          />
-          <div style={{ width: layout.rightWidth }} className="h-full flex-none">
+          {!narrow && (
+            <ResizeHandle
+              side="right"
+              label="Ширина правой панели"
+              width={layout.rightWidth}
+              min={RIGHT_WIDTH.min}
+              max={RIGHT_WIDTH.max}
+              onResize={(rightWidth, persist) => setLayout({ rightWidth }, persist)}
+            />
+          )}
+          <div
+            style={{ width: layout.rightWidth }}
+            className={`h-full flex-none ${narrow ? 'absolute inset-y-0 right-0 z-10 border-l border-border-strong bg-surface shadow-2xl shadow-black/60' : ''}`}
+          >
             <RightPanel />
           </div>
         </>
       )}
-      {/* Next to the window buttons, in both states. After the headers: a later drag region would swallow its clicks. */}
+      {/* After the headers: a later drag region would swallow its clicks. */}
       <button
         type="button"
         aria-label={layout.leftVisible ? 'Скрыть боковую панель' : 'Показать боковую панель'}
@@ -91,9 +110,10 @@ export function App() {
         aria-keyshortcuts={isMac ? 'Meta+\\' : 'Control+\\'}
         aria-expanded={layout.leftVisible}
         onClick={() => workspace.getState().toggleLeftPanel()}
-        className="app-no-drag absolute top-2.5 left-[84px] z-20 grid size-7 place-items-center rounded-md text-muted hover:bg-active hover:text-fg"
+        style={{ left: toggleLeft }}
+        className="app-no-drag absolute top-2 z-20 grid size-8 place-items-center rounded-lg text-fg-soft hover:bg-active hover:text-fg"
       >
-        <PanelLeft size={17} aria-hidden="true" />
+        <PanelLeft size={18} aria-hidden="true" />
       </button>
       <CommandPalette />
       <SettingsDialog />
@@ -101,6 +121,24 @@ export function App() {
       <ConfirmDialog />
     </div>
   );
+}
+
+/** Whether the window is full screen, where macOS hides the window buttons. */
+function useFullScreen(): boolean {
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => window.harness.onFullScreen(setFullScreen), []);
+  return fullScreen;
+}
+
+/** Tells the store when the window gets too narrow for three columns. */
+function useNarrowWindow(): void {
+  useEffect(() => {
+    const query = window.matchMedia(NARROW);
+    const update = () => workspace.getState().setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
 }
 
 /**

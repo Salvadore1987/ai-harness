@@ -61,7 +61,7 @@ describe('filterPalette', () => {
     const withSkills = [
       ...entries,
       {
-        ...entry('k1', 'Skills', '/commit-message', 'skill'),
+        ...entry('k1', 'Навыки', '/commit-message', 'skill'),
         detail: 'Пишет сообщение коммита',
       },
     ];

@@ -137,6 +137,8 @@ export interface HarnessApi {
   status(): Promise<HarnessStatus>;
   /** Subscribes to process state changes; returns the unsubscribe function. */
   onStatus(callback: (status: HarnessStatus) => void): () => void;
+  /** Tells whether the window is full screen, now and on every change; returns the unsubscribe. */
+  onFullScreen(callback: (fullScreen: boolean) => void): () => void;
   /** Restarts the harness process (the error screen's "Перезапустить"). */
   restart(): Promise<void>;
   /** Which harness binary is used and whether it exists. */
@@ -335,6 +337,8 @@ export const IpcChannel = {
   NOTIFICATION: 'harness:notification',
   STATUS: 'harness:status',
   STATUS_CHANGED: 'harness:status-changed',
+  FULL_SCREEN: 'window:full-screen',
+  FULL_SCREEN_CHANGED: 'window:full-screen-changed',
   RESTART: 'harness:restart',
   BINARY: 'harness:binary',
   MCP_SERVERS: 'harness:mcp-servers',

@@ -1,4 +1,4 @@
-import { Plus, Trash2, X } from 'lucide-react';
+import { PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { WorkflowDefinition, WorkflowNode } from '@shared/protocol';
 import { changesFiles, toolLabel } from '../../lib/tools';
@@ -20,10 +20,9 @@ import { END, nodeWrites } from '../../lib/workflows';
 import { useWorkflows, workflows } from '../../store';
 import { ProviderModelFields } from '../ProviderModelFields';
 import { SelectBox } from '../SelectBox';
-import { Switch } from '../Switch';
+import { SwitchRow } from '../Switch';
 
-const field =
-  'rounded-lg border border-border-strong bg-[#181818] px-2.5 py-1.5 text-[13px] text-fg';
+const field = 'rounded-lg border border-border-strong bg-sidebar px-2.5 py-1.5 text-[13px] text-fg';
 const label = 'flex flex-col gap-1 text-xs text-muted';
 const iconButton =
   'grid size-7 flex-none place-items-center rounded-lg text-muted hover:bg-active hover:text-fg';
@@ -115,7 +114,7 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
             {KIND[node.type]}
           </span>
           {definition.start === id && (
-            <span className="text-xs font-normal text-accent">первый узел</span>
+            <span className="text-xs font-normal text-subtle">первый узел</span>
           )}
         </h2>
         <button
@@ -182,7 +181,9 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-xs text-muted">
             Инструменты{' '}
-            <span className="text-accent">· оранжевые меняют файлы или запускают команды</span>
+            <span className="inline-flex items-center gap-1">
+              (<PencilLine size={12} aria-hidden="true" /> меняют файлы или запускают команды)
+            </span>
           </legend>
           {toolNames.length === 0 && <p className="text-xs text-muted">Список пуст</p>}
           <div className="flex flex-wrap gap-1.5">
@@ -190,12 +191,11 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
               <label
                 key={name}
                 title={name}
-                className={`flex items-center gap-1.5 rounded-[7px] border border-border-strong px-2 py-1 text-xs ${
-                  changesFiles(name) ? 'text-accent' : 'text-subtle'
-                }`}
+                className={`flex items-center gap-1.5 rounded-md border border-border-strong px-2 py-1 text-xs text-fg-soft`}
               >
                 <input
                   type="checkbox"
+                  className="accent-accent"
                   checked={chosen.has(name)}
                   onChange={(event) => {
                     const next = event.target.checked
@@ -205,6 +205,9 @@ export function NodeForm({ definition, id }: { definition: WorkflowDefinition; i
                   }}
                 />
                 {toolLabel(name)}
+                {changesFiles(name) && (
+                  <PencilLine size={12} aria-label="меняет файлы" className="text-subtle" />
+                )}
               </label>
             ))}
           </div>
@@ -327,15 +330,15 @@ function Worker({
             <div
               role="note"
               aria-label={`Агент ${agent.name}`}
-              className="flex flex-col gap-1 rounded-[10px] border border-border px-3 py-2 text-xs text-muted"
+              className="flex flex-col gap-1 rounded-lg border border-border px-3 py-2 text-xs text-muted"
             >
               <span className="text-[13px] text-fg-soft">{agent.description}</span>
               <span className="font-mono break-all">
                 {agent.provider} / {agent.model}
               </span>
-              {agent.skills.length > 0 && <span>Скиллы: {agent.skills.join(', ')}</span>}
+              {agent.skills.length > 0 && <span>Навыки: {agent.skills.join(', ')}</span>}
               {nodeWrites(node, agents) ? (
-                <span className="text-accent">меняет файлы</span>
+                <span className="text-fg-soft">меняет файлы</span>
               ) : (
                 <span>только читает</span>
               )}
@@ -343,7 +346,7 @@ function Worker({
           )}
           {Object.keys(agents).length === 0 && (
             <span className="text-xs text-muted">
-              Агентов пока нет: их создают на экране Agents.
+              Агентов пока нет: их создают на экране «Агенты».
             </span>
           )}
         </div>
@@ -355,8 +358,8 @@ function Worker({
             onProvider={(value) => onEdit({ provider: value === '' ? undefined : value })}
             onModel={(value) => onEdit({ model: value === '' ? undefined : value })}
           />
-          <Switch
-            label="Рассуждения (thinking)"
+          <SwitchRow
+            label="Размышления"
             checked={node.thinking === true}
             onChange={(checked) => onEdit({ thinking: checked ? true : undefined })}
           />
@@ -423,7 +426,7 @@ function Outcomes({
                   type="button"
                   aria-label={`Убрать связь ${outcome} → ${target}`}
                   onClick={() => change(disconnect(definition, id, outcome, target))}
-                  className="grid size-5 place-items-center rounded text-muted hover:bg-active hover:text-fg"
+                  className="grid size-7 place-items-center rounded-md text-muted hover:bg-active hover:text-fg"
                 >
                   <X size={12} aria-hidden="true" />
                 </button>
@@ -449,7 +452,7 @@ function Outcomes({
         <button
           type="button"
           onClick={() => change(addOutcome(definition, id))}
-          className="flex items-center gap-1 self-start text-[13px] text-accent hover:underline"
+          className="flex h-7 items-center gap-1 self-start text-[13px] text-accent hover:underline"
         >
           <Plus size={13} aria-hidden="true" /> Исход
         </button>

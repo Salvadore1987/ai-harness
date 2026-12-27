@@ -173,6 +173,10 @@ function registerIpc(): void {
   ipcMain.handle(IpcChannel.STATUS, (event): HarnessStatus | null =>
     fromMainWindow(event) ? (harness?.status ?? { state: 'stopped' }) : null,
   );
+  ipcMain.handle(
+    IpcChannel.FULL_SCREEN,
+    (event): boolean => fromMainWindow(event) && mainWindow?.isFullScreen() === true,
+  );
   ipcMain.handle(IpcChannel.RESTART, async (event): Promise<void> => {
     if (fromMainWindow(event) && harness !== null) {
       await harness.restart();

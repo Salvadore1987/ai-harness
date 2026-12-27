@@ -1,11 +1,11 @@
-import { Bot, ChevronDown, ChevronRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Bot, ChevronDown, ChevronRight, Copy, Globe, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { AgentSummary } from '@shared/protocol';
 import { SIDEBAR_WORKFLOWS } from '../lib/workflows';
 import { agents, useAgents, useWorkspace, workspace } from '../store';
 import { RowMenu } from './RowMenu';
 
 const ICON_BUTTON =
-  'grid size-6 flex-none place-items-center rounded-md text-muted hover:bg-active hover:text-fg';
+  'grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-active hover:text-fg';
 
 /** The Agents button with the agents of the context under it, built as `SidebarWorkflows`. */
 export function SidebarAgents() {
@@ -16,21 +16,28 @@ export function SidebarAgents() {
   const editor = useAgents((state) => (state.open ? state.editor : null));
   const actions = agents.getState();
   const hidden = list.length - SIDEBAR_WORKFLOWS;
+  const isCurrent = (agent: AgentSummary): boolean =>
+    editor !== null &&
+    editor.revision !== null &&
+    editor.saved.name === agent.name &&
+    editor.scope === agent.scope;
+  // One mark: the row of the open agent, or the button when no row stands for the screen.
+  const marked = open && (collapsed || !list.slice(0, SIDEBAR_WORKFLOWS).some(isCurrent));
 
   return (
     <div className="flex flex-col gap-0.5">
       <div
-        className={`flex items-center rounded-lg pr-1 text-fg-soft hover:bg-hover ${open ? 'bg-active' : ''}`}
+        className={`flex items-center rounded-lg pr-1 text-fg-soft hover:bg-hover ${marked ? 'bg-active' : ''}`}
       >
         <button
           type="button"
           disabled={!connected}
-          aria-current={open ? 'page' : undefined}
+          aria-current={marked ? 'page' : undefined}
           onClick={() => (open ? actions.hide() : void actions.show())}
           className="flex flex-1 items-center gap-2.5 px-2.5 py-2 text-left disabled:opacity-50"
         >
-          <Bot size={16} aria-hidden="true" />
-          <span>Agents</span>
+          <Bot size={16} className="flex-none" aria-hidden="true" />
+          <span>Агенты</span>
           {collapsed && list.length > 0 && (
             <span className="text-xs text-muted">{list.length}</span>
           )}
@@ -78,15 +85,7 @@ export function SidebarAgents() {
           )}
           {list.slice(0, SIDEBAR_WORKFLOWS).map((agent) => (
             <li key={`${agent.scope}:${agent.name}`}>
-              <AgentRow
-                agent={agent}
-                current={
-                  editor !== null &&
-                  editor.revision !== null &&
-                  editor.saved.name === agent.name &&
-                  editor.scope === agent.scope
-                }
-              />
+              <AgentRow agent={agent} current={isCurrent(agent)} />
             </li>
           ))}
           {hidden > 0 && (
@@ -124,8 +123,8 @@ function AgentRow({ agent, current }: { agent: AgentSummary; current: boolean })
       >
         <span className="min-w-0 flex-1 truncate">{agent.name}</span>
         {agent.scope === 'global' && (
-          <span className="flex-none text-xs text-muted">
-            {agent.overridden ? 'перекрыт' : 'глоб.'}
+          <span className={agent.overridden ? 'flex-none text-xs text-muted' : 'sr-only'}>
+            {agent.overridden ? 'перекрыт' : 'глобальный'}
           </span>
         )}
         {broken ? (
@@ -138,32 +137,41 @@ function AgentRow({ agent, current }: { agent: AgentSummary; current: boolean })
           )
         )}
       </button>
-      <RowMenu
-        label={`Действия с ${agent.name}`}
-        alwaysVisible={current}
-        items={[
-          ...(broken
-            ? []
-            : [
-                {
-                  label: 'Открыть',
-                  icon: <Pencil size={14} />,
-                  onSelect: () => actions.openAgent(agent),
-                },
-                {
-                  label: 'Дублировать',
-                  icon: <Copy size={14} />,
-                  onSelect: () => actions.copyAgent(agent),
-                },
-              ]),
-          {
-            label: 'Удалить…',
-            icon: <Trash2 size={14} />,
-            danger: true,
-            onSelect: () => void actions.requestDelete(agent),
-          },
-        ]}
-      />
+      <div className="relative flex-none">
+        {agent.scope === 'global' && !agent.overridden && !current && (
+          <Globe
+            size={14}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 m-auto text-muted group-focus-within:opacity-0 group-hover:opacity-0"
+          />
+        )}
+        <RowMenu
+          label={`Действия с ${agent.name}`}
+          alwaysVisible={current}
+          items={[
+            ...(broken
+              ? []
+              : [
+                  {
+                    label: 'Открыть',
+                    icon: <Pencil size={14} />,
+                    onSelect: () => actions.openAgent(agent),
+                  },
+                  {
+                    label: 'Дублировать',
+                    icon: <Copy size={14} />,
+                    onSelect: () => actions.copyAgent(agent),
+                  },
+                ]),
+            {
+              label: 'Удалить…',
+              icon: <Trash2 size={14} />,
+              danger: true,
+              onSelect: () => void actions.requestDelete(agent),
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 }

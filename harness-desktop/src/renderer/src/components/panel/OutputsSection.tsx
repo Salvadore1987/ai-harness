@@ -1,7 +1,6 @@
 import { FileCheck2, FilePen, FilePlus, Save, type LucideIcon } from 'lucide-react';
 import type { OutputKind, SessionOutput } from '../../lib/outputs';
 import { panel } from '../../store';
-import { SectionTitle } from '../RightPanel';
 
 const KINDS: Readonly<Record<OutputKind, { label: string; icon: LucideIcon }>> = {
   created: { label: 'создан', icon: FilePlus },
@@ -10,11 +9,10 @@ const KINDS: Readonly<Record<OutputKind, { label: string; icon: LucideIcon }>> =
   answer: { label: 'ответ', icon: Save },
 };
 
-/** «Результаты»: files the agent wrote in this session; a click opens the preview. */
+/** «Файлы»: files the agent wrote in this session; a click opens the preview. */
 export function OutputsSection({ outputs }: { outputs: readonly SessionOutput[] }) {
   return (
-    <section className="flex flex-col gap-1.5" aria-labelledby="panel-outputs">
-      <SectionTitle id="panel-outputs">Результаты сессии</SectionTitle>
+    <section className="flex flex-col gap-1.5" aria-label="Файлы сессии">
       {outputs.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border-strong px-3 py-2.5 text-[13px] text-muted">
           Файлы, которые агент создаст или изменит в этой сессии, появятся здесь.
@@ -43,8 +41,8 @@ function OutputRow({ output }: { output: SessionOutput }) {
     >
       <Icon size={16} aria-hidden="true" className="flex-none text-subtle" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-mono text-[12.5px] text-fg">{output.name}</span>
-        <span className="truncate text-[11.5px] text-muted">
+        <span className="truncate font-mono text-[13px] text-fg">{output.name}</span>
+        <span className="truncate text-xs text-muted">
           {label}
           {output.path !== output.name && ` · ${output.path}`}
         </span>
@@ -57,16 +55,14 @@ function OutputRow({ output }: { output: SessionOutput }) {
 function OutputStat({ output }: { output: SessionOutput }) {
   if (output.added > 0 || output.removed > 0) {
     return (
-      <span className="flex-none font-mono text-[11.5px]">
+      <span className="flex-none font-mono text-xs">
         <span className="text-ok">+{output.added}</span>{' '}
         <span className="text-danger">−{output.removed}</span>
       </span>
     );
   }
   if (output.lines !== null) {
-    return (
-      <span className="flex-none font-mono text-[11.5px] text-muted">{output.lines} стр.</span>
-    );
+    return <span className="flex-none font-mono text-xs text-muted">{output.lines} стр.</span>;
   }
   return null;
 }

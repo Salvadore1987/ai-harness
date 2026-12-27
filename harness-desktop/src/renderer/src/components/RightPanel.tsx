@@ -1,12 +1,19 @@
-import { PanelRightClose } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import { useConnection } from '../store/connection';
 import { useSessionOutputs } from '../hooks/useSessionOutputs';
-import { usePanel, useWorkspace, workspace } from '../store';
+import { panel, usePanel, useWorkspace, workspace } from '../store';
+import type { PanelTab } from '../store/panel';
 import { isChatSession } from '../store/workspace';
 import { ContextSection } from './panel/ContextSection';
 import { FilePreviewPane } from './panel/FilePreviewPane';
 import { OutputsSection } from './panel/OutputsSection';
 import { ToolsSection } from './panel/ToolsSection';
+
+const TABS: readonly { id: PanelTab; label: string }[] = [
+  { id: 'files', label: 'Файлы' },
+  { id: 'context', label: 'Контекст' },
+  { id: 'tools', label: 'Инструменты' },
+];
 
 /**
  * Right column: files of the session with a preview, the context and the tools. A chat has only
@@ -17,6 +24,7 @@ export function RightPanel() {
   const session = useWorkspace((state) => state.session);
   const inChat = useWorkspace(isChatSession);
   const preview = usePanel((state) => state.preview);
+  const tab = usePanel((state) => state.tab);
   const outputs = useSessionOutputs();
 
   if (!ready || session === null) {
@@ -31,48 +39,67 @@ export function RightPanel() {
     );
   }
 
+  const shown = inChat ? 'context' : tab;
   return (
     <aside aria-label="Панель сессии" className="flex h-full min-w-0 flex-col">
-      <header className="app-drag flex h-12 flex-none items-center justify-end border-b border-border px-2">
+      <header className="app-drag flex h-12 flex-none items-center gap-2 border-b border-border px-2">
+        {inChat ? (
+          <h2 className="flex-1 px-2 font-semibold">Контекст</h2>
+        ) : (
+          <div role="tablist" aria-label="Разделы панели" className="flex min-w-0 flex-1 gap-0.5">
+            {TABS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`panel-tab-${id}`}
+                aria-selected={shown === id}
+                aria-controls="panel-body"
+                onClick={() => panel.getState().setTab(id)}
+                className={`h-8 min-w-0 truncate rounded-lg px-2 text-[13px] ${
+                  shown === id ? 'bg-active text-fg' : 'text-subtle hover:bg-hover hover:text-fg'
+                }`}
+              >
+                {label}
+                {id === 'files' && outputs.length > 0 && ` ${String(outputs.length)}`}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           aria-label="Скрыть панель"
           title="Скрыть панель (⌘B)"
           onClick={() => workspace.getState().toggleRightPanel()}
-          className="grid size-8 place-items-center rounded-lg text-muted hover:bg-active hover:text-fg"
+          className="grid size-8 flex-none place-items-center rounded-lg text-fg-soft hover:bg-active hover:text-fg"
         >
-          <PanelRightClose size={16} aria-hidden="true" />
+          <PanelRight size={18} aria-hidden="true" />
         </button>
       </header>
-      {inChat ? (
-        <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-          <ContextSection />
-          <p role="note" className="px-1 text-[13px] leading-relaxed text-muted">
-            В чате модель только отвечает. Файлы, инструменты и режимы агента — в сессиях проектов:
-            добавьте папку в разделе «Проекты».
-          </p>
-        </div>
-      ) : preview !== null ? (
-        <FilePreviewPane
-          preview={preview}
-          output={outputs.find((item) => item.path === preview.path) ?? null}
-        />
-      ) : (
-        <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-          <OutputsSection outputs={outputs} />
-          <ContextSection />
-          <ToolsSection mode={session.mode} />
-        </div>
-      )}
+      <div
+        id="panel-body"
+        role={inChat ? undefined : 'tabpanel'}
+        aria-labelledby={inChat ? undefined : `panel-tab-${shown}`}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        {shown === 'files' && preview !== null ? (
+          <FilePreviewPane
+            preview={preview}
+            output={outputs.find((item) => item.path === preview.path) ?? null}
+          />
+        ) : (
+          <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-4 py-5">
+            {shown === 'files' && <OutputsSection outputs={outputs} />}
+            {shown === 'context' && <ContextSection inChat={inChat} />}
+            {shown === 'tools' && <ToolsSection mode={session.mode} />}
+            {inChat && (
+              <p role="note" className="px-3.5 text-xs text-muted">
+                Файлы и инструменты доступны в сессиях проекта.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </aside>
-  );
-}
-
-/** Title of a panel section. */
-export function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
-  return (
-    <h2 id={id} className="px-1 text-xs font-normal text-muted">
-      {children}
-    </h2>
   );
 }

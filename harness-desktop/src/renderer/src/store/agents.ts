@@ -438,7 +438,7 @@ export function createAgentsStore(
             title: 'Удалить агента?',
             message:
               `Файл ${name}.md будет удалён.` +
-              (users.length === 0 ? '' : ` На агента ссылаются workflow: ${users.join(', ')}.`),
+              (users.length === 0 ? '' : ` На агента ссылаются сценарии: ${users.join(', ')}.`),
             confirmLabel: 'Удалить',
             danger: true,
             onConfirm: () =>
