@@ -157,7 +157,8 @@ final class CliTestContext {
       new InMemorySessionTranscriptPort(conversation);
   final FixedContextBudgetPort budget = new FixedContextBudgetPort(65536);
   final RecordingTurnOutputPort output = new RecordingTurnOutputPort();
-  final FakeToolExecutorPort tools = new FakeToolExecutorPort("read_file", "glob", "present_plan")
+  final FakeToolExecutorPort tools = new FakeToolExecutorPort(
+      "read_file", "glob", "present_plan", "write_file")
       .withMcpTool("mcp__fs__list_directory", "fs");
   final TurnCancellation cancellation = new TurnCancellation();
   final DisplayOptions displayOptions = new DisplayOptions();

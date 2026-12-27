@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
@@ -42,6 +44,11 @@ public class TerminalConsolePrompt implements ConsolePrompt {
   @Override
   public String ask(String prompt) {
     return read(prompt, null);
+  }
+
+  @Override
+  public OptionalInt choose(List<String> choices, String escape) {
+    return new ChoicePrompt(terminal, choices, escape).choose();
   }
 
   @Override

@@ -38,6 +38,7 @@ import dev.localllm.harness.application.model.ToolSpec;
 import dev.localllm.harness.application.model.ToolTurn;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @Timeout(value = 10, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ToolCallGuardTest {
@@ -272,6 +273,48 @@ class ToolCallGuardTest {
     assertThat(written.error()).isFalse();
     assertThat(user.requests()).extracting(ApprovalRequest::reason)
         .containsExactly(ApprovalReason.PLAN, ApprovalReason.PLAN, ApprovalReason.MODE);
+  }
+
+  @Test
+  void execute_EditsAllowed_AsksNoMoreAboutEditsOfTheProjectInThisTurnOnly() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.MANUAL);
+    user.answer(ApprovalDecision.allowEdits());
+
+    // Act
+    execute(turn, "write_file", "{}");
+    execute(turn, "edit_file", "{}");
+    execute(turn, "run_command", "ls");
+    inspector.locate(FileLocation.OUTSIDE);
+    execute(turn, "write_file", "{}");
+    inspector.locate(FileLocation.PERMISSION_SETTINGS);
+    execute(turn, "write_file", "{}");
+    inspector.locate(FileLocation.PROJECT);
+    execute(turn(PermissionMode.MANUAL), "write_file", "{}");
+
+    // Assert
+    assertThat(user.requests()).extracting(request -> request.call().name(),
+        ApprovalRequest::reason).containsExactly(
+            tuple("write_file", ApprovalReason.MODE),
+            tuple("run_command", ApprovalReason.MODE),
+            tuple("write_file", ApprovalReason.OUTSIDE_PROJECT),
+            tuple("write_file", ApprovalReason.PERMISSION_SETTINGS),
+            tuple("write_file", ApprovalReason.MODE));
+    assertThat(settings.load(CWD).allow()).isEmpty();
+  }
+
+  @Test
+  void execute_EditsAllowedWhereItIsNotOffered_RunsOnlyThisCall() {
+    // Arrange
+    ToolTurn turn = turn(PermissionMode.MANUAL);
+    user.answer(ApprovalDecision.allowEdits());
+
+    // Act
+    execute(turn, "run_command", "ls && id");
+    execute(turn, "write_file", "{}");
+
+    // Assert
+    assertThat(user.requests()).hasSize(2);
   }
 
   @Test

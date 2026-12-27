@@ -16,6 +16,11 @@ public record ApprovalDecision(Answer answer, String comment) {
     ALLOW,
     /** Run this call and stop asking about the same ones in the project. */
     ALWAYS_ALLOW,
+    /**
+     * Run this change of a file and make the following ones without a question, see
+     * {@link ApprovalRequest#editsOffered()}.
+     */
+    ALLOW_EDITS,
     /** Do not run the call. */
     REJECT
   }
@@ -39,6 +44,15 @@ public record ApprovalDecision(Answer answer, String comment) {
   }
 
   /**
+   * Builds the consent to this change of a file and the following ones in the project.
+   *
+   * @return decision without a comment
+   */
+  public static ApprovalDecision allowEdits() {
+    return new ApprovalDecision(Answer.ALLOW_EDITS, "");
+  }
+
+  /**
    * Builds a refusal.
    *
    * @param comment reason for the model, may be empty
@@ -57,7 +71,7 @@ public record ApprovalDecision(Answer answer, String comment) {
   public @Nullable PermissionMode planMode() {
     return switch (answer) {
       case ALLOW -> PermissionMode.MANUAL;
-      case ALWAYS_ALLOW -> PermissionMode.ACCEPT_EDITS;
+      case ALWAYS_ALLOW, ALLOW_EDITS -> PermissionMode.ACCEPT_EDITS;
       case REJECT -> null;
     };
   }

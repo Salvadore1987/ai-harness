@@ -1,5 +1,8 @@
 package dev.localllm.harness.infrastructure.in.cli;
 
+import java.util.List;
+import java.util.OptionalInt;
+
 /**
  * Questions to the person at the terminal, for commands that ask for what their options leave
  * out.
@@ -36,6 +39,16 @@ public interface ConsolePrompt {
     }
     return answer;
   }
+
+  /**
+   * Lets the person pick an item of a list. What they typed before the list appeared is dropped.
+   *
+   * @param choices the items, the first one is selected
+   * @param escape what Esc does, for the hint under the list
+   * @return index of the item; empty after Esc or if the input ended
+   * @throws InputCancelledException if the person pressed Ctrl+C
+   */
+  OptionalInt choose(List<String> choices, String escape);
 
   /**
    * Asks for a secret without showing what is typed.

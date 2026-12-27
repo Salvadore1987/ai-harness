@@ -38,4 +38,16 @@ public record ApprovalRequest(
       ApprovalReason reason, @Nullable PermissionRule alwaysRule, @Nullable SubAgentCall agent) {
     this(sessionId, workingDirectory, call, reason, alwaysRule, agent, null);
   }
+
+  /**
+   * Tells whether the user may answer {@link ApprovalDecision.Answer#ALLOW_EDITS}: the chat itself
+   * changes a file of the project, and only the permission mode asks.
+   *
+   * @return whether the answer is offered
+   */
+  public boolean editsOffered() {
+    // Only edits and commands too complex for a rule are asked about by the mode without a rule.
+    return reason == ApprovalReason.MODE && agent == null && alwaysRule == null
+        && !PermissionRule.COMMAND_TOOL.equals(call.name());
+  }
 }

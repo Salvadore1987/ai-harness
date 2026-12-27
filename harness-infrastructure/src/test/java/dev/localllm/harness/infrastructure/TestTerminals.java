@@ -3,6 +3,7 @@ package dev.localllm.harness.infrastructure;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 
@@ -55,10 +56,20 @@ public final class TestTerminals {
    * @return captured terminal
    */
   public static Captured interactive() {
+    return interactive(new ByteArrayInputStream(new byte[0]));
+  }
+
+  /**
+   * Creates an interactive xterm-like terminal with someone at the keyboard.
+   *
+   * @param keys what is typed
+   * @return captured terminal
+   */
+  public static Captured interactive(InputStream keys) {
     ByteArrayOutputStream output = new ByteArrayOutputStream();
     try {
       return new Captured(new ExternalTerminal("test", "xterm-256color",
-          new ByteArrayInputStream(new byte[0]), output, StandardCharsets.UTF_8), output);
+          keys, output, StandardCharsets.UTF_8), output);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }

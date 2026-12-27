@@ -47,9 +47,10 @@ import dev.localllm.harness.application.port.out.TurnOutputPort;
  * <p>Both ways to run a turn execute their calls here: {@link ToolLoop} and the gateway of the
  * agent engines. A refused call becomes a failed result, so the model can go on without it.
  * Calls may come from several threads; questions are asked one at a time, also those of the
- * agents of a turn, which share an {@link AgentTree}. An approved plan moves the rest of its turn
- * to the mode the user chose. An agent takes the right to change files before its first change and
- * leaves its seat while the agents it called work ({@link AgentPlace}).
+ * agents of a turn, which share an {@link AgentTree}. An approved plan and the consent to all
+ * edits move the rest of the turn to the mode the user chose. An agent takes the right to change
+ * files before its first change and leaves its seat while the agents it called work
+ * ({@link AgentPlace}).
  */
 public class ToolCallGuard {
 
@@ -84,7 +85,7 @@ public class ToolCallGuard {
   private final @Nullable CreateAgentUseCase createAgent;
   private final AgentParallelLimit limit;
   private final @Nullable AgentPlace place;
-  private volatile @Nullable ApprovedPlan approvedPlan;
+  private volatile @Nullable ChosenMode chosenMode;
   private @Nullable TurnAgents turnAgents;
 
   /**
@@ -272,7 +273,7 @@ public class ToolCallGuard {
     return turnAgents.tree();
   }
 
-  /** An approved plan has changed the mode inside the turn, and only the guard knows it. */
+  /** The user may have changed the mode inside the turn, and only the guard knows it. */
   private RunSubAgentCommand subAgentCommand(ToolTurn turn, ToolCall call) {
     return new RunSubAgentCommand(
         turn.sessionId(), turn.workingDirectory(), mode(turn), call,
@@ -378,11 +379,11 @@ public class ToolCallGuard {
         : Verdict.ask(ApprovalReason.MODE, PermissionRules.exactRule(toolName, command));
   }
 
-  /** Mode of the turn, or the one the user chose when they approved its plan. */
+  /** Mode of the turn, or the one the user chose when they answered a question of it. */
   @SuppressWarnings("ReferenceEquality") // the same message may be sent again in plan mode
   private PermissionMode mode(ToolTurn turn) {
-    ApprovedPlan plan = approvedPlan;
-    return plan != null && plan.turn() == turn ? plan.mode() : turn.permissionMode();
+    ChosenMode chosen = chosenMode;
+    return chosen != null && chosen.turn() == turn ? chosen.mode() : turn.permissionMode();
   }
 
   private PermissionRules rules(ToolTurn turn) {
@@ -403,10 +404,10 @@ public class ToolCallGuard {
         if (cancellation.isRequested()) {
           return CANCELLED;
         }
-        ApprovalDecision decision = cancellation.await(approvalPort.request(new ApprovalRequest(
+        ApprovalRequest request = new ApprovalRequest(
             turn.sessionId(), turn.workingDirectory(), call, verdict.reason(), verdict.rule(),
-            null, verdict.agentFile())));
-        return apply(turn, verdict, decision);
+            null, verdict.agentFile());
+        return apply(turn, request, cancellation.await(approvalPort.request(request)));
       } finally {
         questions.unlock();
       }
@@ -420,15 +421,22 @@ public class ToolCallGuard {
     }
   }
 
-  private @Nullable String apply(ToolTurn turn, Verdict verdict, ApprovalDecision decision) {
-    if (verdict.reason() == ApprovalReason.PLAN) {
+  private @Nullable String apply(
+      ToolTurn turn, ApprovalRequest request, ApprovalDecision decision) {
+    if (request.reason() == ApprovalReason.PLAN) {
       return applyToPlan(turn, decision);
     }
     if (decision.answer() == ApprovalDecision.Answer.REJECT) {
       return decision.comment().isBlank() ? REJECTED : REJECTED + " " + decision.comment();
     }
-    if (decision.answer() == ApprovalDecision.Answer.ALWAYS_ALLOW && verdict.rule() != null) {
-      settingsPort.allow(turn.workingDirectory(), verdict.rule());
+    if (decision.answer() == ApprovalDecision.Answer.ALWAYS_ALLOW
+        && request.alwaysRule() != null) {
+      settingsPort.allow(turn.workingDirectory(), request.alwaysRule());
+    }
+    // The guard of an agent has a place; the rights of an agent do not change with an answer.
+    if (decision.answer() == ApprovalDecision.Answer.ALLOW_EDITS && place == null
+        && request.editsOffered()) {
+      chosenMode = new ChosenMode(turn, PermissionMode.ACCEPT_EDITS);
     }
     return null;
   }
@@ -439,12 +447,12 @@ public class ToolCallGuard {
       return decision.comment().isBlank()
           ? PLAN_REJECTED_SILENTLY : PLAN_REJECTED + " " + decision.comment();
     }
-    approvedPlan = new ApprovedPlan(turn, chosen);
+    chosenMode = new ChosenMode(turn, chosen);
     return null;
   }
 
-  /** The turn whose plan was approved last and the mode it goes on in. */
-  private record ApprovedPlan(ToolTurn turn, PermissionMode mode) {
+  /** The turn whose mode the user changed last and the mode it goes on in. */
+  private record ChosenMode(ToolTurn turn, PermissionMode mode) {
   }
 
   /** The turn that ran last and what its agents share. */

@@ -54,7 +54,7 @@ public class TurnExecutor {
    * @param initProjectUseCase writes the project rules in an agent turn
    * @param expandSkillQuery builds the message of a skill call
    * @param cancelTurnUseCase cancels the running turn on Ctrl+C
-   * @param approvals tells the mode the user chose for an approved plan
+   * @param approvals tells the mode the user chose during the turn
    * @param mapper builds commands from the CLI state
    * @param fileMentionExpander attaches files mentioned as {@code @path}
    * @param errorReporter prints failures
@@ -157,11 +157,8 @@ public class TurnExecutor {
       return Optional.empty();
     } finally {
       terminal.handle(Terminal.Signal.INT, previous);
-      // Also after a failed turn: the user has left the plan mode.
-      approvals.takePlanMode().ifPresent(mode -> {
-        session.setMode(mapper.toSessionMode(mode));
-        printStyled("Режим: " + session.getMode().label(), STATS_STYLE);
-      });
+      // Also after a failed turn: the user has chosen the mode for the session.
+      approvals.takeMode().ifPresent(mode -> session.setMode(mapper.toSessionMode(mode)));
     }
   }
 

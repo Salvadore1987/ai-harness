@@ -46,6 +46,25 @@ class TurnExecutorTest {
   }
 
   @Test
+  void execute_EditsAllowed_SessionGoesOnWithoutQuestionsAboutEdits() {
+    // Arrange
+    session.setMode(SessionMode.MANUAL);
+    context.prompt = FakeConsolePrompt.answering("2");
+    context.chatModel.thenCall(new ToolCall("c1", "write_file", "{}"))
+        .thenCall(new ToolCall("c2", "write_file", "{\"a\":1}"))
+        .thenAnswer(new ChatChunk.Content("Готово"));
+
+    // Act
+    context.turnExecutor().execute(session, "Создай файлы");
+
+    // Assert
+    assertThat(context.prompt.questions()).hasSize(1);
+    assertThat(context.output.toolResults()).hasSize(2);
+    assertThat(session.getMode()).isEqualTo(SessionMode.ACCEPT_EDITS);
+    assertThat(context.terminal.plainText()).contains("Режим: accept-edits");
+  }
+
+  @Test
   void execute_AgentNamedByTheUser_StartsWithoutAQuestion() {
     // Arrange
     callsReviewer();
@@ -98,7 +117,7 @@ class TurnExecutorTest {
   }
 
   private void callsReviewer() {
-    context.prompt = FakeConsolePrompt.answering("3");
+    context.prompt = FakeConsolePrompt.answering("2", "");
     context.chatModel.thenCall(new ToolCall("a1", "agent_run", "reviewer: check"))
         .thenAnswer(new ChatChunk.Content("Готово"));
   }
@@ -106,7 +125,7 @@ class TurnExecutorTest {
   @Test
   void execute_PlanRejected_SessionStaysInPlanMode() {
     // Arrange
-    context.prompt = FakeConsolePrompt.answering("3 добавь тесты");
+    context.prompt = FakeConsolePrompt.answering("3", "добавь тесты");
     context.chatModel.thenCall(PLAN).thenAnswer(new ChatChunk.Content("Хорошо"));
 
     // Act

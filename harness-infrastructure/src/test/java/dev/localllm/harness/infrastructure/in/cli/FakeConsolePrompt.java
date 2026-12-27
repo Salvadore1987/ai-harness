@@ -4,9 +4,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.OptionalInt;
 
 /**
- * Prompt that answers from a queue and records the questions.
+ * Prompt that answers from a queue and records the questions. An item of a list is answered with
+ * its number, Esc with an empty text.
  */
 final class FakeConsolePrompt implements ConsolePrompt {
 
@@ -66,6 +68,12 @@ final class FakeConsolePrompt implements ConsolePrompt {
     }
     beforeAnswer.run();
     return answers.isEmpty() ? "" : answers.poll();
+  }
+
+  @Override
+  public OptionalInt choose(List<String> choices, String escape) {
+    String answer = ask(String.join("\n", choices));
+    return answer.isEmpty() ? OptionalInt.empty() : OptionalInt.of(Integer.parseInt(answer) - 1);
   }
 
   @Override

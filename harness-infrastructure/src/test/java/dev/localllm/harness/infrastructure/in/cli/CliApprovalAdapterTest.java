@@ -3,6 +3,7 @@ package dev.localllm.harness.infrastructure.in.cli;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
@@ -46,13 +47,19 @@ class CliApprovalAdapterTest {
 
   @Test
   void request_Command_ShowsItAndTheRule() {
+    // Arrange
+    FakeConsolePrompt prompt = FakeConsolePrompt.answering("1");
+
     // Act
-    ApprovalDecision decision = ask(FakeConsolePrompt.answering("1"), COMMAND, RULE).join();
+    ApprovalDecision decision = ask(prompt, COMMAND, RULE).join();
 
     // Assert
     assertThat(decision).isEqualTo(ApprovalDecision.allow());
-    assertThat(terminal.plainText()).contains("? Разрешить run_command?", "    ./gradlew test\n",
-        "2 — разрешать всегда: run_command(./gradlew test)");
+    assertThat(terminal.plainText()).contains("    ./gradlew test\n\n  Запустить команду?\n");
+    assertThat(prompt.questions()).containsExactly("""
+        Да
+        Да, всегда: run_command(./gradlew test)
+        Нет, объяснить модели почему""");
   }
 
   @Test
@@ -60,7 +67,7 @@ class CliApprovalAdapterTest {
     // Act & Assert
     assertThat(ask(FakeConsolePrompt.answering("2"), COMMAND, RULE).join())
         .isEqualTo(ApprovalDecision.alwaysAllow());
-    assertThat(ask(FakeConsolePrompt.answering("3 возьми  maven"), COMMAND, RULE).join())
+    assertThat(ask(FakeConsolePrompt.answering("3", "возьми  maven"), COMMAND, RULE).join())
         .isEqualTo(ApprovalDecision.reject("возьми  maven"));
   }
 
@@ -70,15 +77,17 @@ class CliApprovalAdapterTest {
     ApprovalRequest request = new ApprovalRequest(SessionId.newId(), project,
         new ToolCall("c", "agent_run", "{\"agent\":\"reviewer\",\"task\":\"Проверь A.java\"}"),
         ApprovalReason.AGENT_RUN, null, null);
+    FakeConsolePrompt prompt = FakeConsolePrompt.answering("1");
 
     // Act
-    new CliApprovalAdapter(FakeConsolePrompt.answering("1"), displayOptions, terminal.terminal(),
+    new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(),
         console)
         .request(request);
 
     // Assert
     assertThat(terminal.plainText()).contains("Модель выбрала агента. Запустить?",
-        "agent: reviewer", "task: Проверь A.java", "1 — разрешить · 3 [причина] — отклонить");
+        "agent: reviewer", "task: Проверь A.java");
+    assertThat(prompt.questions()).containsExactly("Да\nНет, объяснить модели почему");
   }
 
   @Test
@@ -93,7 +102,7 @@ class CliApprovalAdapterTest {
         .request(request);
 
     // Assert
-    assertThat(terminal.plainText()).startsWith("? [reviewer] Разрешить run_command?");
+    assertThat(terminal.plainText()).contains("  [reviewer] Запустить команду?");
   }
 
   @Test
@@ -113,21 +122,68 @@ class CliApprovalAdapterTest {
         .request(request);
 
     // Assert
-    assertThat(terminal.plainText()).contains("? [reviewer#2] Разрешить run_command?")
-        .endsWith("отклонить\n[reviewer] Found it\n");
+    assertThat(terminal.plainText()).contains("[reviewer#2] Запустить команду?")
+        .endsWith("команду?\n[reviewer] Found it\n");
   }
 
   @Test
-  void request_UnclearAnswers_AsksAgainAndThenRejects() {
+  void request_Escape_RejectsWithoutAskingForTheReason() {
     // Arrange
-    FakeConsolePrompt clear = FakeConsolePrompt.answering("да", "2", "1");
-    FakeConsolePrompt ended = FakeConsolePrompt.answering();
+    FakeConsolePrompt prompt = FakeConsolePrompt.answering("");
 
-    // Act & Assert
-    assertThat(ask(clear, COMMAND, null).join()).isEqualTo(ApprovalDecision.allow());
-    assertThat(ask(ended, COMMAND, null).join()).isEqualTo(ApprovalDecision.reject(""));
-    assertThat(ended.questions()).hasSize(3);
-    assertThat(terminal.plainText()).doesNotContain("разрешать всегда");
+    // Act
+    ApprovalDecision decision = ask(prompt, COMMAND, null).join();
+
+    // Assert
+    assertThat(decision).isEqualTo(ApprovalDecision.reject(""));
+    assertThat(prompt.questions()).hasSize(1);
+  }
+
+  @Test
+  void request_EditTheModeAsksAbout_OffersToAllowTheNextOnes() {
+    // Arrange
+    ToolCall write = new ToolCall("c1", "write_file", "{\"path\":\"a.txt\",\"content\":\"a\"}");
+    CliApprovalAdapter adapter = new CliApprovalAdapter(
+        FakeConsolePrompt.answering("2"), displayOptions, terminal.terminal(), console);
+
+    // Act
+    ApprovalDecision decision = adapter.request(new ApprovalRequest(
+        SessionId.newId(), project, write, ApprovalReason.MODE, null, null)).join();
+
+    // Assert
+    assertThat(decision).isEqualTo(ApprovalDecision.allowEdits());
+    assertThat(adapter.takeMode()).contains(PermissionMode.ACCEPT_EDITS);
+    assertThat(terminal.plainText()).endsWith("Режим: accept-edits\n");
+  }
+
+  @Test
+  void request_AnyOtherQuestion_DoesNotOfferToAllowEdits() {
+    // Arrange
+    ToolCall write = new ToolCall("c1", "write_file", "{\"path\":\"a.txt\",\"content\":\"a\"}");
+    ToolCall complex = new ToolCall("c1", "run_command", "{\"command\":\"a && b\"}");
+    SubAgentCall agent = new SubAgentCall("a1", null, "reviewer");
+    List<ApprovalRequest> requests = List.of(
+        request(write, ApprovalReason.OUTSIDE_PROJECT, null),
+        request(write, ApprovalReason.PERMISSION_SETTINGS, null),
+        request(write, ApprovalReason.MODE, agent),
+        request(complex, ApprovalReason.MODE, null),
+        request(complex, ApprovalReason.DANGEROUS_COMMAND, null));
+
+    for (ApprovalRequest request : requests) {
+      FakeConsolePrompt prompt = FakeConsolePrompt.answering("1");
+
+      // Act
+      new CliApprovalAdapter(prompt, displayOptions, terminal.terminal(), console)
+          .request(request);
+
+      // Assert
+      assertThat(prompt.questions()).containsExactly("Да\nНет, объяснить модели почему");
+    }
+  }
+
+  private ApprovalRequest request(ToolCall call, ApprovalReason reason,
+      @Nullable SubAgentCall agent) {
+    return new ApprovalRequest(SessionId.newId(), project, call, reason, null, agent);
   }
 
   @Test
@@ -137,19 +193,20 @@ class CliApprovalAdapterTest {
     ApprovalRequest request = new ApprovalRequest(
         SessionId.newId(), project, plan, ApprovalReason.PLAN, null, null);
     CliApprovalAdapter adapter = new CliApprovalAdapter(
-        FakeConsolePrompt.answering("2", "1", "3 добавь тесты"), displayOptions,
+        FakeConsolePrompt.answering("2", "1", "3", "добавь тесты", "", "короче"), displayOptions,
         terminal.terminal(), console);
 
     // Act & Assert
     assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.alwaysAllow());
-    assertThat(adapter.takePlanMode()).contains(PermissionMode.ACCEPT_EDITS);
+    assertThat(adapter.takeMode()).contains(PermissionMode.ACCEPT_EDITS);
     assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.allow());
-    assertThat(adapter.takePlanMode()).contains(PermissionMode.MANUAL);
+    assertThat(adapter.takeMode()).contains(PermissionMode.MANUAL);
     assertThat(adapter.request(request).join())
         .isEqualTo(ApprovalDecision.reject("добавь тесты"));
-    assertThat(adapter.takePlanMode()).isEmpty();
+    assertThat(adapter.request(request).join()).isEqualTo(ApprovalDecision.reject("короче"));
+    assertThat(adapter.takeMode()).isEmpty();
     assertThat(terminal.plainText())
-        .contains("? Выполнить план?", "    # Цель\n    1. Файл\n", "доработать");
+        .contains("    # Цель\n    1. Файл\n\n  Выполнить план?");
   }
 
   @Test
@@ -164,7 +221,9 @@ class CliApprovalAdapterTest {
 
     // Assert
     assertThat(terminal.plainText())
-        .contains(project.resolve("a.txt").toString(), "    -two\n    +three\n");
+        .contains(project.resolve("a.txt") + "  +1 −1\n",
+            "     1   one\n     2 - two\n     2 + three\n\n  Применить правку?")
+        .doesNotContain("@@");
     assertThat(project.resolve("a.txt")).hasContent("one\ntwo\n");
   }
 
@@ -183,8 +242,8 @@ class CliApprovalAdapterTest {
     ask(FakeConsolePrompt.answering("1"), write, null);
 
     // Assert
-    assertThat(shortened).contains("+line0\n", "… ещё 21 строк").doesNotContain("+line59");
-    assertThat(terminal.plainText()).contains("+line59");
+    assertThat(shortened).contains("1 + line0\n", "… ещё 20 строк").doesNotContain("line59");
+    assertThat(terminal.plainText()).contains("60 + line59");
   }
 
   @Test
@@ -207,7 +266,7 @@ class CliApprovalAdapterTest {
         "{\"command\":\"rm -rf ~ \\u001b[2K\\u202e#\"}");
 
     // Act
-    ask(FakeConsolePrompt.answering("3"), call, null);
+    ask(FakeConsolePrompt.answering(""), call, null);
 
     // Assert
     assertThat(terminal.plainText()).contains("rm -rf ~ �[2K�#");
@@ -263,6 +322,6 @@ class CliApprovalAdapterTest {
     // Assert
     assertThat(decision).isEqualTo(ApprovalDecision.allow());
     assertThat(terminal.plainText()).contains("Модель хочет создать агента. Записать файл?",
-        "+++ " + file, "+last line", "1 — разрешить · 3 [причина] — отклонить");
+        file + "  +41 −0", "41 + last line");
   }
 }
