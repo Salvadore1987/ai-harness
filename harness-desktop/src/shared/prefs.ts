@@ -65,6 +65,8 @@ export interface Prefs {
   knowledgeEnabled: boolean;
   /** The sidebar hides its list of workflows under the Workflows button. */
   workflowsCollapsed: boolean;
+  /** The same for its list of agents under the Agents button. */
+  agentsCollapsed: boolean;
 }
 
 export const LEFT_WIDTH = { min: 200, max: 420, initial: 264 } as const;
@@ -91,6 +93,7 @@ export function defaultPrefs(): Prefs {
     memoryEnabled: true,
     knowledgeEnabled: true,
     workflowsCollapsed: false,
+    agentsCollapsed: false,
   };
 }
 
@@ -204,6 +207,7 @@ export function normalizePrefs(raw: unknown): Prefs {
     prefs.knowledgeEnabled = raw['knowledgeEnabled'];
   }
   prefs.workflowsCollapsed = raw['workflowsCollapsed'] === true;
+  prefs.agentsCollapsed = raw['agentsCollapsed'] === true;
   return prefs;
 }
 

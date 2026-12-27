@@ -1276,6 +1276,11 @@ test('shows the file of an agent the model creates before it is written', async 
   await expect(page.getByText(NOTE_DONE)).toBeVisible();
   expect(before).toBe(false);
   expect(await readFile(file, 'utf-8')).toContain(NEW_AGENT_ROLE);
+  const sidebar = page.getByRole('list', { name: 'Агенты' });
+  await sidebar.getByRole('button', { name: 'newcomer', exact: true }).click();
+  await expect(
+    page.getByRole('form', { name: 'Агент' }).getByRole('textbox', { name: 'Имя' }),
+  ).toHaveValue('newcomer');
 });
 
 test('starts a new chat with the default provider and model of the settings', async ({

@@ -50,7 +50,13 @@ class Fixture {
     hide: () => set({ open: false }),
   }));
 
+  /** Handler of `turn.toolResult`. */
+  toolResult: (event: { name: string; ok: boolean }) => void = () => undefined;
+
   readonly api = {
+    on: (_method: string, handler: (event: { name: string; ok: boolean }) => void) => {
+      this.toolResult = handler;
+    },
     skills: { list: () => Promise.resolve({ skills: [] }) },
     dialog: { pickAgent: () => Promise.resolve(this.picked) },
     export: {
@@ -155,6 +161,67 @@ describe('agents store', () => {
 
     // Assert
     expect([overWorkflows, workflowsOpen, store.getState().open]).toEqual([false, false, false]);
+  });
+
+  it('reads the list for the sidebar after agent_create, a reconnection and another project', async () => {
+    // Arrange
+    store.getState().hide();
+    const counts: number[] = [];
+    const seen = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(0);
+      counts.push(store.getState().agents.length);
+    };
+
+    // Act
+    fixture.stored.set('global:a', { ...REVIEWER, name: 'a', scope: 'global' });
+    fixture.toolResult({ name: 'agent_create', ok: false });
+    await seen();
+    fixture.toolResult({ name: 'agent_create', ok: true });
+    await seen();
+    fixture.stored.delete('global:a');
+    fixture.workspace.setState({ connected: false });
+    fixture.workspace.setState({ connected: true });
+    await seen();
+    fixture.stored.clear();
+    fixture.workspace.setState({ prefs: { activeProject: null, projects: [] } });
+    await seen();
+
+    // Assert
+    expect(counts).toEqual([1, 2, 1, 0]);
+    expect(store.getState().open).toBe(false);
+  });
+
+  it('asks before the sidebar replaces unsaved changes, but not to return to them', async () => {
+    // Arrange
+    fixture.stored.set('project:critic', { ...REVIEWER, name: 'critic' });
+    await store.getState().editAgent(REVIEWER);
+    change({ thinking: true });
+    store.getState().hide();
+
+    // Act
+    store.getState().openAgent(REVIEWER);
+    const returned = { confirm: fixture.confirm, unsaved: unsavedAgent(store.getState().editor) };
+    store.getState().newAgent();
+    const kept = store.getState().editor?.definition.name;
+    await fixture.confirm?.onConfirm();
+
+    // Assert
+    expect(returned).toEqual({ confirm: null, unsaved: true });
+    expect(store.getState().open).toBe(true);
+    expect(kept).toBe('reviewer');
+    expect(store.getState().editor).toMatchObject({ revision: null });
+  });
+
+  it('closes the form of an agent deleted from the sidebar', async () => {
+    // Arrange
+    await store.getState().editAgent(REVIEWER);
+
+    // Act
+    await store.getState().requestDelete(REVIEWER);
+    await fixture.confirm?.onConfirm();
+
+    // Assert
+    expect(store.getState().editor).toBeNull();
   });
 
   it('creates an agent of the project under a free name, or a global one in the chats', async () => {

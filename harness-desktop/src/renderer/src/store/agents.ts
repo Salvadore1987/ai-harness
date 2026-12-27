@@ -58,11 +58,17 @@ export interface AgentsState {
   show(): Promise<void>;
   hide(): void;
   refresh(): Promise<void>;
+  /** Reads the list for the sidebar; a failure keeps the last one. */
+  loadAgents(): Promise<void>;
   /** Opens the form on a new agent of the project, or a global one in the chats. */
   createAgent(): Promise<void>;
   editAgent(agent: AgentReference): Promise<void>;
   /** Opens the form on an unsaved copy under a free name. */
   duplicateAgent(agent: AgentReference): Promise<void>;
+  /** From the sidebar: shows the form; unsaved changes of another agent ask first. */
+  openAgent(agent: AgentReference): void;
+  newAgent(): void;
+  copyAgent(agent: AgentReference): void;
   /** Asks for a file and opens the form with its agent, not stored yet. */
   importAgent(): Promise<void>;
   /** Puts a changed agent in the form and checks it again shortly after. */
@@ -169,8 +175,46 @@ export function createAgentsStore(
     }
 
     async function loadAgents(): Promise<void> {
-      const { agents } = await api.agent.list({ cwd: cwd() });
-      set({ agents });
+      const folder = cwd();
+      const { agents } = await api.agent.list({ cwd: folder });
+      // The answer for a folder that was left would replace the agents of the current one.
+      if (contextCwd(workspace.getState()) === folder) {
+        set({ agents });
+      }
+    }
+
+    /** The form holds the stored file of this agent. */
+    function edits(editor: AgentEditor | null, { name, scope }: AgentReference): boolean {
+      return (
+        editor !== null &&
+        editor.revision !== null &&
+        editor.cwd === cwd() &&
+        editor.saved.name === name &&
+        editor.scope === scope
+      );
+    }
+
+    /** Runs an action that replaces the form; unsaved changes are dropped only if agreed. */
+    function leaveEditor(action: () => Promise<void>): void {
+      if (!unsavedAgent(get().editor)) {
+        void action();
+        return;
+      }
+      workspace.getState().requestConfirm({
+        title: 'Закрыть без сохранения?',
+        message: 'Изменения агента не сохранены и будут потеряны.',
+        confirmLabel: 'Не сохранять',
+        danger: true,
+        onConfirm: action,
+      });
+    }
+
+    /** Shows the screen, then acts on the form. */
+    function openFromSidebar(action: () => Promise<void>): void {
+      leaveEditor(async () => {
+        set({ open: true });
+        await action();
+      });
     }
 
     async function write(editor: AgentEditor, base: string | null): Promise<void> {
@@ -270,6 +314,14 @@ export function createAgentsStore(
 
       refresh: () => attempt(loadAgents),
 
+      async loadAgents() {
+        try {
+          await loadAgents();
+        } catch {
+          // The sidebar keeps the last known agents.
+        }
+      },
+
       async createAgent() {
         await attempt(async () => {
           const definition = emptyAgent(
@@ -307,6 +359,23 @@ export function createAgentsStore(
           );
           await openNew({ ...definition, name }, emptyAgent(name), agent.problems, agent.scope);
         });
+      },
+
+      openAgent(agent) {
+        if (edits(get().editor, agent)) {
+          // The open file keeps its unsaved changes.
+          set({ open: true });
+          return;
+        }
+        openFromSidebar(() => get().editAgent(agent));
+      },
+
+      newAgent() {
+        openFromSidebar(() => get().createAgent());
+      },
+
+      copyAgent(agent) {
+        openFromSidebar(() => get().duplicateAgent(agent));
       },
 
       async importAgent() {
@@ -354,21 +423,10 @@ export function createAgentsStore(
       },
 
       closeEditor() {
-        const close = (): Promise<void> => {
+        leaveEditor(() => {
           clearTimeout(validation);
           set({ editor: null });
           return get().refresh();
-        };
-        if (!unsavedAgent(get().editor)) {
-          void close();
-          return;
-        }
-        workspace.getState().requestConfirm({
-          title: 'Закрыть без сохранения?',
-          message: 'Изменения агента не сохранены и будут потеряны.',
-          confirmLabel: 'Не сохранять',
-          danger: true,
-          onConfirm: close,
         });
       },
 
@@ -386,6 +444,10 @@ export function createAgentsStore(
             onConfirm: () =>
               attempt(async () => {
                 await api.agent.delete({ cwd: folder, name, scope });
+                if (edits(get().editor, { name, scope })) {
+                  clearTimeout(validation);
+                  set({ editor: null });
+                }
                 await loadAgents();
               }),
           });
@@ -433,15 +495,21 @@ export function createAgentsStore(
       store.getState().hide();
     }
   });
-  // Opening a session goes back to the chat.
-  workspace.subscribe((state, previous) => {
-    if (!store.getState().open) {
-      return;
+  // The model has created an agent in a chat.
+  api.on('turn.toolResult', ({ name, ok }) => {
+    if (ok && name === 'agent_create') {
+      void store.getState().loadAgents();
     }
-    if (state.session !== previous.session) {
+  });
+  // Opening a session goes back to the chat; another project shows its own agents.
+  workspace.subscribe((state, previous) => {
+    if (state.session !== previous.session && store.getState().open) {
       store.getState().hide();
-    } else if (state.connected && !previous.connected) {
-      void store.getState().refresh();
+    }
+    if (state.connected && !previous.connected) {
+      void (store.getState().open ? store.getState().refresh() : store.getState().loadAgents());
+    } else if (state.connected && contextCwd(state) !== contextCwd(previous)) {
+      void store.getState().loadAgents();
     }
   });
 

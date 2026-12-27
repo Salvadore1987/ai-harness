@@ -89,6 +89,8 @@ export interface WorkspaceState {
   toggleProject(path: string): Promise<void>;
   /** Hides or shows the list of workflows under the Workflows button of the sidebar. */
   toggleWorkflows(): void;
+  /** The same for the list of agents under the Agents button. */
+  toggleAgents(): void;
 
   /** Starts a chat: a session in the chats folder, always in `chat` mode (⌘N). */
   newChat(): Promise<void>;
@@ -413,6 +415,10 @@ export function createWorkspaceStore(api: HarnessApi): WorkspaceStore {
 
       toggleWorkflows() {
         updatePrefs((prefs) => ({ ...prefs, workflowsCollapsed: !prefs.workflowsCollapsed }));
+      },
+
+      toggleAgents() {
+        updatePrefs((prefs) => ({ ...prefs, agentsCollapsed: !prefs.agentsCollapsed }));
       },
 
       async toggleProject(path) {

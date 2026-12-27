@@ -1,5 +1,4 @@
 import {
-  Bot,
   ChevronRight,
   FileText,
   FolderMinus,
@@ -16,11 +15,12 @@ import {
   type DraftPlacement,
   type SessionItem,
 } from '../lib/sessions';
-import { agents, commands, exporter, useAgents, useWorkspace, workspace } from '../store';
+import { commands, exporter, useWorkspace, workspace } from '../store';
 import { HarnessMark } from './HarnessMark';
 import { ProviderStatus } from './ProviderStatus';
 import { RowMenu } from './RowMenu';
 import { SessionRow } from './SessionRow';
+import { SidebarAgents } from './SidebarAgents';
 import { SidebarWorkflows } from './SidebarWorkflows';
 
 const isMac = navigator.userAgent.includes('Macintosh');
@@ -33,7 +33,6 @@ export function Sidebar() {
   const current = useWorkspace((state) => state.session);
   const requestedDraft = useWorkspace((state) => state.requestedDraft);
   const connected = useWorkspace((state) => state.connected);
-  const agentsOpen = useAgents((state) => state.open);
   const actions = workspace.getState();
 
   const groups = useMemo(
@@ -87,13 +86,7 @@ export function Sidebar() {
           onClick={() => actions.setPaletteOpen(true)}
         />
         <SidebarWorkflows />
-        <NavButton
-          icon={<Bot size={16} />}
-          label="Agents"
-          disabled={!connected}
-          current={agentsOpen}
-          onClick={() => (agentsOpen ? agents.getState().hide() : void agents.getState().show())}
-        />
+        <SidebarAgents />
       </nav>
 
       <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto px-2 pb-3">
@@ -293,29 +286,17 @@ interface NavButtonProps {
   label: string;
   shortcut?: string;
   disabled?: boolean;
-  /** The screen of this item is open. */
-  current?: boolean;
   onClick: () => void;
 }
 
-function NavButton({
-  icon,
-  label,
-  shortcut,
-  disabled = false,
-  current = false,
-  onClick,
-}: NavButtonProps) {
+function NavButton({ icon, label, shortcut, disabled = false, onClick }: NavButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
       aria-keyshortcuts={shortcut?.replace('⌘', 'Meta+').replace('Ctrl+', 'Control+')}
-      aria-current={current ? 'page' : undefined}
-      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-fg-soft hover:bg-hover disabled:opacity-50 disabled:hover:bg-transparent ${
-        current ? 'bg-active' : ''
-      }`}
+      className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-fg-soft hover:bg-hover disabled:opacity-50 disabled:hover:bg-transparent"
     >
       <span aria-hidden="true">{icon}</span>
       <span className="flex-1">{label}</span>
